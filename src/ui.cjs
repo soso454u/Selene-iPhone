@@ -63,6 +63,7 @@ const ICONS = {
     transfer: '<path d="M3 8h17l-5-5M21 16H4l5 5"/>',
     link: '<path d="m10 14 4-4M8 16l-2 2a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0m2 6a3 3 0 0 0 4 0l5-5a3 3 0 0 0-4-4l-2 2"/>',
     voice: '<path d="m9 8-4 4 4 4M12 6a9 9 0 0 1 0 12M16 3a13 13 0 0 1 0 18"/>',
+    voiceSignal: '<path d="M4 12l3.4-3a5.5 5.5 0 0 1 0 6Z" fill="currentColor" stroke="none"/><path d="M10.5 7.8a6.2 6.2 0 0 1 0 8.4m4-11.5a10.8 10.8 0 0 1 0 14.6" stroke-width="2.15"/>',
     keyboard: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M7 16h10"/>',
     copy: '<rect x="8" y="8" width="12" height="13" rx="1"/><path d="M16 8V3H3v13h5"/>',
     edit: '<path d="M12 4H4v16h16v-8M10 14l1-5L19 1l4 4-8 8-5 1Z"/>',
@@ -110,6 +111,8 @@ class Phone {
         this.settingsSections = new Set();
         this.feedTabs = new Map();
         this.expandedVoices = new Set();
+        this.newVoices = new Set();
+        this.voiceSeenThrough = 0;
         this.root = this.el('div');
         this.root.id = 'tavern-pocket-host';
         Object.assign(this.root.style, { position: 'fixed', inset: '0', zIndex: '2147483000', pointerEvents: 'none' });
@@ -240,6 +243,7 @@ class Phone {
         if (view !== this.view || thread !== this.thread) {
             this.draft = ''; this.quote = ''; this.search = ''; this.rememberScroll = false; this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
             this.expandedVoices.clear();
+            this.newVoices.clear(); this.voiceSeenThrough = 0;
         }
         this.view = view; this.thread = thread;
         if (view === 'music') { this.render(this.state); return; }
@@ -253,6 +257,7 @@ class Phone {
         this.characterPhone.reset();
         this.state = null; this.thread = null; this.draft = ''; this.quote = ''; this.search = ''; this.view = 'home'; this.actors.clear(); this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
         this.expandedVoices.clear();
+        this.newVoices.clear(); this.voiceSeenThrough = 0;
         if (this.visible) this.render(null);
     }
 
@@ -956,6 +961,8 @@ class Phone {
         if (state.next) messages.append(this.button('载入更早的消息', () => { this.rememberScroll = true; this.action('more'); }, 'link load'));
         const ordered = [...state.rows].reverse();
         const timeline = chatTimeline(ordered, state.rpTime, state.chat);
+        const seenThrough = Math.max(this.voiceSeenThrough, state.prefs.seen?.[thread.id] || 0);
+        this.voiceSeenThrough = Math.max(seenThrough, ordered.at(-1)?.stamp || 0);
         for (const [index, row] of ordered.entries()) {
             const own = row.speakerId === PLAYER;
             const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
@@ -976,7 +983,23 @@ class Phone {
                 const time = this.el('small', 'im-timestamp', timeline[index].text);
                 time.title = timeline[index].raw; messages.append(time);
             }
-            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, bubble, transcript);
+            let message = bubble;
+            if (!own && hasComponent === 1 && payload.components[0].type === 'voice') {
+                if (row.stamp > seenThrough && !thread.muted) this.newVoices.add(row.id);
+                if (this.newVoices.has(row.id)) {
+                    const dot = this.el('span', 'chat-voice-dot');
+                    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', '新语音');
+                    const convert = this.button('转文字', () => { bubble.focus({ preventScroll: true }); bubble.click(); }, 'chat-voice-convert');
+                    const tools = this.el('span', 'chat-voice-tools', dot, convert);
+                    message = this.el('div', 'chat-voice-line', bubble, tools);
+                    bubble.addEventListener('click', () => {
+                        if (transcript.hidden) return;
+                        this.newVoices.delete(row.id);
+                        tools.remove();
+                    });
+                }
+            }
+            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript);
             const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(state.people.find(person => person.id === row.speakerId) || { name: row.speaker }), content);
             messages.append(line);
         }
@@ -1332,8 +1355,9 @@ class Phone {
         if (part.type === 'voice') {
             const seconds = Number(fields.sec);
             const known = Number.isInteger(seconds) && seconds >= 1 && seconds <= 60;
-            const node = this.el('span', 'wechat-voice', this.icon('voice'), this.el('span', '', known ? `${seconds}″` : '语音'));
-            node.style.width = `${known ? Math.min(220, 65 + seconds * 3) : 100}px`;
+            const node = this.el('span', 'wechat-voice', this.icon('voiceSignal'), this.el('span', '', known ? `${seconds}″` : '语音'));
+            const width = known ? 64 + Math.min(10, seconds) * 8 + Math.max(0, seconds - 10) : 88;
+            node.style.width = `${width}px`;
             return node;
         }
         if (['red', 'pay'].includes(part.type)) {

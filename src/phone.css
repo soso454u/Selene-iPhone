@@ -517,11 +517,21 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .phone[data-page=chat] .compose-voice { flex: none; width: 28px; height: 32px; border-radius: 0; color: var(--ink); }
 .compose-voice svg { width: 25px; height: 25px; border: 1.5px solid currentColor; border-radius: 50%; padding: 3px; }
 .voice-transcript { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.8; padding: 8px 0; }
-.chat-voice-transcript { width: fit-content; max-width: min(290px, 100%); margin-top: 3px; padding: 7px 10px; border-radius: 6px; background: var(--card); color: var(--ink); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.chat-voice-transcript { width: fit-content; max-width: min(290px, 100%); margin-top: 2px; padding: 8px 12px; border-radius: 8px; background: var(--card); color: var(--ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .chat-voice-transcript p + p { margin-top: 5px; }
-.wechat-voice { display: flex; align-items: center; justify-content: space-between; min-width: 60px; max-width: 100%; min-height: 23px; gap: 18px; }
-.wechat-voice svg { width: 21px; height: 21px; }
+.wechat-chat .bubble.wechat-voice-bubble { min-height: 38px; padding: 7px 13px; border-radius: 9px; }
+.wechat-chat .bubble.wechat-voice-bubble.own { --im-bg: #a2ee91; color: #172717; }
+.wechat-chat .bubble.wechat-voice-bubble::before { top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 2px; }
+.wechat-voice { display: flex; align-items: center; max-width: 100%; min-height: 24px; gap: 5px; line-height: 1; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wechat-voice svg { flex: 0 0 23px; width: 23px; height: 23px; }
 .own .wechat-voice { flex-direction: row-reverse; }
+.own .wechat-voice svg { transform: scaleX(-1); }
+.chat-voice-line, .chat-voice-tools { display: flex; align-items: center; gap: 8px; }
+.chat-voice-line { min-width: 0; max-width: 100%; }
+.chat-voice-line > .bubble { min-width: 0; }
+.chat-voice-tools { flex: none; }
+.chat-voice-dot { width: 6px; height: 6px; border-radius: 50%; background: #ed5262; }
+.chat-voice-tools .chat-voice-convert { padding: 4px 8px; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, var(--ink) 7%, var(--paper)); font-size: 11px; white-space: nowrap; }
 .wechat-chat .wechat-sticker-bubble { background: transparent; padding: 0; }
 .wechat-chat .wechat-sticker-bubble::before { display: none; }
 .wechat-chat .wechat-photo-bubble, .wechat-chat .wechat-photo-bubble.own { padding: 0; background: transparent; color: var(--ink); border-radius: 13px; overflow: hidden; }
