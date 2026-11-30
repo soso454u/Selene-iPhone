@@ -109,6 +109,7 @@ class Phone {
         Object.assign(this, { host, doc: host.document, action, status, resolveWallpaper, visible: false, view: 'home', search: '', draft: '', quote: '', actors: new Map(), rememberScroll: false });
         this.settingsSections = new Set();
         this.feedTabs = new Map();
+        this.expandedVoices = new Set();
         this.root = this.el('div');
         this.root.id = 'tavern-pocket-host';
         Object.assign(this.root.style, { position: 'fixed', inset: '0', zIndex: '2147483000', pointerEvents: 'none' });
@@ -238,6 +239,7 @@ class Phone {
         if (view === 'settings') this.settingsSections.clear();
         if (view !== this.view || thread !== this.thread) {
             this.draft = ''; this.quote = ''; this.search = ''; this.rememberScroll = false; this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
+            this.expandedVoices.clear();
         }
         this.view = view; this.thread = thread;
         if (view === 'music') { this.render(this.state); return; }
@@ -250,6 +252,7 @@ class Phone {
         this.closeDialog();
         this.characterPhone.reset();
         this.state = null; this.thread = null; this.draft = ''; this.quote = ''; this.search = ''; this.view = 'home'; this.actors.clear(); this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
+        this.expandedVoices.clear();
         if (this.visible) this.render(null);
     }
 
@@ -337,9 +340,9 @@ class Phone {
             event.stopPropagation(); reveal(event);
         };
         const mount = () => {
-            if (this.wandEntry.isConnected) return;
-            const menu = this.doc.querySelector('#extensionsMenu .list-group, #extensionsMenuList') || this.doc.getElementById('extensionsMenu');
-            menu?.append(this.wandEntry);
+            const menu = this.doc.getElementById('extensionsMenu');
+            const list = this.doc.getElementById('extensionsMenuList') || menu?.querySelector(':scope > .list-group') || menu;
+            if (list && this.wandEntry.parentNode !== list) list.append(this.wandEntry);
         };
         this.wandObserver = new this.host.MutationObserver(mount);
         this.wandObserver.observe(this.doc.body, { childList: true, subtree: true });
@@ -935,18 +938,31 @@ class Phone {
         const speaker = this.select([['', '依次选人 / @点名'], ...actors.map(person => [person.id, person.name])], this.actors.get(thread.id) || '');
         speaker.setAttribute('aria-label', '选择回复人物'); speaker.onchange = () => this.actors.set(thread.id, speaker.value);
         const input = this.el('textarea', 'composer-input');
-        input.placeholder = '发消息'; input.setAttribute('aria-label', '手机消息'); input.rows = 1; input.maxLength = 2000; input.value = this.draft; input.dataset.keep = 'composer'; input.oninput = () => { this.draft = input.value; };
-        const send = (name, options = {}) => this.action(name, { actor: speaker.value, text: input.value, quote: this.quote, ...options });
-        input.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send('send'); } };
+        const voiceMode = !!this.voiceMode;
+        const draftKey = voiceMode ? 'voiceDraft' : 'draft';
+        input.placeholder = voiceMode ? '输入语音内容' : '发消息';
+        input.setAttribute('aria-label', voiceMode ? '语音消息文字' : '手机消息');
+        input.rows = 1; input.maxLength = voiceMode ? 1800 : 2000; input.value = this[draftKey] || ''; input.dataset.keep = 'composer';
+        const send = (name, options = {}) => this.action(name, { actor: speaker.value, text: this.draft, quote: this.quote, ...options });
+        const sendMessage = () => {
+            const content = input.value.trim();
+            if (!content) return;
+            if (!voiceMode) return send('send', { text: input.value });
+            const sec = Math.min(60, Math.max(1, Math.ceil([...content].length / 4)));
+            return send('send', { text: `语音：${content}`, payload: { components: [{ type: 'voice', text: content, fields: { sec: String(sec), estimated: 'true' } }] } });
+        };
+        input.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendMessage(); } };
         const messages = this.el('div', 'bubbles');
         if (state.next) messages.append(this.button('载入更早的消息', () => { this.rememberScroll = true; this.action('more'); }, 'link load'));
         const ordered = [...state.rows].reverse();
         const timeline = chatTimeline(ordered, state.rpTime, state.chat);
         for (const [index, row] of ordered.entries()) {
             const own = row.speakerId === PLAYER;
-            const bubble = this.button('', () => { if (Date.now() < (bubble.suppressClickUntil || 0)) return; this.openMessage(state, row); }, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
+            const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
             bubble.dataset.messageId = row.id;
             this.bindMessagePress(bubble, state, row);
+            const transcript = this.bindVoiceTranscript(row, bubble, this.expandedVoices);
+            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(state, row); };
             const payload = row.payload;
             if (row.quote || payload?.components?.some(part => part.type === 'reply')) bubble.append(this.el('span', 'bubble-quote', row.quote || payload.components.find(part => part.type === 'reply')?.fields?.quote || '引用消息'));
             const hasComponent = payload?.components?.length;
@@ -955,12 +971,12 @@ class Phone {
             if (!hasComponent) bubble.append(this.el('span', '', row.kind === 'call' ? `☎ ${row.text}` : row.text));
             else for (const [index, part] of payload.components.entries()) bubble.append(this.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId }));
             if (hasComponent === 1 && payload.components[0].type === 'photo' && !payload.caption) bubble.classList.add(bubble.querySelector('.im-photo') ? 'wechat-photo-bubble' : 'wechat-photo-description-bubble');
-            bubble.setAttribute('aria-label', `${row.speaker}：${row.text}`);
+            bubble.setAttribute('aria-label', `${row.speaker}：${transcript ? '语音消息' : row.text}`);
             if (timeline[index].text) {
                 const time = this.el('small', 'im-timestamp', timeline[index].text);
                 time.title = timeline[index].raw; messages.append(time);
             }
-            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, bubble);
+            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, bubble, transcript);
             const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(state.people.find(person => person.id === row.speakerId) || { name: row.speaker }), content);
             messages.append(line);
         }
@@ -979,6 +995,10 @@ class Phone {
         const quote = this.quote ? this.el('div', 'quote-draft', this.el('span', '', this.quote), this.button('×', () => { this.quote = ''; this.render(state); }, 'link')) : null;
         this.chatMenu = () => this.chatDetails(this.state, controls, speaker);
         const sticker = () => { this.chatStickers = !this.chatStickers; this.chatExtras = false; this.render(this.state); };
+        const setVoiceMode = enabled => {
+            this.voiceMode = enabled; this.chatStickers = false; this.chatExtras = false; this.render(this.state);
+            this.content.querySelector('.composer-input')?.focus({ preventScroll: true });
+        };
         const extras = this.el('div', 'wechat-extras'); extras.hidden = !this.chatExtras;
         const features = [
             ['music', '分享音乐', () => this.shareCurrentMusic(speaker.value)],
@@ -993,7 +1013,7 @@ class Phone {
                 const saved = state.rows.filter(row => row.memory);
                 this.dialog('会话收藏', this.el('div', 'form', saved.length ? null : this.small('在消息详情中选择“保留为长期记忆”，即可在这里查看。'), ...saved.map(row => this.small(`${row.speaker}：${row.memory}`))));
             }],
-            ['voice', '语音', () => this.voiceEditor(speaker.value)],
+            ['voice', '语音', () => setVoiceMode(true)],
             ['link', '链接', () => this.attachmentEditor('link', speaker.value)],
             ['more', '更多', () => this.chatMenu()],
         ];
@@ -1001,15 +1021,13 @@ class Phone {
         [...extras.children].forEach((button, index) => button.append(this.el('span', 'feature-icon', this.icon(features[index][0])), this.el('span', '', features[index][1])));
         const toggle = this.iconButton('add', '展开消息功能区', () => { this.chatExtras = !this.chatExtras; this.chatStickers = false; this.render(this.state); }, 'compose-add');
         toggle.setAttribute('aria-expanded', String(!!this.chatExtras));
-        const sendButton = this.button('发送', () => send('send'), 'send'); sendButton.hidden = this.voiceMode || !input.value.trim();
-        const voiceToggle = this.iconButton(this.voiceMode ? 'keyboard' : 'voice', this.voiceMode ? '切换文字输入' : '切换语音输入', () => { this.voiceMode = !this.voiceMode; this.chatStickers = false; this.chatExtras = false; this.render(this.state); }, 'compose-voice');
-        voiceToggle.setAttribute('aria-pressed', String(!!this.voiceMode));
-        const voiceInput = this.button('点击输入语音消息', () => this.voiceEditor(speaker.value), 'voice-input'); voiceInput.hidden = !this.voiceMode;
-        input.hidden = !!this.voiceMode;
-        const composer = this.el('div', 'compose', quote, this.el('div', 'input-row', voiceToggle, input, voiceInput,
+        const sendButton = this.button(voiceMode ? '发语音' : '发送', sendMessage, 'send'); sendButton.hidden = !input.value.trim();
+        const voiceToggle = this.iconButton(voiceMode ? 'keyboard' : 'voice', voiceMode ? '切换文字输入' : '切换语音输入', () => setVoiceMode(!voiceMode), 'compose-voice');
+        voiceToggle.setAttribute('aria-pressed', String(voiceMode));
+        const composer = this.el('div', 'compose', quote, this.el('div', 'input-row', voiceToggle, input,
             this.iconButton(this.chatStickers ? 'keyboard' : 'smile', '表情', sticker, 'compose-emoji'), toggle, sendButton), extras,
             this.chatStickers ? this.stickerTray(speaker.value) : null);
-        input.addEventListener('input', () => { sendButton.hidden = this.voiceMode || !input.value.trim(); });
+        input.oninput = () => { this[draftKey] = input.value; sendButton.hidden = !input.value.trim(); };
         return this.el('div', 'chat-screen wechat-chat', messages, composer);
     }
 
@@ -1065,7 +1083,13 @@ class Phone {
     chatSearchResults(query, rows) {
         if (this.pop?.dataset.chatSearch !== 'true' || this.pop.querySelector('input')?.value !== query) return;
         const results = this.pop.querySelector('.chat-search-results');
-        results.replaceChildren(this.small(`找到 ${rows.length}${rows.length === 100 ? '+' : ''} 条消息`), ...rows.map(row => this.button(`${row.speaker}：${row.text}`, () => this.openMessage(this.state, row), 'chat-search-result')));
+        results.replaceChildren(this.small(`找到 ${rows.length}${rows.length === 100 ? '+' : ''} 条消息`), ...rows.map(row => {
+            const result = this.button('', null, 'chat-search-result');
+            const transcript = this.bindVoiceTranscript(row, result);
+            result.textContent = `${row.speaker}：${transcript ? '语音消息' : row.text}`;
+            if (!transcript) result.onclick = () => this.openMessage(this.state, row);
+            return transcript ? this.el('div', 'chat-search-voice', result, transcript) : result;
+        }));
     }
 
     fullPage(title, body, right = null) {
@@ -1074,20 +1098,27 @@ class Phone {
         this.pop.classList.add('wechat-full-dialog');
     }
 
-    voiceEditor(actor) {
-        const text = this.el('textarea', 'voice-text'); text.rows = 5; text.maxLength = 1800; text.placeholder = '点击输入语音消息'; text.value = this.voiceDraft || '';
-        text.setAttribute('aria-label', '语音消息文字');
-        text.oninput = () => { this.voiceDraft = text.value; };
-        const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert');
-        const send = this.button('发送语音', () => {
-            const content = text.value.trim();
-            if (!content) { error.textContent = '请输入语音消息内容'; text.focus(); return; }
-            const sec = Math.min(60, Math.max(1, Math.ceil([...content].length / 4)));
-            this.closeDialog();
-            this.action('send', { actor, text: `语音：${content}`, quote: this.quote, payload: { components: [{ type: 'voice', text: content, fields: { sec: String(sec), estimated: 'true' } }] } });
-        }, 'wechat-primary');
-        this.dialog('输入语音消息', this.el('div', 'form voice-editor', text, this.small('文字将显示为语音气泡，点击气泡可查看原文；秒数按字数估算。'), error, send));
-        text.focus();
+    bindVoiceTranscript(row, button, expanded) {
+        const voices = row.payload?.components?.filter(part => part.type === 'voice');
+        if (!voices?.length) return null;
+        const transcript = this.el('div', 'chat-voice-transcript', ...voices.map(part => this.el('p', '', part.text || '这条语音没有文字内容。')));
+        const show = visible => { transcript.hidden = !visible; button.setAttribute('aria-expanded', String(visible)); };
+        show(expanded?.has(row.id) || false);
+        button.addEventListener('click', () => {
+            if (Date.now() < (button.suppressClickUntil || 0)) return;
+            const visible = transcript.hidden;
+            if (visible) expanded?.add(row.id); else expanded?.delete(row.id);
+            show(visible);
+            if (!visible) return;
+            const scroller = transcript.closest('.bubbles, .chat-search');
+            if (!scroller) return;
+            const scale = this.displayScale || 1;
+            const bounds = transcript.getBoundingClientRect();
+            const preview = Math.min(bounds.height, 72 * scale);
+            const below = bounds.top + preview + 8 * scale - scroller.getBoundingClientRect().bottom;
+            if (below > 0) scroller.scrollTop += below / scale;
+        });
+        return transcript;
     }
 
     moneyEditor(type, actor) {
@@ -1148,12 +1179,10 @@ class Phone {
         if (parts?.length === 1 && parts[0].type === 'photo') { const part = parts[0]; const generated = state.albumRows?.find(item => item.sourceId === row.id && item.index === 0 && item.generated); return this.photoViewer({ sourceId: row.id, index: 0, ownerId: row.speakerId, description: part.displayText || part.text, prompt: part.fields?.prompt, url: generated?.url || state.albumRows?.find(item => item.id === part.fields?.photoId)?.url || photoSource(part.fields?.src || part.fields?.url), title: '聊天图片' }); }
         if (parts?.length === 1 && parts[0].type === 'link' && parts[0].fields?.postId) return this.action('openSharedPost', { id: parts[0].fields.postId });
         if (parts?.length === 1 && parts[0].fields?.kind === 'selene-music') return this.dialog('分享的歌曲', this.el('div', 'form', this.messageComponent(parts[0]), this.button('打开音乐', () => this.navigate('music'), 'outline')));
-        if (parts?.length !== 1 || !['voice', 'red', 'pay', 'loc'].includes(parts[0].type)) return this.messageMenu(state, row);
+        if (parts?.length !== 1 || !['red', 'pay', 'loc'].includes(parts[0].type)) return this.messageMenu(state, row);
         const part = parts[0]; const fields = part.fields || {};
         const more = this.button('消息操作', () => this.messageMenu(state, row), 'link');
-        if (part.type === 'voice') {
-            this.dialog('语音转文字', this.el('div', 'form', this.el('p', 'voice-transcript', part.text || row.text), fields.estimated === 'true' ? this.small('文字模拟语音 · 时长按字数估算') : null, more));
-        } else if (part.type === 'loc') {
+        if (part.type === 'loc') {
             this.fullPage('位置信息', this.el('div', 'wechat-page-body location-editor', this.locationMap(), this.el('div', 'location-info', this.el('h2', '', fields.place || '位置'), this.el('p', '', part.text)), more));
         } else {
             const red = part.type === 'red';
@@ -1174,7 +1203,10 @@ class Phone {
             const query = search.value.trim().toLowerCase();
             const add = this.button('', () => this.addSticker(), 'sticker-add', '添加表情'); add.append(this.icon('add'));
             const rows = tab === 'custom' ? this.settings.customStickers || [] : [...Object.entries(STICKERS).map(([name, url]) => ({ name, url })), ...(this.settings.customStickers || [])];
-            const entries = tab === 'emoji' ? ['😀', '😁', '😂', '🥹', '🥰', '😍', '😘', '😋', '😎', '🥳', '😭', '😤', '😴', '🤔', '🙈', '👀', '👍', '👏', '🙏', '🤝', '❤️', '💔', '🌹', '🎉'].map(emoji => this.button(emoji, () => { this.draft += emoji; this.render(this.state); }, 'emoji-item', emoji)) : rows.filter(item => !query || item.name.toLowerCase().includes(query)).map(({ name, url }) => {
+            const entries = tab === 'emoji' ? ['😀', '😁', '😂', '🥹', '🥰', '😍', '😘', '😋', '😎', '🥳', '😭', '😤', '😴', '🤔', '🙈', '👀', '👍', '👏', '🙏', '🤝', '❤️', '💔', '🌹', '🎉'].map(emoji => this.button(emoji, () => {
+                const key = this.voiceMode ? 'voiceDraft' : 'draft';
+                this[key] = (this[key] || '') + emoji; this.render(this.state);
+            }, 'emoji-item', emoji)) : rows.filter(item => !query || item.name.toLowerCase().includes(query)).map(({ name, url }) => {
                 const button = this.button('', () => this.action('send', { actor, text: name, payload: { components: [{ type: 'sticker', text: name, fields: { name, src: url } }] } }), 'sticker-item', name);
                 const image = this.el('img'); image.src = url; image.alt = name; image.loading = 'lazy'; button.append(image); return button;
             });

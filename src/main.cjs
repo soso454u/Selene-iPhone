@@ -24,13 +24,41 @@ const KEY = 'tavern-pocket:v1';
 
 function start(frame) {
     let host = frame;
-    try { if (frame.parent.document.body) host = frame.parent; } catch { host = frame; }
+    try {
+        // TavernHelper can wrap window.parent to track writes made by the script iframe.
+        const parent = frame.frameElement?.ownerDocument.defaultView || frame.parent;
+        if (parent?.document) host = parent;
+    } catch {}
     const getContext = () => (host.SillyTavern || frame.SillyTavern)?.getContext?.();
-    const context = getContext();
-    if (!context?.accountStorage || !context?.eventSource || !host.indexedDB) {
-        host.toastr?.error('Selene手机无法启动：缺少 SillyTavern 上下文、账号存储或 IndexedDB。');
-        return;
-    }
+    const deadline = Date.now() + 30000;
+    const pages = new Set([frame, host]);
+    let timer;
+    const stop = () => {
+        host.clearTimeout(timer);
+        for (const page of pages) page.removeEventListener('pagehide', stop);
+    };
+    const report = (message, error) => {
+        frame.console?.error(message, error);
+        host.toastr?.error(message);
+    };
+    const mount = () => {
+        let context, contextError;
+        try { context = getContext(); } catch (error) { contextError = error; }
+        if (host.document.body && context?.accountStorage && context?.eventSource && host.indexedDB) {
+            stop();
+            try { mountPhone(frame, host, context, getContext); }
+            catch (error) { report('Selene手机初始化失败，请查看酒馆助手的脚本日志。', error); }
+        } else if (Date.now() < deadline) timer = host.setTimeout(mount, 250);
+        else {
+            stop();
+            report('Selene手机未能连接酒馆账号存储或 IndexedDB，请重新启用脚本。', contextError);
+        }
+    };
+    for (const page of pages) page.addEventListener('pagehide', stop, { once: true });
+    mount();
+}
+
+function mountPhone(frame, host, context, getContext) {
     const slot = Symbol.for('tavern-pocket.v1.dispose');
     host[slot]?.();
     let account = context.accountStorage.getItem(`${KEY}:account`);

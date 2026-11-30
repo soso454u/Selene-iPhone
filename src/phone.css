@@ -462,7 +462,7 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .wechat-chat .bubble-quote::after { display: none; }
 .phone[data-page=chat] .compose { padding: 8px 8px 10px; background: var(--paper); border-top: 1px solid var(--line); }
 .phone[data-page=chat] .input-row { gap: 7px; }
-.phone[data-page=chat] .composer-input { border: 0; border-radius: 5px; min-height: 36px; padding: 8px 9px; resize: none; font-size: 14px; }
+.phone[data-page=chat] .composer-input { border: 0; border-radius: 5px; min-width: 0; min-height: 36px; padding: 8px 9px; resize: none; font-size: 14px; }
 @media (hover: none) and (pointer: coarse) {
     /* iOS otherwise zooms the whole visual viewport when a small input is focused. */
     .phone textarea, .phone select, .phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]) { font-size: 16px !important; }
@@ -516,9 +516,9 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 /* 微信底栏与内嵌表情面板。 */
 .phone[data-page=chat] .compose-voice { flex: none; width: 28px; height: 32px; border-radius: 0; color: var(--ink); }
 .compose-voice svg { width: 25px; height: 25px; border: 1.5px solid currentColor; border-radius: 50%; padding: 3px; }
-.phone[data-page=chat] .voice-input { flex: 1; min-width: 0; min-height: 36px; border-radius: 6px; background: var(--card); font-size: 13px; font-weight: 600; padding: 8px 3px; white-space: nowrap; }
-.voice-editor .voice-text { min-height: 110px; background: var(--surface); border-radius: 9px; padding: 12px; font-size: 15px; }
 .voice-transcript { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.8; padding: 8px 0; }
+.chat-voice-transcript { width: fit-content; max-width: min(290px, 100%); margin-top: 3px; padding: 7px 10px; border-radius: 6px; background: var(--card); color: var(--ink); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.chat-voice-transcript p + p { margin-top: 5px; }
 .wechat-voice { display: flex; align-items: center; justify-content: space-between; min-width: 60px; max-width: 100%; min-height: 23px; gap: 18px; }
 .wechat-voice svg { width: 21px; height: 21px; }
 .own .wechat-voice { flex-direction: row-reverse; }
@@ -651,6 +651,7 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .chat-search { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
 .chat-search-result { text-align: left; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .chat-search-results { display: grid; }
+.chat-search-voice > .chat-search-result { display: block; width: 100%; }
 .wechat-chat .bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .message-selected { filter: brightness(.9); }
 .message-context-dismiss { position: absolute; inset: 0; z-index: 3; background: transparent; }
