@@ -182,9 +182,16 @@ class ImageService {
     async tavern(config, task, prompt = promptFor(config, task), command) {
         command ||= await this.tavernCommand();
         // Call the registered /sd command with structured arguments: no parser, no prompt-to-command injection.
-        const value = await command.callback({ quiet: 'true', ...(config.negativePrompt ? { negative: config.negativePrompt } : {}) }, prompt);
-        const url = photoSource(typeof value === 'string' ? value : value?.pipe);
-        if (!url) throw new Error('酒馆没有返回图片路径，请检查官方 Image Generation 的服务、模型和认证配置。');
+        const args = { quiet: 'true' };
+        if (command.namedArgumentList.some(arg => arg.name === 'extend')) args.extend = 'false';
+        if (config.negativePrompt) args.negative = config.negativePrompt;
+        const value = await command.callback(args, prompt);
+        const path = typeof value === 'string' ? value.trim() : typeof value?.pipe === 'string' ? value.pipe.trim() : '';
+        if (!path) throw new Error('酒馆生图没有返回结果。请查看酒馆 Image Generation 的原始提示，确认是生成、保存还是取消。');
+        // Some hosts return user/images/... without the leading slash.
+        const relative = path.replace(/^\.\//, '');
+        const url = photoSource(/^user\/images\/[^\\]+$/.test(relative) ? `/${relative}` : path);
+        if (!url) throw new Error('酒馆返回了小手机无法读取的图片地址。');
         return { url, persistent: !/^data:|^blob:/.test(url) };
     }
     async decode(response, job, config, strictImageFetch = false) {

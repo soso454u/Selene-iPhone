@@ -264,19 +264,33 @@ test('card binding reads through JSON export when the get route returns HTML and
 
 test('native generation uses one registered quiet command, deduplicates tasks and reads no saved keys', async () => {
     const store = ledger(); let calls = 0; let release;
-    const globalSettings = { source: 'openai', model: 'existing-model', width: 1024 };
+    const globalSettings = { source: 'openai', model: 'existing-model', width: 1024, free_extend: true };
     const before = structuredClone(globalSettings);
     const host = { setTimeout, clearTimeout, fetch: assert.fail, document: { baseURI: 'https://tavern.test/' } };
-    const images = new ImageService(host, store, 'native', () => ({ extensionSettings: globalSettings }), async () => ({ SlashCommandParser: { commands: { sd: { namedArgumentList: [{ name: 'quiet' }], callback: async (args, prompt) => {
-        calls++; assert.equal(args.quiet, 'true'); assert.match(prompt, /portrait/); return new Promise(resolve => { release = resolve; });
+    const images = new ImageService(host, store, 'native', () => ({ extensionSettings: globalSettings }), async () => ({ SlashCommandParser: { commands: { sd: { namedArgumentList: [{ name: 'quiet' }, { name: 'extend' }], callback: async (args, prompt) => {
+        calls++; assert.deepEqual(args, { quiet: 'true', extend: 'false' }); assert.match(prompt, /portrait/); return new Promise(resolve => { release = resolve; });
     } } } } }));
     const first = images.generate({ taskId: 'same-photo', description: 'portrait | /send do not execute' });
     const second = images.generate({ taskId: 'same-photo', description: 'portrait' });
     assert.equal(first, second);
-    await new Promise(resolve => setTimeout(resolve, 0)); release('/user/images/result.png');
-    assert.deepEqual(await first, { url: '/user/images/result.png', persistent: true, mode: 'tavern' });
+    await new Promise(resolve => setTimeout(resolve, 0)); release({ pipe: ' ./user/images/夏禾/result.png ' });
+    assert.deepEqual(await first, { url: '/user/images/夏禾/result.png', persistent: true, mode: 'tavern' });
     assert.equal(calls, 1); assert.deepEqual(globalSettings, before);
     assert.equal((await images.publicConfig()).mode, 'tavern');
+});
+
+test('native generation distinguishes an empty result from an unusable image address without retrying', async () => {
+    const results = ['', 'javascript:invalid', 'user/images/result.png'];
+    const images = new ImageService({ setTimeout, clearTimeout, fetch: assert.fail }, ledger(), 'native-results', () => ({}), async () => ({
+        SlashCommandParser: { commands: { sd: { namedArgumentList: [{ name: 'quiet' }], callback: async args => {
+            assert.deepEqual(args, { quiet: 'true' });
+            return results.shift();
+        } } } },
+    }));
+    await assert.rejects(images.generate({ prompt: 'portrait' }), /没有返回结果/);
+    await assert.rejects(images.generate({ prompt: 'portrait' }), /无法读取的图片地址/);
+    assert.equal((await images.generate({ prompt: 'portrait' })).url, '/user/images/result.png');
+    assert.deepEqual(results, []);
 });
 
 test('connections retain separate keys without the removed legacy import', async () => {
