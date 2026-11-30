@@ -539,10 +539,7 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .wechat-photo-bubble .im-photo { width: 208px; max-width: 100%; height: auto; max-height: 270px; object-fit: contain; border-radius: 13px; }
 .wechat-chat .bubble.wechat-photo-description-bubble, .wechat-chat .bubble.own.wechat-photo-description-bubble { padding: 0; background: transparent; color: var(--ink); border: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 5px #0000000a; }
 .wechat-chat .bubble.wechat-photo-description-bubble::before { display: none; }
-.im-photo-description { display: flex; flex-direction: column; gap: 16px; width: 240px; max-width: 100%; min-width: 0; min-height: 240px; padding: 17px 18px; border: 1px solid #ffffff40; border-radius: 12px; background: radial-gradient(ellipse at 5% 0%, #ffffff38, transparent 65%), linear-gradient(145deg, color-mix(in srgb, var(--card) 75%, #bdc7b9), color-mix(in srgb, var(--card) 68%, #a3b7b6)); color: var(--ink); text-align: left; }
-.im-photo-description-heading { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.im-photo-description-heading > svg { width: 14px; height: 14px; flex: none; stroke-width: 1.5; }
-.im-photo-description-copy { flex: 1; align-content: center; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; font-weight: 400; line-height: 1.85; letter-spacing: .1px; }
+.im-photo-description { display: block; width: 240px; max-width: 100%; min-width: 0; padding: 12px 15px; border: 1px solid #ffffff40; border-radius: 12px; background: radial-gradient(ellipse at 5% 0%, #ffffff38, transparent 65%), linear-gradient(145deg, color-mix(in srgb, var(--card) 75%, #bdc7b9), color-mix(in srgb, var(--card) 68%, #a3b7b6)); color: var(--ink); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; font-weight: 400; line-height: 1.85; letter-spacing: .1px; }
 .contact-manage-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .contact-manage-row > .list-row { flex: 1; min-width: 0; border-bottom: 0; }
 .contact-manage-row > .icon-button { flex: none; width: 38px; height: 44px; color: var(--muted); }
@@ -1413,11 +1410,13 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .attachment-photo-preview[hidden] { display: none; }
 .attachment-photo-preview img { width: 64px; height: 64px; object-fit: cover; border-radius: 7px; }
 .attachment-photo-preview small { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
-.attachment-album-picker { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 11px; }
-.attachment-album-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; max-height: 240px; overflow: auto; margin-top: 8px; }
-.attachment-album-photo { min-width: 0; padding: 0; text-align: left; }
-.attachment-album-photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; }
-.attachment-album-photo small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; padding-block: 4px; }
+.attachment-album-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; max-height: 43vh; overflow: auto; overscroll-behavior: contain; }
+.attachment-album-photo { position: relative; min-width: 0; padding: 0; }
+.attachment-album-photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; }
+.attachment-album-check { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid white; border-radius: 50%; background: #0005; color: #fff; }
+.attachment-album-check svg { width: 14px; height: 14px; visibility: hidden; }
+.attachment-album-photo[aria-pressed=true] .attachment-album-check { background: #07c160; }
+.attachment-album-photo[aria-pressed=true] .attachment-album-check svg { visibility: visible; }
 .photo-prompt-preview { min-width: 0; padding: 10px; border-radius: 10px; background: var(--surface); }
 .photo-prompt-preview summary { cursor: pointer; font-size: 11px; color: var(--muted); }
 .photo-prompt-preview p { margin-top: 8px; user-select: text; }

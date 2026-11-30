@@ -13,7 +13,7 @@ const { portablePhone, portableSettings } = require('./portable.cjs');
 const { Photos, photoSource, photoSources } = require('./photos.cjs');
 const { ImageService, namedReferences } = require('./image-service.cjs');
 const { CardStyles, STYLE_KEYS, styleValues, boundStyle } = require('./card-style.cjs');
-const { PLATFORMS, platformId, safeUrl, xHandle, xSideStory } = require('./media.cjs');
+const { PLATFORMS, platformId, safeUrl, stickerUrl, xHandle, xSideStory } = require('./media.cjs');
 const { profileValues, saveProfile, cleanCredentials, generationConnection } = require('./api-profiles.cjs');
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
@@ -436,6 +436,14 @@ function mountPhone(frame, host, context, getContext) {
             const originals = replace ? (await ledger.query(session.scope, { thread: thread.id, limit: 8, accept: row => active(row, session.trail) && (row.bubbleGroup ? row.bubbleGroup === replace.bubbleGroup : row.id === replace.id) })).rows : [];
             if (originals.some(row => session.trail.byEvent.has(row.id))) throw new Error('该回复已交接到正文，不能重写旧事实。');
             const inputs = outputs.flatMap(({ text, payload, memory }) => {
+                if (mode !== 'post' && Array.isArray(payload?.components)) {
+                    payload = { ...payload, components: payload.components.map(part => {
+                        if (part?.type !== 'sticker') return part;
+                        const name = part.fields?.name || part.text;
+                        const src = stickerUrl(name, part.fields?.src || safeUrl(part.text), session.settings.customStickers);
+                        return src ? { ...part, fields: { ...part.fields, src } } : part;
+                    }) };
+                }
                 const id = newId();
                 const sync = mode === 'post' && typeof inject === 'boolean' ? { sync: inject } : {};
                 const comments = mode === 'post' ? payload?.comments || [] : [];
@@ -1000,14 +1008,8 @@ function mountPhone(frame, host, context, getContext) {
             if (name === 'send' || name === 'call') {
                 if (!clip(data.text)) throw new Error(name === 'call' ? '请说明实际发生的通话内容' : '请先输入一条消息');
                 const id = newId(); const payload = data.payload ? structuredClone(data.payload) : undefined;
-                for (const [index, part] of (payload?.components || []).entries()) if (part.type === 'photo' && part.fields?.photoId) {
-                    const attached = await photos.attach(scope, part.fields.photoId, id, index);
-                    part.fields.photoId = attached.id;
-                    delete part.fields.src; delete part.fields.url;
-                    const persistentSource = photoSource(attached.url);
-                    if (persistentSource && !/^(?:blob:|data:)/.test(persistentSource)) part.fields.src = persistentSource;
-                }
-                await insert(session, [{ kind: name === 'send' ? 'message' : 'call', speakerId: PLAYER, participants: thread.members, thread: thread.id, text: data.text, quote: data.quote, payload, extra: { id } }]);
+                const attachments = await photos.prepareAttachments(scope, id, payload?.components);
+                await insert(session, [{ kind: name === 'send' ? 'message' : 'call', speakerId: PLAYER, participants: thread.members, thread: thread.id, text: data.text, quote: data.quote, payload, extra: { id } }], [], attachments);
                 phone.clearDraft();
                 return refresh();
             }

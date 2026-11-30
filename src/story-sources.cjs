@@ -56,7 +56,7 @@ function loreContent(entry, type, { post, sticker, coversChat, coversSocial }) {
     if (post && (type === 'im' || type === 'stickers')) return '';
     if (type === 'stickers') {
         const inventory = entry.content.match(/可选名称\s*[:：]\s*([^\n]+)/)?.[1];
-        return sticker && inventory ? `只可使用库存中已有的表情名称：${inventory.replace(/https?:\/\/[^\s、]+/gi, '')}` : '';
+        return sticker && inventory ? `世界书库存中的可用表情名称：${inventory.replace(/https?:\/\/[^\s、]+/gi, '')}` : '';
     }
     if (type === 'im') {
         if (coversChat) return '';

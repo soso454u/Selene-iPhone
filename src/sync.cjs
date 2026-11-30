@@ -1,6 +1,6 @@
 const { before, active, clip, digest, dialogue, handoffs, lineage, makeEvent, parseStory, serializeHandoff, storyPictureText, threadKey } = require('./domain.cjs');
 const { cacheMemoryBlocks } = require('./story-sources.cjs');
-const { STICKERS, xSideStory } = require('./media.cjs');
+const { stickerUrl, xSideStory } = require('./media.cjs');
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { conversationDeleted } = require('./conversations.cjs');
 
@@ -15,7 +15,7 @@ function messageEchoKey(row, settings) {
         if (part.type === 'sticker') {
             const name = echoText(fields.name || part.text);
             fields.name = name;
-            fields.src = fields.src || settings.customStickers?.find(row => row.name === name)?.url || STICKERS[name] || '';
+            fields.src = stickerUrl(name, fields.src, settings.customStickers);
             return { type: part.type, text: name, fields: Object.entries(fields).sort(([a], [b]) => a.localeCompare(b)) };
         }
         return { type: part.type, text: echoText(part.text), fields: Object.entries(fields).sort(([a], [b]) => a.localeCompare(b)) };

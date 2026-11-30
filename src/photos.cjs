@@ -66,15 +66,23 @@ class Photos {
             return displayText ? { ...part, displayText } : part;
         }) } } : row);
     }
-    async attach(scope, photoId, sourceId, index) {
-        const rows = await this.list(scope); const original = rows.find(row => row.id === photoId && row.inAlbum !== false);
-        if (!original) throw new Error('所选相册图片已不存在，请重新选择。');
-        if (rows.length >= 200) throw new Error('相册存储空间不足，请先移除不需要的图片。');
-        // Keep an independent source record sharing the Blob; deleting the album entry
-        // must not invalidate an image that has already been sent in chat.
-        const copy = { ...original, id: newId(), ownerId: PLAYER, sourceId, index, inAlbum: false, stamp: Date.now() };
-        await this.ledger.saveMeta(`photos:${scope}`, [copy, ...rows]);
-        return copy;
+    async prepareAttachments(scope, sourceId, components = []) {
+        const selections = [...components.entries()].filter(([, part]) => part.type === 'photo' && part.fields?.photoId);
+        if (!selections.length) return [];
+        const rows = await this.list(scope);
+        if (rows.length + selections.length > 200) throw new Error('相册存储空间不足，请减少发送张数或移除不需要的图片。');
+        const attachments = selections.map(([index, part]) => {
+            const original = rows.find(row => row.id === part.fields.photoId && row.inAlbum !== false);
+            if (!original) throw new Error('所选相册图片已不存在，请重新选择。');
+            // Reuse the stored image data but give the sent copy a separate reference.
+            const copy = { ...original, id: newId(), ownerId: PLAYER, sourceId, index, inAlbum: false, stamp: Date.now() };
+            const url = photoSource(copy.url);
+            part.fields.photoId = copy.id;
+            delete part.fields.src; delete part.fields.url;
+            if (url && !/^(?:blob:|data:)/.test(url)) part.fields.src = url;
+            return copy;
+        });
+        return [{ key: 'photos:' + scope, value: [...attachments, ...rows] }];
     }
     display(asset, blob) {
         if (!this.objects.has(asset)) this.objects.set(asset, { blob, url: this.host.URL.createObjectURL(blob) });

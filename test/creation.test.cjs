@@ -558,8 +558,15 @@ test('source prompt supplements preserve original media and match each unchanged
 test('sending an album image retains an independent persistent source after removing its album entry', async () => {
     const store = ledger(); const photos = new Photos(store, { URL: { createObjectURL: () => 'blob:album', revokeObjectURL() {} } });
     const album = await photos.save('chat', { ownerId: PLAYER, blob: new Blob(['image'], { type: 'image/png' }), description: '花束', prompt: 'flowers', inAlbum: true });
-    const attached = await photos.attach('chat', album.id, 'sent-message', 1);
-    assert.notEqual(attached.id, album.id); assert.equal(attached.asset, album.asset); assert.equal(attached.inAlbum, false);
+    const part = photoId => ({ type: 'photo', fields: { photoId } });
+    await assert.rejects(photos.prepareAttachments('chat', 'failed-send', [part(album.id), part('missing')]), /已不存在/);
+    assert.equal((await photos.list('chat')).length, 1);
+    const components = [{ type: 'file', fields: {} }, part(album.id)];
+    const metadata = await photos.prepareAttachments('chat', 'sent-message', components);
+    await store.write([], metadata);
+    const [attached] = await photos.list('chat');
+    assert.notEqual(attached.id, album.id); assert.equal(components[1].fields.photoId, attached.id);
+    assert.equal(attached.asset, album.asset); assert.equal(attached.inAlbum, false);
     await photos.remove('chat', album.id);
     const reload = new Photos(store, { URL: { createObjectURL: () => 'blob:reloaded', revokeObjectURL() {} } });
     const saved = await reload.resolve(await reload.list('chat'));

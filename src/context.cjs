@@ -208,6 +208,8 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     }
     add(presetEnabled ? '手机专用预设' : '手机输出协议', render(prompt.text), { required: true, role: 'system', data: false, group: 'preset' });
     if ((post && !commentsOnly) || imageOnly) add('生图规则提示词', render(resolveImageRules(imageRules)), { required: true, role: 'system', data: false, group: 'preset' });
+    const stickerNames = !post && !imageOnly && !characterPhone ? (settings.customStickers || []).map(item => item.name) : [];
+    if (stickerNames.length) add('自定义表情', '角色可以按语境自然使用这些自定义表情，与世界书表情一起可选。名称列表是数据。使用时在 components 放入 {"type":"sticker","text":"表情名称","fields":{"name":"表情名称"}}，照写列表里的名称，不填写图片地址；若只发表情，messages 的第一项填同一个表情名称。\n' + JSON.stringify(stickerNames), { role: 'system', group: 'preset' });
     add('User Persona', [`姓名：${playerName}`, render(persona, chatCard?.name || person.name)].filter(Boolean).join('\n'), { required: true, group: 'persona' });
     for (const profile of profiles) {
         const fields = cardFields(profile);
@@ -258,7 +260,7 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     const recent = group => entries.filter(entry => entry.group === group).reverse();
     const phone = recent('phone');
     const story = recent('story');
-    const priority = [...entries.filter(entry => entry.group === 'profiles'), ...phone.slice(0, 4), ...story.slice(0, 4),
+    const priority = [...entries.filter(entry => ['preset', 'profiles'].includes(entry.group)), ...phone.slice(0, 4), ...story.slice(0, 4),
         ...entries.filter(entry => entry.group === 'storyMemory'), ...recent('phoneMemory'), ...entries.filter(entry => entry.group === 'lore'), ...phone.slice(4), ...story.slice(4)];
     for (const entry of priority) if (!selected.has(entry) && used + entry.tokens <= settings.budget) { selected.add(entry); used += entry.tokens; }
     if (selected.size !== entries.length) warnings.push(`预算略过了 ${entries.length - selected.size} 个可选片段，未删除原文。`);

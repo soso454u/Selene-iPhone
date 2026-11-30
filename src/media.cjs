@@ -6,6 +6,11 @@ const platformId = value => ['Twitter', '推特', 'twitter', 'X'].includes(value
 const xSideStory = row => row?.thread === 'x' && row.payload?.sideStory === true;
 const xHandle = value => typeof value === 'string' && /^@[A-Za-z0-9_]{1,15}$/.test(value) ? value : '';
 const safeUrl = value => { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
+function stickerUrl(name, src, customStickers) {
+    const key = typeof name === 'string' ? name.trim() : '';
+    return safeUrl(src) || safeUrl(customStickers?.find(item => item.name === key)?.url) || (Object.hasOwn(STICKERS, key) ? STICKERS[key] : '');
+}
+
 function mediaData(body, attrs, entities) {
     const text = value => entities(String(value ?? '').replace(/<[^>]*>/g, '')).trim();
     const components = [...body.matchAll(/<(trans|reply|photo|video|voice|sticker|loc|red|pay|call|file|link|sys)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/gi)].map(match => ({ type: match[1].toLowerCase(), fields: attrs(match[2]), text: text(match[3]) }));
@@ -36,4 +41,4 @@ function notificationRows(rows, prefs, player) {
     return rows.filter(row => row.speakerId !== player && row.stamp > cleared && !prefs?.muted?.includes(row.thread));
 }
 
-module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, mediaData, socialData, reactions, notificationRows };
+module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerUrl, mediaData, socialData, reactions, notificationRows };

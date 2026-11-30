@@ -5,7 +5,7 @@ const css = require('./style.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
-const { STICKERS, PLATFORMS, safeUrl, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
+const { STICKERS, PLATFORMS, safeUrl, stickerUrl, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
@@ -909,12 +909,19 @@ class Phone {
         const save = this.button('保存', async () => {
             if (!name.value.trim()) { error.textContent = '请填写网名'; return; }
             save.disabled = true;
-            if (await this.action('setSocialNickname', { person: target.value, nickname: name.value })) this.closeDialog();
+            if (await this.action('setSocialNickname', { person: target.value, nickname: name.value })) {
+                if (layer) layer.remove();
+                else if (this.pop === dialog) this.closeDialog();
+            }
             else { save.disabled = false; error.textContent = '网名未保存，请检查填写内容'; }
         }, 'wechat-primary');
         target.onchange = () => { name.value = socialNickname(state.people.find(item => item.id === target.value), this.settings); };
-        this.dialog('社交网名', this.el('div', 'form', this.el('label', 'field', '对应人物', target), this.el('label', 'field', '网名', name),
-            this.small('用于社交动态与评论；正文中的这个网名会对应到所选人物。以前保存的网名仍可识别。'), error, save));
+        const body = this.el('div', 'form', this.el('label', 'field', '对应人物', target), this.el('label', 'field', '网名', name),
+            this.small('用于社交动态与评论；正文中的这个网名会对应到所选人物。以前保存的网名仍可识别。'), error, save);
+        const details = this.pop?.querySelector('.chat-detail-body')?.parentElement;
+        const layer = details ? this.noteSheet('社交网名', body, details) : null;
+        if (!layer) this.dialog('社交网名', body);
+        const dialog = this.pop;
     }
 
     groupNameEditor(state, controls, speaker) {
@@ -1025,7 +1032,7 @@ class Phone {
         const extras = this.el('div', 'wechat-extras'); extras.hidden = !this.chatExtras;
         const features = [
             ['music', '分享音乐', () => this.shareCurrentMusic(speaker.value)],
-            ['photo', '照片', () => this.attachmentEditor('photo', speaker.value)],
+            ['photo', '照片', () => this.photoAlbumPicker(speaker.value)],
             ['camera', '拍摄', () => this.attachmentEditor('photo', speaker.value, '拍摄画面')],
             ['video', '视频通话', () => this.recordCall()],
             ['location', '位置', () => this.locationEditor(speaker.value)],
@@ -1225,7 +1232,9 @@ class Phone {
             caption.textContent = tab === 'custom' ? '添加的单个表情' : tab === 'emoji' ? '常用表情' : '表情包';
             const query = search.value.trim().toLowerCase();
             const add = this.button('', () => this.addSticker(), 'sticker-add', '添加表情'); add.append(this.icon('add'));
-            const rows = tab === 'custom' ? this.settings.customStickers || [] : [...Object.entries(STICKERS).map(([name, url]) => ({ name, url })), ...(this.settings.customStickers || [])];
+            const custom = this.settings.customStickers || [];
+            const pack = { ...STICKERS, ...Object.fromEntries(custom.map(({ name, url }) => [name, url])) };
+            const rows = tab === 'custom' ? custom : Object.entries(pack).map(([name, url]) => ({ name, url }));
             const entries = tab === 'emoji' ? ['😀', '😁', '😂', '🥹', '🥰', '😍', '😘', '😋', '😎', '🥳', '😭', '😤', '😴', '🤔', '🙈', '👀', '👍', '👏', '🙏', '🤝', '❤️', '💔', '🌹', '🎉'].map(emoji => this.button(emoji, () => {
                 const key = this.voiceMode ? 'voiceDraft' : 'draft';
                 this[key] = (this[key] || '') + emoji; this.render(this.state);
@@ -1274,16 +1283,44 @@ class Phone {
         this.dialog('分享音乐', this.el('div', 'form', this.messageComponent(part), this.small('只分享这首歌的名称、歌手和封面，不重新搜索。'), send));
     }
 
-    photoAlbumPicker(selectPhoto) {
-        const panel = this.el('section', 'attachment-album-picker');
+    photoAlbumPicker(actor) {
         const rows = (this.state?.albumRows || []).filter(photo => photo.inAlbum !== false && photo.url);
-        panel.append(this.el('div', 'attachment-item-head', this.el('strong', '', '从相册选择'), this.button('收起', () => panel.remove(), 'link')),
-            rows.length ? this.el('div', 'attachment-album-grid', ...rows.map(photo => {
-                const button = this.button('', () => { selectPhoto(photo); panel.remove(); }, 'attachment-album-photo', photo.description || photo.title || '相册照片');
-                const image = this.el('img'); image.src = photo.url; image.alt = photo.description || photo.title || '相册照片'; image.loading = 'lazy';
-                button.append(image, this.el('small', '', photo.title || photo.description || '照片')); return button;
-            })) : this.small('当前相册还没有图片，可先在相册添加或生成图片。'));
-        return panel;
+        const selected = new Map();
+        const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert'); error.hidden = true;
+        const send = this.button('发送', async () => {
+            send.disabled = true;
+            for (const button of grid.children) button.disabled = true;
+            const components = [...selected.values()].map(photo => ({
+                type: 'photo', text: photo.description || '', fields: { photoId: photo.id, ...(photo.prompt ? { prompt: photo.prompt } : {}) },
+            }));
+            const text = components.map(part => '照片：' + (part.text || '图片')).join('\n');
+            if (await this.action('send', { actor, text, payload: { components } })) {
+                if (this.pop === dialog) this.closeDialog();
+            } else {
+                error.textContent = '照片未发送，请重试。'; error.hidden = false;
+                send.disabled = false;
+                for (const button of grid.children) button.disabled = false;
+            }
+        }, 'wechat-primary');
+        send.disabled = true;
+        const grid = this.el('div', 'attachment-album-grid', ...rows.map(photo => {
+            const label = photo.description || photo.title || '相册照片';
+            const button = this.button('', () => {
+                if (selected.has(photo.id)) selected.delete(photo.id);
+                else if (selected.size < 9) selected.set(photo.id, photo);
+                else { error.textContent = '最多选择 9 张照片。'; error.hidden = false; return; }
+                button.setAttribute('aria-pressed', String(selected.has(photo.id)));
+                send.disabled = !selected.size;
+                send.textContent = selected.size ? '发送（' + selected.size + '）' : '发送';
+                error.hidden = true;
+            }, 'attachment-album-photo', label);
+            button.setAttribute('aria-pressed', 'false');
+            const image = this.el('img'); image.src = photo.url; image.alt = ''; image.loading = 'lazy';
+            button.append(image, this.el('span', 'attachment-album-check', this.icon('check')));
+            return button;
+        }));
+        this.dialog('照片', this.el('div', 'form', rows.length ? grid : this.small('相册里还没有图片，可先在「相册」里添加。'), error, rows.length ? send : null));
+        const dialog = this.pop;
     }
 
     attachmentEditor(type, actor, caption) {
@@ -1325,9 +1362,7 @@ class Phone {
                 node.prepend(this.el('div', 'attachment-item-head', this.el('strong', '', `照片 ${entries.length + 1}`), this.button('移除', () => {
                     entries.splice(entries.indexOf(entry), 1); node.remove(); update();
                 }, 'link')));
-                node.append(prompt, preview, this.el('div', 'attachment-photo-tools', ai, generate, this.button('从相册选择', () => {
-                    node.querySelector('.attachment-album-picker')?.remove(); node.append(this.photoAlbumPicker(choose));
-                }, 'outline')));
+                node.append(prompt, preview, this.el('div', 'attachment-photo-tools', ai, generate));
                 url.addEventListener('input', () => { entry.photo = null; preview.hidden = true; });
             }
             entries.push(entry); items.append(node); update();
@@ -1337,7 +1372,7 @@ class Phone {
         const send = this.button('发送', async () => {
             const parts = entries.map(({ text, url, prompt, photo }) => ({ type, text: text.value.trim() || (photo ? photo.description : '') || prompt?.value.trim() || '', fields: { ...(photo ? { photoId: photo.id } : safeUrl(url?.value) ? { src: safeUrl(url.value) } : {}), ...(prompt?.value.trim() ? { prompt: prompt.value.trim() } : {}) } }));
             if (!parts.length || entries.some(({ text, url, prompt, photo }) => !text.value.trim() && !url?.value.trim() && !photo && !prompt?.value.trim() || !photo && url?.value.trim() && !safeUrl(url.value))) {
-                error.textContent = '每张照片请填写画面说明、英文提示词或有效的图片地址，也可从相册选择。'; return;
+                error.textContent = '请填写说明、英文提示词或有效的图片地址。'; return;
             }
             send.disabled = true;
             if (await this.action('send', { actor, text: parts.map(part => `${name}：${part.text || '图片'}`).join('\n'), payload: { components: parts } })) this.closeDialog();
@@ -1370,7 +1405,7 @@ class Phone {
         if (part.type === 'loc') return this.el('span', 'wechat-location-card', this.el('strong', '', fields.place || '位置分享'), this.el('small', '', part.text || ''), this.locationMap());
         if (part.type === 'sticker') {
             const name = fields.name || part.text;
-            const url = STICKERS[name] || safeUrl(fields.src || part.text);
+            const url = stickerUrl(name, fields.src || safeUrl(part.text), this.settings.customStickers);
             if (url) { const image = this.el('img', 'im-sticker'); image.src = url; image.alt = name || '表情'; image.loading = 'lazy'; return image; }
         }
         if (['photo', 's-image'].includes(part.type)) {
@@ -1382,7 +1417,7 @@ class Phone {
                 image.onclick = event => { event.stopPropagation(); this.photoViewer({ ...photoContext, url, description, prompt: fields.prompt, title: '聊天图片' }); };
                 return image;
             }
-            const copy = this.el('span', 'im-photo-description', this.el('span', 'im-photo-description-heading', this.icon('photo')), this.el('span', 'im-photo-description-copy', description || '暂无画面说明'));
+            const copy = this.el('span', 'im-photo-description', description || '暂无画面说明');
             copy.onclick = event => { event.stopPropagation(); this.photoViewer({ ...photoContext, description, prompt: fields.prompt, title: '图片说明' }); };
             return copy;
         }
@@ -1480,16 +1515,15 @@ class Phone {
         else this.dialog('分享至', body);
     }
 
-    noteSheet(title, body) {
+    noteSheet(title, body, page = this.pop?.querySelector('.note-detail, .social-detail')) {
         this.dismissComment?.();
-        const note = this.pop?.querySelector('.note-detail, .social-detail');
-        if (!note) return null;
-        note.querySelector('.note-inline-layer')?.remove();
+        if (!page) return null;
+        page.querySelector('.note-inline-layer')?.remove();
         const layer = this.el('div', 'note-inline-layer');
         const panel = this.el('div', 'note-inline-sheet', this.el('div', 'dialog-head', this.el('h3', '', title), this.button('×', () => layer.remove(), 'dismiss', '关闭输入面板')), body);
         layer.append(panel); layer.onclick = event => { if (event.target === layer) layer.remove(); };
         layer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); layer.remove(); } });
-        note.append(layer); panel.querySelector('textarea,input,select,button')?.focus({ preventScroll: true }); return layer;
+        page.append(layer); panel.querySelector('textarea,input,select,button')?.focus({ preventScroll: true }); return layer;
     }
 
     bindCommentDismiss(panel, close) {
