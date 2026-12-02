@@ -7,7 +7,8 @@ const { Resources } = require('../src/resources.cjs');
 const { ImageService } = require('../src/image-service.cjs');
 const { Photos } = require('../src/photos.cjs');
 const { PLAYER } = require('../src/domain.cjs');
-const { phoneSettings } = require('../src/context.cjs');
+const { phoneSettings: normalizeSettings } = require('../src/context.cjs');
+const phoneSettings = input => normalizeSettings({ storyTags: '', ...input });
 const ledger = () => { const values = new Map(); return { values, readMeta: async key => values.get(key), saveMeta: async (key, value) => values.set(key, structuredClone(value)), write: async (_, rows) => rows.forEach(row => values.set(row.key, structuredClone(row.value))) }; };
 
 test('a generated player comment is removed without discarding valid posts or other comments', () => {

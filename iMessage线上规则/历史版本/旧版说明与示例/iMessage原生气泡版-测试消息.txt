@@ -1,0 +1,66 @@
+<im sender="user" name="我" time="12:10">清水剧情</im>
+<im sender="user" name="我" time="12:10">只是因为有这俩条目</im>
+<im sender="user" name="我" time="12:10">好不容易上个酒馆</im>
+<im sender="user" name="我" time="12:11">退役了</im>
+<im sender="user" name="我" time="12:11">继续打游戏</im>
+<date>今天 12:12</date>
+<im sender="char" name="袁湘琴" time="12:12">好好笑</im>
+<im sender="char" name="袁湘琴" time="12:12">是不是好吃</im>
+<im sender="char" name="袁湘琴" time="12:12">我也喜欢</im>
+
+会话视角示例：
+<chat owner="char" peer="npc" name="唐歆">
+<date>今天 09:41</date>
+<im sender="npc" name="唐歆" time="09:41">宝 我订到窗边了 十二点半</im>
+<im sender="npc" name="唐歆" time="09:41">他们家可颂只卖到一点 不准迟到</im>
+<date>今天 10:16</date>
+<im sender="char" name="袁湘琴" time="10:16">收到 我十一点出门</im>
+<im sender="char" name="袁湘琴" time="10:16">给我留一个可颂 我要杏仁的</im>
+<im sender="npc" name="唐歆" time="10:17"><trans zh="我会等你。">I'll wait for you.</trans></im>
+<im sender="char" name="袁湘琴" time="10:18"><voice sec="6">好，到了给你发消息。</voice></im>
+<im sender="npc" name="唐歆" time="10:19"><reply quote="收到 我十一点出门" from="char">那我先过去。</reply></im>
+</chat>
+
+两侧引用示例：
+<chat owner="user" peer="char" name="袁湘琴">
+<date>今天 13:10</date>
+<im sender="user" name="我" time="13:10"><reply quote="发给我一下内容" from="char">我看看引用啥样</reply></im>
+<im sender="char" name="袁湘琴" time="13:11"><reply quote="我看看引用啥样" from="user">这次引用在两边了。</reply></im>
+</chat>
+
+真实壁纸对照示例：
+<chat owner="user" peer="char" name="青青">
+<date>今天 13:10</date>
+<im sender="char" name="青青" time="13:10">收到的气泡会透出后面的背景。</im>
+<im sender="user" name="我" time="13:10">想吃个螺蛳粉</im>
+<im sender="char" name="青青" time="13:11"><reply quote="想吃个螺蛳粉" from="user">未来 one 有家旁果坊的螺蛳粉挺好吃的</reply></im>
+<im sender="user" name="我" time="13:12"><reply quote="新桥那边有家炒螺蛳粉好吃" from="char">还有炒螺蛳粉</reply></im>
+<im sender="char" name="青青" time="13:13">对啊，之前吃了好几次。</im>
+</chat>
+
+旧格式组件兼容：
+<date>5月9日 周六 13:06</date>
+<im sender="char" name="陆雾" time="13:06">有的，真的有的，我有个朋友就之前互勉，遇到了很多事多的人。</im>
+<im sender="char" name="陆雾" time="13:06">所以说，这行无门槛。</im>
+<im sender="char" name="陆雾" time="13:06">我不理解这样的成片怎么还收人家钱。</im>
+<im sender="user" name="明玉" time="13:07">是的，主要喜马拉雅可以听书。</im>
+<im sender="user" name="明玉" time="13:07">困了</im>
+<im sender="user" name="明玉" time="13:07">我要眯会</im>
+<im sender="user" name="明玉" time="13:07">我现在上班</im>
+<im sender="user" name="明玉" time="13:07">两眼一睁就上班</im>
+<im sender="user" name="明玉" time="13:07">下班两眼一闭就睡觉</im>
+<im sender="char" name="陆雾" time="13:08"><reply quote="刚到机场。" from="user">你不是说不来了吗</reply></im>
+<im sender="user" name="明玉" time="13:09"><reply quote="我天天研究有没有其他不上班挣钱的方法，还没研究出来" from="char">这条消息太远了，引用一句就能知道在回复什么。</reply></im>
+<im sender="char" name="陆雾" time="13:10"><voice sec="6">到了告诉我，我去接你。</voice></im>
+<im sender="char" name="陆雾" time="13:11"><sticker>占有欲犯了</sticker></im>
+<im sender="user" name="明玉" time="13:12"><sticker>想听甜言蜜语</sticker></im>
+<im sender="char" name="陆雾" time="13:13"><sticker>想我了宝宝？</sticker></im>
+<im sender="user" name="明玉" time="13:14"><sticker>亲亲</sticker></im>
+<sys time="13:15">陆雾拍了拍明玉</sys>
+
+<date>5月9日 周六 13:06</date>
+<im sender="char" name="陆雾" time="13:06"><trans zh="我刚到机场。">I've just arrived at the airport.</trans></im>
+<im sender="char" name="陆雾" time="13:06"><trans zh="在出口等我。">Wait for me at the exit.</trans></im>
+<im sender="user" name="明玉" time="13:07"><trans zh="好的，我在路上了。">Okay, I'm on my way.</trans></im>
+<im sender="npc" name="店员" time="13:08"><trans zh="请稍等。">少々お待ちください。</trans></im>
+<im sender="char" name="陆雾" time="13:09">普通中文消息不加翻译按钮。</im>

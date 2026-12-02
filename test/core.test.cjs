@@ -3,7 +3,8 @@ const { test } = require('node:test');
 const { PLAYER, active, before, eventStatus, handoffs, lineage, makeEvent, parseStory } = require('../src/domain.cjs');
 const { Sync, reconcileStories, pendingSyncEvents, postSyncEnabled } = require('../src/sync.cjs');
 const { conversationMemory } = require('../src/storage.cjs');
-const { DEFAULTS, basePeople, buildContext, phoneSettings } = require('../src/context.cjs');
+const { DEFAULTS, basePeople, buildContext, phoneSettings: normalizeSettings } = require('../src/context.cjs');
+const phoneSettings = input => normalizeSettings({ storyTags: '', ...input });
 const { DEFAULT_PRESET, LEGACY_DEFAULT_PRESET, PRESET_LIMIT, validatePreset } = require('../src/phone-preset.cjs');
 const { Transport, connection, parseReply } = require('../src/api.cjs');
 
@@ -11,7 +12,7 @@ const actor = { id: 'card:gu.png', name: '顾砚卿', current: true };
 const player = { id: PLAYER, name: '林遥' };
 const witness = { id: 'card:yue.png', name: '宋悦' };
 const people = [player, actor];
-const setting = { ...DEFAULTS, lore: false, dynamic: false };
+const setting = { ...DEFAULTS, storyTags: '', lore: false, dynamic: false };
 const user = mes => ({ name: player.name, is_user: true, mes });
 const reply = mes => ({ name: actor.name, is_user: false, mes });
 const message = (scope, chat, extra = {}) => makeEvent(scope, lineage(chat), { speakerId: actor.id, participants: [PLAYER, actor.id], text: '等我回来再谈。', ...extra }, [...people, witness]);
@@ -267,7 +268,7 @@ test('worldbook uses observed plus direct matches without native scanning or inc
     ];
     const loadLore = async () => ({ getSortedEntries: async () => entries, checkWorldInfo: assert.fail });
     const trail = lineage(chat);
-    const input = { context, scope: 'a', chat, trail, settings: { ...DEFAULTS, preset: '仅使用手机自定义规则' }, person: actor, people, members: [PLAYER, actor.id],
+    const input = { context, scope: 'a', chat, trail, settings: { ...DEFAULTS, storyTags: '', preset: '仅使用手机自定义规则' }, person: actor, people, members: [PLAYER, actor.id],
         memory: { states: [], older: [], recent: [] }, loreSnapshot: { scope: 'a', anchor: before(trail), entries: [entries[5]] }, loadLore, valid: () => true };
     const replyPack = await buildContext({ ...input, action: 'reply' });
     assert.ok(replyPack.books.includes('Persona：玩家书'));

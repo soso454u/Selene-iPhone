@@ -1,0 +1,27 @@
+<social platform="朋友圈" name="陆雾" time="5月9日 13:06">
+<s-text>终于落地。
+有人说要来接我。</s-text>
+<s-gallery><s-image>航站楼的玻璃窗，窗外停着飞机，远处天空阴沉。</s-image></s-gallery>
+<s-location>上海浦东国际机场</s-location>
+<s-likes>明玉、周远</s-likes>
+<s-comments count="2"><s-comment name="明玉">在出口等我。</s-comment><s-comment name="陆雾" reply="明玉">好，不乱跑。</s-comment></s-comments>
+</social>
+
+<social platform="小红书" name="明玉" time="5月9日 16:20">
+<s-gallery><s-image>木桌上的一杯冰拿铁，窗边落着一束阳光。</s-image></s-gallery>
+<s-title>等人的下午，也可以过得很慢</s-title>
+<s-text>咖啡还没喝完，人就到了。
+下次换你等我。</s-text>
+<s-tags>#日常碎片 #咖啡</s-tags>
+<s-location>上海</s-location>
+<s-stats><s-count kind="点赞">128</s-count><s-count kind="收藏">16</s-count><s-count kind="评论">2</s-count></s-stats>
+<s-comments count="2"><s-comment name="南风">这句话怎么有点甜。</s-comment><s-comment name="明玉" reply="南风">咖啡是真的不甜。</s-comment></s-comments>
+</social>
+
+<social platform="抖音" name="陆雾" time="5月9日 18:30">
+<s-video>镜头从机场出口转向路边。明玉站在车旁挥手，随后镜头轻晃，视频结束。</s-video>
+<s-text>来接我的人，比飞机还准时。</s-text>
+<s-tags>#日常 #有人接机</s-tags>
+<s-stats><s-count kind="点赞">520</s-count><s-count kind="评论">2</s-count><s-count kind="收藏">8</s-count><s-count kind="分享">3</s-count></s-stats>
+<s-comments count="2"><s-comment name="周远">镜头晃什么，激动了？</s-comment><s-comment name="陆雾" reply="周远">手没拿稳。</s-comment></s-comments>
+</social>

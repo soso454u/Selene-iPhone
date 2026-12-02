@@ -1,0 +1,31 @@
+<im sender="char" name="陆雾" time="21:25">你在哪？</im>
+
+<im sender="user" name="明玉" time="21:26">刚到机场。</im>
+
+<im sender="char" name="陆雾" time="21:27"><voice sec="6">我在出口等你，到了告诉我。</voice></im>
+
+<sys time="21:35">陆雾撤回了一条消息</sys>
+
+<im sender="char" name="陆雾" time="21:40"><reply quote="你不是说不来了吗">我什么时候说不来了</reply></im>
+
+<im sender="user" name="明玉" time="21:41"><video>机场窗外一架飞机正在滑行，镜头轻微晃动。</video></im>
+
+<im sender="char" name="陆雾" time="21:42"><file name="行程单.pdf" size="2.4MB">PDF文档</file></im>
+
+<im sender="user" name="明玉" time="21:43"><link title="上海外滩某酒店" source="携程">江景房 · 距外滩步行约5分钟</link></im>
+
+<im sender="npc" name="同事" time="21:44"><file name="项目安排.docx">下周会议安排</file></im>
+
+<im sender="user" name="明玉" time="21:45"><reply quote="我在出口等你，到了告诉我。">看见你了，等我一下。</reply></im>
+
+<im sender="char" name="陆雾" time="21:46"><call type="视频" state="呼入">等待接听</call></im>
+
+<im sender="user" name="明玉" time="21:47"><photo>航站楼出口的指示牌，旁边停着一辆白色轿车。</photo></im>
+
+<im sender="char" name="陆雾" time="21:48"><loc place="上海浦东国际机场">T2航站楼</loc></im>
+
+<im sender="char" name="陆雾" time="21:49"><red state="未领取">拿着买点吃的</red></im>
+
+<im sender="user" name="明玉" time="21:50"><pay amount="520.00" state="待收款">还你</pay></im>
+
+<sys time="21:51">陆雾拍了拍明玉</sys>

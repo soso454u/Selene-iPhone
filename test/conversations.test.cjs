@@ -11,7 +11,7 @@ const { Photos, photoSources } = require('../src/photos.cjs');
 const { conversationMemory } = require('../src/storage.cjs');
 
 const people = [{ id: PLAYER, name: '小林' }, { id: 'card:actor', name: '小顾', current: true }, { id: 'screen:friend', name: '小宋' }];
-const settings = { ...DEFAULTS, lore: false, dynamic: false };
+const settings = { ...DEFAULTS, storyTags: '', lore: false, dynamic: false };
 const reply = mes => ({ name: '小顾', mes, is_user: false, send_date: '2026-11-20T10:00:00Z' });
 function fixture(rows = []) {
     const records = new Map(rows.map(row => [row.id, row])), meta = new Map();

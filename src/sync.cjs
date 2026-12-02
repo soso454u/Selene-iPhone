@@ -109,7 +109,7 @@ function payloadParts(payload) {
 
 function parserRevision(settings, people) {
     const identities = people.map(person => [person.id, person.name]).sort((left, right) => left[0].localeCompare(right[0]));
-    return digest(JSON.stringify([6, settings.socialAliases, settings.eventTag, settings.jsonTag, settings.imessage, settings.prose, identities]));
+    return digest(JSON.stringify([8, settings.excludeTags, settings.storyTags, settings.multiCharacterCard, settings.socialAliases, settings.eventTag, settings.jsonTag, settings.imessage, settings.prose, identities]));
 }
 
 async function reconcileStories({ ledger, scope, chat, trail, people, groups, settings, valid }) {

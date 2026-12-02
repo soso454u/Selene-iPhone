@@ -1,0 +1,236 @@
+[
+    {
+        "id": "06f60a6f-588c-497d-a209-a3eab0888205",
+        "scriptName": "1）IM丨文字",
+        "findRegex": "/<im(\\s+sender=\"(?:user|char|npc)\"\\s+name=\"[^\"]+\"\\s+time=\"(?:[01]\\d|2[0-3]):[0-5]\\d\"\\s*)>(?!\\s*<(?:voice|photo|call|loc|red|pay|sticker)\\b)([\\s\\S]*?)<\\/im>/gi",
+        "replaceString": "<im$1><bubble>$2</bubble></im>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "ec3f97d6-8177-49f3-8f50-b511c26fa464",
+        "scriptName": "2）IM丨voice",
+        "findRegex": "/<voice\\s+sec=\"((?:[1-9]|[1-5]\\d|60))\"\\s*>([\\s\\S]*?)<\\/voice>/gi",
+        "replaceString": "<style>details.im-voice>summary::-webkit-details-marker{display:none!important;}details.im-voice>summary::marker{content:\"\";font-size:0;}details.im-voice>summary{list-style:none!important;}details.im-voice>summary:focus-visible{outline:2px solid #0a84ff;outline-offset:4px;border-radius:21px;}</style><details class=\"im-voice\" style=\"margin:0;padding:0;width:fit-content;max-width:100%;align-self:var(--im-align,flex-start);text-align:left;\"><summary aria-label=\"展开或收起语音转写，$1秒\" style=\"position:relative;overflow:visible;isolation:isolate;width:fit-content;max-width:100%;border:1px solid var(--im-border,rgba(255,255,255,.14));border-radius:var(--im-radius,21px 21px 21px 7px);background:var(--im-bg,rgba(63,69,78,.68));-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 12px rgba(0,0,0,.10);color:var(--im-color,#fff);box-sizing:border-box;display:block;width:206px;max-width:100%;min-width:0;margin:0;margin-left:var(--im-margin-left,0);margin-right:var(--im-margin-right,auto);padding:11px 14px;cursor:pointer;list-style:none!important;\"><span style=\"position:relative;z-index:1;display:flex;align-items:center;gap:12px;\"><span aria-hidden=\"true\" style=\"display:flex;align-items:center;gap:3px;height:22px;opacity:.95;\"><span style=\"display:block;flex:0 0 3px;width:3px;height:6px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:11px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:17px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:13px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:20px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:10px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:15px;border-radius:99px;background:currentColor;\"></span><span style=\"display:block;flex:0 0 3px;width:3px;height:7px;border-radius:99px;background:currentColor;\"></span></span><span style=\"margin-left:auto;flex-shrink:0;font-size:14px;line-height:1;opacity:.92;\">$1″</span></span><svg class=\"im-tail\" xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"18\" viewBox=\"0 0 14 18\" aria-hidden=\"true\" focusable=\"false\" style=\"display:var(--tail-l,none);position:absolute;left:-7px;bottom:-1px;width:14px;height:18px;min-width:14px;max-width:14px;min-height:18px;max-height:18px;pointer-events:none;overflow:visible;\"><path d=\"M6 3C6 9 5.8 13 .7 16C0 16.4 .2 17.1 1 17.2C5 17.9 9.5 18 13 18C9.134 18 6 14.866 6 11Z\" style=\"fill:var(--im-tail,rgba(63,69,78,.68));\"></path></svg><svg class=\"im-tail\" xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"18\" viewBox=\"0 0 14 18\" aria-hidden=\"true\" focusable=\"false\" style=\"display:var(--tail-r,none);position:absolute;right:-7px;bottom:-1px;width:14px;height:18px;min-width:14px;max-width:14px;min-height:18px;max-height:18px;pointer-events:none;overflow:visible;\"><path d=\"M6 3C6 9 5.8 13 .7 16C0 16.4 .2 17.1 1 17.2C5 17.9 9.5 18 13 18C9.134 18 6 14.866 6 11Z\" transform=\"translate(14 0) scale(-1 1)\" style=\"fill:var(--im-tail,rgba(63,69,78,.68));\"></path></svg></summary><div class=\"im-transcript\" style=\"width:fit-content;max-width:min(290px,100%);margin-top:8px;margin-left:var(--im-margin-left,0);margin-right:var(--im-margin-right,auto);padding:10px 13px;border:1px solid rgba(255,255,255,.36);border-radius:14px;background:rgba(245,245,247,.88);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 3px 10px rgba(0,0,0,.07);color:#343438;font-size:14px;line-height:1.5;text-align:left;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;box-sizing:border-box;\">$2</div></details>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "6ba3a9d4-12cf-44f0-a002-478dc12dc46b",
+        "scriptName": "3）IM丨photo",
+        "findRegex": "/<photo>([\\s\\S]*?)<\\/photo>/gi",
+        "replaceString": "<div style=\"width:min(280px,100%);overflow:hidden;border:1px solid rgba(255,255,255,.22);border-radius:19px;background:rgba(45,50,58,.48);-webkit-backdrop-filter:blur(24px) saturate(155%);backdrop-filter:blur(24px) saturate(155%);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 8px 24px rgba(0,0,0,.14);box-sizing:border-box;\">\n<div style=\"height:118px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.03));color:rgba(255,255,255,.86);\">\n<svg width=\"38\" height=\"38\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\" stroke=\"currentColor\" stroke-width=\"1.6\"/><circle cx=\"9\" cy=\"10\" r=\"2\" stroke=\"currentColor\" stroke-width=\"1.6\"/><path d=\"M5.5 18l4.5-4.5 3.2 3.2 2.3-2.3 3 3.6\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>\n</div>\n<div style=\"padding:10px 12px;color:rgba(255,255,255,.93);font-size:13px;line-height:1.45;text-align:left;\">$1</div>\n</div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "3efe6ada-bd16-4780-ac2f-dc0253ab68da",
+        "scriptName": "4）IM丨call",
+        "findRegex": "/<call\\s+state=\"([^\"]+)\"\\s*>([\\s\\S]*?)<\\/call>/gi",
+        "replaceString": "<div style=\"position:relative;display:flex;align-items:center;gap:12px;min-width:220px;max-width:300px;padding:11px 14px;border:1px solid rgba(255,255,255,.22);border-radius:18px;background:rgba(53,58,67,.56);-webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 7px 22px rgba(0,0,0,.13);color:#fff;box-sizing:border-box;\">\n<div style=\"width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;background:rgba(52,199,89,.88);\">\n<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M7.4 3.8l2.1 4.1-1.7 1.7c1.3 2.6 3.4 4.7 6 6l1.7-1.7 4.1 2.1c.4.2.6.6.5 1-.4 2.2-2.2 3.8-4.4 3.8C8.8 20.8 3.2 15.2 3.2 8.3c0-2.2 1.6-4 3.8-4.4.1 0 .3 0 .4-.1z\" fill=\"#fff\"/></svg>\n</div>\n<div style=\"min-width:0;flex:1;text-align:left;\">\n<div style=\"font-size:15px;line-height:1.35;\">$2</div>\n<div style=\"margin-top:3px;color:rgba(255,255,255,.58);font-size:12px;\">$1</div>\n</div>\n</div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "e80796d3-053a-4e8f-990c-2293da40e846",
+        "scriptName": "5）IM丨loc",
+        "findRegex": "/<loc\\s+place=\"([^\"]+)\"\\s*>([\\s\\S]*?)<\\/loc>/gi",
+        "replaceString": "<div style=\"width:min(270px,100%);overflow:hidden;border:1px solid rgba(255,255,255,.24);border-radius:18px;background:rgba(225,229,235,.58);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:0 8px 24px rgba(0,0,0,.12);color:#222;box-sizing:border-box;\">\n<div style=\"height:94px;position:relative;display:grid;place-items:center;background:repeating-linear-gradient(35deg,rgba(140,150,160,.10) 0 1px,transparent 1px 18px),repeating-linear-gradient(125deg,rgba(140,150,160,.09) 0 1px,transparent 1px 22px),rgba(242,244,247,.58);\">\n<div style=\"width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;background:rgba(255,59,48,.92);box-shadow:0 4px 12px rgba(0,0,0,.16);\">\n<span style=\"width:11px;height:11px;border-radius:50%;background:white;transform:rotate(45deg);\"></span>\n</div>\n</div>\n<div style=\"padding:9px 12px 10px;text-align:left;\">\n<div style=\"font-size:14px;font-weight:600;\">$1</div>\n<div style=\"margin-top:3px;color:#7b7b80;font-size:12px;\">$2</div>\n</div>\n</div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "dc8ee4f1-6338-4627-b58b-8df5257fe7e4",
+        "scriptName": "6）IM丨red",
+        "findRegex": "/<red\\s+state=\"([^\"]+)\"\\s*>([\\s\\S]*?)<\\/red>/gi",
+        "replaceString": "<div style=\"width:238px;max-width:100%;overflow:hidden;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:linear-gradient(180deg,rgba(255,106,93,.92),rgba(214,66,57,.82));-webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 7px 20px rgba(0,0,0,.13);color:#fff;box-sizing:border-box;\">\n<div style=\"display:flex;align-items:center;gap:12px;padding:14px;\">\n<div style=\"width:40px;height:40px;flex:0 0 40px;border-radius:12px;display:grid;place-items:center;background:rgba(255,221,126,.96);color:#c23d36;font-size:20px;font-weight:700;\">¥</div>\n<div style=\"min-width:0;text-align:left;\">\n<div style=\"font-size:14px;line-height:1.4;\">$2</div>\n<div style=\"margin-top:4px;color:rgba(255,255,255,.70);font-size:11px;\">$1</div>\n</div>\n</div>\n<div style=\"padding:6px 12px;border-top:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.56);font-size:10px;text-align:left;\">红包</div>\n</div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "67dfb777-cc4d-414e-8bea-d61682c2f51a",
+        "scriptName": "7）IM丨pay",
+        "findRegex": "/<pay\\s+amount=\"(\\d+\\.\\d{2})\"\\s+state=\"([^\"]+)\"\\s*>([\\s\\S]*?)<\\/pay>/gi",
+        "replaceString": "<div style=\"width:242px;max-width:100%;padding:14px;border:1px solid rgba(255,255,255,.18);border-radius:22px;background:linear-gradient(180deg,rgba(112,205,186,.84),rgba(78,178,164,.74));-webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 7px 20px rgba(0,0,0,.12);color:#fff;text-align:left;box-sizing:border-box;\">\n<div style=\"color:rgba(255,255,255,.66);font-size:11px;\">转账</div>\n<div style=\"margin-top:4px;font-size:26px;font-weight:600;letter-spacing:-.5px;\">¥$1</div>\n<div style=\"margin-top:9px;font-size:14px;\">$3</div>\n<div style=\"margin-top:4px;color:rgba(255,255,255,.64);font-size:11px;\">$2</div>\n</div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "adb407cb-ff86-4a04-b9c2-a8783f1a467c",
+        "scriptName": "8）IM丨sticker",
+        "findRegex": "/<sticker\\s+src=\"([^\"]+)\"\\s*><\\/sticker>/gi",
+        "replaceString": "<img src=\"$1\" alt=\"表情\" style=\"display:block;width:auto;height:auto;max-width:138px;max-height:138px;object-fit:contain;border:0;background:transparent;filter:drop-shadow(0 5px 10px rgba(0,0,0,.12));\">",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "03e22482-568d-47da-90d1-289c9e5204a3",
+        "scriptName": "9）IM丨bubble 毛玻璃",
+        "findRegex": "/<bubble>([\\s\\S]*?)<\\/bubble>/gi",
+        "replaceString": "<div class=\"im-bubble\" style=\"position:relative;overflow:visible;isolation:isolate;width:fit-content;max-width:100%;border:1px solid var(--im-border,rgba(255,255,255,.14));border-radius:var(--im-radius,21px 21px 21px 7px);background:var(--im-bg,rgba(63,69,78,.68));-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 12px rgba(0,0,0,.10);color:var(--im-color,#fff);box-sizing:border-box;padding:9px 15px;font-size:16px;line-height:1.48;white-space:normal;\"><span style=\"position:relative;z-index:1;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;\">$1</span><svg class=\"im-tail\" xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"18\" viewBox=\"0 0 14 18\" aria-hidden=\"true\" focusable=\"false\" style=\"display:var(--tail-l,none);position:absolute;left:-7px;bottom:-1px;width:14px;height:18px;min-width:14px;max-width:14px;min-height:18px;max-height:18px;pointer-events:none;overflow:visible;\"><path d=\"M6 3C6 9 5.8 13 .7 16C0 16.4 .2 17.1 1 17.2C5 17.9 9.5 18 13 18C9.134 18 6 14.866 6 11Z\" style=\"fill:var(--im-tail,rgba(63,69,78,.68));\"></path></svg><svg class=\"im-tail\" xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"18\" viewBox=\"0 0 14 18\" aria-hidden=\"true\" focusable=\"false\" style=\"display:var(--tail-r,none);position:absolute;right:-7px;bottom:-1px;width:14px;height:18px;min-width:14px;max-width:14px;min-height:18px;max-height:18px;pointer-events:none;overflow:visible;\"><path d=\"M6 3C6 9 5.8 13 .7 16C0 16.4 .2 17.1 1 17.2C5 17.9 9.5 18 13 18C9.134 18 6 14.866 6 11Z\" transform=\"translate(14 0) scale(-1 1)\" style=\"fill:var(--im-tail,rgba(63,69,78,.68));\"></path></svg></div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "8637a66c-a8d3-428b-86b5-d08b8457bfff",
+        "scriptName": "10）IM丨sys",
+        "findRegex": "/<sys\\s+time=\"((?:[01]\\d|2[0-3]):[0-5]\\d)\"\\s*>([\\s\\S]*?)<\\/sys>/gi",
+        "replaceString": "<div style=\"width:100%;margin:13px 0;text-align:center;box-sizing:border-box;\">\n<span style=\"display:inline-block;padding:4px 10px;border:1px solid rgba(255,255,255,.24);border-radius:999px;background:rgba(130,130,135,.12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:rgba(115,115,120,.76);font-size:11px;line-height:16px;\">$1 · $2</span>\n</div>",
+        "trimStrings": [],
+        "placement": [
+            1,
+            2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+    },
+    {
+        "id": "f1960643-4bf7-4aec-a7a1-df7336ad6cd4",
+        "scriptName": "11）IM丨char 消息",
+        "disabled": false,
+        "runOnEdit": true,
+        "findRegex": "/<im\\s+sender=\"char\"\\s+name=\"([^\"]+)\"\\s+time=\"((?:[01]\\d|2[0-3]):[0-5]\\d)\"\\s*>([\\s\\S]*?)<\\/im>/gi",
+        "trimStrings": [],
+        "replaceString": "<div class=\"im-message\" style=\"--tail-l:block;--tail-r:none;--im-tail:rgba(63,69,78,.68);--im-radius:21px 21px 21px 7px;--im-align:flex-start;--im-margin-left:0;--im-margin-right:auto;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--im-bg:linear-gradient(180deg,rgba(82,89,100,.76),rgba(63,69,78,.68));--im-border:rgba(255,255,255,.14);--im-color:rgba(255,255,255,.96);display:flex;align-items:flex-end;gap:13px;width:100%;margin:12px 0;padding-right:clamp(8px,4%,56px);box-sizing:border-box;\">\n<img src=\"{{charAvatarPath}}\" alt=\"$1\" title=\"$1\" style=\"width:38px;height:38px;flex:0 0 38px;border-radius:50%;object-fit:cover;border:1px solid rgba(255,255,255,.42);box-shadow:0 4px 14px rgba(0,0,0,.14);\">\n<div style=\"max-width:min(560px,calc(100% - 53px));display:flex;flex-direction:column;align-items:flex-start;min-width:0;\">\n<div style=\"margin:0 4px 5px;color:rgba(120,120,128,.92);font-size:11px;line-height:14px;\">$1 · $2</div>\n$3\n</div>\n</div>",
+        "placement": [
+            1,
+            2
+        ],
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null,
+        "markdownOnly": true,
+        "promptOnly": false
+    },
+    {
+        "id": "a103a6f6-30e6-47c0-a15b-fd5115d5540b",
+        "scriptName": "12）IM丨NPC 消息",
+        "disabled": false,
+        "runOnEdit": true,
+        "findRegex": "/<im\\s+sender=\"npc\"\\s+name=\"([^\"])([^\"]*)\"\\s+time=\"((?:[01]\\d|2[0-3]):[0-5]\\d)\"\\s*>([\\s\\S]*?)<\\/im>/gi",
+        "trimStrings": [],
+        "replaceString": "<div class=\"im-message\" style=\"--tail-l:block;--tail-r:none;--im-tail:rgba(63,69,78,.68);--im-radius:21px 21px 21px 7px;--im-align:flex-start;--im-margin-left:0;--im-margin-right:auto;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--im-bg:linear-gradient(180deg,rgba(82,89,100,.76),rgba(63,69,78,.68));--im-border:rgba(255,255,255,.14);--im-color:rgba(255,255,255,.96);display:flex;align-items:flex-end;gap:13px;width:100%;margin:12px 0;padding-right:clamp(8px,4%,56px);box-sizing:border-box;\">\n<div title=\"$1$2\" style=\"width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,rgba(188,193,201,.82),rgba(137,144,156,.72));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.42);box-shadow:0 4px 14px rgba(0,0,0,.12);color:#fff;font-size:16px;font-weight:600;\">$1</div>\n<div style=\"max-width:min(560px,calc(100% - 53px));display:flex;flex-direction:column;align-items:flex-start;min-width:0;\">\n<div style=\"margin:0 4px 5px;color:rgba(120,120,128,.92);font-size:11px;line-height:14px;\">$1$2 · $3</div>\n$4\n</div>\n</div>",
+        "placement": [
+            1,
+            2
+        ],
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null,
+        "markdownOnly": true,
+        "promptOnly": false
+    },
+    {
+        "id": "b35a0c02-4a16-4855-bd75-b088e0b22d24",
+        "scriptName": "13）IM丨user 消息",
+        "disabled": false,
+        "runOnEdit": true,
+        "findRegex": "/<im\\s+sender=\"user\"\\s+name=\"([^\"]+)\"\\s+time=\"((?:[01]\\d|2[0-3]):[0-5]\\d)\"\\s*>([\\s\\S]*?)<\\/im>/gi",
+        "trimStrings": [],
+        "replaceString": "<div class=\"im-message\" style=\"--tail-l:none;--tail-r:block;--im-tail:rgba(12,132,255,.84);--im-radius:21px 21px 7px 21px;--im-align:flex-end;--im-margin-left:auto;--im-margin-right:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--im-bg:linear-gradient(180deg,rgba(76,168,255,.92),rgba(12,132,255,.84));--im-border:rgba(255,255,255,.18);--im-color:#fff;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:13px;width:100%;margin:12px 0;padding-left:clamp(8px,4%,56px);box-sizing:border-box;\">\n<img src=\"{{userAvatarPath}}\" alt=\"$1\" title=\"$1\" style=\"width:38px;height:38px;flex:0 0 38px;border-radius:50%;object-fit:cover;border:1px solid rgba(255,255,255,.42);box-shadow:0 4px 14px rgba(0,0,0,.14);\">\n<div style=\"max-width:min(560px,calc(100% - 53px));display:flex;flex-direction:column;align-items:flex-end;min-width:0;\">\n<div style=\"margin:0 4px 5px;color:rgba(120,120,128,.92);font-size:11px;line-height:14px;\">$1 · $2</div>\n$3\n</div>\n</div>",
+        "placement": [
+            1,
+            2
+        ],
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null,
+        "markdownOnly": true,
+        "promptOnly": false
+    }
+]

@@ -1,0 +1,70 @@
+<线上消息>
+
+仅当剧情明确发生手机聊天、图片、视频消息、语音消息、表情、定位、红包、转账、通话、引用回复、文件、链接分享或系统提示时，在实际发生处输出对应标签；普通剧情禁止输出。
+
+发送者：
+user={{user}} / char={{char}} / npc=其他人物
+user自动在右侧；char、npc自动在左侧。禁止输出left/right，不增加side属性。
+
+【普通消息】
+<im sender="user/char/npc" name="显示名" time="HH:MM">消息内容</im>
+
+【引用回复】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><reply quote="实际被引用的原消息文字">当前回复内容</reply></im>
+
+【图片】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><photo>图片中实际可见内容</photo></im>
+
+【视频消息】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><video>已发送视频中实际可见、可听的内容</video></im>
+
+【语音消息】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><voice sec="1-60整数">语音内容</voice></im>
+
+【表情】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><sticker src="已有的完整图片URL"></sticker></im>
+
+【定位】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><loc place="地点名称">补充位置</loc></im>
+
+【红包】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><red state="未领取/已领取/已退回/已过期">备注</red></im>
+
+【转账】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><pay amount="0.00" state="待收款/已收款/已退还/已过期">备注</pay></im>
+
+【语音／视频通话】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><call type="语音/视频" state="呼入/呼出/通话中/已结束/未接通">屏幕显示的提示或时长</call></im>
+
+【文件】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><file name="文件名" size="已知文件大小">文件说明</file></im>
+文件大小不明时省略size属性：
+<im sender="user/char/npc" name="显示名" time="HH:MM"><file name="文件名">文件说明</file></im>
+
+【链接】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><link title="标题" source="来源">摘要</link></im>
+仅表现剧情中的链接预览，不生成或虚构URL，不依赖联网。来源不明时source写“链接”。
+
+【系统提示】
+<sys time="HH:MM">提示内容</sys>
+拍一拍、撤回、删除、拉黑、加好友、好友申请等已实际发生的屏幕提示统一使用sys，不增加独立组件。
+
+规则：
+1. sender、type、state中用“/”分隔的值表示任选其一，不得原样输出整组选项。name只写聊天界面显示名；time固定HH:MM；属性顺序严格照示例。
+2. 标签只记录手机屏幕可见或语音、视频可听内容，不写观看者或发送者的动作、心理、环境及旁白。视频自身画面中的动作、环境可按实际内容描述。
+3. 同一事件只输出一次，不补写历史内容，不凭空生成消息、图片、视频、金额、定位、时长、状态、文件名、文件大小或链接内容。
+4. 特殊消息只使用对应组件，不再额外套普通文字；附带的独立聊天文字另写一个im。
+5. photo只描述图片中实际可见内容，不虚构图片URL。
+6. video仅用于明确发送的一段视频，描述其实际内容，不虚构媒体URL、时长或封面；视频通话使用call type="视频"。
+7. voice的sec只能为1-60整数，正文只写实际语音内容；没有明确时长时不得猜测秒数。
+8. sticker只能使用剧情或素材中已经提供的真实完整URL，禁止编造URL。
+9. pay的amount只写数字且固定两位小数，如520.00；没有明确金额时禁止生成转账。
+10. loc仅在明确发送定位时使用；普通提到某个地点不等于发送定位。
+11. red/pay/call的state只能使用示例中的合法值，且只能随剧情实际状态变化，不自行推测。call的type只允许“语音”或“视频”；通话正文不重复写“语音通话／视频通话”。
+12. reply仅在剧情明确引用回复时使用；quote只填写真实被引用的消息文字，正文写当前回复，不补造原消息。
+13. file仅在明确发送文件时使用；name使用已知文件名，size仅填写已知大小，不明时省略，不编造下载地址。
+14. link只展示剧情里已知的标题、来源与摘要，不把联网检索结果当作已发送内容，不生成网址。
+15. 标签内部禁止嵌套其他特殊组件。属性值中的英文双引号写成&quot;，正文作为文字出现的尖括号写成&lt;和&gt;，避免被误判为标签。
+16. 暂不使用react或其他未列出的标签。
+
+</线上消息>

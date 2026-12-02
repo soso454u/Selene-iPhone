@@ -1,5 +1,5 @@
 const { RequestQueue } = require('./request-queue.cjs');
-const { PLAYER, active, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople } = require('./domain.cjs');
+const { PLAYER, active, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, canonicalPhoneEvent } = require('./domain.cjs');
 const { PHONE_SECTIONS, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, disclosureEvents } = require('./character-phone.cjs');
 const { DEFAULTS, phoneSettings, normalizeOutput, basePeople, scanPeople, buildContext, loadModule } = require('./context.cjs');
 const { DEFAULT_PRESET, PRESET_LIMIT, validatePreset, postCounts, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts } = require('./phone-preset.cjs');
@@ -223,6 +223,11 @@ function mountPhone(frame, host, context, getContext) {
         }
         people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id)) : []), ...(manual || [])];
         people = screenPeople(chat, people, settings);
+        const phoneEvents = await ledger.query(scope, { origin: 'phone', limit: Infinity });
+        const remapped = phoneEvents.rows.map(row => canonicalPhoneEvent(row, people, settings)).filter((row, index) => row !== phoneEvents.rows[index]);
+        if (!valid()) return null;
+        if (remapped.length) await ledger.write(remapped);
+
         if (!valid()) return null;
         const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings, valid });
         if (!valid()) return null;
@@ -653,10 +658,23 @@ function mountPhone(frame, host, context, getContext) {
             const library = old ? settings.wallpaperLibrary.map(row => row.id === old.id ? item : row) : [...settings.wallpaperLibrary, item];
             return saveSettings({ wallpaperLibrary: library, wallpaper: `saved:${item.id}`, wallpaperImage: '' }, `壁纸「${item.name}」已保存并使用，之后可从列表切换。`);
         }
-        if (name === 'wallpaperFile' || name === 'avatarFile') {
+        if (['wallpaperFile', 'avatarFile', 'stickerFile'].includes(name)) {
+            const uploadSession = await loadSession();
             if (!data.file || data.file.size > 2 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(data.file.type)) throw new Error('请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。');
             const value = await new Promise((resolve, reject) => { const reader = new host.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(data.file); });
-            return name === 'avatarFile' ? saveSettings({ userAvatar: value }, '头像已保存，聊天与动态中的个人头像已更新。') : saveSettings({ wallpaperImage: value });
+            if (!uploadSession?.valid()) throw new Error('聊天已切换，未保存图片。');
+            if (name === 'stickerFile') {
+                const title = clip(data.name, 40);
+                if (!title) throw new Error('请填写表情名称。');
+                if (settings.customStickers.length >= 100 && !settings.customStickers.some(item => item.name === title)) throw new Error('最多添加 100 个表情。');
+                return saveSettings({ customStickers: [...settings.customStickers.filter(item => item.name !== title), { name: title, url: value }] }, '表情已上传，安装联动资源可更新正文正则。');
+            }
+            if (name === 'avatarFile') {
+                const person = uploadSession.people.find(person => person.id === (data.person || PLAYER));
+                if (!person) throw new Error('人物已不可用。');
+                return saveSettings(person.id === PLAYER ? { userAvatar: value } : { characterAvatars: { ...settings.characterAvatars, [person.id]: value } }, '头像已保存，安装联动资源可更新正文正则。');
+            }
+            return saveSettings({ wallpaperImage: value });
         }
         if (name === 'resetPreset') return saveSettings({ preset: DEFAULT_PRESET }, '已恢复内置手机预设，启用状态不变。');
         if (name === 'importPreset') {
@@ -1081,6 +1099,7 @@ function mountPhone(frame, host, context, getContext) {
 
     const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     phone.hasApiKey = Boolean(transport.token);
+    resources.options = () => ({ settings, people: current?.people || [] });
     phone.resourceManager = resources;
     let disposalStarted = false;
     const dispose = async () => {

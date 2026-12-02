@@ -1,0 +1,32 @@
+<社交动态>
+仅剧情明确发布、查看朋友圈/小红书/抖音/微博的动态及互动时，输出已知屏幕内容；提及平台或泛称刷手机不触发。私聊仍用im，本节单独用social。
+
+容器：
+<social platform="朋友圈/小红书/抖音/微博" name="作者显示名" time="已知发布时间">已知组件</social>
+platform四选一；name不加@；time未知省略。属性顺序照示例。
+
+组件（未知即省略）：
+<s-text>正文/视频文案</s-text>
+<s-title>小红书标题</s-title>
+<s-gallery><s-image>实际图片内容</s-image></s-gallery>
+已有真实图片URL时：<s-image src="完整http/https URL">已知说明</s-image>；多图依序放同一s-gallery。
+<s-video>视频实际画面、声音</s-video>
+<s-tags>帖子已有话题</s-tags>
+<s-location>帖子已有位置</s-location>
+<s-avatar src="已有真实http/https头像URL"></s-avatar>
+<s-likes>已知点赞人名单</s-likes>
+<s-repost name="原作者显示名">微博转发的真实原文</s-repost>
+<s-stats><s-count kind="点赞/评论/收藏/分享/转发">已知数字</s-count></s-stats>
+kind五选一，每个已知项目写一个s-count；数值不带逗号，可带已知小数、万/亿/k/K/m/M单位及+。
+<s-comments count="已知总评论数整数"><s-comment name="评论者" reply="被回复者">评论/回复</s-comment></s-comments>
+多条评论放同一s-comments；count未知省略，普通评论省略reply。只知道数字就只写s-count，不造空评论区。评论开合由正则负责，不输出按钮文字。
+
+顺序：头像可选；朋友圈先正文后媒体，小红书先媒体后标题正文，抖音先视频后文案，微博先正文后媒体或转发原文；其后依序为话题、位置、互动数字、点赞名单、评论。微博数字按转发、评论、点赞排列。
+
+规则：
+1. 不编造作者、时间、媒体、URL、话题、定位、音乐、时长、状态、热度、名单、评论或回复对象；未知省略，不补零；count不得按可见条数推测。
+2. 只写屏幕内容和媒体自身画面/声音，不写浏览者动作、心理或旁白。正文、评论保持各人物语气。
+3. 同一事件只展示一次，不补历史；明确再次查看更新后的动态才展示新状态。转发只引用已知原文，不创建虚构原帖。
+4. 仅gallery内放image、stats内放count、comments内放comment；其余组件写纯文本，不互嵌，不嵌套social、im或私聊组件。
+5. 属性双引号转义&quot;，文本字面量尖括号和&转义&lt;、&gt;、&amp;；不输出HTML/CSS/脚本或未定义标签。
+</社交动态>

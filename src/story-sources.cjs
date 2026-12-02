@@ -1,4 +1,4 @@
-const { clip, dialogue, unique } = require('./domain.cjs');
+const { clip, dialogue, unique, mainStoryText } = require('./domain.cjs');
 
 function cacheMemoryBlocks(value) {
     if (typeof value !== 'string') return [];
@@ -111,7 +111,7 @@ function withoutArtwork(value) {
 }
 
 function memoryText(value) {
-    return clip(withoutArtwork(value), 40000);
+    return clip(withoutArtwork(mainStoryText(value)), 40000);
 }
 
 module.exports = { cacheMemoryBlocks, savedSummary, cacheSummaries, loreType, loreContent, readOnlyLore, withoutArtwork, memoryText };

@@ -2,7 +2,7 @@ const { phoneSettings } = require('./context.cjs');
 const { fingerprint } = require('./resources.cjs');
 
 const STYLE_FIELD = 'tavern_pocket_style';
-const STYLE_KEYS = ['theme', 'wallpaper', 'wallpaperImage', 'wallpaperLibrary', 'wallpaperShade', 'pageBackgrounds', 'customStickers', 'preset', 'presetEnabled', 'socialCommonPrompt', 'platformPrompts'];
+const STYLE_KEYS = ['theme', 'wallpaper', 'wallpaperImage', 'wallpaperLibrary', 'wallpaperShade', 'pageBackgrounds', 'customStickers', 'characterAvatars', 'multiCharacterCard', 'preset', 'presetEnabled', 'socialCommonPrompt', 'platformPrompts'];
 const styleValues = input => {
     const normalized = phoneSettings(input);
     return Object.fromEntries(STYLE_KEYS.map(key => [key, normalized[key]]));

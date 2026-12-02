@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PLAYER, screenPeople, parseStory, lineage, makeEvent, active, threadKey, handoffs } = require('../src/domain.cjs');
-const { phoneSettings, buildContext } = require('../src/context.cjs');
+const { phoneSettings: normalizeSettings, buildContext } = require('../src/context.cjs');
+const phoneSettings = input => normalizeSettings({ storyTags: '', ...input });
 const { phoneContents, parsePhoneContents, characterMessages, phoneDisclosure, disclosureEvents } = require('../src/character-phone.cjs');
 const { Ledger, conversationMemory } = require('../src/storage.cjs');
 const { Sync, pendingSyncEvents, reconcileStories } = require('../src/sync.cjs');

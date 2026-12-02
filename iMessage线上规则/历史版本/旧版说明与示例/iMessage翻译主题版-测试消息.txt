@@ -1,0 +1,6 @@
+<date>5月9日 周六 13:06</date>
+<im sender="char" name="陆雾" time="13:06"><trans zh="我刚到机场。">I've just arrived at the airport.</trans></im>
+<im sender="char" name="陆雾" time="13:06"><trans zh="在出口等我。">Wait for me at the exit.</trans></im>
+<im sender="user" name="明玉" time="13:07"><trans zh="好的，我在路上了。">Okay, I'm on my way.</trans></im>
+<im sender="npc" name="店员" time="13:08"><trans zh="请稍等。">少々お待ちください。</trans></im>
+<im sender="char" name="陆雾" time="13:09">普通中文消息不加翻译按钮。</im>

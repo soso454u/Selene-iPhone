@@ -1,22 +1,22 @@
 const { imageRules: resolveImageRules, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
 const { PHONE_CONTENT_PROTOCOL } = require('./character-phone.cjs');
-const { PLAYER, clip, dialogue, digest, parseStory, stripHandoff, unique } = require('./domain.cjs');
+const { PLAYER, clip, dialogue, digest, parseStory, stripHandoff, storyText, unique } = require('./domain.cjs');
 const { cacheMemoryBlocks, savedSummary, cacheSummaries, loreType, loreContent, readOnlyLore, withoutArtwork, memoryText } = require('./story-sources.cjs');
 
 const { DEFAULT_PRESET, LEGACY_DEFAULT_PRESET, phonePrompt, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts, cleanSocialCommonPrompt } = require('./phone-preset.cjs');
 const { loadModule } = require('./host.cjs');
 const { cleanProfiles } = require('./api-profiles.cjs');
-const { safeUrl } = require('./media.cjs');
+const { safeUrl, stickerSource } = require('./media.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { WALLPAPERS, wallpaperImage, cleanWallpaperLibrary } = require('./wallpapers.cjs');
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
     sync: 'auto', syncChars: 5200, reverse: true, imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉',
-    socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
+    storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -27,6 +27,8 @@ function phoneSettings(input) {
     settings.autoCloudDefaultVersion = 1;
     settings.showLauncher = settings.showLauncher !== false;
     settings.socialAliases = typeof settings.socialAliases === 'string' ? settings.socialAliases.slice(0, 12000) : DEFAULTS.socialAliases;
+    settings.excludeTags = typeof settings.excludeTags === 'string' ? settings.excludeTags.slice(0, 500) : DEFAULTS.excludeTags;
+    settings.storyTags = typeof settings.storyTags === 'string' ? settings.storyTags.slice(0, 500) : DEFAULTS.storyTags;
     settings.musicIsland = settings.musicIsland !== false;
     settings.rpTimeAuto = settings.rpTimeAuto !== false;
     settings.scale = Number.isFinite(Number(settings.scale)) ? Math.min(150, Math.max(50, Number(settings.scale))) : 100;
@@ -41,7 +43,16 @@ function phoneSettings(input) {
     settings.wallpaperImage = wallpaperImage(settings.wallpaperImage);
     if (!Object.hasOwn(WALLPAPERS, settings.wallpaper) && !settings.wallpaperLibrary.some(item => `saved:${item.id}` === settings.wallpaper)) settings.wallpaper = 'dusk';
     settings.wallpaperShade = Math.min(85, Math.max(0, Number(settings.wallpaperShade) || 0));
-    settings.customStickers = Array.isArray(settings.customStickers) ? settings.customStickers.filter(item => typeof item?.name === 'string' && safeUrl(item.url)).slice(0, 100).map(item => ({ name: clip(item.name, 40), url: safeUrl(item.url) })).filter(item => item.name) : [];
+    if (input?.identityAliasesVersion !== 1) {
+        const aliases = String(settings.socialAliases || '').split('\n');
+        for (const [name, target] of [['桃子汽水', '夏禾'], ['老婆', '夏禾'], ['宝闻师兄', '宝闻']]) {
+            if (!aliases.some(line => line.split(/[=＝]/)[0].trim() === name)) aliases.push(name + '=' + target);
+        }
+        settings.socialAliases = aliases.filter(Boolean).join('\n');
+    }
+    settings.identityAliasesVersion = 1;
+    settings.customStickers = Array.isArray(settings.customStickers) ? settings.customStickers.filter(item => typeof item?.name === 'string' && stickerSource(item.url)).slice(0, 100).map(item => ({ name: clip(item.name, 40), url: stickerSource(item.url) })).filter(item => item.name) : [];
+    settings.characterAvatars = Object.fromEntries(Object.entries(settings.characterAvatars || {}).filter(([key, value]) => !['__proto__', 'constructor', 'prototype'].includes(key) && stickerSource(value)).slice(0, 100));
     const userAvatar = imageSource(settings.userAvatar);
     settings.userAvatar = userAvatar.startsWith('asset:') || userAvatar.length > 3 * 1024 * 1024 ? '' : userAvatar;
     if (typeof settings.preset !== 'string' || !settings.preset.trim() || settings.preset.trim() === LEGACY_DEFAULT_PRESET) settings.preset = DEFAULT_PRESET;
@@ -116,7 +127,7 @@ function estimate(text) {
 }
 
 function proseContext(text, settings) {
-    let cleaned = stripHandoff(text).replace(/<(chat|im|social)\b[^>]*>[^]*?<\/\1>/gi, '[手机内容按知情范围另行读取]')
+    let cleaned = storyText(stripHandoff(text), settings).replace(/<(chat|im|social)\b[^>]*>[^]*?<\/\1>/gi, '[手机内容按知情范围另行读取]')
         .replace(/<(?:think|thinking|analysis|reasoning|CACHE_MEMORY)\b[^>]*>[^]*?<\/(?:think|thinking|analysis|reasoning|CACHE_MEMORY)>/gi, '');
     for (const tag of unique(['phone_event', 'phone_log', settings.eventTag, settings.jsonTag]).filter(value => /^[a-z][\w:-]*$/i.test(value))) {
         cleaned = cleaned.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, 'gi'), '[手机内容按知情范围另行读取]');
@@ -167,6 +178,7 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
         return text;
     };
     const dialogueRows = chat.flatMap((row, floor) => dialogue(row) && row.mes ? [{ row, floor }] : []);
+    if (settings.storyTags?.trim() && dialogueRows.length && !dialogueRows.some(({ row }) => storyText(row.mes, settings).trim())) warnings.push('当前正文未找到配置的识别标签，请在设置 → 正文同步检查正文识别标签。');
     const commentsOnly = action === 'comments';
     const imageOnly = action === 'imagePrompt';
     const characterPhone = action === 'characterPhone';

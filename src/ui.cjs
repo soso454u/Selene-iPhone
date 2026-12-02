@@ -5,7 +5,7 @@ const css = require('./style.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
-const { STICKERS, PLATFORMS, safeUrl, stickerUrl, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
+const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
@@ -204,12 +204,13 @@ class Phone {
     appIcon(name) { const node = this.icon(name); if (APP_ART[name]) node.innerHTML = APP_ART[name]; return node; }
 
     avatar(person, size = '') {
+        person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || person?.avatar };
         const node = this.el('span', `avatar ${size}`, (person?.name || '?').trim().slice(0, 1));
         if (person?.avatar) {
             const image = this.el('img'); image.alt = ''; image.loading = 'lazy';
             try {
                 const url = new URL(person.avatar, this.doc.baseURI);
-                if (safeUrl(url.href) || (person.id === PLAYER && /^data:image\/(png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(person.avatar))) { image.src = url.href; node.append(image); }
+                if (safeUrl(url.href) || (/^data:image\/(png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(person.avatar))) { image.src = url.href; node.append(image); }
             } catch { return node; }
             image.addEventListener('error', () => image.remove(), { once: true });
         }
@@ -750,7 +751,7 @@ class Phone {
             this.el('label', 'field', '目标世界书（优先角色主世界书）', book), target.books.length ? null : this.small('当前角色没有绑定世界书；可选择已有书导入，再手动绑定。不会新建或全局启用。'),
             this.el('div', 'resource-inventory', ...[['线上丨社交美化', 327], ['IM丨线上规则', 326], ['IM丨表情包', 325]].map(([name, order]) => this.el('div', '', this.el('span', 'green-dot'), this.el('span', '', name), this.el('small', '', String(order))))),
             controls('world', '当前角色世界书'), controls('regex', '角色局部正则 · iMessage'), controls('social', '角色局部正则 · 社交动态'), controls('hide', '交接隐藏正则 · 仅显示'),
-            this.el('div', 'actions', this.button('一键安装全部联动资源', async () => { for (const kind of ['world', 'regex', 'social']) if (!await run(kind, 'install')) break; }, 'primary'),
+            this.el('div', 'actions', this.button('一键安装全部联动资源', async () => { for (const kind of ['world', 'regex', 'social']) if (!await run(kind, 'update', true)) break; }, 'primary'),
                 this.button('一键删除全部联动资源', async () => {
                     try {
                         const selected = { ...target, book: book.value };
@@ -978,6 +979,10 @@ class Phone {
             const transcript = this.bindVoiceTranscript(row, bubble, this.expandedVoices);
             if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(state, row); };
             const payload = row.payload;
+            if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
+                messages.append(this.el('div', 'chat-system-message', row.text));
+                continue;
+            }
             if (row.quote || payload?.components?.some(part => part.type === 'reply')) bubble.append(this.el('span', 'bubble-quote', row.quote || payload.components.find(part => part.type === 'reply')?.fields?.quote || '引用消息'));
             const hasComponent = payload?.components?.length;
             if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
@@ -1066,7 +1071,7 @@ class Phone {
         const thread = state.thread;
         const members = state.people.filter(person => thread.members.includes(person.id) && (thread.members.length > 2 || person.id !== PLAYER));
         const tiles = this.el('div', 'chat-detail-members', ...members.map(person => {
-            const button = this.button('', () => this.dialog(person.name, this.el('div', 'avatar-editor-preview', this.avatar(person, 'large'), this.el('strong', '', person.name))), 'chat-member');
+            const button = this.button('', () => this.avatarEditor(person), 'chat-member');
             button.append(this.avatar(person, 'large'), this.el('span', '', person.name)); return button;
         }));
         const group = state.groups?.find(item => item.id === thread.id);
@@ -1091,12 +1096,28 @@ class Phone {
             this.el('div', 'chat-detail-section', group
                 ? row('删除群聊', () => this.removeConversation(state, group, true))
                 : row('删除联系人', () => this.removeConversation(state, state.people.find(person => person.id === thread.members.find(id => id !== PLAYER)), false))),
-            this.el('div', 'chat-detail-section', row('角色与回复设置', () => this.dialog('角色与回复', this.el('div', 'form', thread.members.length > 2 ? speaker : null,
-                this.button('请求回复', () => { this.closeDialog(); this.action('reply', { actor: speaker.value }); }, 'outline'),
-                this.button('角色主动发消息', () => { this.closeDialog(); this.action('initiative', { actor: speaker.value }); }, 'outline'),
-                this.button('预览上下文', () => { this.closeDialog(); this.action('preview', { actor: speaker.value }).then(ok => { if (ok) this.navigate('debug'); }); }, 'outline'),
-                this.button('更多操作', () => this.dialog('会话操作', controls), 'link'))))));
+            this.el('div', 'chat-detail-section', row('角色与回复设置', () => this.replyOptions(controls, speaker))));
         this.fullPage(group ? `聊天信息（${thread.members.length}）` : '聊天信息', body);
+    }
+
+    actionOption(icon, title, description, run) {
+        const button = this.button('', run, 'dialog-option');
+        button.append(this.el('span', 'dialog-option-icon', this.icon(icon)),
+            this.el('span', 'dialog-option-copy', this.el('strong', '', title), this.el('small', '', description)), this.icon('right'));
+        return button;
+    }
+
+    replyOptions(controls, speaker) {
+        const send = mode => { this.closeDialog(); this.action(mode, { actor: speaker.value }); };
+        this.dialog('角色与回复', this.el('div', 'reply-options',
+            this.state.thread.members.length > 2 ? this.el('label', 'field', '本轮发言人', speaker) : null,
+            this.actionOption('messages', '请求回复', '回应当前会话中的消息', () => send('reply')),
+            this.actionOption('spark', '角色主动发消息', '根据当前剧情判断联系动机', () => send('initiative')),
+            this.actionOption('search', '预览上下文', '查看本轮采用的剧情与聊天资料', () => {
+                this.closeDialog();
+                this.action('preview', { actor: speaker.value }).then(ok => { if (ok) this.navigate('debug'); });
+            }),
+            this.actionOption('more', '更多操作', '会话管理与旧消息检索', () => this.dialog('会话操作', controls))));
     }
 
     chatSearch() {
@@ -1256,11 +1277,17 @@ class Phone {
     addSticker() {
         const name = this.input('text', '', '表情名称'); name.maxLength = 40;
         const url = this.input('url', '', 'https://… 表情图片地址');
+        const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        file.setAttribute('aria-label', '上传表情图片');
         const error = this.el('p', 'editor-error');
-        this.dialog('添加表情', this.el('div', 'form', name, url, error, this.button('添加', async () => {
-            if (!name.value.trim() || !safeUrl(url.value)) { error.textContent = '请填写名称和有效的图片地址'; return; }
+        this.dialog('添加表情', this.el('div', 'form', name, file, url, error, this.button('添加', async () => {
+            if (!name.value.trim() || !file.files[0] && !stickerSource(url.value)) { error.textContent = '请填写名称和有效的图片地址'; return; }
             if (this.settings.customStickers.length >= 100 && !this.settings.customStickers.some(item => item.name === name.value.trim())) { error.textContent = '最多添加 100 个表情'; return; }
-            const customStickers = [...this.settings.customStickers.filter(item => item.name !== name.value.trim()), { name: name.value.trim(), url: safeUrl(url.value) }];
+            if (file.files[0]) {
+                if (await this.action('stickerFile', { file: file.files[0], name: name.value.trim() })) this.closeDialog();
+                return;
+            }
+            const customStickers = [...this.settings.customStickers.filter(item => item.name !== name.value.trim()), { name: name.value.trim(), url: stickerSource(url.value) }];
             this.stickerCategory = 'custom'; this.stickerSearch = '';
             if (await this.action('settings', { customStickers })) this.closeDialog();
         }, 'wechat-primary')));
@@ -1387,6 +1414,7 @@ class Phone {
         const fields = part.fields || {};
         if (part.type === 'link' && fields.kind === 'selene-music') return this.el('span', 'shared-music-card', this.musicApp.art(fields.src, 'shared-music-art'), this.el('span', 'shared-music-info', this.el('strong', '', fields.title || '分享的歌曲'), this.el('span', '', fields.artist || '未知歌手'), this.el('small', '', '♫ Selene 音乐')));
         if (part.type === 'link' && fields.postId) return this.el('span', 'shared-social-card', this.el('strong', '', fields.title || '分享的动态'), this.el('span', '', part.text), this.el('small', '', `${PLATFORMS[fields.platform] || '动态'} · ${fields.author || ''}`));
+        if (part.type === 'sys') return this.el('span', 'chat-system-message', part.text);
         if (part.type === 'voice') {
             const seconds = Number(fields.sec);
             const known = Number.isInteger(seconds) && seconds >= 1 && seconds <= 60;
@@ -2689,7 +2717,7 @@ class Phone {
                     }, 'outline'), this.button('导出文本', () => this.action('exportPreset', { text: fields.preset.value }), 'outline'),
                     this.button('恢复默认', () => this.dialog('恢复内置手机预设？', this.small('将替换当前预设文本，不改变启用状态。'), () => this.action('resetPreset')), 'outline'))),
             this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts', field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
-            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('reverse', '正文 → 手机', 'checkbox'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '网名与人物对应（每行：网名=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
+            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '网名与人物对应（每行：网名=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
             this.settingsGroup('酒馆联动', '世界书与角色局部正则', 'contacts', state?.resourceTarget && this.resourceManager ? this.resourcePanel(state.resourceTarget, this.resourceManager) : this.small(state?.resourceError || '选择角色后，可在此一键导入世界书和局部正则。')),
             this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
                 this.button('立即同步', () => this.action('cloudSave'), 'outline'), this.button('从云端恢复', () => this.action('cloudRestore'), 'outline'),
@@ -2754,7 +2782,7 @@ class Phone {
 
     avatarEditor(persona) {
         const preview = this.el('div', 'avatar-editor-preview', this.avatar(persona, 'large'), this.el('strong', '', persona.name));
-        const url = this.input('url', safeUrl(this.settings.userAvatar), 'https://… 图片地址');
+        const url = this.input('url', safeUrl(persona.id === PLAYER ? this.settings.userAvatar : this.settings.characterAvatars?.[persona.id]), 'https://… 图片地址');
         url.setAttribute('aria-label', '头像图片地址');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传头像图片');
@@ -2781,13 +2809,13 @@ class Phone {
             const source = safeUrl(url.value);
             if (!selected && !source) { this.notice('请先选择图片或填写有效的图片地址。', true); return; }
             save.disabled = true;
-            const ok = await (selected ? this.action('avatarFile', { file: selected }) : this.action('settings', { userAvatar: source }));
+            const ok = await (selected ? this.action('avatarFile', { file: selected, person: persona.id }) : this.action('settings', persona.id === PLAYER ? { userAvatar: source } : { characterAvatars: { ...this.settings.characterAvatars, [persona.id]: source } }));
             save.disabled = false;
             if (ok) this.closeDialog();
         }, 'primary');
-        this.dialog('我的头像', this.el('div', 'form', preview, this.el('label', 'field', '上传图片', file), this.el('label', 'field', '图片地址', url),
+        this.dialog(persona.id === PLAYER ? '我的头像' : persona.name + '的头像', this.el('div', 'form', preview, this.el('label', 'field', '上传图片', file), this.el('label', 'field', '图片地址', url),
             this.small('支持 PNG、JPEG、WebP、GIF，最大 2 MiB。保存后用于这部小手机，刷新或更新脚本后保留。'), save,
-            this.button('恢复 Persona 原头像', async () => { if (await this.action('settings', { userAvatar: '' })) this.closeDialog(); }, 'outline'),
+            this.button('恢复原头像', async () => { if (await this.action('settings', persona.id === PLAYER ? { userAvatar: '' } : { characterAvatars: Object.fromEntries(Object.entries(this.settings.characterAvatars).filter(([id]) => id !== persona.id)) })) this.closeDialog(); }, 'outline'),
             this.button('人设与联系人', () => { this.closeDialog(); this.navigate('contacts'); }, 'link')));
         this.dialogCleanup = clearTemporary;
     }

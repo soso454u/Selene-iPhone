@@ -1,0 +1,82 @@
+<线上消息>
+
+仅当剧情明确发生手机聊天、图片、视频、语音、表情、定位、红包、转账、通话、引用回复、文件、链接分享或系统提示时，在实际发生处输出对应标签；普通剧情禁止输出。
+
+发送者：user={{user}} / char={{char}} / npc=其他人物
+user自动右侧；char、npc自动左侧；禁止输出left/right或side。
+
+【日期／时间分隔】
+<date>剧情已知的日期、星期或时间文字</date>
+例：<date>5月9日 周六 13:06</date>
+仅用于聊天开始或明确日期／时段切换；不得根据现实日期补造，不每条重复。每个im仍保留time="HH:MM"。
+
+【文字】
+<im sender="user/char/npc" name="显示名" time="HH:MM">内容</im>
+
+【外语文字／简体中文翻译】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><trans zh="简体中文译文">外语原文</trans></im>
+例：<im sender="char" name="陆雾" time="13:06"><trans zh="我刚到机场。">I've just arrived at the airport.</trans></im>
+仅当实际发送的文字包含需要翻译的外语句子时使用；保留原文，zh填写忠实、自然的简体中文译文，不添加原文没有的信息。纯中文、单独的人名或常见缩写不强行加翻译。
+译文仅为阅读辅助，默认折叠，不算角色又发送一条消息；不输出“转为简体中文”等按钮文字，不另发重复译文消息。
+
+【引用】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><reply quote="被引用原消息" from="user/char/npc">回复内容</reply></im>
+from表示原消息发送者，未知时省略；quote可摘录足以辨认的真实原文，不改写、不补造。
+
+【图片】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><photo>图片实际可见内容</photo></im>
+
+【视频】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><video>视频中实际可见、可听内容</video></im>
+
+【语音】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><voice sec="1-60整数">语音内容</voice></im>
+
+【表情】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><sticker>表情名称</sticker></im>
+仅从【表情库存】逐字选择名称，不输出URL、解释或库存外名称。
+
+【定位】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><loc place="地点名称">补充位置</loc></im>
+
+【红包】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><red state="未领取/已领取/已退回/已过期">备注</red></im>
+
+【转账】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><pay amount="0.00" state="待收款/已收款/已退还/已过期">备注</pay></im>
+
+【通话】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><call type="语音/视频" state="呼入/呼出/通话中/已结束/未接通">提示或时长</call></im>
+type仅“语音/视频”；正文只写屏幕提示或时长，不重复通话类型。
+
+【文件】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><file name="文件名" size="已知大小">说明</file></im>
+size未知时省略：
+<im sender="user/char/npc" name="显示名" time="HH:MM"><file name="文件名">说明</file></im>
+
+【链接】
+<im sender="user/char/npc" name="显示名" time="HH:MM"><link title="标题" source="来源">摘要</link></im>
+仅表现剧情中的链接预览，不生成URL、不依赖联网；来源未知写“链接”。
+
+【系统】
+<sys time="HH:MM">提示内容</sys>
+拍一拍、撤回、删除、拉黑、加好友、好友申请、未接来电等已实际发生的屏幕提示统一使用sys。
+
+规则：
+1. “/”表示任选其一，不得原样输出整组选项；name=界面显示名，time=HH:MM；属性顺序严格照示例。
+2. 标签只写屏幕可见或媒体可听内容，不写人物动作、心理、外部环境及旁白；photo/video可描述媒体自身实际画面。trans的zh是原文的阅读辅助译文，不是额外发生的聊天事件。
+3. 同一事件只输出一次；不补历史，不凭空生成消息、媒体、金额、地点、时长、状态、文件或链接内容。
+4. 每个im只放一种特殊组件；附带的独立聊天文字另写一个im，禁止特殊组件互相嵌套。
+5. photo只写实际可见内容；video仅用于明确发送的视频；二者均不虚构URL、时长或封面，视频通话使用call type="视频"。
+6. voice sec仅1-60整数；没有明确时长时不得猜测并生成voice。
+7. sticker仅填写【表情库存】已有名称，必须完全一致；禁止URL、解释、改写或自创名称。
+8. pay金额固定两位小数，如520.00；金额不明禁止生成。loc仅用于明确发送定位。
+9. red/pay/call的状态及call类型只按剧情明确信息输出，不自行推测。
+10. reply仅用于明确引用回复；quote必须来自真实原消息，from仅在已知时填写；不得补造历史或回复数量。
+11. file的name/size仅填写已知信息，size未知时省略；禁止虚构文件名、大小或下载地址。
+12. link只写剧情已知标题、来源和摘要，不联网、不虚构网址或内容。
+13. 线上消息遵循角色本人的聊天习惯与当前关系：口语、简短、自然，可拆成连续多条，可使用语气词、缩写和表情；禁止旁白腔、书面腔及统一网络腔。
+14. 属性值中的英文双引号写成&quot;；文字内容中的字面量<和>写成&lt;和&gt;，避免误判为标签；zh也按此转义，不能包含其他标签。
+15. 禁止使用未定义标签。
+16. trans只用于外语文字消息；原文和zh同时输出，译文不得增加事实、动作、心理或解释。已有纯文字外语消息不会仅凭正则自动生成译文。不得在reply、voice等组件内嵌套trans，也不得为翻译重复发送同一事件。
+</线上消息>

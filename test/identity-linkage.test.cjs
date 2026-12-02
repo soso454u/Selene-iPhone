@@ -1,0 +1,78 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { parseStory, screenPeople, PLAYER, canonicalPhoneEvent, threadKey, mainStoryText, digest } = require('../src/domain.cjs');
+const { phoneSettings: normalizeSettings, proseContext } = require('../src/context.cjs');
+const phoneSettings = input => normalizeSettings({ storyTags: '', ...input });
+const { phoneRegexes } = require('../src/resources.cjs');
+const { stickerUrl } = require('../src/media.cjs');
+const base = [{ id: PLAYER, name: '明玉' }, { id: 'card:story', name: '一人之下·人间江湖', current: true }];
+const source = '<chat owner="char" peer="user" name="明玉"><sys time="15:17">你已收款6000.00元</sys><im sender="char" name="桃子汽水" time="15:17">收了收了，别哭，眼药水省着点滴</im><im sender="char" name="桃子汽水" time="15:18"><sticker>你是好小狗</sticker></im></chat><chat owner="user" peer="char" name="老婆"><im sender="user" name="明玉" time="15:14">这是零花钱</im><im sender="user" name="明玉" time="15:15"><sticker>滴眼药水(装可怜)</sticker></im></chat><im sender="char" name="夏禾" time="15:19">馒头留好了</im><im sender="npc" name="宝闻" time="15:20">收到</im><im sender="npc" name="宝闻师兄" time="15:21">明天见</im>';
+const row = { name: base[1].name, is_user: false, mes: source };
+const settings = phoneSettings();
+test('remarks and screen names share canonical characters while receipts and stickers import in order', () => {
+    const people = screenPeople([row], base, settings);
+    assert.ok(!people.some(person => ['老婆', '桃子汽水', '宝闻师兄'].includes(person.name)));
+    const summer = people.find(person => person.name === '夏禾');
+    const items = parseStory(row, people, settings);
+    assert.equal(items.length, 8);
+    assert.ok(items.slice(0, 6).every(item => item.participants.includes(summer.id)));
+    assert.equal(items[0].payload.components[0].type, 'sys');
+    assert.equal(items[0].text, '你已收款6000.00元');
+    assert.equal(items[2].payload.components[0].text, '你是好小狗');
+    assert.equal(items[6].speakerId, items[7].speakerId);
+    const old = { origin: 'phone', kind: 'message', thread: 'old', speakerId: 'screen:' + digest('老婆'), participants: [PLAYER, 'screen:' + digest('老婆')], audience: [PLAYER, 'screen:' + digest('老婆')], revision: 0, text: '保留原话' };
+    const migrated = canonicalPhoneEvent(old, people, settings);
+    assert.equal(migrated.speakerId, summer.id);
+    assert.equal(migrated.thread, threadKey([PLAYER, summer.id]));
+    assert.equal(migrated.text, old.text);
+    assert.equal(canonicalPhoneEvent(migrated, people, settings), migrated);
+});
+test('marked side stories are excluded from discovery, parsing and response prose', () => {
+    const extra = '<details><summary>小剧场</summary><details><summary>手机</summary>' + source + '</details></details>';
+    const text = '主线正文。\n' + extra + '\n主线继续。\n## 番外\n' + source + '\n## 正文\n继续。';
+    assert.equal(screenPeople([{ ...row, mes: text }], base, settings).length, 2);
+    assert.equal(parseStory({ ...row, mes: text }, base, settings).length, 0);
+    assert.ok(!proseContext(text, settings).includes('眼药水'));
+    assert.ok(mainStoryText(text).includes('主线继续'));
+    assert.ok(mainStoryText(text).includes('继续。'));
+});
+test('generated regexes render receipts and uploaded stickers, preserve explicit URLs and supply avatar overrides', () => {
+    const image = 'data:image/png;base64,aW1hZ2U=';
+    const people = screenPeople([row], base, settings);
+    const summer = people.find(person => person.name === '夏禾');
+    const custom = { ...settings, customStickers: [{ name: '你是好小狗', url: image }], characterAvatars: { [summer.id]: image } };
+    const rules = phoneRegexes(custom, people);
+    const render = text => rules.reduce((value, rule) => {
+        const end = rule.findRegex.lastIndexOf('/');
+        return value.replace(new RegExp(rule.findRegex.slice(1, end), rule.findRegex.slice(end + 1)), rule.replaceString);
+    }, text);
+    const html = render(source);
+    assert.ok(html.includes('im-receipt'));
+    assert.ok(html.includes('im-sticker-upload'));
+    assert.ok(!/<\/?(?:im|chat|sys|sticker)\b/.test(html));
+    assert.ok(html.includes('.im-message[data-name="桃子汽水"]'));
+    assert.equal(stickerUrl('你是好小狗', '', custom.customStickers), image);
+    assert.ok(render('<sticker src="https://example.com/explicit.png">你是好小狗</sticker>').includes('src="https://example.com/explicit.png"'));
+});
+
+test('default body tags isolate prose and messages and can be customized', () => {
+    const tagged = normalizeSettings();
+    const outside = '<im sender="npc" name="外部人物">不应读取</im>';
+    const text = outside + '<content>' + source + '</content><context>补充主线</context>';
+    const people = screenPeople([{ ...row, mes: text }], base, tagged);
+    assert.ok(!people.some(person => person.name === '外部人物'));
+    assert.equal(parseStory({ ...row, mes: text }, people, tagged).length, 8);
+    assert.equal(parseStory(row, people, tagged).length, 0);
+    assert.ok(proseContext(text, tagged).includes('补充主线'));
+    assert.ok(!proseContext(text, tagged).includes('不应读取'));
+    assert.equal(proseContext('<正文>自定义正文</正文>旁白', { storyTags: '<正文>' }), '自定义正文');
+});
+
+test('custom exclusions remove nested and unfinished reasoning before selecting the body', () => {
+    const config = normalizeSettings({ excludeTags: 'think,private_notes' });
+    const text = '<think><content>外部思维链</content><think>内层</think></think><content>正文<private_notes>私密草稿</private_notes></content>';
+    const result = proseContext(text, config);
+    assert.ok(result.includes('正文'));
+    assert.ok(!result.includes('思维链') && !result.includes('草稿'));
+    assert.equal(proseContext('<think><content>未关闭思维链</content>', config).trim(), '');
+});

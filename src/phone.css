@@ -1592,3 +1592,18 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 
 .character-generation-counts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .character-generation-counts input { width: 100%; }
+
+.chat-system-message { display: block; padding: 8px 12px; color: var(--muted); text-align: center; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.dialog:not(.wechat-full-dialog):not(.message-context) { border-color: color-mix(in srgb, var(--line) 65%, transparent); padding: 18px; border-radius: 24px; box-shadow: 0 14px 60px #17213d30; }
+.dialog-head { gap: 12px; padding-bottom: 16px; }
+.dialog-head .dismiss { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--surface); color: var(--muted); font-size: 19px; flex: none; }
+.reply-options { display: grid; gap: 8px; }
+.dialog-option { display: flex; align-items: center; width: 100%; gap: 12px; padding: 13px 11px; text-align: left; border-radius: 15px; background: var(--surface); }
+.dialog-option:hover { filter: brightness(.97); }
+.dialog-option-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--card); color: var(--accent); flex: none; }
+.dialog-option-icon svg { width: 20px; height: 20px; }
+.dialog-option-copy { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.dialog-option-copy strong { font-size: 13px; font-weight: 600; }
+.dialog-option-copy small { font-size: 10px; line-height: 1.5; color: var(--muted); }
+.dialog-option > svg { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.dialog .outline { border-radius: 12px; padding: 10px 13px; }

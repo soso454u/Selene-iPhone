@@ -24,7 +24,62 @@ const dialogue = row => row && !row.is_system && !row.extra?.isSmallSys && !Arra
 const membersKey = ids => JSON.stringify(unique(ids).sort());
 const threadKey = ids => `chat:${membersKey(ids)}`;
 const stripHandoff = text => String(text ?? '').replace(BLOCK, '');
-const phoneSource = text => stripHandoff(text).replace(/<(think|thinking|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/```[^]*?```/g, '');
+const SIDE_CONTENT = /小剧场|小劇場|番外|彩蛋|平行(?:世界|时空|時空)|假如|if\s*线|side[\s_-]*stor(?:y|ies)|mini[\s_-]*theat(?:er|re)/i;
+function mainStoryText(value) {
+    let text = String(value ?? '').replace(/<(small_theater|mini_theater|side_story|side-story|omake|小剧场|小劇場|番外)(?=[\s>])[^>]*>[\s\S]*?<\/\1>/gi, '');
+    const stack = [];
+    const ranges = [];
+    for (const match of text.matchAll(/<\/?details\b[^>]*>/gi)) {
+        if (!/^<\//.test(match[0])) stack.push({ start: match.index, body: match.index + match[0].length, tag: match[0] });
+        else {
+            const open = stack.pop();
+            if (!open) continue;
+            const title = text.slice(open.body, match.index).match(/^\s*<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] || '';
+            if (SIDE_CONTENT.test(open.tag + title)) ranges.push([open.start, match.index + match[0].length]);
+        }
+    }
+    for (const [start, end] of ranges.sort((a, b) => b[0] - a[0])) text = text.slice(0, start) + ' '.repeat(end - start) + text.slice(end);
+    let sideLevel = null;
+    return text.split('\n').filter(line => {
+        const heading = line.match(/^\s*(#{1,6})\s+(.+)$/);
+        const bracket = line.match(/^\s*【([^】]+)】\s*$/);
+        if (heading || bracket) {
+            const level = heading ? heading[1].length : 1;
+            if (sideLevel !== null && level <= sideLevel) sideLevel = null;
+            if (SIDE_CONTENT.test(heading?.[2] || bracket[1])) sideLevel = level;
+        }
+        return sideLevel === null;
+    }).join('\n');
+}
+const recognitionTags = value => unique(String(value || '').split(/[,，、\s]+/).map(tag => tag.replace(/[<>/]/g, '')).filter(tag => /^[a-zA-Z\u4e00-\u9fff][\w\u4e00-\u9fff:-]{0,39}$/.test(tag)));
+function excludeTaggedContent(value, tags) {
+    if (!tags.length) return String(value ?? '');
+    const text = String(value ?? '');
+    const tokens = new RegExp('<(\\/?)(' + tags.join('|') + ')(?=[\\s/>])[^>]*>', 'gi');
+    const stack = [];
+    const ranges = [];
+    for (const match of text.matchAll(tokens)) {
+        const name = match[2].toLowerCase();
+        if (/\/>$/.test(match[0])) { ranges.push([match.index, match.index + match[0].length]); continue; }
+        if (!match[1]) stack.push({ name, start: match.index });
+        else {
+            const index = stack.findLastIndex(open => open.name === name);
+            if (index >= 0) ranges.push([stack.splice(index)[0].start, match.index + match[0].length]);
+        }
+    }
+    ranges.push(...stack.map(open => [open.start, text.length]));
+    let result = text;
+    for (const [start, end] of ranges.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + ' '.repeat(end - start) + result.slice(end);
+    return result;
+}
+function storyText(value, settings = {}) {
+    const source = mainStoryText(excludeTaggedContent(value, recognitionTags(settings.excludeTags)));
+    const tags = recognitionTags(settings.storyTags);
+    if (!tags.length) return String(settings.storyTags || '').trim() ? '' : source;
+    const pattern = new RegExp('<(' + tags.join('|') + ')(?=[\\s>])[^>]*>([\\s\\S]*?)<\\/\\1\\s*>', 'gi');
+    return [...source.matchAll(pattern)].map(match => match[2]).join('\n');
+}
+const phoneSource = (text, settings) => storyText(stripHandoff(text), settings).replace(/<(think|thinking|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/```[^]*?```/g, '');
 const safeJson = value => JSON.stringify(value).replace(/"(?:[^"\\]|\\.)*"/g, literal => literal.replace(/[<>{}&]/g, character => `\\u00${character.charCodeAt(0).toString(16)}`));
 const rowDigests = new WeakMap();
 
@@ -156,14 +211,14 @@ function screenPeople(chat, people, settings) {
     };
     for (const row of chat) {
         if (!dialogue(row)) continue;
-        const source = phoneSource(row.mes);
+        const source = phoneSource(row.mes, settings);
         if (settings.imessage) for (const [, type, attributes] of source.matchAll(/<(chat|group_chat|im)\b([^>]*?)>/gi)) {
             const fields = attrs(attributes);
             if (type.toLowerCase() !== 'im') {
                 add(fields['owner-name'] || fields.owner);
                 if (fields.members) String(fields.members).split(/[,，、]/).forEach(add);
-                else if (type.toLowerCase() === 'chat' && fields.peer !== 'group' && fields.type !== 'group') add(fields.name || fields.peer);
-            } else if (['char', 'npc'].includes(fields.sender)) add(fields.name);
+                else if (type.toLowerCase() === 'chat' && !['user', 'char', 'group'].includes(fields.peer) && fields.type !== 'group') add(fields['peer-name'] || fields.name || fields.peer);
+            } else if (fields.sender === 'npc' || fields.sender === 'char' && (settings.multiCharacterCard || row.name !== people.find(person => person.current)?.name)) add(fields.name);
         }
         const tag = /^[a-z][a-z\d_:-]{0,40}$/i.test(settings.eventTag || '') ? settings.eventTag : 'phone_event';
         for (const [, attributes] of source.matchAll(new RegExp(`<${tag}\\b([^>]*?)>`, 'gi'))) {
@@ -178,8 +233,26 @@ function screenPeople(chat, people, settings) {
     return result.filter(person => person.source !== '正文手机' || !aliases.has(person.name) || !result.some(other => other.id !== person.id && (other.id === aliases.get(person.name) || other.name === aliases.get(person.name))));
 }
 
+function canonicalPhoneEvent(row, people, settings) {
+    if (!['message', 'call'].includes(row.kind) || row.origin !== 'phone' || row.participants?.length !== 2) return row;
+    const mappings = new Map();
+    for (const [alias, target] of socialAliases(settings)) {
+        const person = people.find(item => item.id === target || item.name === target);
+        if (!person) continue;
+        mappings.set('screen:' + digest(alias), person.id);
+        for (const old of people.filter(item => item.name === alias && item.id !== person.id)) mappings.set(old.id, person.id);
+    }
+    const id = value => mappings.get(value) || value;
+    const participants = unique(row.participants.map(id));
+    const audience = unique(row.audience.map(id));
+    const speakerId = id(row.speakerId);
+    if (speakerId === row.speakerId && row.participants.every(item => id(item) === item) && row.audience.every(item => id(item) === item)) return row;
+    return { ...row, speakerId, participants, audience,
+        thread: row.thread.startsWith('group:') ? row.thread : threadKey(participants), revision: (Number(row.revision) || 0) + 1 };
+}
+
 function parseStory(row, people, settings) {
-    const source = phoneSource(row.mes);
+    const source = phoneSource(row.mes, settings);
     const player = people.find(person => person.id === PLAYER);
     const actor = people.find(person => person.name === row.name && person.id !== PLAYER) || people.find(person => person.current);
     const resolve = value => {
@@ -227,8 +300,13 @@ function parseStory(row, people, settings) {
         return '';
     });
     if (settings.imessage && player && actor) {
-        const readIM = (content, owner, peer, standalone = false, group) => content.replace(/<im\b([^>]*?)>([\s\S]*?)<\/im>/gi, (match, attributes, body) => {
+        const readIM = (content, owner, peer, standalone = false, group) => content.replace(/<(im|sys)\b([^>]*?)>([\s\S]*?)<\/\1>/gi, (match, tag, attributes, body) => {
             const fields = attrs(attributes);
+            if (tag.toLowerCase() === 'sys') {
+                const text = entities(body.replace(/<[^>]*>/g, '')).trim();
+                if (text && owner && peer && owner !== peer) add({ from: owner, to: [peer], text, time: fields.time, payload: { components: [{ type: 'sys', text, fields: {} }] } });
+                return '';
+            }
             const named = ['npc', 'char'].includes(fields.sender) && fields.name ? resolve(fields.name) : null;
             const from = named || resolve(fields.sender === 'npc' ? fields.name : fields.sender);
             // An unwrapped NPC message is to the player, as in the iMessage protocol.
@@ -250,7 +328,7 @@ function parseStory(row, people, settings) {
             const namedChars = unique([...content.matchAll(/<im\b([^>]*?)>/gi)].map(([, attributes]) => attrs(attributes)).filter(fields => fields.sender === 'char' && fields.name).map(fields => resolve(fields.name)).filter(id => id && id !== PLAYER));
             const character = namedChars.length === 1 ? namedChars[0] : resolve('char');
             const owner = fields.owner === 'char' && !fields['owner-name'] ? character : resolve(fields['owner-name'] || (fields.owner === 'npc' ? '' : fields.owner));
-            const peer = fields.peer === 'char' && !fields.name ? character : resolve(fields.name || (fields.peer === 'npc' ? '' : fields.peer));
+            const peer = resolve(fields['peer-name']) || (fields.peer === 'char' ? resolve(fields.name) || character : fields.peer === 'user' ? player.id : resolve(fields.name || (fields.peer === 'npc' ? '' : fields.peer)));
             if (owner && peer) readIM(content, owner, peer);
             return '';
         });
@@ -299,4 +377,4 @@ function parseStory(row, people, settings) {
     return rows.slice(0, 75);
 }
 
-module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, screenPeople };
+module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, screenPeople, canonicalPhoneEvent };

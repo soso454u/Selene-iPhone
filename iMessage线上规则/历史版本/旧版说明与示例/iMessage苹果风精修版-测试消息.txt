@@ -1,0 +1,18 @@
+<date>5月9日 周六 13:06</date>
+<im sender="char" name="陆雾" time="13:06">有的，真的有的，我有个朋友就之前互勉，遇到了很多事多的人。</im>
+<im sender="char" name="陆雾" time="13:06">所以说，这行无门槛。</im>
+<im sender="char" name="陆雾" time="13:06">我不理解这样的成片怎么还收人家钱。</im>
+<im sender="user" name="明玉" time="13:07">是的，主要喜马拉雅可以听书。</im>
+<im sender="user" name="明玉" time="13:07">困了</im>
+<im sender="user" name="明玉" time="13:07">我要眯会</im>
+<im sender="user" name="明玉" time="13:07">我现在上班</im>
+<im sender="user" name="明玉" time="13:07">两眼一睁就上班</im>
+<im sender="user" name="明玉" time="13:07">下班两眼一闭就睡觉</im>
+<im sender="char" name="陆雾" time="13:08"><reply quote="刚到机场。" from="user">你不是说不来了吗</reply></im>
+<im sender="user" name="明玉" time="13:09"><reply quote="我天天研究有没有其他不上班挣钱的方法，还没研究出来" from="char">这条消息太远了，引用一句就能知道在回复什么。</reply></im>
+<im sender="char" name="陆雾" time="13:10"><voice sec="6">到了告诉我，我去接你。</voice></im>
+<im sender="char" name="陆雾" time="13:11"><sticker>占有欲犯了</sticker></im>
+<im sender="user" name="明玉" time="13:12"><sticker>想听甜言蜜语</sticker></im>
+<im sender="char" name="陆雾" time="13:13"><sticker>想我了宝宝？</sticker></im>
+<im sender="user" name="明玉" time="13:14"><sticker>亲亲</sticker></im>
+<sys time="13:15">陆雾拍了拍明玉</sys>

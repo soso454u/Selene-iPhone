@@ -2,6 +2,37 @@ const { digest } = require('./domain.cjs');
 const { worldbook, regexes, socialRegexes } = require('./bundled.cjs');
 const { loadModule, fetchTavern, isHtmlResponse } = require('./host.cjs');
 
+const { stickerSource } = require('./media.cjs');
+const escapeRegex = text => text.replace(/[{}.*+?^$()|[\]\\]/g, '\\$&').replace(/\//g, '\\/');
+const htmlAttribute = text => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const cssString = text => JSON.stringify(String(text)).replace(/</g, '\\3c ').replace(/>/g, '\\3e ');
+
+function phoneRegexes(settings = {}, people = []) {
+    const originals = structuredClone(regexes);
+    const custom = (settings.customStickers || []).filter(item => item.name && stickerSource(item.url));
+    const index = originals.findIndex(entry => entry.scriptName.startsWith('10｜'));
+    const template = originals[index];
+    originals.splice(index, 0, ...custom.map(item => ({
+        ...template, id: 'selene-sticker:' + digest(item.name), scriptName: 'Selene自定义表情｜' + item.name,
+        findRegex: '/<sticker\\s+name="' + escapeRegex(item.name) + '"\\s*(?:\\/>|>[\\s\\S]*?<\\/sticker>)|<sticker\\s*>\\s*' + escapeRegex(item.name) + '\\s*<\\/sticker>/gi',
+        replaceString: '<img class="im-sticker-upload" src="' + htmlAttribute(item.url) + '" alt="' + htmlAttribute(item.name) + '" style="display:block;max-width:138px;max-height:138px;object-fit:contain;">',
+    })));
+    if (!people.some(person => stickerSource(settings.characterAvatars?.[person.id] || (person.id === '$player' ? settings.userAvatar : '')))) return originals;
+    let css = '.im-message-avatar{flex:none;width:32px;height:32px;border-radius:8px;background-size:cover;background-position:center;margin:0 8px;}';
+    for (const person of people) {
+        const source = settings.characterAvatars?.[person.id] || (person.id === '$player' ? settings.userAvatar : '');
+        if (!stickerSource(source)) continue;
+        const aliases = String(settings.socialAliases || '').split(/\r?\n/).map(line => line.split(/[=＝]/)).filter(([, target]) => [person.id, person.name].includes(target?.trim())).map(([name]) => name.trim());
+        for (const name of new Set([person.name, ...aliases])) css += '.im-message[data-name=' + cssString(name) + ']>.im-message-avatar{display:block!important;background-image:url(' + cssString(source) + ')!important;}';
+        if (person.current || person.id === '$player') {
+            const role = person.id === '$player' ? 'user' : 'char';
+            css += '.im-chat .im-contact-' + role + '-image{content:url(' + cssString(source) + ');}';
+        }
+    }
+    for (const entry of originals.filter(entry => entry.scriptName.startsWith('00'))) entry.replaceString = '<style>' + css + '</style>' + entry.replaceString;
+    return originals;
+}
+
 const fingerprint = value => {
     const sort = item => Array.isArray(item) ? item.map(sort) : item && typeof item === 'object' ? Object.fromEntries(Object.keys(item).sort().map(key => [key, sort(item[key])])) : item;
     return digest(JSON.stringify(sort(value)));
@@ -78,8 +109,20 @@ class Resources {
             const data = await read();
             if (!data || (!regex && !data.entries)) throw new Error('目标资源不存在或无法读取，未新建或覆盖。');
             const entries = regex ? data?.data?.extensions?.regex_scripts ?? [] : Object.values(data?.entries ?? {});
-            const originals = kind === 'hide' ? [HIDE_EVENTS] : kind === 'social' ? socialRegexes : regex ? regexes : Object.values(worldbook.entries);
-            const plan = planResources(entries, originals, records, mode, regex);
+            const originals = kind === 'hide' ? [HIDE_EVENTS] : kind === 'social' ? socialRegexes : regex ? phoneRegexes(this.options?.().settings, this.options?.().people) : structuredClone(Object.values(worldbook.entries));
+            if (!regex && ['install', 'update', 'check'].includes(mode)) {
+                const names = (this.options?.().settings?.customStickers || []).map(item => item.name);
+                const inventory = originals.find(entry => entry.comment === 'IM丨表情包');
+                if (inventory && names.length) inventory.content += '\n用户添加的可选表情名称：' + names.join('、') + '。用 <sticker>名称</sticker> 发送。';
+            }
+            const desiredIds = new Set(originals.map(entry => entry.id));
+            const managed = kind === 'regex' && mode === 'update' ? entries.filter(entry => !entry.id?.startsWith('selene-sticker:') || desiredIds.has(entry.id)) : entries;
+            const plan = planResources(managed, originals, records, mode, regex);
+            if (kind === 'regex' && mode === 'update') {
+                const ordered = originals.map(original => plan.next.find(entry => entry.id === original.id || entry.scriptName === original.scriptName));
+                let index = 0;
+                plan.next = plan.next.map(entry => desiredIds.has(entry.id) || originals.some(original => original.scriptName === entry.scriptName) ? ordered[index++] : entry);
+            }
             if (preview) return plan;
             if (plan.protectedNames.length && !confirmed) return { ...plan, confirm: true };
             const changed = mode !== 'check' && fingerprint(plan.next) !== fingerprint(entries);
@@ -108,4 +151,4 @@ class Resources {
     }
 }
 
-module.exports = { Resources, planResources, fingerprint, HIDE_EVENTS };
+module.exports = { Resources, planResources, fingerprint, HIDE_EVENTS, phoneRegexes };

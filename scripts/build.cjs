@@ -21,3 +21,7 @@ for (const { path, content } of outputs) writeFileSync(`${path}.tmp`, content);
 for (const { path } of outputs) renameSync(`${path}.tmp`, path);
 for (const { path, content } of outputs) if (readFileSync(path, 'utf8') !== content) throw new Error(`成品写入校验失败：${path}`);
 console.log(`Selene v${version} build ${buildId}: 三份同内容脚本与远程导入入口写入并回读校验通过。`);
+
+const latest = join(root, 'iMessage线上规则', '最新版');
+mkdirSync(latest, { recursive: true });
+for (const name of ['regex-imessage-native.json', 'regex-social-story-weibo.json', 'iMessage世界书.json']) writeFileSync(join(latest, name), readFileSync(join(root, name)));
