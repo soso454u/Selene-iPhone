@@ -5,7 +5,7 @@ const css = require('./style.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
-const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
+const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
@@ -1279,18 +1279,26 @@ class Phone {
         const url = this.input('url', '', 'https://… 表情图片地址');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传表情图片');
+        const resolvedName = this.small('填写名称后保存');
+        resolvedName.setAttribute('role', 'status');
+        const preview = () => {
+            const title = uniqueStickerName(name.value, this.settings.customStickers);
+            resolvedName.textContent = title ? '保存名称：' + title + (title !== name.value.trim() ? '（已自动避开同名）' : '') : '填写名称后保存';
+        };
+        name.oninput = preview;
+        file.onchange = () => { if (!name.value.trim() && file.files[0]) name.value = file.files[0].name.replace(/\.[^.]+$/, '').slice(0, 40); preview(); };
         const error = this.el('p', 'editor-error');
-        this.dialog('添加表情', this.el('div', 'form', name, file, url, error, this.button('添加', async () => {
-            if (!name.value.trim() || !file.files[0] && !stickerSource(url.value)) { error.textContent = '请填写名称和有效的图片地址'; return; }
-            if (this.settings.customStickers.length >= 100 && !this.settings.customStickers.some(item => item.name === name.value.trim())) { error.textContent = '最多添加 100 个表情'; return; }
-            if (file.files[0]) {
-                if (await this.action('stickerFile', { file: file.files[0], name: name.value.trim() })) this.closeDialog();
-                return;
-            }
-            const customStickers = [...this.settings.customStickers.filter(item => item.name !== name.value.trim()), { name: name.value.trim(), url: stickerSource(url.value) }];
+        const add = this.button('添加', async () => {
+            if (!name.value.trim() || !file.files[0] && !stickerSource(url.value)) { error.textContent = '请填写名称，并上传图片或填写有效图片地址'; return; }
+            if (this.settings.customStickers.length >= 100) { error.textContent = '最多添加 100 个表情'; return; }
+            add.disabled = true;
             this.stickerCategory = 'custom'; this.stickerSearch = '';
-            if (await this.action('settings', { customStickers })) this.closeDialog();
-        }, 'wechat-primary')));
+            const ok = await this.action(file.files[0] ? 'stickerFile' : 'addSticker', { name: name.value.trim(), file: file.files[0], url: url.value });
+            if (ok) this.closeDialog();
+            else { add.disabled = false; error.textContent = '表情未保存，请检查图片后重试'; }
+        }, 'wechat-primary');
+        this.dialog('添加表情', this.el('div', 'form', name, file, url, resolvedName,
+            this.small('保存后，在设置 → 酒馆联动点击「一键安装全部联动资源」，新名称会加入世界书库存，图片会写入正文正则。'), error, add));
     }
 
     shareCurrentMusic(actor) {

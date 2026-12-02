@@ -7,6 +7,20 @@ const xSideStory = row => row?.thread === 'x' && row.payload?.sideStory === true
 const xHandle = value => typeof value === 'string' && /^@[A-Za-z0-9_]{1,15}$/.test(value) ? value : '';
 const safeUrl = value => { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
 const stickerSource = value => safeUrl(value) || (typeof value === 'string' && value.length <= 3 * 1024 * 1024 && /^data:image\/(png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(value) ? value : '');
+function uniqueStickerName(value, customStickers = []) {
+    const base = String(value || '').trim().slice(0, 40);
+    if (!base) return '';
+    const normalize = name => name.normalize('NFKC').trim().toLowerCase();
+    const taken = new Set([...Object.keys(STICKERS), ...customStickers.map(item => item.name)].map(normalize));
+    let name = base;
+    let index = 2;
+    while (taken.has(normalize(name))) {
+        const suffix = ' · ' + index++;
+        name = base.slice(0, 40 - suffix.length).trimEnd() + suffix;
+    }
+    return name;
+}
+
 function stickerUrl(name, src, customStickers) {
     const key = typeof name === 'string' ? name.trim() : '';
     return stickerSource(src) || stickerSource(customStickers?.find(item => item.name === key)?.url) || (Object.hasOwn(STICKERS, key) ? STICKERS[key] : '');
@@ -42,4 +56,4 @@ function notificationRows(rows, prefs, player) {
     return rows.filter(row => row.speakerId !== player && row.stamp > cleared && !prefs?.muted?.includes(row.thread));
 }
 
-module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, mediaData, socialData, reactions, notificationRows };
+module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, uniqueStickerName, mediaData, socialData, reactions, notificationRows };

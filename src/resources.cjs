@@ -48,7 +48,8 @@ function planResources(current, originals, records, mode, regex = false) {
     const protectedNames = [];
     const owned = { ...records };
     for (const original of originals) {
-        const matches = next.filter(entry => entry[name] === original[name] || (regex && entry.id === original.id));
+        const resourceName = value => String(value || '').replace(/\s/g, '').replace(/[|｜]/g, '丨');
+        const matches = next.filter(entry => (regex ? entry[name] === original[name] : resourceName(entry[name]) === resourceName(original[name])) || (regex && entry.id === original.id));
         const entry = matches[0];
         const exact = entry && same(entry, original);
         const status = matches.length > 1 ? '存在冲突' : !entry ? '未安装' : exact ? '已安装' : '已修改';
@@ -113,7 +114,9 @@ class Resources {
             if (!regex && ['install', 'update', 'check'].includes(mode)) {
                 const names = (this.options?.().settings?.customStickers || []).map(item => item.name);
                 const inventory = originals.find(entry => entry.comment === 'IM丨表情包');
-                if (inventory && names.length) inventory.content += '\n用户添加的可选表情名称：' + names.join('、') + '。用 <sticker>名称</sticker> 发送。';
+                if (inventory && names.length) {
+                    inventory.content = inventory.content.replace(/(可选名称\s*[:：]\s*)([^\n]+)/, (_, label, existing) => label + [...new Set([...existing.split('、'), ...names])].join('、'));
+                }
             }
             const desiredIds = new Set(originals.map(entry => entry.id));
             const managed = kind === 'regex' && mode === 'update' ? entries.filter(entry => !entry.id?.startsWith('selene-sticker:') || desiredIds.has(entry.id)) : entries;

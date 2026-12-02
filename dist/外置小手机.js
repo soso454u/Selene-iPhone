@@ -1,4 +1,4 @@
-// Selene build: d8803f2e982b
+// Selene build: 5e2547461cbd
 ;(function(){
 'use strict';
 const modules={"./domain.cjs": function(module,exports,require){
@@ -3316,7 +3316,8 @@ function planResources(current, originals, records, mode, regex = false) {
     const protectedNames = [];
     const owned = { ...records };
     for (const original of originals) {
-        const matches = next.filter(entry => entry[name] === original[name] || (regex && entry.id === original.id));
+        const resourceName = value => String(value || '').replace(/\s/g, '').replace(/[|｜]/g, '丨');
+        const matches = next.filter(entry => (regex ? entry[name] === original[name] : resourceName(entry[name]) === resourceName(original[name])) || (regex && entry.id === original.id));
         const entry = matches[0];
         const exact = entry && same(entry, original);
         const status = matches.length > 1 ? '存在冲突' : !entry ? '未安装' : exact ? '已安装' : '已修改';
@@ -3381,7 +3382,9 @@ class Resources {
             if (!regex && ['install', 'update', 'check'].includes(mode)) {
                 const names = (this.options?.().settings?.customStickers || []).map(item => item.name);
                 const inventory = originals.find(entry => entry.comment === 'IM丨表情包');
-                if (inventory && names.length) inventory.content += '\n用户添加的可选表情名称：' + names.join('、') + '。用 <sticker>名称</sticker> 发送。';
+                if (inventory && names.length) {
+                    inventory.content = inventory.content.replace(/(可选名称\s*[:：]\s*)([^\n]+)/, (_, label, existing) => label + [...new Set([...existing.split('、'), ...names])].join('、'));
+                }
             }
             const desiredIds = new Set(originals.map(entry => entry.id));
             const managed = kind === 'regex' && mode === 'update' ? entries.filter(entry => !entry.id?.startsWith('selene-sticker:') || desiredIds.has(entry.id)) : entries;
@@ -3432,6 +3435,20 @@ const xSideStory = row => row?.thread === 'x' && row.payload?.sideStory === true
 const xHandle = value => typeof value === 'string' && /^@[A-Za-z0-9_]{1,15}$/.test(value) ? value : '';
 const safeUrl = value => { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
 const stickerSource = value => safeUrl(value) || (typeof value === 'string' && value.length <= 3 * 1024 * 1024 && /^data:image\/(png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(value) ? value : '');
+function uniqueStickerName(value, customStickers = []) {
+    const base = String(value || '').trim().slice(0, 40);
+    if (!base) return '';
+    const normalize = name => name.normalize('NFKC').trim().toLowerCase();
+    const taken = new Set([...Object.keys(STICKERS), ...customStickers.map(item => item.name)].map(normalize));
+    let name = base;
+    let index = 2;
+    while (taken.has(normalize(name))) {
+        const suffix = ' · ' + index++;
+        name = base.slice(0, 40 - suffix.length).trimEnd() + suffix;
+    }
+    return name;
+}
+
 function stickerUrl(name, src, customStickers) {
     const key = typeof name === 'string' ? name.trim() : '';
     return stickerSource(src) || stickerSource(customStickers?.find(item => item.name === key)?.url) || (Object.hasOwn(STICKERS, key) ? STICKERS[key] : '');
@@ -3467,7 +3484,7 @@ function notificationRows(rows, prefs, player) {
     return rows.filter(row => row.speakerId !== player && row.stamp > cleared && !prefs?.muted?.includes(row.thread));
 }
 
-module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, mediaData, socialData, reactions, notificationRows };
+module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, uniqueStickerName, mediaData, socialData, reactions, notificationRows };
 
 },
 "./cloud.cjs": function(module,exports,require){
@@ -5127,7 +5144,7 @@ const css = require('./style.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
-const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
+const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
@@ -6401,18 +6418,26 @@ class Phone {
         const url = this.input('url', '', 'https://… 表情图片地址');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传表情图片');
+        const resolvedName = this.small('填写名称后保存');
+        resolvedName.setAttribute('role', 'status');
+        const preview = () => {
+            const title = uniqueStickerName(name.value, this.settings.customStickers);
+            resolvedName.textContent = title ? '保存名称：' + title + (title !== name.value.trim() ? '（已自动避开同名）' : '') : '填写名称后保存';
+        };
+        name.oninput = preview;
+        file.onchange = () => { if (!name.value.trim() && file.files[0]) name.value = file.files[0].name.replace(/\.[^.]+$/, '').slice(0, 40); preview(); };
         const error = this.el('p', 'editor-error');
-        this.dialog('添加表情', this.el('div', 'form', name, file, url, error, this.button('添加', async () => {
-            if (!name.value.trim() || !file.files[0] && !stickerSource(url.value)) { error.textContent = '请填写名称和有效的图片地址'; return; }
-            if (this.settings.customStickers.length >= 100 && !this.settings.customStickers.some(item => item.name === name.value.trim())) { error.textContent = '最多添加 100 个表情'; return; }
-            if (file.files[0]) {
-                if (await this.action('stickerFile', { file: file.files[0], name: name.value.trim() })) this.closeDialog();
-                return;
-            }
-            const customStickers = [...this.settings.customStickers.filter(item => item.name !== name.value.trim()), { name: name.value.trim(), url: stickerSource(url.value) }];
+        const add = this.button('添加', async () => {
+            if (!name.value.trim() || !file.files[0] && !stickerSource(url.value)) { error.textContent = '请填写名称，并上传图片或填写有效图片地址'; return; }
+            if (this.settings.customStickers.length >= 100) { error.textContent = '最多添加 100 个表情'; return; }
+            add.disabled = true;
             this.stickerCategory = 'custom'; this.stickerSearch = '';
-            if (await this.action('settings', { customStickers })) this.closeDialog();
-        }, 'wechat-primary')));
+            const ok = await this.action(file.files[0] ? 'stickerFile' : 'addSticker', { name: name.value.trim(), file: file.files[0], url: url.value });
+            if (ok) this.closeDialog();
+            else { add.disabled = false; error.textContent = '表情未保存，请检查图片后重试'; }
+        }, 'wechat-primary');
+        this.dialog('添加表情', this.el('div', 'form', name, file, url, resolvedName,
+            this.small('保存后，在设置 → 酒馆联动点击「一键安装全部联动资源」，新名称会加入世界书库存，图片会写入正文正则。'), error, add));
     }
 
     shareCurrentMusic(actor) {
@@ -8014,7 +8039,7 @@ const { portablePhone, portableSettings } = require('./portable.cjs');
 const { Photos, photoSource, photoSources } = require('./photos.cjs');
 const { ImageService, namedReferences } = require('./image-service.cjs');
 const { CardStyles, STYLE_KEYS, styleValues, boundStyle } = require('./card-style.cjs');
-const { PLATFORMS, platformId, safeUrl, stickerUrl, xHandle, xSideStory } = require('./media.cjs');
+const { PLATFORMS, platformId, safeUrl, stickerSource, stickerUrl, uniqueStickerName, xHandle, xSideStory } = require('./media.cjs');
 const { profileValues, saveProfile, cleanCredentials, generationConnection } = require('./api-profiles.cjs');
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
@@ -8536,6 +8561,13 @@ function mountPhone(frame, host, context, getContext) {
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
         if (name === 'clearRequestQueue') { requests.clear(); setNotice('已清空待执行请求。'); return; }
         if (name === 'cancel') { generation?.cancel(); transport.cancel(); images.cancel(); if (images.job?.mode === 'tavern') setNotice('已取消保存本次生图；酒馆任务结束前不会再发起请求，可在原生生图面板停止任务。'); return; }
+        if (name === 'addSticker') {
+            const title = uniqueStickerName(data.name, settings.customStickers);
+            const url = stickerSource(data.url);
+            if (!title || !url) throw new Error('请填写名称和有效的表情图片地址。');
+            if (settings.customStickers.length >= 100) throw new Error('最多添加 100 个表情。');
+            return saveSettings({ customStickers: [...settings.customStickers, { name: title, url }] }, '已保存表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
+        }
         if (name === 'settings') return saveSettings(data);
         if (name === 'settingsAuto') return saveSettings(data, '', true);
         if (name === 'saveSocialPrompts') return saveSettings({ socialCommonPrompt: data.socialCommonPrompt, platformPrompts: data.platformPrompts }, '平台提示词已保存，刷新后保留；下次生成使用新规则。');
@@ -8665,10 +8697,10 @@ function mountPhone(frame, host, context, getContext) {
             const value = await new Promise((resolve, reject) => { const reader = new host.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(data.file); });
             if (!uploadSession?.valid()) throw new Error('聊天已切换，未保存图片。');
             if (name === 'stickerFile') {
-                const title = clip(data.name, 40);
+                const title = uniqueStickerName(data.name, settings.customStickers);
                 if (!title) throw new Error('请填写表情名称。');
-                if (settings.customStickers.length >= 100 && !settings.customStickers.some(item => item.name === title)) throw new Error('最多添加 100 个表情。');
-                return saveSettings({ customStickers: [...settings.customStickers.filter(item => item.name !== title), { name: title, url: value }] }, '表情已上传，安装联动资源可更新正文正则。');
+                if (settings.customStickers.length >= 100) throw new Error('最多添加 100 个表情。');
+                return saveSettings({ customStickers: [...settings.customStickers, { name: title, url: value }] }, '已上传表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
             }
             if (name === 'avatarFile') {
                 const person = uploadSession.people.find(person => person.id === (data.person || PLAYER));

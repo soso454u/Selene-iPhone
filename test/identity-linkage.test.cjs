@@ -76,3 +76,20 @@ test('custom exclusions remove nested and unfinished reasoning before selecting 
     assert.ok(!result.includes('思维链') && !result.includes('草稿'));
     assert.equal(proseContext('<think><content>未关闭思维链</content>', config).trim(), '');
 });
+
+test('new sticker names avoid built-in and user duplicates with normalized spelling', () => {
+    const { uniqueStickerName } = require('../src/media.cjs');
+    assert.equal(uniqueStickerName('你是好小狗'), '你是好小狗 · 2');
+    assert.equal(uniqueStickerName('你是好小狗', [{ name: '你是好小狗 · 2' }]), '你是好小狗 · 3');
+    assert.equal(uniqueStickerName('A', [{ name: 'Ａ' }]), 'A · 2');
+    assert.equal(uniqueStickerName('  新表情  '), '新表情');
+    assert.ok(uniqueStickerName('长'.repeat(40), [{ name: '长'.repeat(40) }]).length <= 40);
+});
+test('worldbook linkage recognizes alternate pipe typography without duplicating inventory', () => {
+    const { planResources } = require('../src/resources.cjs');
+    const original = { uid: 0, comment: 'IM丨表情包', content: '新库存' };
+    const result = planResources([{ uid: 806, comment: 'IM | 表情包', content: '旧库存' }], [original], {}, 'update');
+    assert.equal(result.next.length, 1);
+    assert.equal(result.next[0].uid, 806);
+    assert.equal(result.next[0].content, '新库存');
+});

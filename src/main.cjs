@@ -13,7 +13,7 @@ const { portablePhone, portableSettings } = require('./portable.cjs');
 const { Photos, photoSource, photoSources } = require('./photos.cjs');
 const { ImageService, namedReferences } = require('./image-service.cjs');
 const { CardStyles, STYLE_KEYS, styleValues, boundStyle } = require('./card-style.cjs');
-const { PLATFORMS, platformId, safeUrl, stickerUrl, xHandle, xSideStory } = require('./media.cjs');
+const { PLATFORMS, platformId, safeUrl, stickerSource, stickerUrl, uniqueStickerName, xHandle, xSideStory } = require('./media.cjs');
 const { profileValues, saveProfile, cleanCredentials, generationConnection } = require('./api-profiles.cjs');
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
@@ -535,6 +535,13 @@ function mountPhone(frame, host, context, getContext) {
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
         if (name === 'clearRequestQueue') { requests.clear(); setNotice('已清空待执行请求。'); return; }
         if (name === 'cancel') { generation?.cancel(); transport.cancel(); images.cancel(); if (images.job?.mode === 'tavern') setNotice('已取消保存本次生图；酒馆任务结束前不会再发起请求，可在原生生图面板停止任务。'); return; }
+        if (name === 'addSticker') {
+            const title = uniqueStickerName(data.name, settings.customStickers);
+            const url = stickerSource(data.url);
+            if (!title || !url) throw new Error('请填写名称和有效的表情图片地址。');
+            if (settings.customStickers.length >= 100) throw new Error('最多添加 100 个表情。');
+            return saveSettings({ customStickers: [...settings.customStickers, { name: title, url }] }, '已保存表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
+        }
         if (name === 'settings') return saveSettings(data);
         if (name === 'settingsAuto') return saveSettings(data, '', true);
         if (name === 'saveSocialPrompts') return saveSettings({ socialCommonPrompt: data.socialCommonPrompt, platformPrompts: data.platformPrompts }, '平台提示词已保存，刷新后保留；下次生成使用新规则。');
@@ -664,10 +671,10 @@ function mountPhone(frame, host, context, getContext) {
             const value = await new Promise((resolve, reject) => { const reader = new host.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(data.file); });
             if (!uploadSession?.valid()) throw new Error('聊天已切换，未保存图片。');
             if (name === 'stickerFile') {
-                const title = clip(data.name, 40);
+                const title = uniqueStickerName(data.name, settings.customStickers);
                 if (!title) throw new Error('请填写表情名称。');
-                if (settings.customStickers.length >= 100 && !settings.customStickers.some(item => item.name === title)) throw new Error('最多添加 100 个表情。');
-                return saveSettings({ customStickers: [...settings.customStickers.filter(item => item.name !== title), { name: title, url: value }] }, '表情已上传，安装联动资源可更新正文正则。');
+                if (settings.customStickers.length >= 100) throw new Error('最多添加 100 个表情。');
+                return saveSettings({ customStickers: [...settings.customStickers, { name: title, url: value }] }, '已上传表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
             }
             if (name === 'avatarFile') {
                 const person = uploadSession.people.find(person => person.id === (data.person || PLAYER));
