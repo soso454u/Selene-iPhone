@@ -9,7 +9,7 @@ const { Ledger, conversationMemory, checkpoint } = require('./storage.cjs');
 const { Sync, reconcileStories, postSyncEnabled } = require('./sync.cjs');
 const { Transport, parseReply, filterPlayerComments } = require('./api.cjs');
 const { Phone } = require('./ui.cjs');
-const { Resources } = require('./resources.cjs');
+const { Resources, phoneAvatarCss } = require('./resources.cjs');
 const { Cloud } = require('./cloud.cjs');
 const { portablePhone, portableSettings } = require('./portable.cjs');
 const { Photos, photoSource, photoSources } = require('./photos.cjs');
@@ -84,6 +84,9 @@ function mountPhone(frame, host, context, getContext) {
     try { credentials = cleanCredentials(JSON.parse(context.accountStorage.getItem(`${KEY}:credentials`) || '{}')); } catch {}
     transport.token = credentials.current;
     const resources = new Resources(host, helper, context);
+    const storyAvatars = host.document.createElement('style');
+    storyAvatars.dataset.seleneLiveAvatars = '';
+    host.document.head.append(storyAvatars);
     let mutationSerial = 0;
     const cloud = new Cloud(host, ledger, {
         revision: () => mutationSerial,
@@ -192,12 +195,13 @@ function mountPhone(frame, host, context, getContext) {
     };
     const schedule = (changed = false, floor = null) => {
         if (changed) {
+            storyAvatars.textContent = '';
             scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
             requests.clear('酒馆聊天已切换，已撤销待执行请求'); generation?.cancel(); transport.cancel(); images.cancel(); phone.reset();
         }
         if (!phone.visible || disposed) return;
         if (Number.isInteger(floor)) lastTavernFloor = floor;
-        if (!changed && phone.view === 'settings') return;
+        if (!changed && phone.view === 'settings') { phone.updateRpTime(getState()?.rpTime || ''); return; }
         host.clearTimeout(timer);
         timer = host.setTimeout(() => refresh().then(maybeInitiate).catch(fail), 110);
     };
@@ -209,7 +213,7 @@ function mountPhone(frame, host, context, getContext) {
         if (!fresh?.groupId) await styles.load(fresh?.characters?.[fresh.characterId]);
         if (clearing) return null;
         const state = getState();
-        if (!state) return null;
+        if (!state) { storyAvatars.textContent = ''; return null; }
         const { scope, context: st, chat } = state;
         const trail = lineage(chat);
         const revision = dataRevision;
@@ -239,6 +243,8 @@ function mountPhone(frame, host, context, getContext) {
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
+        const avatarCss = phoneAvatarCss(settings, people, true, host.document.baseURI);
+        if (storyAvatars.textContent !== avatarCss) storyAvatars.textContent = avatarCss;
         return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: { ...settings.conversationBackgrounds, ...(settings.conversationBackgrounds.$character ? { [threadKey([PLAYER, 'card:' + card.avatar])]: settings.conversationBackgrounds.$character } : {}) } } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
     }
 
@@ -1137,6 +1143,7 @@ function mountPhone(frame, host, context, getContext) {
         // Drain pending local edits before closing IndexedDB or disabling actions.
         await phone.flushAutosaves();
         disposed = true;
+        storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
         frame.removeEventListener('pagehide', dispose);

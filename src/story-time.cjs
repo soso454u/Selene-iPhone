@@ -1,4 +1,4 @@
-const { dialogue } = require('./domain.cjs');
+const { dialogue, storyText } = require('./domain.cjs');
 
 const number = text => {
     if (/^\d+$/.test(text)) return Number(text);
@@ -10,7 +10,7 @@ const number = text => {
 
 function readTime(text) {
     const match = text.match(/(?<!\d)(?:(凌晨|清晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜晚|午夜)\s*)?(\d{1,2})[:：]([0-5]\d)(?::[0-5]\d)?\s*(AM|PM)?(?![\d:：])/i)
-        || text.match(/(凌晨|清晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜晚|午夜)?\s*([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(?<half>半)|(?<quarter>一刻|三刻)|(?<minute>[零〇一二两三四五六七八九十\d]{1,3})分?)?/);
+        || text.match(/(?<![\d零〇一二两三四五六七八九十])(凌晨|清晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜晚|午夜)?\s*([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(?<half>半)|(?<quarter>一刻|三刻)|(?<minute>[零〇一二两三四五六七八九十\d]{1,3})分?)?(?=$|[\s，,。！？!?；;、：:）)】\]]|整|左右|许|钟)/);
     if (!match) return '';
     let hour = number(match[2]);
     const minute = match.groups?.half ? 30 : match.groups?.quarter === '一刻' ? 15 : match.groups?.quarter === '三刻' ? 45 : number(match.groups?.minute || match[3] || '0');
@@ -33,14 +33,14 @@ function readDate(text) {
 }
 
 function messageTime(source, settings) {
-    const excluded = ['think', 'thinking', 'analysis', 'script', 'style', 'pre', 'code', 'phone_events', 'phone_event', 'phone_log', '线上消息', '社交动态', settings.eventTag, settings.jsonTag].filter(Boolean);
-    let text = String(source || '').replace(/```[^]*?(?:```|$)/g, '\n');
+    const excluded = ['think', 'thinking', 'analysis', 'reasoning', 'script', 'style', 'pre', 'code', 'phone_events', 'phone_event', 'phone_log', 'chat', 'im', 'social', '线上消息', '社交动态', settings.eventTag, settings.jsonTag].filter(Boolean);
+    let text = storyText(source, settings).replace(/```[^]*?(?:```|$)/g, '\n');
     for (const tag of new Set(excluded)) {
         const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         text = text.replace(new RegExp(`<${escaped}(?=[\\s>])[^>]*>[^]*?(?:<\\/${escaped}\\s*>|$)`, 'gi'), '\n');
     }
     text = text.replace(/<(?:rp_time|story_time|datetime|time|时间)(?=[\s>])[^>]*>/gi, '\n时间：')
-        .replace(/<[^>]*>/g, '\n').replace(/https?:\/\/\S+/g, '').replace(/&nbsp;/gi, ' ').replace(/[“「『][^]*?[”」』]/g, '').replace(/[*_`~]/g, '');
+        .replace(/<[^>]*>/g, '\n').replace(/https?:\/\/\S+/g, '').replace(/&nbsp;|&#160;/gi, ' ').replace(/&#(?:0*58|x0*3a);/gi, ':').replace(/[“「『][^]*?[”」』]/g, '').replace(/[*_`~]/g, '');
     const candidates = [];
     for (const line of text.split(/[\n。！？!?；;]/)) {
         if (/^\s*>/.test(line) || /昨天|昨日|昨晚|明天|明日|回忆|回想|曾经|当年|约定|计划|预约|将于|定于|预计|过去|以前|之前|如果|假如|比如|例如/.test(line)) continue;

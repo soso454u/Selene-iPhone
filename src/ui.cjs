@@ -639,6 +639,13 @@ class Phone {
 
     get rpTime() { return this.state?.rpTime ?? this.settings.rpTime ?? ''; }
 
+    updateRpTime(value) {
+        if (this.state) this.state.rpTime = value;
+        if (this.settings.clockMode !== 'device') this.clock.textContent = value.match(/\d{1,2}:\d{2}/)?.[0] || 'RP';
+        const status = this.content.querySelector('.rp-time-status');
+        if (status) status.textContent = `当前剧情时间：${value || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`;
+    }
+
     lockView() {
         const device = this.settings.clockMode === 'device';
         const now = new Date();
@@ -834,7 +841,8 @@ class Phone {
         for (const thread of threads) {
             const pinned = state.prefs.pins?.includes(thread.id);
             const button = this.button('', () => this.navigate('chat', thread.id), 'list-row');
-            button.append(this.avatar(thread), this.el('span', 'list-info', this.el('strong', '', `${pinned ? '⌖ ' : ''}${thread.name}`), this.el('small', '', `${thread.muted ? '免打扰 · ' : ''}${thread.latest?.text || thread.source || '群聊'}`)), thread.unread ? this.el('span', 'unread', String(thread.unread)) : this.icon('right'));
+            const peer = thread.members?.length === 2 && thread.members.includes(PLAYER) ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id)) : null;
+            button.append(this.avatar(peer || thread), this.el('span', 'list-info', this.el('strong', '', `${pinned ? '⌖ ' : ''}${thread.name}`), this.el('small', '', `${thread.muted ? '免打扰 · ' : ''}${thread.latest?.text || thread.source || '群聊'}`)), thread.unread ? this.el('span', 'unread', String(thread.unread)) : this.icon('right'));
             list.append(button);
         }
         if (!threads.length) list.append(this.el('p', 'empty', this.search ? '没有匹配的会话。' : '暂无联系人。'));
@@ -2767,7 +2775,7 @@ class Phone {
                 field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'),
                 this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
                 this.button('恢复内置壁纸', () => this.action('settings', { wallpaper: 'dusk', wallpaperImage: '', wallpaperShade: 30 }), 'outline'), field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),
-                field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.small(`当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）')),
+                field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.el('p', 'muted rp-time-status', `当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）')),
             this.settingsGroup('角色绑定与分享', state?.cardBound ? `已绑定 ${state.cardName}` : '让背景、表情包和手机预设随角色卡分享', 'contacts',
                 this.small('普通设置、人物头像、表情和背景随角色卡分享。API、聊天记录、玩家头像及生图正负面提示词保留在本机。更新绑定后写入卡片。'),
                 this.button(state?.cardBound ? '更新当前角色绑定' : '绑定当前角色', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('bindCharacter', { avatar: state?.cardAvatar }); }, 'outline'),

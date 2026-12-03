@@ -49,9 +49,20 @@ test('does not invent dates, accept invalid clocks or interpret ordinary ratios 
 test('automatic clock is enabled on upgrade and manual fallback remains separate from saved settings', () => {
     const settings = phoneSettings({ clockMode: 'rp', rpTime: '手动 08:00' });
     assert.equal(settings.rpTimeAuto, true);
-    assert.equal(resolveRpTime([assistant('时间：18:30')], settings), '18:30');
+    assert.equal(resolveRpTime([assistant('<content>时间：18:30</content>')], settings), '18:30');
     assert.equal(settings.rpTime, '手动 08:00');
     assert.equal(resolveRpTime([], settings), '手动 08:00');
     assert.equal(resolveRpTime([assistant('时间：18:30')], { ...settings, rpTimeAuto: false }), '手动 08:00');
     assert.equal(resolveRpTime([], phoneSettings()), '');
+});
+
+test('colloquial one-hour words cannot replace the date and clock in the story status bar', () => {
+    const mes = '2015/08/19 周三 20:58\n此时他一时间说不出话。\n现在一点办法也没有。\n此刻一时半会还睡不着。';
+    assert.equal(storyTime([assistant(mes)]), '2015年8月19日 20:58');
+    for (const text of mes.split('\n').slice(1)) assert.equal(storyTime([assistant(text)]), '');
+});
+
+test('clock obeys configured story sources and ignores side stories and phone clocks', () => {
+    const mes = '时间：23:00<content><div>2015/08/19 周三 20&#58;58</div><private_notes>时间：23:01</private_notes><chat owner="user" peer="npc" name="宝闻"><time>21:01</time><im>现在是一点。</im></chat><social><time>23:02</time></social><details><summary>番外</summary>时间：23:03</details></content>';
+    assert.equal(storyTime([assistant(mes)], { storyTags: 'content', excludeTags: 'private_notes' }), '2015年8月19日 20:58');
 });
