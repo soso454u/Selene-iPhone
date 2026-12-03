@@ -1607,3 +1607,22 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .dialog-option-copy small { font-size: 10px; line-height: 1.5; color: var(--muted); }
 .dialog-option > svg { width: 14px; height: 14px; color: var(--muted); flex: none; }
 .dialog .outline { border-radius: 12px; padding: 10px 13px; }
+.profile-editor { padding: 22px 18px 30px; gap: 18px; background: var(--paper); }
+.profile-editor .avatar-editor-preview { padding: 15px 0; }
+.profile-editor > .primary, .profile-editor > .wechat-primary { width: 100%; min-height: 42px; border-radius: 13px; }
+.contact-profile { padding: 22px 18px 30px; background: var(--paper); }
+.contact-profile-hero { display: grid; justify-items: center; gap: 10px; padding: 20px 0 25px; }
+.contact-profile-hero h2 { margin: 0; font-size: 25px; letter-spacing: -.5px; }
+.contact-profile-avatar { position: relative; padding: 0; background: transparent; }
+.contact-profile-avatar .avatar { width: 90px; height: 90px; font-size: 34px; }
+.contact-avatar-edit { position: absolute; display: grid; place-items: center; right: -7px; bottom: -4px; width: 27px; height: 27px; border: 3px solid var(--paper); border-radius: 50%; background: var(--accent); color: white; }
+.contact-avatar-edit svg { width: 13px; height: 13px; }
+.contact-nickname { margin: 0; font-size: 13px; color: var(--muted); }
+.contact-profile-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 18px; }
+.contact-profile-info { padding: 4px 14px; border-radius: 17px; background: var(--card); margin-bottom: 14px; }
+.contact-profile-info > div { display: grid; grid-template-columns: 85px minmax(0,1fr); gap: 14px; padding: 14px 0; font-size: 12px; border-bottom: 1px solid var(--line); }
+.contact-profile-info > div:last-child { border-bottom: 0; }
+.contact-profile-info > div > span { color: var(--muted); }
+.contact-profile-info strong { font-weight: 500; overflow-wrap: anywhere; }
+.contact-profile-info p { margin: 0; white-space: pre-wrap; }
+.contact-profile > .outline { display: block; width: 100%; margin-top: 9px; padding: 12px; border-radius: 13px; background: var(--card); }

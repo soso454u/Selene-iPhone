@@ -1,15 +1,25 @@
-const { phoneSettings } = require('./context.cjs');
-const { fingerprint } = require('./resources.cjs');
+const { phoneSettings, DEFAULTS } = require('./context.cjs');
+const { fingerprint, phoneRegexes } = require('./resources.cjs');
 
 const STYLE_FIELD = 'tavern_pocket_style';
-const STYLE_KEYS = ['theme', 'wallpaper', 'wallpaperImage', 'wallpaperLibrary', 'wallpaperShade', 'pageBackgrounds', 'customStickers', 'characterAvatars', 'multiCharacterCard', 'preset', 'presetEnabled', 'socialCommonPrompt', 'platformPrompts'];
+const PRIVATE_STYLE_KEYS = new Set(['apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis', 'userAvatar']);
+const STYLE_KEYS = Object.keys(DEFAULTS).filter(key => !PRIVATE_STYLE_KEYS.has(key));
 const styleValues = input => {
     const normalized = phoneSettings(input);
+    normalized.characterAvatars = Object.fromEntries(Object.entries(normalized.characterAvatars).filter(([id]) => id !== '$player'));
     return Object.fromEntries(STYLE_KEYS.map(key => [key, normalized[key]]));
+};
+const storedValues = input => {
+    const normalized = styleValues(input);
+    return Object.fromEntries(STYLE_KEYS.filter(key => Object.hasOwn(input || {}, key)).map(key => [key, normalized[key]]));
 };
 const boundStyle = card => {
     const payload = card?.data?.extensions?.[STYLE_FIELD];
-    return payload?.format === 'tavern-pocket-style' && payload.version === 1 && payload.settings && typeof payload.settings === 'object' ? styleValues(payload.settings) : null;
+    return payload?.format === 'tavern-pocket-style' && [1, 2].includes(payload.version) && payload.settings && typeof payload.settings === 'object' ? storedValues(payload.settings) : null;
+};
+const roleDefaults = card => {
+    const payload = card?.data?.extensions?.[STYLE_FIELD];
+    return boundStyle(card) ? styleValues(payload.defaults || payload.settings) : null;
 };
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -42,7 +52,7 @@ class CardStyles {
         const stamp = fingerprint(base);
         const saved = await this.ledger.readMeta(this.key(card));
         const previousStamp = base && source?.settings ? fingerprint(source.settings) : null;
-        this.cache.set(card.avatar, { source, stamp, local: saved && (saved.stamp === stamp || saved.stamp === previousStamp) ? styleValues(saved.values) : null });
+        this.cache.set(card.avatar, { source, stamp, local: saved && (saved.stamp === stamp || saved.stamp === previousStamp) ? storedValues(saved.values) : null });
     }
     values(card) { return card?.avatar ? this.cache.get(card.avatar)?.local || boundStyle(card) : null; }
     scoped(card) { return !!this.values(card); }
@@ -55,7 +65,7 @@ class CardStyles {
     async portable(values) {
         const result = structuredClone(styleValues(values));
         const active = { image: result.wallpaperImage };
-        for (const config of [...Object.values(result.pageBackgrounds), ...result.wallpaperLibrary, active]) {
+        for (const config of [...Object.values(result.pageBackgrounds), ...Object.values(result.conversationBackgrounds), ...result.wallpaperLibrary, active]) {
             if (!config.image?.startsWith('asset:')) continue;
             const asset = await this.ledger.readMeta(`background:${config.image.slice(6)}`);
             if (!asset?.data) throw new Error('绑定背景图片不存在，请重新上传后再绑定。');
@@ -63,9 +73,9 @@ class CardStyles {
         }
         result.wallpaperImage = active.image;
         if (JSON.stringify(result).length > 10 * 1024 * 1024) throw new Error('角色外观配置超过 10 MiB，请减少背景图片体积。');
-        return { format: 'tavern-pocket-style', version: 1, settings: result };
+        return { format: 'tavern-pocket-style', version: 2, settings: result };
     }
-    async bind(resources, card, values, getContext = () => resources.context) {
+    async bind(resources, card, values, getContext = () => resources.context, options = {}) {
         if (this.binding) throw new Error('角色绑定正在保存，请稍候。');
         const target = card.avatar;
         const currentCard = () => {
@@ -95,20 +105,34 @@ class CardStyles {
             const before = await read();
             if (!record(before?.data)) throw new Error('酒馆未返回当前角色卡数据，无法保存绑定。');
             assertTarget();
+            const existing = before.data.extensions?.[STYLE_FIELD];
+            const defaults = options.setDefault || !existing?.settings ? payload.settings : existing.defaults || existing.settings;
+            payload.defaults = (await this.portable(defaults)).settings;
+            if (JSON.stringify(payload).length > 20 * 1024 * 1024) throw new Error('角色配置超过 20 MiB，请减少图片后再绑定。');
             const patch = styleUpdate(before.data.extensions?.[STYLE_FIELD], payload);
-            await resources.request('characters/merge-attributes', { avatar: target, data: { extensions: { [STYLE_FIELD]: patch } } });
+            const extensions = { [STYLE_FIELD]: patch };
+            const installed = before.data.extensions?.regex_scripts;
+            if (Array.isArray(installed) && options.people) {
+                const wrappers = phoneRegexes(values, options.people).filter(entry => entry.scriptName.startsWith('00'));
+                const updated = installed.map(entry => wrappers.find(rule => rule.id === entry.id && /data-selene-avatars/.test(entry.replaceString)) || entry);
+                if (fingerprint(updated) !== fingerprint(installed)) extensions.regex_scripts = updated;
+            }
+            await resources.request('characters/merge-attributes', { avatar: target, data: { extensions } });
             const saved = await read();
             if (fingerprint(saved?.data?.extensions?.[STYLE_FIELD] ?? null) !== fingerprint(payload)) throw new Error('绑定内容回读不一致，请重新检查角色卡。');
+            if (extensions.regex_scripts && fingerprint(saved?.data?.extensions?.regex_scripts) !== fingerprint(extensions.regex_scripts)) throw new Error('正文头像规则回读不一致，请重新绑定。');
             const active = currentCard();
             const updated = active?.avatar === target ? active : card;
             if (!record(updated.data)) updated.data = {};
             if (!record(updated.data.extensions)) updated.data.extensions = {};
             updated.data.extensions[STYLE_FIELD] = payload;
+            if (extensions.regex_scripts) updated.data.extensions.regex_scripts = extensions.regex_scripts;
             const json = cardJson(updated.json_data) || cardJson(saved.json_data) || (updated.json_data ? { ...saved, json_data: undefined } : null);
             if (json) {
                 if (!record(json.data)) json.data = {};
                 if (!record(json.data.extensions)) json.data.extensions = {};
                 json.data.extensions[STYLE_FIELD] = payload;
+                if (extensions.regex_scripts) json.data.extensions.regex_scripts = extensions.regex_scripts;
                 updated.json_data = JSON.stringify(json);
             }
             const editor = resources.host.document.querySelector?.('#character_json_data');
@@ -120,4 +144,4 @@ class CardStyles {
         }
     }
 }
-module.exports = { CardStyles, STYLE_FIELD, STYLE_KEYS, styleValues, boundStyle };
+module.exports = { CardStyles, STYLE_FIELD, STYLE_KEYS, styleValues, boundStyle, roleDefaults };

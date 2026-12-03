@@ -102,7 +102,7 @@ The prompt must always make it obvious what the viewer is supposed to see.
 This rule set controls image content and composition only.
 Art style, rendering quality, skin texture, and aesthetic style should be controlled separately by style prompts.`;
 
-const DEFAULT_IMAGE_RULES = `<IMAGE_GENERATION_RULES>
+const PREVIOUS_DEFAULT_IMAGE_RULES = `<IMAGE_GENERATION_RULES>
 Generate accurate, detailed, and visually descriptive English image prompts based on the current narrative, character profiles, social media content, and established context.
 
 Use a natural combination of Danbooru-style tags and concise descriptive English phrases. The final prompt should read like a clear visual description of an actual image, not merely a collection of isolated keywords.
@@ -232,8 +232,11 @@ Rendering style, artistic technique, skin texture, color grading, and quality-re
 Preserve the existing visual style without replacing it with an unrelated aesthetic.
 </IMAGE_GENERATION_RULES>`;
 
+const COMPOSITION_RULES = 'Frame contract: one image is one coherent camera exposure by default. State the visible subject and exact visible person count, then framing, camera angle, positions, action, gaze, environment and lighting. A single frame can contain several people. For an object-only scene use no humans and do not add a portrait. Use single frame, coherent scene, continuous background for ordinary images. Do not combine alternate poses, different times, close-ups and full-body views as separate panels. Only when the user explicitly requests a comic, collage or storyboard, specify the exact panel count, layout and contents of each panel. Do not add panels merely because a description mentions multiple objects or several actions.';
+const DEFAULT_IMAGE_RULES = PREVIOUS_DEFAULT_IMAGE_RULES.replace('</IMAGE_GENERATION_RULES>', '\n11. FRAME AND SUBJECT CONTRACT\n' + COMPOSITION_RULES + '\n</IMAGE_GENERATION_RULES>');
+
 function imageRules(value) {
-    if (value === LEGACY_IMAGE_RULES || value === LEGACY_PROMPT_WRITING_RULES) return DEFAULT_IMAGE_RULES;
+    if (value === LEGACY_IMAGE_RULES || value === LEGACY_PROMPT_WRITING_RULES || value === PREVIOUS_DEFAULT_IMAGE_RULES) return DEFAULT_IMAGE_RULES;
     return typeof value === 'string' ? value.slice(0, IMAGE_RULES_LIMIT) : DEFAULT_IMAGE_RULES;
 }
 const isEnglishPrompt = value => typeof value === 'string' && !!value.trim() && !/[^\p{Script=Latin}\P{Letter}]/u.test(value);
@@ -241,6 +244,6 @@ const isEnglishPrompt = value => typeof value === 'string' && !!value.trim() && 
 // The media protocol stays separate from editable scene rules.
 const SOCIAL_IMAGE_PROTOCOL = '仅在本轮动态实际配图时使用生图规则，不因规则要求添加图片。每个 s-image 的 text 为中文画面说明，fields.prompt 为同一画面的独立英文生图提示词；多图逐项描述，不把不同图片合并成拼图或分镜。保留用户明确指定的画风与构图；无图时不生成图片条目。';
 
-const IMAGE_DRAFT_PROTOCOL = '只为用户准备一张图片的文字草稿，不发送消息、不生成图像、不推进剧情。仅输出 JSON：{"description":"中文画面说明","prompt":"同一画面的英文生图提示词"}。已有画面说明时保持同一主体、动作与构图，只生成对应英文提示词；说明为空时依据可见剧情和用户要求拟定可编辑的画面。这是用户主动请求重新生成：即使已有完整英文提示词，也要按照画面说明与生图规则重新组织英文词，旧词只作参考，不直接回显旧词；保持已有主体、互动、构图和明确画风，不为制造差异编造新场景。外貌参考按姓名分别对应，只使用实际出镜人物；保留用户画风。不要输出分析、Markdown 或规则原文。';
+const IMAGE_DRAFT_PROTOCOL = COMPOSITION_RULES + '\n' + '只为用户准备一张图片的文字草稿，不发送消息、不生成图像、不推进剧情。仅输出 JSON：{"description":"中文画面说明","prompt":"同一画面的英文生图提示词"}。已有画面说明时保持同一主体、动作与构图，只生成对应英文提示词；说明为空时依据可见剧情和用户要求拟定可编辑的画面。这是用户主动请求重新生成：即使已有完整英文提示词，也要按照画面说明与生图规则重新组织英文词，旧词只作参考，不直接回显旧词；保持已有主体、互动、构图和明确画风，不为制造差异编造新场景。外貌参考按姓名分别对应，只使用实际出镜人物；保留用户画风。不要输出分析、Markdown 或规则原文。';
 
-module.exports = { DEFAULT_IMAGE_RULES, LEGACY_IMAGE_RULES, LEGACY_PROMPT_WRITING_RULES, IMAGE_RULES_LIMIT, imageRules, isEnglishPrompt, SOCIAL_IMAGE_PROTOCOL, IMAGE_DRAFT_PROTOCOL };
+module.exports = { DEFAULT_IMAGE_RULES, COMPOSITION_RULES, LEGACY_IMAGE_RULES, LEGACY_PROMPT_WRITING_RULES, IMAGE_RULES_LIMIT, imageRules, isEnglishPrompt, SOCIAL_IMAGE_PROTOCOL, IMAGE_DRAFT_PROTOCOL };

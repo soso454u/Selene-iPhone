@@ -1,3 +1,4 @@
+const { imagePreferences } = require('./image-preferences.cjs');
 const { clip, newId } = require('./domain.cjs');
 const { safeUrl } = require('./media.cjs');
 const { loadModule } = require('./host.cjs');
@@ -95,7 +96,12 @@ class ImageService {
     constructor(host, ledger, account, getContext = () => host.SillyTavern?.getContext?.(), loadNative = path => loadModule(host, path)) {
         Object.assign(this, { host, ledger, key: `image-settings:${account}`, getContext, loadNative, tasks: new Map() });
     }
-    async load() { this.config ??= configuration(await this.ledger.readMeta(this.key)); return this.config; }
+    async load() {
+        this.config ??= configuration(await this.ledger.readMeta(this.key));
+        const preferences = imagePreferences(this.preferences?.());
+        return { ...this.config, ...(typeof preferences.autoGenerate === 'boolean' ? { autoGenerate: preferences.autoGenerate } : {}),
+            profiles: Object.fromEntries(Object.entries(this.config.profiles).map(([mode, values]) => [mode, { ...values, ...preferences.profiles[mode] }])) };
+    }
     async publicConfig() {
         const root = await this.load(); const { token, upstreamKey, ...values } = root.profiles[root.mode];
         return { ...values, imageRules: root.imageRules, mode: root.mode, autoGenerate: root.autoGenerate, hasToken: !!token, hasUpstreamKey: !!upstreamKey, promptPresets: root.promptPresets, activePromptPreset: root.activePromptPreset };
@@ -103,7 +109,8 @@ class ImageService {
     async save(input) {
         if (typeof input.characterProfiles === 'string' && input.characterProfiles.length > 12000) throw new Error('角色外貌提示词合计最多 12000 字，请缩短后保存。');
         if (Object.hasOwn(input, 'imageRules') && (typeof input.imageRules !== 'string' || input.imageRules.length > IMAGE_RULES_LIMIT || input.imageRules.includes('\0'))) throw new Error(`生图规则请输入 ${IMAGE_RULES_LIMIT} 字以内的纯文本。`);
-        const root = structuredClone(await this.load());
+        await this.load();
+        const root = structuredClone(this.config);
         const mode = MODES.includes(input.mode) ? input.mode : root.mode;
         root.profiles[mode] = imageSettings({ ...root.profiles[mode], ...input }); root.mode = mode;
         if (typeof input.autoGenerate === 'boolean') root.autoGenerate = input.autoGenerate;

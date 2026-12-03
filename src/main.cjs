@@ -1,3 +1,5 @@
+const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
+const { uploadImage, uploadSummary } = require('./image-upload.cjs');
 const { RequestQueue } = require('./request-queue.cjs');
 const { PLAYER, active, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, canonicalPhoneEvent } = require('./domain.cjs');
 const { PHONE_SECTIONS, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, disclosureEvents } = require('./character-phone.cjs');
@@ -12,7 +14,7 @@ const { Cloud } = require('./cloud.cjs');
 const { portablePhone, portableSettings } = require('./portable.cjs');
 const { Photos, photoSource, photoSources } = require('./photos.cjs');
 const { ImageService, namedReferences } = require('./image-service.cjs');
-const { CardStyles, STYLE_KEYS, styleValues, boundStyle } = require('./card-style.cjs');
+const { CardStyles, STYLE_KEYS, styleValues, boundStyle, roleDefaults } = require('./card-style.cjs');
 const { PLATFORMS, platformId, safeUrl, stickerSource, stickerUrl, uniqueStickerName, xHandle, xSideStory } = require('./media.cjs');
 const { profileValues, saveProfile, cleanCredentials, generationConnection } = require('./api-profiles.cjs');
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
@@ -76,6 +78,7 @@ function mountPhone(frame, host, context, getContext) {
     const styles = new CardStyles(ledger, account);
     const photos = new Photos(ledger, host);
     const images = new ImageService(host, ledger, account, getContext);
+    images.preferences = () => settings.imagePreferences;
     const transport = new Transport(host);
     let credentials = cleanCredentials();
     try { credentials = cleanCredentials(JSON.parse(context.accountStorage.getItem(`${KEY}:credentials`) || '{}')); } catch {}
@@ -236,7 +239,7 @@ function mountPhone(frame, host, context, getContext) {
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
-        return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: {} } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
+        return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: { ...settings.conversationBackgrounds, ...(settings.conversationBackgrounds.$character ? { [threadKey([PLAYER, 'card:' + card.avatar])]: settings.conversationBackgrounds.$character } : {}) } } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
     }
 
     const resolveThreads = (session, rows) => conversationThreads(session, rows, settings);
@@ -564,37 +567,58 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (name === 'imageSettings' || name === 'imageSettingsAuto') {
             if (images.job) throw new Error('请等待或取消当前生图请求。');
-            await images.save(data);
+            const scoped = current?.cardScoped;
+            if (scoped) {
+                const root = await images.load();
+                const values = imagePreferences(root);
+                const mode = root.mode;
+                values.profiles[mode] = { ...values.profiles[mode], ...Object.fromEntries(IMAGE_CHARACTER_KEYS.filter(key => Object.hasOwn(data, key)).map(key => [key, data[key]])) };
+                if (typeof data.autoGenerate === 'boolean') values.autoGenerate = data.autoGenerate;
+                await saveSettings({ imagePreferences: values }, '', true);
+            }
+            await images.save(scoped ? Object.fromEntries(Object.entries(data).filter(([key]) => !IMAGE_CHARACTER_KEYS.includes(key) && key !== 'autoGenerate')) : data);
             if (name === 'imageSettingsAuto') { if (current) current.imageConfig = await images.publicConfig(); return; }
             setNotice('生图设置已保存，各连接方式独立保留；使用自己的服务和额度。'); await refresh(); return;
         }
-        if (name === 'bindCharacter' || name === 'resetPhoneDefaults') {
+        if (['bindCharacter', 'setCharacterDefaults', 'restoreCharacterDefaults', 'resetPhoneDefaults'].includes(name)) {
             if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
-            const session = current;
+            const session = await loadSession();
             const st = getContext();
-            const card = st.characters?.[st.characterId];
-            if (name === 'bindCharacter' && (!session?.valid() || st.groupId || !card?.avatar)) throw new Error('请先打开要绑定的单个角色聊天。');
-            if (name === 'bindCharacter' && data.avatar !== card.avatar) throw new Error('当前角色已切换，请重新确认要绑定的角色。');
+            const card = !st.groupId && st.characters?.[st.characterId];
+            if (name !== 'resetPhoneDefaults' && (!session?.valid() || !card?.avatar || data.avatar !== card.avatar)) throw new Error('请打开并确认当前单个角色后再保存。');
             resources.context = st;
-            if (name === 'bindCharacter') {
+            if (['bindCharacter', 'setCharacterDefaults'].includes(name)) {
                 const values = styleValues(settings);
-                const ownThread = threadKey([PLAYER, `card:${card.avatar}`]);
-                const ownBackground = session.prefs.chatBackgrounds?.[ownThread];
-                if (ownBackground) values.pageBackgrounds = { ...values.pageBackgrounds, chat: ownBackground };
-                await styles.bind(resources, card, values, getContext);
-            } else if (card?.avatar && !st.groupId) {
-                if (boundStyle(card)) await styles.bind(resources, card, { ...styleValues(), wallpaperLibrary: settings.wallpaperLibrary }, getContext);
-                else await styles.saveLocal(card, { ...styleValues(), wallpaperLibrary: settings.wallpaperLibrary });
+                values.imagePreferences = imagePreferences(await images.load());
+                for (const person of session.people.filter(person => person.id !== PLAYER)) {
+                    if (values.characterAvatars[person.id]) values.characterAvatars[person.name] = values.characterAvatars[person.id];
+                }
+                values.conversationBackgrounds = { ...session.prefs.chatBackgrounds, ...values.conversationBackgrounds };
+                const ownThread = threadKey([PLAYER, 'card:' + card.avatar]);
+                if (values.conversationBackgrounds[ownThread]) {
+                    values.conversationBackgrounds.$character = values.conversationBackgrounds[ownThread];
+                    delete values.conversationBackgrounds[ownThread];
+                }
+                await styles.bind(resources, card, values, getContext, { setDefault: name === 'setCharacterDefaults', people: session.people });
+                if (getState()?.scope === session.scope) {
+                    accountSettings = phoneSettings({ ...accountSettings, ...styleValues() });
+                    st.accountStorage.setItem(KEY + ':settings', JSON.stringify(accountSettings));
+                }
+            } else if (name === 'restoreCharacterDefaults') {
+                const defaults = roleDefaults(card);
+                if (!defaults) throw new Error('当前角色还没有默认配置，请先设置角色默认脚本。');
+                await styles.saveLocal(card, defaults);
+            } else {
+                if (card?.avatar) await styles.saveLocal(card, styleValues());
+                else {
+                    accountSettings = phoneSettings({ ...accountSettings, ...styleValues() });
+                    st.accountStorage.setItem(KEY + ':settings', JSON.stringify(accountSettings));
+                }
             }
-            if (name === 'bindCharacter' && getState()?.scope !== session.scope) {
-                setNotice(`已保存 ${card.name || '原角色'} 的绑定。`);
-                return refresh();
-            }
-            accountSettings = phoneSettings({ ...accountSettings, ...styleValues(), wallpaperLibrary: accountSettings.wallpaperLibrary, ...(name === 'resetPhoneDefaults' ? { showLauncher: true, musicIsland: true, launcherPosition: null, userAvatar: '' } : {}) });
-            st.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(accountSettings));
+            if (session && getState()?.scope !== session.scope) { setNotice('已保存原角色的配置。'); return refresh(); }
             getState(); phone.appearance(settings);
             mutationSerial++; queueCloud();
-            setNotice(name === 'bindCharacter' ? '已绑定当前角色。导出角色卡即可携带背景、表情包和手机预设；API 密钥不随卡分享。' : '已恢复默认手机外观、表情包和预设；API 连接及密钥、聊天记录保留。');
+            setNotice(name === 'setCharacterDefaults' ? '已将当前配置设为此角色的默认脚本。' : name === 'restoreCharacterDefaults' ? '已恢复角色默认脚本。' : name === 'bindCharacter' ? '已绑定当前角色的设置、头像、背景和表情。' : '已恢复内置默认脚本。');
             return refresh();
         }
         if (name === 'background') {
@@ -604,14 +628,13 @@ function mountPhone(frame, host, context, getContext) {
             if (!chat && !Object.hasOwn(PAGES, data.target?.page)) throw new Error('请选择有效的页面。');
             let image = data.config?.image || '';
             if (data.file) {
-                if (data.file.size > 2 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(data.file.type)) throw new Error('请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。');
-                const value = await new Promise((resolve, reject) => { const reader = new host.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(data.file); });
-                if (chat && !session.valid()) throw new Error('会话已切换，未保存背景。');
+                const { data: value } = await uploadImage(host, data.file);
+                if (session && !session.valid()) throw new Error('角色或会话已切换，未保存背景。');
                 const id = newId();
                 await ledger.saveMeta(`background:${id}`, { data: value }); image = `asset:${id}`;
             }
             const config = cleanBackground({ ...data.config, image });
-            if (chat && session.cardScoped) return saveSettings({ pageBackgrounds: { ...settings.pageBackgrounds, chat: config } }, '当前角色的聊天背景已保存；可在角色绑定中更新到角色卡。');
+            if (chat && session.cardScoped) return saveSettings({ conversationBackgrounds: { ...settings.conversationBackgrounds, [data.target.thread === threadKey([PLAYER, 'card:' + getContext().characters[getContext().characterId].avatar]) ? '$character' : data.target.thread]: config } }, '当前角色的聊天背景已保存；可在角色绑定中更新到角色卡。');
             if (chat) {
                 const prefs = await ledger.readMeta(`${session.scope}:prefs`) || {};
                 await savePrefs(session, { chatBackgrounds: { ...prefs.chatBackgrounds, [data.target.thread]: config } });
@@ -651,8 +674,7 @@ function mountPhone(frame, host, context, getContext) {
             if (!old && settings.wallpaperLibrary.length >= 30) throw new Error('我的壁纸最多保存 30 张，请先移除不需要的壁纸。');
             let source = data.url || old?.image || data.source;
             if (data.file) {
-                if (data.file.size > 2 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(data.file.type)) throw new Error('请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。');
-                source = await new Promise((resolve, reject) => { const reader = new host.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(data.file); });
+                source = (await uploadImage(host, data.file)).data;
             }
             const resolved = await wallpapers.resolve(source);
             if (!valid()) throw new Error('角色或聊天已切换，未保存壁纸。');
@@ -667,19 +689,19 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (['wallpaperFile', 'avatarFile', 'stickerFile'].includes(name)) {
             const uploadSession = await loadSession();
-            if (!data.file || data.file.size > 2 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(data.file.type)) throw new Error('请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。');
-            const value = await new Promise((resolve, reject) => { const reader = new host.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(data.file); });
+            const uploaded = await uploadImage(host, data.file, name === 'wallpaperFile' ? undefined : { maxDimension: 512, targetBytes: 512 * 1024 });
+            const value = uploaded.data;
             if (!uploadSession?.valid()) throw new Error('聊天已切换，未保存图片。');
             if (name === 'stickerFile') {
                 const title = uniqueStickerName(data.name, settings.customStickers);
                 if (!title) throw new Error('请填写表情名称。');
                 if (settings.customStickers.length >= 100) throw new Error('最多添加 100 个表情。');
-                return saveSettings({ customStickers: [...settings.customStickers, { name: title, url: value }] }, '已上传表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
+                return saveSettings({ customStickers: [...settings.customStickers, { name: title, url: value }] }, '已上传表情「' + title + '」。' + uploadSummary(uploaded) + '。安装联动资源可更新正文。');
             }
             if (name === 'avatarFile') {
                 const person = uploadSession.people.find(person => person.id === (data.person || PLAYER));
                 if (!person) throw new Error('人物已不可用。');
-                return saveSettings(person.id === PLAYER ? { userAvatar: value } : { characterAvatars: { ...settings.characterAvatars, [person.id]: value } }, '头像已保存，安装联动资源可更新正文正则。');
+                return saveSettings(person.id === PLAYER ? { userAvatar: value } : { characterAvatars: { ...settings.characterAvatars, [person.id]: value, [person.name]: value } }, '头像已保存。' + uploadSummary(uploaded) + '。安装联动资源可更新正文。');
             }
             return saveSettings({ wallpaperImage: value });
         }
@@ -874,8 +896,7 @@ function mountPhone(frame, host, context, getContext) {
             if (name === 'savePhoto') {
                 let url = photoSource(data.url); let blob;
                 if (data.file) {
-                    if (data.file.size > 5 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(data.file.type)) throw new Error('请上传 5 MiB 以内的 PNG/JPEG/WebP/GIF。');
-                    blob = data.file;
+                    blob = (await uploadImage(host, data.file)).blob;
                 }
                 if (!session.valid()) throw new Error('聊天已切换，未保存图片。');
                 await photos.save(scope, { ...data, url, blob, ownerId: PLAYER, inAlbum: true }); setNotice('已保存到我的相册。'); return refresh();

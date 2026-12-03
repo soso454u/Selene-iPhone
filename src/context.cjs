@@ -1,3 +1,4 @@
+const { imagePreferences } = require('./image-preferences.cjs');
 const { imageRules: resolveImageRules, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
 const { PHONE_CONTENT_PROTOCOL } = require('./character-phone.cjs');
 const { PLAYER, clip, dialogue, digest, parseStory, stripHandoff, storyText, unique } = require('./domain.cjs');
@@ -16,7 +17,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -38,6 +39,8 @@ function phoneSettings(input) {
     settings.platformApis = Object.fromEntries(['moments', 'redbook', 'douyin', 'weibo', 'forum', 'x'].map(key => [key, settings.apiProfiles.some(profile => profile.id === settings.platformApis?.[key]) ? settings.platformApis[key] : '']));
     settings.platformPrompts = cleanPlatformPrompts(settings.platformPrompts);
     settings.socialCommonPrompt = cleanSocialCommonPrompt(settings.socialCommonPrompt);
+    settings.imagePreferences = imagePreferences(settings.imagePreferences);
+    settings.conversationBackgrounds = cleanBackgroundMap(settings.conversationBackgrounds);
     settings.pageBackgrounds = cleanBackgroundMap(settings.pageBackgrounds, true);
     settings.wallpaperLibrary = cleanWallpaperLibrary(settings.wallpaperLibrary);
     settings.wallpaperImage = wallpaperImage(settings.wallpaperImage);
@@ -52,6 +55,7 @@ function phoneSettings(input) {
     }
     settings.identityAliasesVersion = 1;
     settings.customStickers = Array.isArray(settings.customStickers) ? settings.customStickers.filter(item => typeof item?.name === 'string' && stickerSource(item.url)).slice(0, 100).map(item => ({ name: clip(item.name, 40), url: stickerSource(item.url) })).filter(item => item.name) : [];
+    settings.avatarShape = settings.avatarShape === 'circle' ? 'circle' : 'square';
     settings.characterAvatars = Object.fromEntries(Object.entries(settings.characterAvatars || {}).filter(([key, value]) => !['__proto__', 'constructor', 'prototype'].includes(key) && stickerSource(value)).slice(0, 100));
     const userAvatar = imageSource(settings.userAvatar);
     settings.userAvatar = userAvatar.startsWith('asset:') || userAvatar.length > 3 * 1024 * 1024 ? '' : userAvatar;

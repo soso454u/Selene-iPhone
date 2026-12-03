@@ -204,8 +204,9 @@ class Phone {
     appIcon(name) { const node = this.icon(name); if (APP_ART[name]) node.innerHTML = APP_ART[name]; return node; }
 
     avatar(person, size = '') {
-        person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || person?.avatar };
+        person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || this.settings.characterAvatars?.[person?.name] || person?.avatar };
         const node = this.el('span', `avatar ${size}`, (person?.name || '?').trim().slice(0, 1));
+        node.style.borderRadius = this.settings.avatarShape === 'circle' ? '50%' : '9px';
         if (person?.avatar) {
             const image = this.el('img'); image.alt = ''; image.loading = 'lazy';
             try {
@@ -687,7 +688,7 @@ class Phone {
     }
 
     backgroundEditor(state, target) {
-        const current = target.type === 'chat' ? state?.cardScoped ? this.settings.pageBackgrounds?.chat : state?.prefs?.chatBackgrounds?.[target.thread] : this.settings.pageBackgrounds?.[target.page];
+        const current = target.type === 'chat' ? state?.prefs?.chatBackgrounds?.[target.thread] : this.settings.pageBackgrounds?.[target.page];
         const config = current || { preset: 'default', image: '', shade: 60, tone: 'light' };
         const preset = this.select(Object.entries(BACKGROUNDS), config.preset);
         const image = this.input('url', config.image?.startsWith('asset:') ? '' : config.image || '', config.image?.startsWith('asset:') ? '已保存本地图片，可上传替换' : 'https://… 图片地址');
@@ -704,11 +705,16 @@ class Phone {
         preset.onchange = update; shade.oninput = update; tone.onchange = update;
         image.oninput = () => { preset.value = 'image'; update(); };
         file.onchange = () => { if (temporary) this.host.URL.revokeObjectURL(temporary); temporary = file.files[0] ? this.host.URL.createObjectURL(file.files[0]) : ''; preset.value = 'image'; update(); };
-        this.dialog(target.type === 'chat' ? '此会话的聊天背景' : `${PAGES[target.page]}背景`, this.el('div', 'form', preview,
-            this.el('label', 'field', '背景样式', preset), this.el('label', 'field', '图片地址', image), this.el('label', 'field', '上传本地图片（最大 2 MiB）', file),
-            this.el('label', 'field', '文字区配色', tone), this.el('label', 'field', '遮罩浓度', shade),
-            this.button('恢复默认', () => { this.closeDialog(); this.action('background', { target, config: { preset: 'default' } }); }, 'outline')),
-        () => this.action('background', { target, config: values(), file: preset.value === 'image' ? file.files[0] : undefined }));
+        const goBack = () => { if (target.type === 'chat') this.chatMenu?.(); else this.closeDialog(); };
+        const save = this.button('保存背景', async () => {
+            save.disabled = true;
+            const ok = await this.action('background', { target, config: values(), file: preset.value === 'image' ? file.files[0] : undefined });
+            if (ok) goBack(); else save.disabled = false;
+        }, 'wechat-primary');
+        this.fullPage(target.type === 'chat' ? '聊天背景' : PAGES[target.page] + '背景', this.el('div', 'wechat-page-body form profile-editor', preview,
+            this.el('label', 'field', '背景样式', preset), this.el('label', 'field', '图片地址', image), this.el('label', 'field', '上传本地图片', file),
+            this.small('静态图片最大 20 MiB，保存时自动压缩。'), this.el('label', 'field', '文字区配色', tone), this.el('label', 'field', '遮罩浓度', shade), save,
+            this.button('恢复默认', async () => { if (await this.action('background', { target, config: { preset: 'default' } })) goBack(); }, 'outline')), null, goBack);
         this.dialogCleanup = () => { if (temporary) this.host.URL.revokeObjectURL(temporary); };
         update();
     }
@@ -1071,7 +1077,7 @@ class Phone {
         const thread = state.thread;
         const members = state.people.filter(person => thread.members.includes(person.id) && (thread.members.length > 2 || person.id !== PLAYER));
         const tiles = this.el('div', 'chat-detail-members', ...members.map(person => {
-            const button = this.button('', () => this.avatarEditor(person), 'chat-member');
+            const button = this.button('', () => this.contactProfile(person), 'chat-member');
             button.append(this.avatar(person, 'large'), this.el('span', '', person.name)); return button;
         }));
         const group = state.groups?.find(item => item.id === thread.id);
@@ -1143,8 +1149,8 @@ class Phone {
         }));
     }
 
-    fullPage(title, body, right = null) {
-        const header = this.el('div', 'wechat-page-head', this.iconButton('back', '返回聊天', () => this.closeDialog()), this.el('strong', '', title), right || this.el('span'));
+    fullPage(title, body, right = null, onBack = null) {
+        const header = this.el('div', 'wechat-page-head', this.iconButton('back', onBack ? '返回上一页' : '返回聊天', onBack || (() => this.closeDialog())), this.el('strong', '', title), right || this.el('span'));
         this.dialog(title, this.el('div', 'wechat-page', header, body));
         this.pop.classList.add('wechat-full-dialog');
     }
@@ -1652,11 +1658,32 @@ class Phone {
     contacts(state) {
         const list = this.el('div', 'list');
         for (const person of state.people.filter(person => person.id !== PLAYER && !contactDeleted(person, state.prefs))) {
-            const row = this.button('', () => this.navigate('chat', threadKey([PLAYER, person.id])), 'list-row');
+            const row = this.button('', () => this.contactProfile(person), 'list-row');
             row.append(this.avatar(person), this.el('span', 'list-info', this.el('strong', '', person.name), this.el('small', '', person.source || '手动联系人')), this.icon('right'));
             list.append(this.el('div', 'contact-manage-row', row, this.iconButton('trash', `删除${person.name}`, () => this.removeConversation(state, person, false))));
         }
         return this.el('div', 'screen', this.heading('通讯录', 'PEOPLE', this.iconButton('add', '新增联系人', () => this.contactEditor())), this.el('div', 'actions', this.button('重新扫描', () => this.action('scan'), 'outline'), this.button('已删除', () => this.deletedConversations(this.state), 'outline')), state.scanFailed ? this.small('世界书扫描不可用，目前仅列出角色卡与手动联系人。') : null, list);
+    }
+
+    contactProfile(person) {
+        const current = this.state.people.find(item => item.id === person.id) || person;
+        const back = () => this.contactProfile(current);
+        const nickname = socialNickname(current, this.settings);
+        const openChat = () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); };
+        const aliases = [...new Set(String(this.settings.socialAliases || '').split('\n').map(line => line.split(/[=＝]/)).filter(([, target]) => [current.id, current.name].includes(target?.trim())).map(([name]) => name.trim()))];
+        const avatar = this.button('', () => this.avatarEditor(current, back), 'contact-profile-avatar', '修改人物头像');
+        avatar.append(this.avatar(current, 'large'), this.el('span', 'contact-avatar-edit', this.icon('camera')));
+        const hero = this.el('div', 'contact-profile-hero', avatar, this.el('h2', '', current.name),
+            nickname !== current.name ? this.el('p', 'contact-nickname', nickname) : null);
+        const actions = this.el('div', 'contact-profile-actions',
+            this.actionOption('messages', '发消息', '打开与此人物的会话', openChat),
+            this.actionOption('photo', '头像', '上传图片或使用角色卡头像', () => this.avatarEditor(current, back)));
+        const details = this.el('div', 'contact-profile-info', this.el('div', '', this.el('span', '', '原名'), this.el('strong', '', current.name)),
+            aliases.length ? this.el('div', '', this.el('span', '', '网名与备注'), this.el('strong', '', aliases.join('、'))) : null,
+            current.notes ? this.el('div', '', this.el('span', '', '人物资料'), this.el('p', '', current.notes)) : null);
+        this.fullPage('人物资料', this.el('div', 'wechat-page-body contact-profile', hero, actions, details,
+            this.button('设置网名与人物对应', () => this.socialNicknameEditor(this.state, current.id), 'outline'),
+            this.button('聊天背景', () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); this.action('refresh').then(() => this.backgroundEditor(this.state, { type: 'chat', thread: threadKey([PLAYER, current.id]), scope: this.state.scope })); }, 'outline')));
     }
 
     removeConversation(state, target, group) {
@@ -2313,7 +2340,7 @@ class Phone {
         const url = this.input('url', '', '图片地址（或上传本地图片）');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         const description = this.input('text', '', '图片说明（可选）');
-        this.dialog('添加相册图片', this.el('div', 'form', file, url, description, this.small('本地图片最大 5 MiB。')), () => this.action('savePhoto', { file: file.files[0], url: url.value, description: description.value }));
+        this.dialog('添加相册图片', this.el('div', 'form', file, url, description, this.small('静态图片最大 20 MiB，保存时自动压缩。')), () => this.action('savePhoto', { file: file.files[0], url: url.value, description: description.value }));
     }
 
     imageView(state) {
@@ -2549,10 +2576,10 @@ class Phone {
         const status = this.el('p', 'small'); status.setAttribute('role', 'status');
         let temporary = ''; let revision = 0;
         const revoke = () => { if (temporary) this.host.URL.revokeObjectURL(temporary); temporary = ''; };
-        const validFile = () => !file.files[0] || file.files[0].size <= 2 * 1024 * 1024 && /^image\/(png|jpeg|webp|gif)$/.test(file.files[0].type);
+        const validFile = () => !file.files[0] || file.files[0].size <= 20 * 1024 * 1024 && /^image\/(png|jpeg|webp|gif)$/.test(file.files[0].type);
         const showPreview = async () => {
             const sequence = ++revision;
-            if (!validFile()) { status.textContent = '请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。'; return; }
+            if (!validFile()) { status.textContent = '请选择 20 MiB 以内的 PNG/JPEG/WebP/GIF 图片。'; return; }
             status.textContent = '正在检查图片…';
             try {
                 let source;
@@ -2568,7 +2595,7 @@ class Phone {
         const save = this.button('保存并使用', async () => {
             if (save.disabled) return;
             if (!name.value.trim()) { status.textContent = '请先给壁纸取一个名字。'; name.focus(); return; }
-            if (!validFile()) { status.textContent = '请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。'; return; }
+            if (!validFile()) { status.textContent = '请选择 20 MiB 以内的 PNG/JPEG/WebP/GIF 图片。'; return; }
             save.disabled = true; status.textContent = '正在检查并保存壁纸…';
             await this.flushAutosaves();
             const ok = await this.action('saveWallpaper', { id: item.id, name: name.value, url: url.value.trim(), source: initial, file: file.files[0] });
@@ -2576,7 +2603,7 @@ class Phone {
         }, 'primary');
         this.dialog(item.id ? '编辑我的壁纸' : '添加到我的壁纸', this.el('div', 'form wallpaper-editor', preview,
             this.el('label', 'field', '壁纸名称', name), this.el('label', 'field', '图片链接', url), this.el('label', 'field', '或上传本地图片', file),
-            this.small('本地图片最大 2 MiB。支持图片直链和 freeimage.host 分享链接；保存后可在壁纸列表切换。'), this.button('预览图片', showPreview, 'outline'), status, save));
+            this.small('静态图最大 20 MiB，保存时自动压缩。支持图片直链和 freeimage.host 分享链接；保存后可在壁纸列表切换。'), this.button('预览图片', showPreview, 'outline'), status, save));
         this.dialogCleanup = () => { revision++; revoke(); };
     }
 
@@ -2742,9 +2769,11 @@ class Phone {
                 this.button('恢复内置壁纸', () => this.action('settings', { wallpaper: 'dusk', wallpaperImage: '', wallpaperShade: 30 }), 'outline'), field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),
                 field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.small(`当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）')),
             this.settingsGroup('角色绑定与分享', state?.cardBound ? `已绑定 ${state.cardName}` : '让背景、表情包和手机预设随角色卡分享', 'contacts',
-                this.small('绑定后，外观修改按当前角色单独保存。修改后需再次更新绑定，才会写入角色卡；导出角色卡和本脚本即可分享。API 密钥、个人头像和聊天记录不会写入角色卡。'),
-                this.button(state?.cardBound ? '更新当前角色绑定' : '绑定当前角色', () => this.dialog(`绑定到 ${state?.cardName || '当前角色'}？`, this.small('保存当前背景、表情包及手机预设到角色卡。上传的背景会一并嵌入，不依赖本机文件路径。'), async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('bindCharacter', { avatar: state?.cardAvatar }); }), 'outline'),
-                this.button('恢复默认脚本', () => this.dialog('恢复默认脚本？', this.small('恢复默认外观、表情包和手机预设；若当前角色已绑定，同时更新其默认模板。保留 API 连接及密钥、聊天账本、原版正则和世界书。'), () => this.action('resetPhoneDefaults')), 'outline')),
+                this.small('普通设置、人物头像、表情和背景随角色卡分享。API、聊天记录、玩家头像及生图正负面提示词保留在本机。更新绑定后写入卡片。'),
+                this.button(state?.cardBound ? '更新当前角色绑定' : '绑定当前角色', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('bindCharacter', { avatar: state?.cardAvatar }); }, 'outline'),
+                this.button('设置为当前角色默认脚本', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('setCharacterDefaults', { avatar: state?.cardAvatar }); }, 'outline'),
+                this.button('恢复角色默认脚本', () => this.action('restoreCharacterDefaults', { avatar: state?.cardAvatar }), 'outline'),
+                this.button('恢复默认脚本', () => this.action('resetPhoneDefaults'), 'outline')),
             this.settingsGroup('本地账本', '导出聊天或恢复备份', 'debug', this.small('导出当前酒馆聊天下的全部手机聊天、各平台、相册、设置和提示词；不包含 API 连接与密钥。云端同步使用相同范围。'), this.el('div', 'actions', this.button('导出当前聊天', () => this.action('backup'), 'outline'), this.button('恢复备份', () => {
                 const file = this.input('file', ''); file.accept = '.json,application/json';
                 this.dialog('恢复到当前聊天', this.el('div', 'form', file, this.small('只匹配同一角色/群和聊天文件；不会覆盖同 ID 的本地记录。')), () => this.action('restore', { file: file.files[0] }));
@@ -2788,10 +2817,14 @@ class Phone {
         return form;
     }
 
-    avatarEditor(persona) {
+    avatarEditor(persona, onBack = null) {
+        const goBack = onBack || (() => this.closeDialog());
         const preview = this.el('div', 'avatar-editor-preview', this.avatar(persona, 'large'), this.el('strong', '', persona.name));
-        const url = this.input('url', safeUrl(persona.id === PLAYER ? this.settings.userAvatar : this.settings.characterAvatars?.[persona.id]), 'https://… 图片地址');
+        const url = this.input('url', safeUrl(persona.id === PLAYER ? this.settings.userAvatar : (this.settings.characterAvatars?.[persona.id] || this.settings.characterAvatars?.[persona.name])), 'https://… 图片地址');
         url.setAttribute('aria-label', '头像图片地址');
+        const shape = this.select([['square', '方形'], ['circle', '圆形']], this.settings.avatarShape);
+        shape.setAttribute('aria-label', '头像形状');
+        shape.onchange = () => this.action('settings', { avatarShape: shape.value }).then(() => updatePreview(temporary || safeUrl(url.value) || this.settings.characterAvatars?.[persona.id] || persona.avatar));
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传头像图片');
         let temporary = '';
@@ -2809,7 +2842,7 @@ class Phone {
             clearTemporary();
             const selected = file.files[0];
             if (!selected) { updatePreview(safeUrl(url.value) || persona.avatar); return; }
-            if (selected.size > 2 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(selected.type)) { file.value = ''; this.notice('请选择 2 MiB 以内的 PNG/JPEG/WebP/GIF 图片。', true); return; }
+            if (selected.size > 20 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(selected.type)) { file.value = ''; this.notice('请选择 20 MiB 以内的 PNG/JPEG/WebP/GIF 图片。', true); return; }
             url.value = ''; temporary = this.host.URL.createObjectURL(selected); updatePreview(temporary);
         };
         const save = this.button('保存头像', async () => {
@@ -2817,14 +2850,14 @@ class Phone {
             const source = safeUrl(url.value);
             if (!selected && !source) { this.notice('请先选择图片或填写有效的图片地址。', true); return; }
             save.disabled = true;
-            const ok = await (selected ? this.action('avatarFile', { file: selected, person: persona.id }) : this.action('settings', persona.id === PLAYER ? { userAvatar: source } : { characterAvatars: { ...this.settings.characterAvatars, [persona.id]: source } }));
+            const ok = await (selected ? this.action('avatarFile', { file: selected, person: persona.id }) : this.action('settings', persona.id === PLAYER ? { userAvatar: source } : { characterAvatars: { ...this.settings.characterAvatars, [persona.id]: source, [persona.name]: source } }));
             save.disabled = false;
-            if (ok) this.closeDialog();
+            if (ok) goBack();
         }, 'primary');
-        this.dialog(persona.id === PLAYER ? '我的头像' : persona.name + '的头像', this.el('div', 'form', preview, this.el('label', 'field', '上传图片', file), this.el('label', 'field', '图片地址', url),
-            this.small('支持 PNG、JPEG、WebP、GIF，最大 2 MiB。保存后用于这部小手机，刷新或更新脚本后保留。'), save,
-            this.button('恢复原头像', async () => { if (await this.action('settings', persona.id === PLAYER ? { userAvatar: '' } : { characterAvatars: Object.fromEntries(Object.entries(this.settings.characterAvatars).filter(([id]) => id !== persona.id)) })) this.closeDialog(); }, 'outline'),
-            this.button('人设与联系人', () => { this.closeDialog(); this.navigate('contacts'); }, 'link')));
+        this.fullPage(persona.id === PLAYER ? '我的头像' : persona.name + '的头像', this.el('div', 'wechat-page-body form profile-editor', preview, this.el('label', 'field', '头像形状', shape), this.el('label', 'field', '上传图片', file), this.el('label', 'field', '图片地址', url),
+            this.small('静态图支持最大 20 MiB，自动调整尺寸和画质。GIF 与动态 WebP 保留动画，最大 2 MiB。'), save,
+            this.button('恢复原头像', async () => { if (await this.action('settings', persona.id === PLAYER ? { userAvatar: '' } : { characterAvatars: Object.fromEntries(Object.entries(this.settings.characterAvatars).filter(([id]) => id !== persona.id && id !== persona.name)) })) goBack(); }, 'outline'),
+            this.button('人设与联系人', () => { this.closeDialog(); this.navigate('contacts'); }, 'link')), null, goBack);
         this.dialogCleanup = clearTemporary;
     }
 
