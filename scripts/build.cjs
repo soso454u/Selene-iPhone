@@ -4,9 +4,10 @@ const { join } = require('node:path');
 
 const root = join(__dirname, '..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const modules = ['image-preferences', 'image-upload', 'domain', 'event-merge', 'conversations', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'music-app', 'ui', 'main'];
+if (require('../src/about.cjs').RELEASES[0]?.version !== version) throw new Error('请先在 src/about.cjs 更新作者说明中的本次版本日志，再构建发布。');
+const modules = ['image-preferences', 'image-upload', 'domain', 'event-merge', 'conversations', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'music-app', 'about', 'ui', 'main'];
 const definitions = modules.map(name => `${JSON.stringify(`./${name}.cjs`)}: function(module,exports,require){\n${readFileSync(join(root, 'src', `${name}.cjs`), 'utf8')}\n}`);
-definitions.push(`"./bundled.cjs":function(module){module.exports=${JSON.stringify({ worldbook: JSON.parse(readFileSync(join(root, 'iMessage世界书.json'), 'utf8')), regexes: JSON.parse(readFileSync(join(root, 'regex-imessage-native.json'), 'utf8')), socialRegexes: JSON.parse(readFileSync(join(root, 'regex-social-story-weibo.json'), 'utf8')) })}}`);
+definitions.push(`"./bundled.cjs":function(module){module.exports=${JSON.stringify({ version, worldbook: JSON.parse(readFileSync(join(root, 'iMessage世界书.json'), 'utf8')), regexes: JSON.parse(readFileSync(join(root, 'regex-imessage-native.json'), 'utf8')), socialRegexes: JSON.parse(readFileSync(join(root, 'regex-social-story-weibo.json'), 'utf8')) })}}`);
 definitions.push(`"./style.cjs":function(module){module.exports=${JSON.stringify(readFileSync(join(root, 'src', 'phone.css'), 'utf8'))}}`);
 mkdirSync(join(root, 'dist'), { recursive: true });
 const script = `;(function(){\n'use strict';\nconst modules={${definitions.join(',\n')}};\nconst cache=Object.create(null);\nfunction load(id){if(!cache[id]){const module=cache[id]={exports:{}};modules[id](module,module.exports,load);}return cache[id].exports;}\nload('./main.cjs').start(window);\n})();\n`;

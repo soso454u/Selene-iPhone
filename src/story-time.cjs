@@ -32,13 +32,34 @@ function readDate(text) {
     return `${year ? `${year}年` : ''}${Number(month)}月${Number(day)}日`;
 }
 
+// The reader's scene bar is a complete date/weekday/clock followed by
+// location, people and weather. It can sit just before the selected body tag.
+// Requiring this structure keeps ordinary quoted dates out of the clock.
+function sceneTime(text, nextTags = []) {
+    const pattern = /^[\t \u00a0\u3000]*(?:\*{1,2}|_{1,2})?(?:\[Scene\]\s*[:：]?\s*)?[「『“"]?(\d{4}\s*[\/／.．\-－年]\s*\d{1,2}\s*[\/／.．\-－月]\s*\d{1,2}日?\s*[（(]?\s*(?:周|星期|礼拜)[一二三四五六日天]\s*[）)]?\s*\d{1,2}\s*[:：]\s*\d{2})\s*[｜|│┃￨][^｜|│┃￨\r\n<>「」『』“”"]+[｜|│┃￨][^｜|│┃￨\r\n<>「」『』“”"]+[｜|│┃￨][^｜|│┃￨\r\n<>「」『』“”"]+[」』”"]?(?:\*{1,2}|_{1,2})?[\t \u00a0\u3000]*(?=\r?$|<)/gmi;
+    const nextBody = nextTags.length ? new RegExp('^\\s*<(?:' + nextTags.join('|') + ')(?=[\\s>])', 'i') : null;
+    let found = null;
+    for (const match of text.matchAll(pattern)) {
+        if (nextBody && !nextBody.test(text.slice(match.index + match[0].length))) continue;
+        const stamp = match[1].replace(/[／]/g, '/').replace(/．/g, '.').replace(/－/g, '-').replace(/\s*[:：]\s*/g, ':');
+        const date = readDate(stamp), time = readTime(stamp);
+        if (date && time) found = { date, time };
+    }
+    return found;
+}
+
 function messageTime(source, settings) {
-    const excluded = ['think', 'thinking', 'analysis', 'reasoning', 'script', 'style', 'pre', 'code', 'phone_events', 'phone_event', 'phone_log', 'chat', 'im', 'social', '线上消息', '社交动态', settings.eventTag, settings.jsonTag].filter(Boolean);
-    let text = storyText(source, settings).replace(/```[^]*?(?:```|$)/g, '\n');
+    const excluded = ['think', 'thinking', 'analysis', 'reasoning', 'prewrite', 'script', 'style', 'pre', 'code', 'phone_events', 'phone_event', 'phone_log', 'chat', 'im', 'social', '线上消息', '社交动态', settings.eventTag, settings.jsonTag].filter(Boolean);
+    let text = storyText(source, { ...settings, storyTags: '' }).replace(/```[^]*?(?:```|$)/g, '\n').replace(/<!--[^]*?(?:-->|$)/g, '\n');
     for (const tag of new Set(excluded)) {
         const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         text = text.replace(new RegExp(`<${escaped}(?=[\\s>])[^>]*>[^]*?(?:<\\/${escaped}\\s*>|$)`, 'gi'), '\n');
     }
+    const body = storyText(text, settings);
+    const tags = String(settings.storyTags || '').split(/[,，、\s]+/).map(tag => tag.replace(/[<>/]/g, '')).filter(tag => /^[a-zA-Z\u4e00-\u9fff][\w\u4e00-\u9fff:-]{0,39}$/.test(tag));
+    const scene = sceneTime(body) || (tags.length ? sceneTime(text, tags) : null);
+    if (scene) return scene;
+    text = body;
     text = text.replace(/<(?:rp_time|story_time|datetime|time|时间)(?=[\s>])[^>]*>/gi, '\n时间：')
         .replace(/<[^>]*>/g, '\n').replace(/https?:\/\/\S+/g, '').replace(/&nbsp;|&#160;/gi, ' ').replace(/&#(?:0*58|x0*3a);/gi, ':').replace(/[“「『][^]*?[”」』]/g, '').replace(/[*_`~]/g, '');
     const candidates = [];

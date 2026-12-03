@@ -66,3 +66,27 @@ test('clock obeys configured story sources and ignores side stories and phone cl
     const mes = '时间：23:00<content><div>2015/08/19 周三 20&#58;58</div><private_notes>时间：23:01</private_notes><chat owner="user" peer="npc" name="宝闻"><time>21:01</time><im>现在是一点。</im></chat><social><time>23:02</time></social><details><summary>番外</summary>时间：23:03</details></content>';
     assert.equal(storyTime([assistant(mes)], { storyTags: 'content', excludeTags: 'private_notes' }), '2015年8月19日 20:58');
 });
+
+test('reader scene bar outside the body supplies the current clock, ahead of narrative mentions', () => {
+    const scene = '「2003/08/10 周日 15:06｜龙虎山前山·天师府正门东侧放生池｜夏禾、明玉、张灵玉、解空、小卖部大婶｜晴 31℃」';
+    const settings = phoneSettings();
+    const chat = [assistant('<content>时间：09:00</content>'), assistant('「池子不大，装得下一个孩子全部的耐心。」\n' + scene + '\n<content>早上九点，他已经到了。小卖部是一间砖砌的小屋。</content>')];
+    assert.equal(resolveRpTime(chat, settings), '2003年8月10日 15:06');
+    assert.equal(storyTime([assistant('<content>' + scene + '\n早上九点，他已经到了。</content>')], settings), '2003年8月10日 15:06');
+    assert.equal(storyTime([assistant(scene.replaceAll('/', '／').replace(':', ' ： ') + '<正文>小卖部是一间砖砌的小屋。</正文>')], { storyTags: '正文' }), '2003年8月10日 15:06');
+});
+
+test('scene recognition keeps exclusions and only extends the selected body to an adjacent structured header', () => {
+    const scene = '「2003/08/10 周日 15:06｜放生池｜明玉、夏禾｜晴 31℃」';
+    const settings = phoneSettings({ excludeTags: 'private_notes' });
+    for (const hidden of [
+        '<think>' + scene + '\n<content>占位正文</content></think>',
+        '<prewrite>' + scene + '\n<content>占位正文</content></prewrite>',
+        '<private_notes>' + scene + '\n<content>占位正文</content></private_notes>',
+        '<side_story>' + scene + '\n<content>占位正文</content></side_story>',
+        '```\n' + scene + '\n<content>占位正文</content>\n```',
+        '<!--\n' + scene + '\n<content>占位正文</content>\n-->',
+        scene + '\n只是示例，与正文无关。',
+    ]) assert.equal(storyTime([assistant(hidden + '\n<content>时间：09:00</content>')], settings), '09:00', hidden);
+    assert.equal(storyTime([assistant('<content>他说：“2003/08/10 周日 15:06。”</content>')], settings), '');
+});

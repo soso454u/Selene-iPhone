@@ -1546,6 +1546,19 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .author-info .author-copy-status { font-size: 11px; line-height: 1.7; color: var(--muted); }
 .author-copy-status:empty { display: none; }
 .author-download-link { color: var(--accent); font-size: 12px; text-align: center; text-underline-offset: 3px; }
+.author-version { color: var(--accent); font-size: 13px; font-weight: 650; }
+.author-info h4 { margin: 0 0 6px; font-size: 13px; line-height: 1.7; }
+.author-step + .author-step,.author-release + .author-release { margin-top: 14px; }
+.author-change-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.85; }
+.author-change-list li + li { margin-top: 6px; }
+.author-info details.author-topic { display: block; }
+.author-topic > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; font-size: 14px; font-weight: 650; line-height: 1.7; }
+.author-topic > summary::-webkit-details-marker { display: none; }
+.author-topic > summary::after { content: '+'; flex: none; color: var(--muted); font-size: 19px; }
+.author-topic[open] > summary::after { content: '−'; }
+.author-topic[open] > summary { margin-bottom: 12px; }
+.author-topic > p + p { margin-top: 10px; }
+.author-topic > .author-install-steps,.author-topic > .field,.author-topic > button,.author-topic > a { margin-top: 12px; }
 
 .character-phone-app .character-phone-top { background: color-mix(in srgb,var(--card) 65%,var(--paper)); }
 .character-records-notes .character-note { border-top: 0; background: linear-gradient(145deg,color-mix(in srgb,#e9cd83 8%,var(--card)),var(--card)); }
