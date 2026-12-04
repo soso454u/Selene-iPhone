@@ -43,7 +43,8 @@ function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseU
         const side = '>.im-message-avatar{--selene-avatar:' + image + '!important;}';
         const header = '>.im-contact>.im-contact-avatar';
         // Paint the header directly as well, including wrappers predating ::after.
-        const contact = selector => selector + header + '{--selene-avatar:' + image + '!important;background-image:' + image + '!important;background-size:cover!important;background-position:center!important;}' + selector + header + '>.im-contact-image{display:none!important;}' + selector + header + '>.im-contact-initial{visibility:' + (source ? 'hidden' : 'visible') + '!important;}';
+        const background = source ? image : 'linear-gradient(145deg,#77718c,#48405f)';
+        const contact = selector => selector + header + '{--selene-avatar:' + image + '!important;background-image:' + background + '!important;background-size:cover!important;background-position:center!important;}' + selector + header + '>.im-contact-image{display:none!important;}' + selector + header + '>.im-contact-initial{visibility:' + (source ? 'hidden' : 'visible') + '!important;}';
         if (role) {
             roles.push(message + '[data-sender="' + role + '"]' + side);
             roles.push(contact('.im-chat[data-contact="' + role + '"]'));

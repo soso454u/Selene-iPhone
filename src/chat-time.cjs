@@ -24,14 +24,18 @@ function stamp(raw, base, inherited) {
     raw = String(raw || '').trim();
     const clock = clockOf(raw);
     let date = calendar(raw);
+    let period = '';
     const offset = dayOffset(raw), anchor = calendar(String(base || ''));
     if (!date && offset !== null && anchor?.year) {
         const value = new Date(anchor.value + offset * DAY);
         date = { year: value.getUTCFullYear(), month: value.getUTCMonth() + 1, day: value.getUTCDate(), value: Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()) };
     }
-    if (!date && clock && offset === null && /^\d{1,2}[:：]\d{2}(?::\d{2})?$/.test(raw)) date = inherited || null;
+    if (!date && clock && offset === null && /^\d{1,2}[:：]\d{2}(?::\d{2})?$/.test(raw)) {
+        date = inherited?.date || null;
+        period = inherited?.period || '';
+    } else if (!date && raw) period = raw.replace(/(?<!\d)(?:[01]?\d|2[0-3])[:：][0-5]\d(?::[0-5]\d)?(?!\d)/, '').trim();
     const minute = date?.year && clock ? date.value / 60000 + Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3)) : null;
-    return { raw, date, clock, minute };
+    return { raw, date, period, clock, minute };
 }
 function historicalTime(raw, base) {
     const value = stamp(raw, base);
@@ -39,6 +43,7 @@ function historicalTime(raw, base) {
         ? `${value.date.year}年${value.date.month}月${value.date.day}日${value.clock ? ` ${value.clock}` : ''}` : raw || '';
 }
 function label(value, current) {
+    if (value.period) return [value.period, value.clock].filter(Boolean).join(' ');
     if (!value.date) return /^\d{1,2}[:：]\d{2}(?::\d{2})?$/.test(value.raw) ? value.clock : value.raw;
     const date = value.date, now = calendar(String(current || ''));
     let day = `${date.month}月${date.day}日`;
@@ -53,15 +58,30 @@ function label(value, current) {
 }
 function sourceDate(row, chat) {
     if (row.origin !== 'tavern' || !Number.isInteger(row.floor)) return null;
-    const dates = [...String(chat?.[row.floor]?.mes || '').matchAll(/<date\b[^>]*>([^<]+)<\/date>/gi)].map(match => calendar(match[1])).filter(date => date?.year);
-    return new Set(dates.map(date => date.value)).size === 1 ? dates[0] : null;
+    const source = String(chat?.[row.floor]?.mes || '');
+    let date = '';
+    const candidates = [];
+    for (const match of source.matchAll(/<(date|im|sys)\b([^>]*?)>([\s\S]*?)<\/\1>/gi)) {
+        if (match[1].toLowerCase() === 'date') { date = match[3].trim(); continue; }
+        const body = row.payload?.raw;
+        const text = match[3].replace(/<[^>]*>/g, '').trim();
+        if (body != null ? match[3].trim() === body.trim() : text === row.text?.trim()) candidates.push(date);
+    }
+    const unique = [...new Set(candidates)];
+    if (unique.length === 1) return unique[0] ? stamp(unique[0], row.timeBase) : { date: null, period: '' };
+    if (unique.length > 1) return { date: null, period: '' };
+    const dates = [...source.matchAll(/<date\b[^>]*>([^<]+)<\/date>/gi)].map(match => stamp(match[1], row.timeBase)).filter(value => value.date || value.period);
+    return dates.length && new Set(dates.map(value => value.raw)).size === 1 ? dates[0] : null;
 }
 function chatTimeline(rows, current = '', chat = []) {
-    let previous, inherited;
+    let previous, inherited, sourceKey;
     return rows.map(row => {
+        const keyOfSource = row.origin === 'tavern' ? row.floor : row.timeBase || row.origin;
+        if (keyOfSource !== sourceKey) inherited = null;
+        sourceKey = keyOfSource;
         const value = stamp(row.rpTime, row.timeBase, sourceDate(row, chat) || inherited);
-        if (value.date) inherited = value.date;
-        const day = value.date ? `${value.date.year || ''}/${value.date.month}/${value.date.day}` : '';
+        if (value.date || value.period) inherited = value;
+        const day = value.date ? `${value.date.year || ''}/${value.date.month}/${value.date.day}` : value.period;
         const key = `${day}:${value.clock || value.raw}`;
         const newDay = day !== previous?.day;
         const gap = value.minute !== null && previous?.minute !== null && previous?.minute !== undefined ? value.minute - previous.minute : null;

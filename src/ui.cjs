@@ -2,7 +2,7 @@ const { postSyncEnabled } = require('./sync.cjs');
 const { characterReferenceRows, IMAGE_PROMPT_FIELDS } = require('./image-service.cjs');
 const { DEFAULT_IMAGE_RULES, IMAGE_RULES_LIMIT, isEnglishPrompt } = require('./image-rules.cjs');
 const css = require('./style.cjs');
-const { PLAYER, label, threadKey, digest, socialNickname } = require('./domain.cjs');
+const { PLAYER, label, threadKey, digest, socialNickname, contactName } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
 const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
@@ -916,28 +916,30 @@ class Phone {
         update();
     }
 
-    socialNicknameEditor(state, personId = PLAYER, nickname = '') {
+    socialNicknameEditor(state, personId = PLAYER, nickname = '', remark = false) {
+        const title = remark ? '联系人备注' : '网名与外号';
+        const caption = remark ? '备注' : '网名';
         const person = state.people.find(item => item.id === personId) || state.people.find(item => item.id === PLAYER);
         const target = this.select(state.people.map(item => [item.id, item.name]), person.id);
         target.setAttribute('aria-label', '外号对应人物');
-        const name = this.input('text', nickname || socialNickname(person, this.settings), '网名'); name.maxLength = 80;
-        name.setAttribute('aria-label', '网名与外号');
+        const name = this.input('text', nickname || (remark ? contactName(person, this.settings) : socialNickname(person, this.settings)), caption); name.maxLength = 80;
+        name.setAttribute('aria-label', title);
         const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert');
         const save = this.button('保存', async () => {
-            if (!name.value.trim()) { error.textContent = '请填写网名'; return; }
+            if (!name.value.trim()) { error.textContent = '请填写' + caption; return; }
             save.disabled = true;
-            if (await this.action('setSocialNickname', { person: target.value, nickname: name.value })) {
+            if (await this.action(remark ? 'setContactRemark' : 'setSocialNickname', { person: target.value, nickname: name.value })) {
                 if (layer) layer.remove();
                 else if (this.pop === dialog) this.closeDialog();
             }
-            else { save.disabled = false; error.textContent = '网名未保存，请检查填写内容'; }
+            else { save.disabled = false; error.textContent = caption + '未保存，请检查填写内容'; }
         }, 'wechat-primary');
         // Keep the entered alias when changing the person it belongs to.
-        const body = this.el('div', 'form', this.el('label', 'field', '对应人物', target), this.el('label', 'field', '网名', name),
-            this.small('填写正文里的外号、备注或网名，再选择真实人物。比如确认“偷糕的”是夏禾后，可填写“偷糕的”并选择夏禾。已有消息与头像会按这个对应关系重新识别。'), error, save);
+        const body = this.el('div', 'form', this.el('label', 'field', '对应人物', target), this.el('label', 'field', caption, name),
+            this.small(remark ? '这是 user 手机里给对方保存的备注，例如把夏禾备注为“老婆”。选择对应人物后，备注会用于联系人显示、消息识别和头像对应。' : '填写正文里的外号、备注或网名，再选择真实人物。已有消息与头像会按这个对应关系重新识别。'), error, save);
         const details = this.pop?.querySelector('.chat-detail-body')?.parentElement;
-        const layer = details ? this.noteSheet('网名与外号', body, details) : null;
-        if (!layer) this.dialog('网名与外号', body);
+        const layer = details ? this.noteSheet(title, body, details) : null;
+        if (!layer) this.dialog(title, body);
         const dialog = this.pop;
     }
 
@@ -988,6 +990,10 @@ class Phone {
         const seenThrough = Math.max(this.voiceSeenThrough, state.prefs.seen?.[thread.id] || 0);
         this.voiceSeenThrough = Math.max(seenThrough, ordered.at(-1)?.stamp || 0);
         for (const [index, row] of ordered.entries()) {
+            if (timeline[index].text) {
+                const time = this.el('small', 'im-timestamp', timeline[index].text);
+                time.title = timeline[index].raw; messages.append(time);
+            }
             const own = row.speakerId === PLAYER;
             const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
             bubble.dataset.messageId = row.id;
@@ -1007,10 +1013,6 @@ class Phone {
             else for (const [index, part] of payload.components.entries()) bubble.append(this.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId }));
             if (hasComponent === 1 && payload.components[0].type === 'photo' && !payload.caption) bubble.classList.add(bubble.querySelector('.im-photo') ? 'wechat-photo-bubble' : 'wechat-photo-description-bubble');
             bubble.setAttribute('aria-label', `${row.speaker}：${transcript ? '语音消息' : row.text}`);
-            if (timeline[index].text) {
-                const time = this.el('small', 'im-timestamp', timeline[index].text);
-                time.title = timeline[index].raw; messages.append(time);
-            }
             let message = bubble;
             if (!own && hasComponent === 1 && payload.components[0].type === 'voice') {
                 if (row.stamp > seenThrough && !thread.muted) this.newVoices.add(row.id);
@@ -1103,7 +1105,7 @@ class Phone {
         const clear = () => this.dialog('清空聊天记录？', this.el('div', 'form', this.small('清空此会话在小手机中的显示。原始记录和酒馆正文保留，可在聊天详情中恢复显示。')),
             async () => { await this.action('clearChatDisplay'); this.chatDetails(this.state, controls, speaker); });
         const body = this.el('div', 'wechat-page-body chat-detail-body', tiles,
-            !group ? this.el('div', 'chat-detail-section', row('网名与外号', () => this.socialNicknameEditor(this.state, thread.members.find(id => id !== PLAYER)))) : null,
+            !group ? this.el('div', 'chat-detail-section', row('联系人备注', () => this.socialNicknameEditor(this.state, thread.members.find(id => id !== PLAYER), '', true))) : null,
             group ? this.el('div', 'chat-detail-section', row('群聊名称', () => this.groupNameEditor(this.state, controls, speaker), this.el('span', 'chat-detail-value', group.name === '群聊' ? '未命名' : group.name, this.icon('right')))) : null,
             this.el('div', 'chat-detail-section', row('查找聊天内容', () => this.chatSearch())),
             this.el('div', 'chat-detail-section', this.el('label', 'chat-detail-row', this.el('span', '', '消息免打扰'), mute), this.el('label', 'chat-detail-row', this.el('span', '', '置顶聊天'), pin)),
@@ -1679,6 +1681,7 @@ class Phone {
         const current = this.state.people.find(item => item.id === person.id) || person;
         const back = () => this.contactProfile(current);
         const nickname = socialNickname(current, this.settings);
+        const remark = this.settings.contactRemarks?.[current.id] || this.settings.contactRemarks?.[current.name] || '';
         const openChat = () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); };
         const aliases = [...new Set([...(current.aliases || []), ...String(this.settings.socialAliases || '').split('\n').map(line => line.split(/[=＝]/)).filter(([, target]) => [current.id, current.name].includes(target?.trim())).map(([name]) => name.trim())])];
         const avatar = this.button('', () => this.avatarEditor(current, back), 'contact-profile-avatar', '修改人物头像');
@@ -1689,10 +1692,13 @@ class Phone {
             this.actionOption('messages', '发消息', '打开与此人物的会话', openChat),
             this.actionOption('photo', '头像', '上传图片或使用角色卡头像', () => this.avatarEditor(current, back)));
         const details = this.el('div', 'contact-profile-info', this.el('div', '', this.el('span', '', '原名'), this.el('strong', '', current.name)),
-            aliases.length ? this.el('div', '', this.el('span', '', '网名与备注'), this.el('strong', '', aliases.join('、'))) : null,
+            this.el('div', '', this.el('span', '', '网名'), this.el('strong', '', nickname)),
+            this.el('div', '', this.el('span', '', '联系人备注'), this.el('strong', '', remark || '未设置')),
+            aliases.filter(alias => alias !== nickname && alias !== remark).length ? this.el('div', '', this.el('span', '', '已识别外号'), this.el('strong', '', aliases.filter(alias => alias !== nickname && alias !== remark).join('、'))) : null,
             current.notes ? this.el('div', '', this.el('span', '', '人物资料'), this.el('p', '', current.notes)) : null);
         this.fullPage('人物资料', this.el('div', 'wechat-page-body contact-profile', hero, actions, details,
-            this.button('设置外号与人物对应', () => this.socialNicknameEditor(this.state, current.id), 'outline'),
+            this.button('设置联系人备注', () => this.socialNicknameEditor(this.state, current.id, '', true), 'outline'),
+            this.button('设置社交网名', () => this.socialNicknameEditor(this.state, current.id), 'outline'),
             this.button('聊天背景', () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); this.action('refresh').then(() => this.backgroundEditor(this.state, { type: 'chat', thread: threadKey([PLAYER, current.id]), scope: this.state.scope })); }, 'outline')));
     }
 
@@ -2650,7 +2656,7 @@ class Phone {
                 this.el('p', 'author-credit', '作者：Selene海莉 | Discord: @beauty_co')),
             paragraph('这是用来进行角色扮演的小手机。第一次使用先看下面四步；遇到其他问题，点开对应的问题查看。'),
             this.section('第一次使用，照这四步做', ...QUICK_START.map(([title, text]) => this.el('div', 'author-step', this.el('h4', '', title), paragraph(text)))),
-            this.section('更新日志', release(RELEASES[0]), topic('查看前几个版本的更新', ...RELEASES.slice(1).map(release))),
+            this.section('更新日志', release(RELEASES[0]), topic('查看前几个版本的更新', ...RELEASES.slice(1, 4).map(release))),
             ...HELP_TOPICS.map(([title, ...texts]) => topic(title, ...texts.map(paragraph))),
             topic('音乐在哪里安装？',
                 paragraph('音乐需要另外安装 Selene 音乐插件。已经装好并能播放时，小手机会自动连接同一个播放器。'),

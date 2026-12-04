@@ -193,8 +193,20 @@ function attrs(text) {
     return Object.fromEntries([...text.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, key, double, single]) => [key, entities(double ?? single)]));
 }
 
-const socialAliases = settings => new Map(String(settings.socialAliases || '').split(/\r?\n/).map(line => line.split(/[=＝]/).map(value => value.trim())).filter(pair => pair.length === 2 && pair.every(Boolean)));
-const socialNickname = (person, settings) => person && [...socialAliases(settings)].reverse().find(([, target]) => target === person.id || target === person.name)?.[0] || person?.name || '';
+const socialAliases = settings => new Map([
+    ...String(settings.socialAliases || '').split(/\r?\n/).map(line => line.split(/[=＝]/).map(value => value.trim())).filter(pair => pair.length === 2 && pair.every(Boolean)),
+    ...Object.entries(settings.socialNames || {}).map(([target, name]) => [name, target]),
+    ...Object.entries(settings.contactRemarks || {}).map(([target, name]) => [name, target]),
+]);
+const contactName = (person, settings) => settings.contactRemarks?.[person?.id] || settings.contactRemarks?.[person?.name] || person?.name || '';
+function socialNickname(person, settings) {
+    if (!person) return '';
+    const saved = settings.socialNames?.[person.id] || settings.socialNames?.[person.name];
+    const remarks = Object.values(settings.contactRemarks || {});
+    const aliases = socialAliases({ ...settings, socialNames: {}, contactRemarks: {} });
+    const legacy = [...aliases].reverse().find(([alias, target]) => [person.id, person.name].includes(target) && !remarks.includes(alias));
+    return saved || legacy?.[0] || person.name || '';
+}
 
 // Only explicit phone participants become screen contacts; prose mentions do not.
 function screenPeople(chat, people, settings) {
@@ -374,7 +386,7 @@ function parseStory(row, people, settings) {
         if (!['朋友圈', '小红书', '抖音', '微博'].includes(fields.platform) || !fields.name?.trim() || /<\/?(?:social|im|chat)\b/i.test(body)) return '';
         const thread = platformId(fields.platform);
         const payload = socialData(body, attrs, entities);
-        const aliases = socialAliases(settings);
+        const aliases = socialAliases({ ...settings, contactRemarks: {} });
         const identity = name => resolve(aliases.get(name) || name) || `network:${thread}:${digest(name)}`;
         const speaker = fields.name.trim();
         const speakerId = identity(speaker);
@@ -412,4 +424,4 @@ function parseStory(row, people, settings) {
     return rows.slice(0, 75);
 }
 
-module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, screenPeople, canonicalPhoneEvent };
+module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent };

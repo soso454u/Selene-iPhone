@@ -1,4 +1,4 @@
-const { PLAYER, active, threadKey, socialNickname, unique } = require('./domain.cjs');
+const { PLAYER, active, threadKey, contactName, unique } = require('./domain.cjs');
 
 const contactDeleted = (person, prefs = {}) => !!prefs.deletedContacts?.[person.id] || Object.values(prefs.deletedContacts || {}).includes(person.name);
 function conversationDeleted(row, prefs = {}) {
@@ -29,7 +29,7 @@ function privateThreadDeleted(members, people, prefs) {
 function conversationThreads(session, rows, settings) {
     const { people, groups, prefs } = session;
     // An explicitly known contact is usable before their first message exists.
-    const contacts = people.filter(person => person.id !== PLAYER && !contactDeleted(person, prefs)).map(person => ({ id: threadKey([PLAYER, person.id]), members: [PLAYER, person.id], name: socialNickname(person, settings), avatar: person.avatar, source: person.source || '手动联系人' }));
+    const contacts = people.filter(person => person.id !== PLAYER && !contactDeleted(person, prefs)).map(person => ({ id: threadKey([PLAYER, person.id]), members: [PLAYER, person.id], name: contactName(person, settings), avatar: person.avatar, source: person.source || '手动联系人' }));
     const threads = new Map([...contacts, ...groups].filter(thread => !prefs.deletedThreads?.[thread.id] && !privateThreadDeleted(thread.members, people, prefs) && thread.members.includes(PLAYER)).map(thread => [thread.id, { ...thread }]));
     for (const row of rows) {
         if (!['message', 'call'].includes(row.kind) || !row.participants.includes(PLAYER) || !row.audience.includes(PLAYER) || conversationDeleted(row, prefs) || privateThreadDeleted(row.participants, people, prefs)) continue;

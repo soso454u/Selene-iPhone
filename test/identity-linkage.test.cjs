@@ -93,6 +93,25 @@ test('private chat remarks and added-contact notices identify aliases with an ex
     assert.ok(unknown.some(person => person.name === '偷糕的'));
 });
 
+test('contact remarks and social names display independently while resolving one identity', () => {
+    const { contactName, socialNickname, socialAliases } = require('../src/domain.cjs');
+    const person = { id: 'summer', name: '夏禾' };
+    const config = phoneSettings({ socialNames: { summer: '桃子汽水' }, contactRemarks: { summer: '老婆' } });
+    assert.equal(contactName(person, config), '老婆');
+    assert.equal(socialNickname(person, config), '桃子汽水');
+    assert.equal(socialAliases(config).get('老婆'), 'summer');
+    assert.equal(socialAliases(config).get('桃子汽水'), 'summer');
+    assert.equal(socialNickname(person, { ...config, contactRemarks: { summer: '亲爱的' } }), '桃子汽水');
+    const other = { id: 'other', name: '其他人物' };
+    const sameLabel = { ...config, socialNames: { other: '老婆' } };
+    const people = [...base, person, other];
+    const im = '<chat owner="user" peer="char" name="老婆"><im sender="char" name="老婆" time="17:06">私聊</im></chat>';
+    const social = '<social platform="朋友圈" name="老婆"><s-text>动态</s-text></social>';
+    const items = parseStory({ ...row, mes: im + social }, people, sameLabel);
+    assert.equal(items[0].speakerId, 'summer');
+    assert.equal(items[1].speakerId, 'other');
+});
+
 test('default body tags isolate prose and messages and can be customized', () => {
     const tagged = normalizeSettings();
     const outside = '<im sender="npc" name="外部人物">不应读取</im>';

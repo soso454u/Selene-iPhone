@@ -21,3 +21,12 @@ test('centered separators group nearby messages and inherit only unambiguous sou
     assert.deepEqual(chatTimeline(rows, '2025-11-23', [{mes:'<date>2025年11月22日</date>'}]).map(x=>x.text), ['昨天 13:53','','昨天 14:00']);
     assert.equal(chatTimeline(rows, '2025-11-23', [{mes:'<date>2025-11-21</date><date>2025-11-22</date>'}])[0].text, '13:53');
 });
+
+test('historical messages use their own date block and preserve vague years', () => {
+    const chat = [{ mes: '<date>2026年12月4日</date><im time="17:06">新消息</im><date>2020年5月1日</date><im time="17:07">旧消息</im>' }];
+    const rows = [{ rpTime: '17:06', text: '新消息', origin: 'tavern', floor: 0 }, { rpTime: '17:07', text: '旧消息', origin: 'tavern', floor: 0 }];
+    assert.deepEqual(chatTimeline(rows, '2026年12月4日', chat).map(item => item.text), ['17:06', '2020年5月1日 17:07']);
+    assert.deepEqual(labels(['2026年12月4日 17:00', '几年前 17:06', '17:12'], '2026年12月4日'), ['17:00', '几年前 17:06', '几年前 17:12']);
+    const differentFloors = [{ rpTime: '2026年12月4日 17:00', origin: 'tavern', floor: 0 }, { rpTime: '17:06', origin: 'tavern', floor: 1 }];
+    assert.equal(chatTimeline(differentFloors, '2026年12月4日')[1].text, '17:06');
+});

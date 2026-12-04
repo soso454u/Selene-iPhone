@@ -1022,13 +1022,15 @@ function mountPhone(frame, host, context, getContext) {
             const contact = clip(data.name, 60);
             if (!contact || session.people.some(person => person.name === contact)) throw new Error('联系人姓名为空或已存在');
             await ledger.saveMeta(`${scope}:contacts`, [...session.manual, { id: `local:${newId()}`, name: contact, notes: clip(data.notes) }]);
-        } else if (name === 'setSocialNickname') {
+        } else if (name === 'setSocialNickname' || name === 'setContactRemark') {
             const person = session.people.find(person => person.id === data.person);
             const nickname = clip(data.nickname, 80);
             if (!person || !nickname || /[=＝\r\n<>]/.test(nickname)) throw new Error('请填写有效网名，不含等号、换行或尖括号');
             const aliases = socialAliases(settings);
             aliases.delete(nickname); aliases.set(nickname, person.name);
-            return saveSettings({ socialAliases: [...aliases].map(([name, target]) => `${name}=${target}`).join('\n') }, '外号对应已保存，正文消息、社交账号和头像会按所选人物重新识别。');
+            const key = name === 'setContactRemark' ? 'contactRemarks' : 'socialNames';
+            const socialNames = name === 'setContactRemark' ? { ...settings.socialNames, [person.id]: socialNickname(person, settings), [person.name]: socialNickname(person, settings) } : settings.socialNames;
+            return saveSettings({ socialNames, [key]: { ...settings[key], [person.id]: nickname, [person.name]: nickname }, socialAliases: [...aliases].map(([name, target]) => `${name}=${target}`).join('\n') }, name === 'setContactRemark' ? '联系人备注已保存。' : '社交网名已保存。');
         } else if (name === 'addGroup') {
             const members = unique([PLAYER, ...(Array.isArray(data.members) ? data.members : []).filter(id => session.people.some(person => person.id === id))]);
             if (members.length < 3) throw new Error('请至少选择两位联系人');
