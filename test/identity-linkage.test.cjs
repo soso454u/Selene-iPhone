@@ -3,12 +3,16 @@ const assert = require('node:assert/strict');
 const { parseStory, screenPeople, PLAYER, canonicalPhoneEvent, threadKey, mainStoryText, digest } = require('../src/domain.cjs');
 const { phoneSettings: normalizeSettings, proseContext } = require('../src/context.cjs');
 const phoneSettings = input => normalizeSettings({ storyTags: '', ...input });
-const { phoneRegexes } = require('../src/resources.cjs');
+const { phoneRegexes, phoneAvatarCss } = require('../src/resources.cjs');
 const { stickerUrl } = require('../src/media.cjs');
 const base = [{ id: PLAYER, name: '明玉' }, { id: 'card:story', name: '一人之下·人间江湖', current: true }];
 const source = '<chat owner="char" peer="user" name="明玉"><sys time="15:17">你已收款6000.00元</sys><im sender="char" name="桃子汽水" time="15:17">收了收了，别哭，眼药水省着点滴</im><im sender="char" name="桃子汽水" time="15:18"><sticker>你是好小狗</sticker></im></chat><chat owner="user" peer="char" name="老婆"><im sender="user" name="明玉" time="15:14">这是零花钱</im><im sender="user" name="明玉" time="15:15"><sticker>滴眼药水(装可怜)</sticker></im></chat><im sender="char" name="夏禾" time="15:19">馒头留好了</im><im sender="npc" name="宝闻" time="15:20">收到</im><im sender="npc" name="宝闻师兄" time="15:21">明天见</im>';
 const row = { name: base[1].name, is_user: false, mes: source };
 const settings = phoneSettings();
+const renderRules = (text, rules = phoneRegexes()) => rules.reduce((value, rule) => {
+    const end = rule.findRegex.lastIndexOf('/');
+    return value.replace(new RegExp(rule.findRegex.slice(1, end), rule.findRegex.slice(end + 1)), rule.replaceString);
+}, text);
 test('remarks and screen names share canonical characters while receipts and stickers import in order', () => {
     const people = screenPeople([row], base, settings);
     assert.ok(!people.some(person => ['老婆', '桃子汽水', '宝闻师兄'].includes(person.name)));
@@ -42,10 +46,7 @@ test('generated regexes render receipts and uploaded stickers, preserve explicit
     const summer = people.find(person => person.name === '夏禾');
     const custom = { ...settings, customStickers: [{ name: '你是好小狗', url: image }], characterAvatars: { [summer.id]: image } };
     const rules = phoneRegexes(custom, people);
-    const render = text => rules.reduce((value, rule) => {
-        const end = rule.findRegex.lastIndexOf('/');
-        return value.replace(new RegExp(rule.findRegex.slice(1, end), rule.findRegex.slice(end + 1)), rule.replaceString);
-    }, text);
+    const render = text => renderRules(text, rules);
     const html = render(source);
     assert.ok(html.includes('im-receipt'));
     assert.ok(html.includes('im-sticker-upload'));
@@ -53,6 +54,30 @@ test('generated regexes render receipts and uploaded stickers, preserve explicit
     assert.ok(html.includes('.im-message[data-name="桃子汽水"]'));
     assert.equal(stickerUrl('你是好小狗', '', custom.customStickers), image);
     assert.ok(render('<sticker src="https://example.com/explicit.png">你是好小狗</sticker>').includes('src="https://example.com/explicit.png"'));
+});
+
+test('iMessage preserves explicit phone views and identifies legacy char–NPC runs', () => {
+    const char = '<im sender="char" name="夏禾" time="20:11">打好了</im>';
+    const npc = '<im sender="npc" name="宝闻师兄" time="20:12"><photo>一碗面</photo></im>';
+    const player = '<im sender="user" name="明玉" time="20:13">收到</im>';
+    const view = html => [...html.matchAll(/class="im-chat" data-owner="([^"]*)" data-contact="([^"]*)"/g)].map(([, owner, peer]) => [owner, peer]);
+    const explicit = renderRules('<chat peer="npc" peer-name="宝闻" owner="char" owner-name="夏禾">' + char + npc + '</chat>');
+    assert.deepEqual(view(explicit), [['char', 'npc']]);
+    assert.match(explicit, /data-person="宝闻师兄" data-peer-name="宝闻"/);
+    assert.match(explicit, /class="im-message-avatar" aria-hidden="true">夏<\/span>/);
+    assert.ok(explicit.startsWith('<style>'));
+    assert.deepEqual(view(renderRules('<sys time="20:11">电话接通</sys>' + npc + '\n' + char)), [['char', 'npc']]);
+    assert.deepEqual(view(renderRules(player + char + npc)), [['user', 'char']]);
+    assert.deepEqual(view(renderRules(npc)), [['user', 'npc']]);
+    assert.deepEqual(view(renderRules('<chat owner="user" peer="char" name="夏禾">' + char + npc + '</chat>')), [['user', 'char']]);
+});
+
+test('live avatar rules match sanitized Tavern classes and keep the player image local', () => {
+    const avatar = 'data:image/png;base64,aW1hZ2U=';
+    const css = phoneAvatarCss({ userAvatar: avatar }, base, true);
+    assert.match(css, /\.custom-im-message\[data-sender="user"\]>\.custom-im-message-avatar\{--selene-avatar:url/);
+    assert.match(css, /\.custom-im-chat\[data-contact="user"\]>\.custom-im-contact>\.custom-im-contact-avatar\{--selene-avatar:url/);
+    assert.ok(phoneRegexes({ userAvatar: avatar }, base).every(rule => !rule.replaceString.includes(avatar)));
 });
 
 test('default body tags isolate prose and messages and can be customized', () => {

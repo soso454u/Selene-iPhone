@@ -1,11 +1,11 @@
-const { digest } = require('./domain.cjs');
+const { digest, PLAYER, socialAliases } = require('./domain.cjs');
 const { worldbook, regexes, socialRegexes } = require('./bundled.cjs');
 const { loadModule, fetchTavern, isHtmlResponse } = require('./host.cjs');
 
 const { stickerSource } = require('./media.cjs');
 const escapeRegex = text => text.replace(/[{}.*+?^$()|[\]\\]/g, '\\$&').replace(/\//g, '\\/');
 const htmlAttribute = text => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const cssString = text => JSON.stringify(String(text)).replace(/</g, '\\3c ').replace(/>/g, '\\3e ');
+const cssString = text => '"' + String(text).replace(/["\\<>{}$.(),\x00-\x1f\x7f]/g, char => '\\' + char.codePointAt(0).toString(16).padStart(6, '0')) + '"';
 
 function phoneRegexes(settings = {}, people = []) {
     const originals = structuredClone(regexes);
@@ -19,45 +19,50 @@ function phoneRegexes(settings = {}, people = []) {
     })));
 
     const css = phoneAvatarCss(settings, people);
-    for (const entry of originals.filter(entry => entry.scriptName.startsWith('00'))) entry.replaceString = '<style data-selene-avatars>' + css + '</style>' + entry.replaceString.replace(/^<style data-selene-avatars>[\s\S]*?<\/style>/, '');
+    // SillyTavern preserves only bare <style> tags in its message formatter.
+    for (const entry of originals.filter(entry => entry.replaceString.startsWith('<style>') && entry.scriptName.startsWith('00'))) {
+        entry.replaceString = entry.replaceString.replace('</style>', () => css + '</style>');
+    }
     return originals;
 }
 
 function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseUrl) {
     const radius = settings.avatarShape === 'circle' ? '50%' : '9px';
-    let css = '.im-chat .im-message{align-items:flex-start!important;gap:10px!important;}.im-chat .im-message-avatar{flex:none;width:32px;height:32px;border-radius:' + radius + '!important;background-size:cover;background-position:center;margin:2px 0 0!important;align-self:flex-start!important;}';
-    css += '.im-chat .im-contact-avatar{border-radius:' + radius + '!important;}.im-chat .im-contact-image{border-radius:' + radius + '!important;}';
-    css += '.im-chat .im-message[data-sender="char"]>.im-message-avatar{display:block!important;' + (includePlayer ? '' : 'background-image:url("{{charAvatarPath}}");') + '}';
-    css += '.im-chat .im-message[data-sender="user"]>.im-message-avatar{display:block!important;order:2;' + (includePlayer ? '' : 'background-image:url("{{userAvatarPath}}");') + '}';
-    css += '.im-chat[data-owner="char"] .im-message[data-sender="char"]>.im-message-avatar{order:2;}.im-chat[data-owner="char"] .im-message[data-sender="user"]>.im-message-avatar{order:0;}';
-    css += '.im-chat .im-message:has(>.im-message-avatar)>.im-content{max-width:calc(84% - 42px)!important;}';
-    for (const person of people.filter(person => includePlayer || person.id !== '$player')) {
-        let source = settings.characterAvatars?.[person.id] || settings.characterAvatars?.[person.name] || (person.id === '$player' ? settings.userAvatar || person.avatar : person.avatar || '');
+    const shape = includePlayer || settings.avatarShape === 'circle'
+        ? '.im-chat .im-contact-avatar,.im-chat .im-contact-image,.im-chat .im-message-avatar{border-radius:' + radius + '!important;}' : '';
+    const aliases = [...socialAliases(settings)];
+    const roles = [], bySender = [], named = [], explicit = [];
+    for (const person of people) {
+        if (person.id === PLAYER && !includePlayer) continue;
+        let source = settings.characterAvatars?.[person.id] || settings.characterAvatars?.[person.name] || (person.id === PLAYER ? settings.userAvatar || person.avatar : person.avatar);
         if (baseUrl && source) { try { source = new URL(source, baseUrl).href; } catch { continue; } }
         source = stickerSource(source);
-        if (!source && !includePlayer) continue;
-        const aliases = String(settings.socialAliases || '').split(/\r?\n/).map(line => line.split(/[=＝]/)).filter(([, target]) => [person.id, person.name].includes(target?.trim())).map(([name]) => name.trim());
+        const role = person.id === PLAYER ? 'user' : person.current ? 'char' : '';
+        if (!source && (!includePlayer || role)) continue;
         const image = source ? 'url(' + cssString(source) + ')' : 'none';
-        for (const name of new Set([person.name, ...aliases])) css += '.im-chat .im-message[data-name=' + cssString(name) + ']>.im-message-avatar{display:' + (source ? 'block' : 'none') + '!important;background-image:' + image + '!important;}';
-        const headers = [];
-        for (const name of new Set([person.name, ...aliases])) {
-            headers.push('.im-chat:has(>.im-contact .im-contact-name[data-person=' + cssString(name) + '])');
-            // Old wrappers omitted data-person. Match their actual participant
-            // rather than the contact remark or the current story-card avatar.
-            if (!person.current && person.id !== '$player') headers.push('.im-chat[data-contact="npc"]:not(:has(>.im-contact .im-contact-name[data-person])):has(.im-message[data-name=' + cssString(name) + '])');
+        const message = '.im-chat .im-message';
+        const side = '>.im-message-avatar{--selene-avatar:' + image + '!important;}';
+        const header = '>.im-contact>.im-contact-avatar';
+        const contact = selector => selector + header + '{--selene-avatar:' + image + '!important;}' + selector + header + '>.im-contact-image{display:none!important;}';
+        if (role) {
+            roles.push(message + '[data-sender="' + role + '"]' + side);
+            roles.push(contact('.im-chat[data-contact="' + role + '"]'));
         }
-        if (person.current || person.id === '$player') {
-            const role = person.id === '$player' ? 'user' : 'char';
-            headers.push('.im-chat[data-contact="' + role + '"]');
-            css += '.im-chat .im-message[data-sender="' + role + '"]>.im-message-avatar{background-image:' + image + '!important;}';
-        }
-        for (const header of headers) {
-            css += header + '>.im-contact>.im-contact-avatar{background-image:' + image + '!important;background-size:cover!important;background-position:center!important;}';
-            css += header + '>.im-contact>.im-contact-avatar>.im-contact-image{display:none!important;}';
-            css += header + '>.im-contact>.im-contact-avatar>.im-contact-initial{visibility:' + (source ? 'hidden' : 'visible') + '!important;}';
+        const names = new Set([person.name, ...aliases.filter(([, target]) => target === person.id || target === person.name).map(([name]) => name)]);
+        for (const name of names) {
+            const value = cssString(name);
+            named.push(message + '[data-name=' + value + ']' + side);
+            const npc = '.im-message[data-sender="npc"]';
+            // A remark can differ from the only NPC sender's name in old chats.
+            if (!role) bySender.push(contact('.im-chat[data-contact="npc"]:where(:has(' + npc + '[data-name=' + value + ']):not(:has(' + npc + ':not([data-name=' + value + ']))))'));
+            named.push(contact('.im-chat:has(>.im-contact .im-contact-name[data-person=' + value + '])'));
+            explicit.push(contact('.im-chat:has(>.im-contact .im-contact-name[data-peer-name=' + value + '])'));
         }
     }
-    return includePlayer ? css.replace(/(^|})\.im-chat/g, '$1:root body .im-chat') : css;
+    const css = shape + roles.join('') + bySender.join('') + named.join('') + explicit.join('');
+    if (!includePlayer) return css;
+    const live = css.replace(/\.im-chat/g, ':root body .im-chat');
+    return live + live.replace(/\.im-/g, '.custom-im-');
 }
 
 const fingerprint = value => {
