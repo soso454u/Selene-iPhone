@@ -582,7 +582,7 @@ class Phone {
             } catch (failure) { error.textContent = failure.message; }
             finally { save.disabled = false; }
         }, 'primary');
-        this.fullPage('主屏幕', this.el('div', 'form',
+        this.fullPage('主屏幕', this.el('div', 'wechat-page-body form home-settings-editor',
             this.el('h3', '', '自定义应用图标'), app, preview, this.el('label', 'widget-upload', this.icon('photo'), '选择图标图片', image), url, error, save,
             this.button('恢复所选图标', async () => {
                 const icons = { ...this.settings.homeIcons }; delete icons[app.value];
@@ -670,7 +670,7 @@ class Phone {
             [widgets[index], widgets[target]] = [widgets[target], widgets[index]];
             if (await this.action('settings', { homeWidgets: widgets })) this.closeDialog();
         };
-        this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'widget-editor',
+        this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'wechat-page-body widget-editor',
             types, preview,
             this.el('div', 'widget-form-group', this.el('label', 'field', '组件标题', title), text),
             photoGroup, shortcutGroup,

@@ -1,6 +1,9 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.29', date: '2026-12-04', changes: [
+        '修复小组件编辑页与主屏幕设置页无法上下滑动的问题，底部位置、尺寸与保存操作可正常访问。',
+    ] },
     { version: '0.1.28', date: '2026-12-04', changes: [
         '图标和照片组件支持图片链接；组件编辑页加入类型卡片、即时预览、分段选择和照片上传入口。',
     ] },

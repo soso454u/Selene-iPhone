@@ -1655,7 +1655,8 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .widget-edit { position: absolute; right: 6px; top: 5px; padding: 1px 8px; background: #ffffffd9; border-radius: 10px; color: #243444; }
 
 .widget-editor-page .wechat-page-body { background: var(--paper); }
-.widget-editor { padding: 14px 16px 24px; display: grid; gap: 16px; }
+.widget-editor { padding: 14px 16px 24px; display: grid; gap: 16px; align-content: start; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.home-settings-editor { padding: 16px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .widget-segments { display: flex; padding: 3px; gap: 3px; background: var(--surface); border-radius: 10px; }
 .widget-segments button { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px; color: var(--muted); font-size: 12px; }
 .widget-segments button[aria-pressed=true] { background: var(--card); color: var(--ink); box-shadow: 0 2px 5px #00000013; }
