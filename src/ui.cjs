@@ -2,6 +2,7 @@ const { postSyncEnabled } = require('./sync.cjs');
 const { characterReferenceRows, IMAGE_PROMPT_FIELDS } = require('./image-service.cjs');
 const { DEFAULT_IMAGE_RULES, IMAGE_RULES_LIMIT, isEnglishPrompt } = require('./image-rules.cjs');
 const css = require('./style.cjs');
+const { uploadImage } = require('./image-upload.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname, contactName } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
@@ -476,7 +477,9 @@ class Phone {
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const sameView = this.content.dataset.view === `${this.view}:${this.thread || ''}`;
-        const reuseHome = this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
+        const homeConfig = JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets]);
+        const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
+        this.homeConfig = homeConfig;
         this.content.dataset.view = `${this.view}:${this.thread || ''}`;
         this.panel.classList.toggle('wall', ['home', 'lock'].includes(this.view));
         this.panel.dataset.page = this.view;
@@ -547,7 +550,119 @@ class Phone {
             const label = unread > 99 ? '99+' : String(unread);
             if (badge.textContent !== label) badge.textContent = label;
         }
+        for (const clock of root.querySelectorAll('.custom-widget-clock')) clock.textContent = this.clock.textContent;
         return root;
+    }
+
+    homeSettings() {
+        const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), 'messages');
+        const image = this.input('file', ''); image.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        image.setAttribute('aria-label', '上传应用图标');
+        const preview = this.el('div', 'home-icon-preview');
+        const update = () => {
+            const saved = this.settings.homeIcons[app.value];
+            preview.replaceChildren(this.appIcon(app.value));
+            if (saved) { const img = this.el('img'); img.src = saved; img.alt = '当前图标'; preview.replaceChildren(img); }
+        };
+        app.onchange = () => { image.value = ''; update(); }; update();
+        const error = this.el('p', 'editor-error');
+        const save = this.button('保存图标', async () => {
+            if (!image.files[0]) { error.textContent = '请先选择图片'; return; }
+            const key = app.value;
+            const file = image.files[0];
+            save.disabled = true;
+            try {
+                const result = await uploadImage(this.host, file, { maxDimension: 256, targetBytes: 128 * 1024 });
+                await this.action('settings', { homeIcons: { ...this.settings.homeIcons, [key]: result.data } });
+                update();
+            } catch (failure) { error.textContent = failure.message; }
+            finally { save.disabled = false; }
+        }, 'primary');
+        this.fullPage('主屏幕', this.el('div', 'form',
+            this.el('h3', '', '自定义应用图标'), app, preview, image, error, save,
+            this.button('恢复所选图标', async () => {
+                const icons = { ...this.settings.homeIcons }; delete icons[app.value];
+                await this.action('settings', { homeIcons: icons }); update();
+            }, 'outline'),
+            this.el('h3', '', '小组件'),
+            this.small('长按主页空白处添加小组件；点组件可编辑、调整顺序或移除。'),
+            this.button('添加小组件', () => this.widgetEditor(), 'outline')));
+    }
+
+    widgetEditor(widget = null) {
+        const type = this.select([['clock', '时钟'], ['note', '便签'], ['photo', '照片'], ['shortcut', '快捷入口']], widget?.type || 'clock');
+        const title = this.input('text', widget?.title || '', '标题'); title.maxLength = 40;
+        const text = this.el('textarea'); text.value = widget?.text || ''; text.placeholder = '便签内容'; text.maxLength = 500;
+        const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
+        const page = this.select([['0', '主页第 1 页'], ['1', '主页第 2 页']], String(widget?.page || 0));
+        const size = this.select([['small', '小尺寸'], ['wide', '宽尺寸']], widget?.size || 'wide');
+        const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        file.setAttribute('aria-label', '上传组件照片');
+        const error = this.el('p', 'editor-error');
+        const update = () => { text.hidden = type.value !== 'note'; file.hidden = type.value !== 'photo'; app.hidden = type.value !== 'shortcut'; };
+        type.onchange = update; update();
+        const save = this.button('保存小组件', async () => {
+            save.disabled = true;
+            try {
+                let image = widget?.image || '';
+                if (type.value === 'photo' && file.files[0]) image = (await uploadImage(this.host, file.files[0], { maxDimension: 1024, targetBytes: 512 * 1024 })).data;
+                if (type.value === 'photo' && !image) throw new Error('请选择一张照片');
+                const widgets = this.settings.homeWidgets;
+                if (!widget && widgets.length >= 8) throw new Error('最多添加 8 个小组件');
+                const value = { id: widget?.id || this.host.crypto.randomUUID(), type: type.value, title: title.value, text: text.value, app: app.value, page: Number(page.value), size: size.value, image: type.value === 'photo' ? image : '' };
+                const result = await this.action('settings', { homeWidgets: widget ? widgets.map(item => item.id === widget.id ? value : item) : [...widgets, value] });
+                if (result) this.closeDialog();
+            } catch (failure) { error.textContent = failure.message; }
+            finally { save.disabled = false; }
+        }, 'primary');
+        const move = async offset => {
+            const widgets = [...this.settings.homeWidgets];
+            const index = widgets.findIndex(item => item.id === widget.id);
+            const target = index + offset;
+            if (index < 0 || target < 0 || target >= widgets.length) return;
+            [widgets[index], widgets[target]] = [widgets[target], widgets[index]];
+            if (await this.action('settings', { homeWidgets: widgets })) this.closeDialog();
+        };
+        this.dialog(widget ? '编辑小组件' : '添加小组件', this.el('div', 'form', type, title, text, file, app,
+            this.el('label', 'field', '位置', page), this.el('label', 'field', '尺寸', size), error, save,
+            widget ? this.el('div', 'actions', this.button('前移', () => move(-1), 'outline'), this.button('后移', () => move(1), 'outline'),
+                this.button('移除', async () => {
+                    if (await this.action('settings', { homeWidgets: this.settings.homeWidgets.filter(item => item.id !== widget.id) })) this.closeDialog();
+                }, 'outline danger')) : null));
+    }
+
+    homeWidget(item) {
+        const node = this.el('div', 'custom-home-widget');
+        node.classList.toggle('wide', item.size === 'wide');
+        const open = () => item.type === 'shortcut' ? this.navigate(item.app) : this.widgetEditor(item);
+        const body = this.button('', open, 'custom-widget-body', item.title || '打开小组件');
+        if (item.type === 'photo') { const image = this.el('img'); image.src = item.image; image.alt = item.title || '照片'; body.append(image); }
+        else if (item.type === 'clock') body.append(this.el('small', '', item.title || '时钟'), this.el('strong', 'custom-widget-clock', this.clock.textContent));
+        else if (item.type === 'note') body.append(this.el('strong', '', item.title || '便签'), this.el('p', '', item.text || '点此编辑便签'));
+        else body.append(this.appIcon(item.app), this.el('strong', '', item.title || APPS[item.app]?.[0] || '快捷入口'));
+        node.append(body, this.button('···', () => this.widgetEditor(item), 'widget-edit', '编辑小组件'));
+        return node;
+    }
+
+    bindHomeLongPress(root) {
+        let press = null;
+        const cancel = () => { if (press) this.host.clearTimeout(press.timer); press = null; };
+        root.addEventListener('pointerdown', event => {
+            cancel();
+            if (event.button !== 0 || event.target.closest('button, input, textarea, select, .custom-home-widget')) return;
+            press = { x: event.clientX, y: event.clientY, timer: this.host.setTimeout(() => {
+                press = null; this.homeSwipeClickAfter = Date.now() + 700;
+                this.widgetEditor();
+            }, 600) };
+        });
+        root.addEventListener('pointermove', event => {
+            if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) cancel();
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) root.addEventListener(type, cancel);
+        root.addEventListener('contextmenu', event => {
+            if (event.target.closest('button, input, .custom-home-widget')) return;
+            event.preventDefault(); cancel(); this.widgetEditor();
+        });
     }
 
     homeView(state) {
@@ -560,7 +675,10 @@ class Phone {
                 this.navigate(key);
             }, `app${inDock ? ' dock-app' : ''}`, `打开${name}`);
             app.dataset.app = key;
-            app.append(this.el('span', `app-icon ${color} app-${key}`, this.appIcon(key), badge));
+            const customIcon = this.settings.homeIcons[key];
+            let artwork = this.appIcon(key);
+            if (customIcon) { artwork = this.el('img', 'custom-app-icon'); artwork.src = customIcon; artwork.alt = ''; }
+            app.append(this.el('span', `app-icon ${color} app-${key}`, artwork, badge));
             if (!inDock) app.append(this.el('span', 'app-label', name));
             return app;
         };
@@ -568,7 +686,7 @@ class Phone {
         pages.tabIndex = 0; pages.setAttribute('aria-label', '主屏幕，左右滑动切换页面');
         const groups = [ ['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone'] ];
         for (const [index, keys] of groups.entries()) {
-            const page = this.el('section', 'home-page', this.el('div', 'app-grid', ...keys.map(key => appButton(key))));
+            const page = this.el('section', 'home-page', this.el('div', 'home-widget-grid', ...this.settings.homeWidgets.filter(item => item.page === index).map(item => this.homeWidget(item))), this.el('div', 'app-grid', ...keys.map(key => appButton(key))));
             page.setAttribute('aria-label', index ? '工具，第 2 页，共 2 页' : '社交，第 1 页，共 2 页');
             pages.append(page);
         }
@@ -636,7 +754,9 @@ class Phone {
         const widget = this.button('', () => this.navigate('lock'), 'home-widget', '查看时钟与通知');
         widget.append(this.el('span', 'home-widget-clock', this.el('span', 'home-widget-date'), this.el('strong')),
             this.el('span', 'home-widget-context', this.el('span', '', '当前聊天'), this.el('strong')));
-        return this.updateHomeView(this.el('div', 'springboard', widget, pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock)), state);
+        const root = this.el('div', 'springboard', widget, pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
+        this.bindHomeLongPress(root);
+        return this.updateHomeView(root, state);
     }
 
     get rpTime() { return this.state?.rpTime ?? this.settings.rpTime ?? ''; }
@@ -2794,6 +2914,10 @@ class Phone {
         const dataList = this.el('div', 'ios-settings-list', categories[8], categories[11]);
         dataList.setAttribute('role', 'group'); dataList.setAttribute('aria-label', '数据管理'); lists.push(dataList);
         form.append(...lists);
+        const homeSettings = this.button('', () => this.homeSettings(), 'settings-about-row', '主屏幕设置');
+        homeSettings.append(this.el('span', 'settings-icon', this.icon('home')), this.el('span', 'settings-label', this.el('strong', '', '主屏幕'), this.el('small', '', '自定义图标与小组件')), this.icon('right'));
+        const homeList = this.el('div', 'ios-settings-list', homeSettings);
+        categories.push(homeSettings); lists.push(homeList); form.append(homeList);
         const about = this.button('', () => this.authorInfo(), 'settings-about-row', '作者说明');
         about.append(this.el('span', 'settings-icon', this.icon('user')), this.el('span', 'settings-label', this.el('strong', '', '作者说明')), this.icon('right'));
         const aboutList = this.el('div', 'ios-settings-list', about);
