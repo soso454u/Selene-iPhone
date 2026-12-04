@@ -15,6 +15,7 @@ const { wallpaperSource } = require('./wallpapers.cjs');
 const { chatTimeline } = require('./chat-time.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { version } = require('./bundled.cjs');
+const { SYSTEM_CLOCK, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS } = require('./about.cjs');
 
 const ICONS = {
@@ -230,6 +231,7 @@ class Phone {
     }
 
     minimize() {
+        this.homeEditing = false;
         this.musicApp.setActive(false);
         this.closeDialog();
         this.visible = false; this.panel.hidden = true; this.launch.hidden = this.settings.showLauncher === false;
@@ -240,6 +242,7 @@ class Phone {
     }
 
     navigate(view, thread = null, notify = true) {
+        this.homeEditing = false;
         this.flushAutosaves();
         if (view !== 'music') this.musicApp.setActive(false);
         this.musicIsland.closeCard();
@@ -477,7 +480,7 @@ class Phone {
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const sameView = this.content.dataset.view === `${this.view}:${this.thread || ''}`;
-        const homeConfig = JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize]);
+        const homeConfig = JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage, !!this.homeEditing]);
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
         this.homeConfig = homeConfig;
         this.content.dataset.view = `${this.view}:${this.thread || ''}`;
@@ -557,7 +560,8 @@ class Phone {
     homeSettings(selected = 'messages') {
         const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), selected);
         const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
-        const location = this.select([['0', '桌面第 1 页'], ['1', '桌面第 2 页'], ['2', '底部常用栏（最多四个）']], '0');
+        const locations = this.settings.homeLayout.map((_, index) => [String(index), index === 2 ? '底部常用栏（最多四个）' : `桌面第 ${index < 2 ? index + 1 : index} 页`]);
+        const location = this.select(locations, '0');
         const position = this.select([], '0');
         const size = this.select([['46', '小图标'], ['56', '默认大小'], ['62', '大图标']], String(this.settings.homeIconSize));
         const updatePositions = (index = 0) => {
@@ -602,16 +606,24 @@ class Phone {
             this.el('label', 'widget-option-row', '顺序', position),
             this.el('label', 'widget-option-row', '全局大小', size),
             this.button('保存名称与排列', async () => {
-                const layout = this.settings.homeLayout.map(keys => keys.filter(key => key !== app.value));
+                const current = this.settings.homeLayout;
+                const layout = current.map(keys => keys.filter(key => key !== app.value));
                 const target = layout[Number(location.value)];
                 if (location.value === '2' && target.length >= 4) { error.textContent = '底栏已有四个应用，请先将其中一个移到桌面。'; return; }
                 target.splice(Number(position.value), 0, app.value);
                 const names = { ...this.settings.homeNames }; delete names[app.value];
                 if (name.value.trim() && name.value.trim() !== APPS[app.value][0]) names[app.value] = name.value.trim();
-                if (await this.action('settings', { homeNames: names, homeLayout: layout, homeIconSize: Number(size.value) })) { error.textContent = ''; update(); }
+                const changed = layout.some((group, index) => group.some((key, order) => key !== current[index][order]));
+                const patch = { homeNames: names, homeIconSize: Number(size.value) };
+                if (changed) {
+                    patch.homeLayout = layout;
+                    const affected = new Set(layout.flatMap((group, index) => group.some((key, order) => key !== current[index][order]) || group.length !== current[index].length ? group : []));
+                    patch.homeTileOrder = this.settings.homeTileOrder.filter(key => !affected.has(key));
+                }
+                if (await this.action('settings', patch)) { error.textContent = ''; update(); }
             }, 'primary'),
             this.button('恢复默认名称、排列与大小', async () => {
-                await this.action('settings', { homeNames: {}, homeLayout: null, homeIconSize: 56 }); size.value = '56'; update();
+                await this.action('settings', { homeNames: {}, homeLayout: null, homeTileOrder: [], homeClockPage: 0, homeIconSize: 56 }); size.value = '56'; update();
             }, 'outline'),
             this.el('h3', '', '更换图标图片'), this.el('label', 'widget-upload', this.icon('photo'), '选择图标图片', image), url, error, save,
             this.button('恢复所选图标', async () => {
@@ -619,7 +631,7 @@ class Phone {
                 await this.action('settings', { homeIcons: icons }); update();
             }, 'outline'),
             this.el('h3', '', '小组件'),
-            this.small('长按主页空白处添加小组件；点组件可编辑、调整顺序或移除。'),
+            this.small('长按主屏幕进入编辑，拖动图标或小组件；点组件的“···”编辑或移除。'),
             this.button('添加小组件', () => this.widgetEditor(), 'outline')));
     }
 
@@ -628,7 +640,12 @@ class Phone {
         const title = this.input('text', widget?.title || '', '标题'); title.maxLength = 40;
         const text = this.el('textarea'); text.value = widget?.text || ''; text.placeholder = '便签内容'; text.maxLength = 500;
         const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
-        const page = this.select([['0', '主页第 1 页'], ['1', '主页第 2 页']], String(widget?.page || 0));
+        const board = homeBoard(this.settings);
+        if (this.homeEditing && board.pages.at(-1).length) board.pages.push([]);
+        const widgetKey = widget ? 'widget:' + widget.id : '';
+        const currentPage = widget ? board.pages.findIndex(keys => keys.includes(widgetKey)) : (this.homePage || 0);
+        const pageOptions = board.pages.map((_, index) => [String(index), `第 ${index + 1} 页`]);
+        const page = this.select(pageOptions, String(Math.max(0, Math.min(currentPage, board.pages.length - 1))));
         const size = this.select([['small', '小尺寸'], ['wide', '宽尺寸']], widget?.size || 'wide');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传组件照片');
@@ -663,7 +680,7 @@ class Phone {
             group.setAttribute('role', 'group'); refresh(); return group;
         };
         const types = choices(type, [['clock', '时钟', 'clock'], ['note', '便签', 'edit'], ['photo', '照片', 'photo'], ['shortcut', '快捷', 'add']], 'widget-type-choices');
-        const pages = choices(page, [['0', '第 1 页'], ['1', '第 2 页']]);
+        const pages = choices(page, pageOptions, 'home-widget-page-choices');
         const sizes = choices(size, [['small', '小尺寸'], ['wide', '宽尺寸']]);
         const photoGroup = this.el('div', 'widget-form-group', this.el('label', 'widget-upload', this.icon('photo'), '从相册选择照片', file), url);
         const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
@@ -687,18 +704,23 @@ class Phone {
                 const widgets = this.settings.homeWidgets;
                 if (!widget && widgets.length >= 8) throw new Error('最多添加 8 个小组件');
                 const value = { id: widget?.id || this.host.crypto.randomUUID(), type: type.value, title: title.value, text: text.value, app: app.value, page: Number(page.value), size: size.value, image: type.value === 'photo' ? image : '' };
-                const result = await this.action('settings', { homeWidgets: widget ? widgets.map(item => item.id === widget.id ? value : item) : [...widgets, value] });
+                const nextWidgets = widget ? widgets.map(item => item.id === widget.id ? value : item) : [...widgets, value];
+                const nextBoard = homeBoard(this.settings);
+                if (!nextBoard.pages[value.page]) nextBoard.pages.push([]);
+                if (!widget) nextBoard.pages[value.page].unshift('widget:' + value.id);
+                const arranged = widget && value.page !== currentPage ? moveTile(nextBoard, widgetKey, value.page) : nextBoard;
+                const result = await this.action('settings', boardPatch(arranged || nextBoard, nextWidgets));
                 if (result) this.closeDialog();
             } catch (failure) { error.textContent = failure.message; }
             finally { save.disabled = false; }
         }, 'primary');
         const move = async offset => {
-            const widgets = [...this.settings.homeWidgets];
-            const index = widgets.findIndex(item => item.id === widget.id);
-            const target = index + offset;
-            if (index < 0 || target < 0 || target >= widgets.length) return;
-            [widgets[index], widgets[target]] = [widgets[target], widgets[index]];
-            if (await this.action('settings', { homeWidgets: widgets })) this.closeDialog();
+            const nextBoard = homeBoard(this.settings);
+            const keys = nextBoard.pages.find(group => group.includes(widgetKey));
+            const anchor = keys?.[keys.indexOf(widgetKey) + offset];
+            if (!anchor) return;
+            const arranged = moveTile(nextBoard, widgetKey, nextBoard.pages.indexOf(keys), anchor);
+            if (arranged && await this.action('settings', boardPatch(arranged, this.settings.homeWidgets))) this.closeDialog();
         };
         this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'wechat-page-body widget-editor',
             types, preview,
@@ -719,6 +741,7 @@ class Phone {
     homeWidget(item) {
         const node = this.el('div', 'custom-home-widget');
         node.classList.toggle('wide', item.size === 'wide');
+        node.dataset.tile = 'widget:' + item.id;
         const open = () => item.type === 'shortcut' ? this.navigate(item.app) : this.widgetEditor(item);
         const body = this.button('', open, 'custom-widget-body', item.title || '打开小组件');
         if (item.type === 'photo') { const image = this.el('img'); image.src = item.image; image.alt = item.title || '照片'; body.append(image); }
@@ -729,25 +752,105 @@ class Phone {
         return node;
     }
 
-    bindHomeLongPress(root) {
-        let press = null;
-        const cancel = () => { if (press) this.host.clearTimeout(press.timer); press = null; };
+    bindHomeEditing(root, pages, dock, board, setPage) {
+        let press, edgeTimer, drop, ghost, saving = false;
+        const findDrop = (x, y) => {
+            const hit = this.shadow.elementFromPoint(x, y);
+            const tile = hit?.closest('[data-tile]');
+            const area = hit?.closest('[data-board-page], .dock');
+            if (!area || (area === dock && isWidget(press.key))) return null;
+            return { area, page: area === dock ? -1 : Number(area.dataset.boardPage), key: tile?.dataset.tile };
+        };
+        const clearDrop = () => {
+            drop?.area.classList.remove('home-drop-area');
+            drop?.area.querySelector('.home-drop-tile')?.classList.remove('home-drop-tile');
+            drop = null;
+        };
+        const preview = (x, y) => {
+            const bounds = root.getBoundingClientRect();
+            ghost.style.left = `${(x - bounds.left) / (this.displayScale || 1)}px`;
+            ghost.style.top = `${(y - bounds.top) / (this.displayScale || 1)}px`;
+            clearDrop();
+            drop = findDrop(x, y);
+            drop?.area.classList.add('home-drop-area');
+            if (drop?.key) [...drop.area.querySelectorAll('[data-tile]')].find(node => node.dataset.tile === drop.key)?.classList.add('home-drop-tile');
+        };
         root.addEventListener('pointerdown', event => {
-            cancel();
-            if (event.button !== 0 || event.target.closest('button, input, textarea, select, .custom-home-widget')) return;
-            press = { x: event.clientX, y: event.clientY, timer: this.host.setTimeout(() => {
-                press = null; this.homeSwipeClickAfter = Date.now() + 700;
-                this.widgetEditor();
-            }, 600) };
-        });
+            if (saving || press || event.button !== 0 || event.target.closest('.widget-edit, .home-results')) return;
+            const tile = event.target.closest('[data-tile]');
+            if (!tile && event.target.closest('button, input')) return;
+            const current = press = { id: event.pointerId, tile, key: tile?.dataset.tile, x: event.clientX, y: event.clientY };
+            if (this.homeEditing && tile) root.setPointerCapture(event.pointerId);
+            else if (!this.homeEditing) current.timer = this.host.setTimeout(() => {
+                press = null;
+                if (!root.isConnected) return;
+                this.homeSwipeClickAfter = Date.now() + 650;
+                this.homeSearch = '';
+                this.homeEditing = true;
+                this.render(this.state);
+            }, 480);
+        }, true);
         root.addEventListener('pointermove', event => {
-            if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) cancel();
-        });
-        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) root.addEventListener(type, cancel);
+            if (press?.id !== event.pointerId) return;
+            if (!ghost && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8) return;
+            this.host.clearTimeout(press.timer);
+            if (!this.homeEditing || !press.tile) { press = null; return; }
+            if (!ghost) {
+                ghost = press.tile.cloneNode(true);
+                ghost.classList.add('home-drag-ghost');
+                ghost.setAttribute('inert', '');
+                ghost.style.width = `${press.tile.offsetWidth}px`;
+                ghost.style.height = `${press.tile.offsetHeight}px`;
+                press.tile.classList.add('home-drag-source');
+                root.append(ghost);
+            }
+            event.preventDefault();
+            const { clientX: x, clientY: y } = event;
+            preview(x, y);
+            const rect = pages.getBoundingClientRect();
+            const direction = y >= rect.top && y <= rect.bottom && x >= rect.left && x <= rect.right
+                ? (x < rect.left + 24 ? -1 : x > rect.right - 24 ? 1 : 0) : 0;
+            if (direction === press.edge) return;
+            this.host.clearTimeout(edgeTimer);
+            press.edge = direction;
+            if (direction) edgeTimer = this.host.setTimeout(() => {
+                if (!press || !root.isConnected) return;
+                setPage((this.homePage || 0) + direction, 'instant');
+                preview(x, y);
+            }, 520);
+        }, true);
+        const end = async event => {
+            if (press?.id !== event.pointerId) return;
+            this.host.clearTimeout(press.timer);
+            this.host.clearTimeout(edgeTimer);
+            const target = ghost && event.type === 'pointerup' && findDrop(event.clientX, event.clientY);
+            const key = press.key;
+            press.tile?.classList.remove('home-drag-source');
+            press = null;
+            if (!ghost) return;
+            ghost.remove(); ghost = null; clearDrop();
+            this.homeSwipeClickAfter = Date.now() + 400;
+            if (target) {
+                const moved = moveTile(board, key, target.page, target.key);
+                if (moved) {
+                    saving = true;
+                    try { await this.action('homeArrange', boardPatch(moved, this.settings.homeWidgets)); }
+                    finally { saving = false; }
+                }
+            }
+        };
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) root.addEventListener(type, end);
+        root.addEventListener('click', event => {
+            if (this.homeEditing && event.target.closest('[data-tile]') && !event.target.closest('.widget-edit')) {
+                event.preventDefault(); event.stopPropagation();
+            }
+        }, true);
         root.addEventListener('contextmenu', event => {
-            if (event.target.closest('button, input, .custom-home-widget')) return;
-            event.preventDefault(); cancel(); this.widgetEditor();
-        });
+            if (event.pointerType === 'touch' || this.homeEditing || !event.target.closest('button, input')) {
+                event.preventDefault(); event.stopPropagation();
+            }
+        }, true);
+        root.addEventListener('dragstart', event => event.preventDefault());
     }
 
     homeView(state) {
@@ -760,9 +863,9 @@ class Phone {
                 if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
                 this.navigate(key);
             }, `app${inDock ? ' dock-app' : ''}`, `打开${name}`);
-            app.dataset.app = key;
+            app.dataset.app = app.dataset.tile = key;
             app.addEventListener('contextmenu', event => { event.preventDefault(); this.homeSettings(key); });
-            app.title = `${name} · 右键编辑，或到设置 → 主屏幕调整`;
+            app.title = `${name} · 长按排列 · 右键更换图标`;
             if (this.settings.homeIconSize !== 56) app.style.setProperty('--home-icon-size', `${this.settings.homeIconSize}px`);
             const customIcon = this.settings.homeIcons[key];
             let artwork = this.appIcon(key);
@@ -773,25 +876,32 @@ class Phone {
         };
         const pages = this.el('div', 'home-pages');
         pages.tabIndex = 0; pages.setAttribute('aria-label', '主屏幕，左右滑动切换页面');
-        const groups = this.settings.homeLayout.slice(0, 2);
-        for (const [index, keys] of groups.entries()) {
-            const page = this.el('section', 'home-page', this.el('div', 'home-widget-grid', ...this.settings.homeWidgets.filter(item => item.page === index).map(item => this.homeWidget(item))), this.el('div', 'app-grid', ...keys.map(key => appButton(key))));
-            page.setAttribute('aria-label', index ? '工具，第 2 页，共 2 页' : '社交，第 1 页，共 2 页');
+        const clock = this.button('', () => this.navigate('lock'), 'home-widget', '查看时钟与通知');
+        clock.dataset.tile = SYSTEM_CLOCK;
+        clock.append(this.el('span', 'home-widget-clock', this.el('span', 'home-widget-date'), this.el('strong')),
+            this.el('span', 'home-widget-context', this.el('span', '', '当前聊天'), this.el('strong')));
+        const board = homeBoard(this.settings);
+        const widgets = new Map(this.settings.homeWidgets.map(item => ['widget:' + item.id, item]));
+        if (this.homeEditing && board.pages.at(-1).length) board.pages.push([]);
+        for (const [index, keys] of board.pages.entries()) {
+            const page = this.el('section', 'home-page', ...keys.map(key => key === SYSTEM_CLOCK ? clock : widgets.has(key) ? this.homeWidget(widgets.get(key)) : appButton(key)));
+            page.dataset.boardPage = String(index);
+            page.setAttribute('aria-label', `第 ${index + 1} 页，共 ${board.pages.length} 页`);
             pages.append(page);
         }
-        const dots = groups.map((_, index) => this.button('', () => setPage(index), 'home-page-dot', `转到第 ${index + 1} 页`));
+        const dots = board.pages.map((_, index) => this.button('', () => setPage(index), 'home-page-dot', `转到第 ${index + 1} 页`));
         const pager = this.el('div', 'home-pager', ...dots); pager.setAttribute('aria-label', '主屏幕分页');
         const updateDots = index => dots.forEach((dot, position) => {
             if (position === index) dot.setAttribute('aria-current', 'page'); else dot.removeAttribute('aria-current');
         });
         const setPage = (index, behavior = 'smooth') => {
-            this.homePage = Math.max(0, Math.min(groups.length - 1, index)); updateDots(this.homePage);
+            this.homePage = Math.max(0, Math.min(board.pages.length - 1, index)); updateDots(this.homePage);
             if (this.host.matchMedia?.('(prefers-reduced-motion: reduce)').matches) behavior = 'auto';
             pages.scrollTo({ left: this.homePage * pages.clientWidth, behavior });
         };
         pages.addEventListener('scroll', () => {
             if (!pages.clientWidth) return;
-            this.homePage = Math.max(0, Math.min(groups.length - 1, Math.round(pages.scrollLeft / pages.clientWidth))); updateDots(this.homePage);
+            this.homePage = Math.max(0, Math.min(board.pages.length - 1, Math.round(pages.scrollLeft / pages.clientWidth))); updateDots(this.homePage);
         }, { passive: true });
         pages.addEventListener('keydown', event => {
             if (event.target !== pages || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -800,7 +910,7 @@ class Phone {
         // Touch/trackpad scrolling stays native. Mouse dragging gains the same page gesture.
         let drag;
         pages.addEventListener('pointerdown', event => {
-            if (event.pointerType === 'touch' || event.button !== 0) return;
+            if (event.button !== 0 || (event.pointerType === 'touch' && !event.target.closest('[data-tile]')) || (this.homeEditing && event.target.closest('[data-tile]'))) return;
             drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: pages.scrollLeft, page: this.homePage || 0, moved: false };
         });
         pages.addEventListener('pointermove', event => {
@@ -838,13 +948,17 @@ class Phone {
         };
         search.oninput = filter; filter();
         this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
-        const dock = this.el('div', 'dock', ...this.settings.homeLayout[2].map(key => appButton(key, true)));
+        const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');
-        const widget = this.button('', () => this.navigate('lock'), 'home-widget', '查看时钟与通知');
-        widget.append(this.el('span', 'home-widget-clock', this.el('span', 'home-widget-date'), this.el('strong')),
-            this.el('span', 'home-widget-context', this.el('span', '', '当前聊天'), this.el('strong')));
-        const root = this.el('div', 'springboard', widget, pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
-        this.bindHomeLongPress(root);
+        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
+        if (this.homeEditing) {
+            root.classList.add('home-editing');
+            const done = this.button('完成', () => { this.homeEditing = false; this.render(this.state); }, 'home-edit-control');
+            const add = this.button('＋ 小组件', () => this.widgetEditor(), 'home-edit-control');
+            search.parentElement.hidden = true;
+            search.parentElement.after(this.el('div', 'home-edit-actions', add, done));
+        }
+        this.bindHomeEditing(root, pages, dock, board, setPage);
         return this.updateHomeView(root, state);
     }
 

@@ -552,6 +552,7 @@ function mountPhone(frame, host, context, getContext) {
             return saveSettings({ customStickers: [...settings.customStickers, { name: title, url }] }, '已保存表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
         }
         if (name === 'settings') return saveSettings(data);
+        if (name === 'homeArrange') { await saveSettings(data, '', true); return refresh(); }
         if (name === 'settingsAuto') return saveSettings(data, '', true);
         if (name === 'saveSocialPrompts') return saveSettings({ socialCommonPrompt: data.socialCommonPrompt, platformPrompts: data.platformPrompts }, '平台提示词已保存，刷新后保留；下次生成使用新规则。');
         if (name === 'launcherPosition') return saveSettings({ launcherPosition: data.position }, '');

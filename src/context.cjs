@@ -19,7 +19,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeIcons: {}, homeWidgets: [], theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -42,7 +42,8 @@ function phoneSettings(input) {
     settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
     settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
     const placed = new Set();
-    settings.homeLayout = HOME_LAYOUT.map((fallback, index) => {
+    const extraPages = Array.isArray(settings.homeLayout) ? settings.homeLayout.slice(3, 26).map(() => []) : [];
+    settings.homeLayout = [...HOME_LAYOUT, ...extraPages].map((fallback, index) => {
         const source = Array.isArray(settings.homeLayout?.[index]) ? settings.homeLayout[index] : fallback;
         return source.filter(key => { if (!homeApps.has(key) || placed.has(key)) return false; placed.add(key); return true; });
     });
@@ -55,8 +56,11 @@ function phoneSettings(input) {
     }).slice(0, 8).map(item => ({
         id: item.id.slice(0, 80), type: item.type, title: clip(item.title, 40), text: clip(item.text, 500),
         image: stickerSource(item.image) || '', app: homeApps.has(item.app) ? item.app : 'messages',
-        page: item.page === 1 ? 1 : 0, size: item.size === 'small' ? 'small' : 'wide',
+        page: Number.isInteger(item.page) && item.page >= 0 && item.page < 25 ? item.page : 0, size: item.size === 'small' ? 'small' : 'wide',
     }));
+    settings.homeClockPage = Number.isInteger(settings.homeClockPage) && settings.homeClockPage >= 0 && settings.homeClockPage < 25 ? settings.homeClockPage : 0;
+    const tileIds = new Set(['clock:system', ...homeApps, ...settings.homeWidgets.map(item => 'widget:' + item.id)]);
+    settings.homeTileOrder = [...new Set((Array.isArray(settings.homeTileOrder) ? settings.homeTileOrder : []).filter(key => tileIds.has(key)))];
     settings.scale = Number.isFinite(Number(settings.scale)) ? Math.min(150, Math.max(50, Number(settings.scale))) : 100;
     const position = settings.launcherPosition;
     settings.launcherPosition = position && Number.isFinite(position.x) && Number.isFinite(position.y) ? { x: Math.min(1, Math.max(0, position.x)), y: Math.min(1, Math.max(0, position.y)) } : null;

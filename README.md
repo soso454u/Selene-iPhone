@@ -7,7 +7,7 @@
 在 **酒馆助手（JS-Slash-Runner）→ 脚本** 新建 JavaScript 脚本，粘贴下面一行，保存并启用。需要跨角色使用时可设为全局脚本。
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.30/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.31/dist/index.js';
 ```
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。
@@ -25,7 +25,7 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.30/dist/index.
 - **社交动态** · 在剧情里模拟朋友圈、小红书、抖音、微博、论坛和 X，生成动态与评论。
 - **角色手机** · 查看或生成角色的聊天、备忘录、浏览记录和购物车。
 - **相册与生图** · 自配生图服务，生成并保存剧情配图。
-- **个性化** · 更换桌面图标、名称与大小，调整桌面分页和底栏顺序，换壁纸、头像和聊天背景，让手机时钟跟随剧情时间。
+- **个性化** · 更换桌面图标、名称与大小，长按拖动桌面图标、组件和底栏顺序，换壁纸、头像和聊天背景，让手机时钟跟随剧情时间。
 
 ## 页面导览
 

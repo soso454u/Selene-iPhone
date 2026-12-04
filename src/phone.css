@@ -93,7 +93,7 @@ h1, h2, h3, p { margin: 0; }
 .phone[data-page=home] .content { overflow: hidden; }
 .phone[data-page=home] .nav { padding-bottom: 0; }
 .phone[data-page=home] .nav .icon-button { background: none; opacity: .85; }
-.springboard { height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 9px 14px 5px; gap: 16px; }
+.springboard { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 9px 14px 5px; gap: 16px; }
 .home-widget { display: flex; align-items: flex-end; justify-content: space-between; flex: none; min-height: 99px; margin: 0 8px 2px; padding: 16px 18px; border: 1px solid #ffffff2b; border-radius: 24px; color: #fff; background: #ffffff14; backdrop-filter: blur(20px) saturate(1.2); text-align: left; }
 .home-widget-clock { display: flex; flex-direction: column; gap: 2px; }
 .home-widget-date { font-size: 11px; font-weight: 500; opacity: .85; }
@@ -104,8 +104,30 @@ h1, h2, h3, p { margin: 0; }
 .home-pages { display: flex; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .home-pages::-webkit-scrollbar { display: none; }
 .home-pages.is-swiping { scroll-snap-type: none; cursor: grabbing; user-select: none; }
-.home-page { flex: 0 0 100%; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; scrollbar-width: none; padding: 8px 8px 16px; }
-.home-page .app-grid { row-gap: 28px; column-gap: 11px; }
+.home-page { flex: 0 0 100%; min-width: 0; min-height: 0; overflow: clip; scroll-snap-align: start; scroll-snap-stop: always; padding: 5px 8px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); grid-template-rows: repeat(4,minmax(0,1fr)); gap: 8px 10px; }
+.home-pages { container-type: size; }
+.home-page .app { justify-content: center; gap: 3px; min-height: 0; }
+.home-page .app .app-icon { width: min(var(--home-icon-size,56px),100%,max(16px,calc(25cqh - 27px))); height: auto; aspect-ratio: 1; }
+.home-page .app-icon svg { max-width: 64%; max-height: 64%; }
+.home-page .home-widget { grid-column: span 4; min-height: 0; min-width: 0; overflow: hidden; display: flex; margin: 0; padding: 5px 16px; align-items: center; }
+.home-page .home-widget-clock > strong,.home-page .custom-widget-clock { font-size: clamp(16px,7cqh,35px); }
+.home-page .custom-home-widget { grid-column: span 2; height: auto; min-height: 0; }
+.home-page .custom-home-widget.wide { grid-column: span 4; }
+.home-page .custom-widget-body { padding: 6px 12px; gap: 2px; }
+.home-page .custom-widget-body p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.springboard [data-tile] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.home-edit-actions { display: flex; justify-content: center; gap: 8px; }
+.home-edit-control { color: #fff; padding: 5px 13px; border-radius: 18px; background: #172c5366; }
+.home-editing [data-tile] { cursor: grab; animation: home-jiggle .23s ease-in-out infinite alternate; }
+.home-editing [data-tile]:nth-child(even) { animation-direction: alternate-reverse; }
+.home-editing .home-drag-source { opacity: .25; animation: none; }
+.home-editing .home-drag-ghost { position: absolute; pointer-events: none; z-index: 4; transform: translate(-50%,-50%) scale(1.06); opacity: .92; animation: none; margin: 0; min-height: 0; }
+.home-editing .home-drag-ghost.app { color: #fff; }
+.home-drop-area { background-color: #ffffff16; border-radius: 18px; }
+.home-drop-tile { outline: 2px solid #fff; outline-offset: -2px; border-radius: 16px; }
+.home-widget-page-choices { flex-wrap: wrap; }
+@keyframes home-jiggle { from { transform: rotate(-1deg); } to { transform: rotate(1deg); } }
+@media (prefers-reduced-motion: reduce) { .home-editing [data-tile] { animation: none; } }
 .home-results { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
 .home-search-empty { color: #fffc; flex: 1; text-align: center; padding: 20px 0; font-size: 13px; }
 .home-pager { display: flex; align-items: center; justify-content: center; gap: 0; height: 18px; }
@@ -1644,10 +1666,7 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .custom-app-icon { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .home-icon-preview { width: 72px; height: 72px; border-radius: 17px; overflow: hidden; background: var(--surface); display: grid; place-items: center; }
 .home-icon-preview img { width: 100%; height: 100%; object-fit: cover; }
-.home-widget-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-.home-widget-grid:not(:empty) { margin-bottom: 22px; }
 .custom-home-widget { position: relative; min-width: 0; height: 130px; border-radius: 21px; overflow: hidden; background: #ffffffd9; color: #243444; }
-.custom-home-widget.wide { grid-column: 1 / -1; }
 .custom-widget-body { display: flex; flex-direction: column; justify-content: center; gap: 8px; width: 100%; height: 100%; padding: 18px; text-align: left; color: inherit; }
 .custom-widget-body p { font-size: 13px; white-space: pre-wrap; overflow: auto; }
 .custom-widget-body img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -1678,5 +1697,5 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .widget-app-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); max-height: 185px; overflow-y: auto; }
 .widget-editor > .widget-save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 3px 15px #0002; }
 
-.springboard .app[style] .app-icon { width: var(--home-icon-size); height: var(--home-icon-size); max-width: 100%; }
+.springboard :is(.dock,.home-results) .app[style] .app-icon { width: var(--home-icon-size); height: var(--home-icon-size); max-width: 100%; }
 .springboard .app[style] .app-icon svg { width: calc(var(--home-icon-size) * .625); height: calc(var(--home-icon-size) * .625); }
