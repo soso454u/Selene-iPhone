@@ -27,9 +27,8 @@ function phoneRegexes(settings = {}, people = []) {
 }
 
 function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseUrl) {
-    const radius = settings.avatarShape === 'circle' ? '50%' : '9px';
-    const shape = includePlayer || settings.avatarShape === 'circle'
-        ? '.im-chat .im-contact-avatar,.im-chat .im-contact-image,.im-chat .im-message-avatar{border-radius:' + radius + '!important;}' : '';
+    const shape = includePlayer
+        ? '.im-chat .im-contact-avatar,.im-chat .im-contact-image,.im-chat .im-message-avatar{border-radius:50%!important;}' : '';
     const aliases = [...socialAliases(settings)];
     const roles = [], bySender = [], named = [], explicit = [];
     for (const person of people) {

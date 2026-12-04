@@ -1,6 +1,10 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.23', date: '2026-12-04', changes: [
+        '正文 iMessage 恢复原版圆形头像。同一人连续消息只在最后一条旁显示头像，并与末条气泡底部对齐。',
+        '文字后接表情时，文字保留原版圆润气泡和短尾，整组只在末条旁显示头像。更新后到「酒馆联动 → iMessage 正则」点「更新资源」。',
+    ] },
     { version: '0.1.22', date: '2026-12-04', changes: [
         '恢复正文 iMessage 的手机视角。角色看自己的手机时，角色的消息在右，NPC 或玩家的消息在左。',
         '恢复气泡旁头像，并与气泡顶部对齐。联系人顶部和气泡旁都跟随手机保存的头像。',
