@@ -27,7 +27,21 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.25/dist/index.
 - **相册与生图** · 自配生图服务，生成并保存剧情配图。
 - **个性化** · 换壁纸、头像和聊天背景，让手机时钟跟随剧情时间。
 
-![Selene 手机功能介绍图](assets/selene-phone-features.png)
+## 页面导览
+
+实际界面搭配示例剧情，每张可单独用于发帖。[下载全套介绍图](assets/selene-feature-guide.zip)
+
+![聊天](assets/feature-guide/01-chat.png)
+
+![正文同步](assets/feature-guide/02-sync.png)
+
+![社交动态](assets/feature-guide/03-social.png)
+
+![角色手机](assets/feature-guide/04-character-phone.png)
+
+![生图与相册](assets/feature-guide/05-image.png)
+
+![壁纸与剧情时钟](assets/feature-guide/06-appearance.png)
 
 更多用法见手机内「设置 → 作者说明」。[历史长版 README](https://github.com/soso454u/Selene-iPhone/blob/cb687fe8ee90f7226ad60975ef5a2d2e92503b84/README.md)
 
