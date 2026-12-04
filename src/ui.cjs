@@ -477,7 +477,7 @@ class Phone {
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const sameView = this.content.dataset.view === `${this.view}:${this.thread || ''}`;
-        const homeConfig = JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets]);
+        const homeConfig = JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize]);
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
         this.homeConfig = homeConfig;
         this.content.dataset.view = `${this.view}:${this.thread || ''}`;
@@ -554,14 +554,27 @@ class Phone {
         return root;
     }
 
-    homeSettings() {
-        const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), 'messages');
+    homeSettings(selected = 'messages') {
+        const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), selected);
+        const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
+        const location = this.select([['0', '桌面第 1 页'], ['1', '桌面第 2 页'], ['2', '底部常用栏（最多四个）']], '0');
+        const position = this.select([], '0');
+        const size = this.select([['46', '小图标'], ['56', '默认大小'], ['62', '大图标']], String(this.settings.homeIconSize));
+        const updatePositions = (index = 0) => {
+            const keys = this.settings.homeLayout[Number(location.value)].filter(key => key !== app.value);
+            position.replaceChildren(...Array.from({ length: keys.length + 1 }, (_, order) => { const option = this.el('option', '', `第 ${order + 1} 位`); option.value = String(order); return option; }));
+            position.value = String(Math.min(index, keys.length));
+        };
+        location.onchange = () => updatePositions();
         const image = this.input('file', ''); image.accept = 'image/png,image/jpeg,image/webp,image/gif';
         image.setAttribute('aria-label', '上传应用图标');
         const url = this.input('url', '', '粘贴图标图片链接'); url.setAttribute('aria-label', '图标图片链接');
         const preview = this.el('div', 'home-icon-preview');
         const update = () => {
             const saved = this.settings.homeIcons[app.value];
+            name.value = this.settings.homeNames[app.value] || APPS[app.value][0];
+            location.value = String(this.settings.homeLayout.findIndex(keys => keys.includes(app.value)));
+            updatePositions(this.settings.homeLayout[Number(location.value)].indexOf(app.value));
             preview.replaceChildren(this.appIcon(app.value));
             if (saved) { const img = this.el('img'); img.src = saved; img.alt = '当前图标'; preview.replaceChildren(img); }
         };
@@ -583,7 +596,24 @@ class Phone {
             finally { save.disabled = false; }
         }, 'primary');
         this.fullPage('主屏幕', this.el('div', 'wechat-page-body form home-settings-editor',
-            this.el('h3', '', '自定义应用图标'), app, preview, this.el('label', 'widget-upload', this.icon('photo'), '选择图标图片', image), url, error, save,
+            this.el('h3', '', '应用图标与排列'), app, preview,
+            this.el('label', 'widget-option-row', '名称', name),
+            this.el('label', 'widget-option-row', '位置', location),
+            this.el('label', 'widget-option-row', '顺序', position),
+            this.el('label', 'widget-option-row', '全局大小', size),
+            this.button('保存名称与排列', async () => {
+                const layout = this.settings.homeLayout.map(keys => keys.filter(key => key !== app.value));
+                const target = layout[Number(location.value)];
+                if (location.value === '2' && target.length >= 4) { error.textContent = '底栏已有四个应用，请先将其中一个移到桌面。'; return; }
+                target.splice(Number(position.value), 0, app.value);
+                const names = { ...this.settings.homeNames }; delete names[app.value];
+                if (name.value.trim() && name.value.trim() !== APPS[app.value][0]) names[app.value] = name.value.trim();
+                if (await this.action('settings', { homeNames: names, homeLayout: layout, homeIconSize: Number(size.value) })) { error.textContent = ''; update(); }
+            }, 'primary'),
+            this.button('恢复默认名称、排列与大小', async () => {
+                await this.action('settings', { homeNames: {}, homeLayout: null, homeIconSize: 56 }); size.value = '56'; update();
+            }, 'outline'),
+            this.el('h3', '', '更换图标图片'), this.el('label', 'widget-upload', this.icon('photo'), '选择图标图片', image), url, error, save,
             this.button('恢复所选图标', async () => {
                 const icons = { ...this.settings.homeIcons }; delete icons[app.value];
                 await this.action('settings', { homeIcons: icons }); update();
@@ -723,13 +753,17 @@ class Phone {
     homeView(state) {
         const appButton = (key, inDock = false) => {
             const unread = this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
-            const [name, color] = APPS[key];
+            const [defaultName, color] = APPS[key];
+            const name = this.settings.homeNames[key] || defaultName;
             const badge = key === 'messages' && unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
             const app = this.button('', event => {
                 if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
                 this.navigate(key);
             }, `app${inDock ? ' dock-app' : ''}`, `打开${name}`);
             app.dataset.app = key;
+            app.addEventListener('contextmenu', event => { event.preventDefault(); this.homeSettings(key); });
+            app.title = `${name} · 右键编辑，或到设置 → 主屏幕调整`;
+            if (this.settings.homeIconSize !== 56) app.style.setProperty('--home-icon-size', `${this.settings.homeIconSize}px`);
             const customIcon = this.settings.homeIcons[key];
             let artwork = this.appIcon(key);
             if (customIcon) { artwork = this.el('img', 'custom-app-icon'); artwork.src = customIcon; artwork.alt = ''; }
@@ -739,7 +773,7 @@ class Phone {
         };
         const pages = this.el('div', 'home-pages');
         pages.tabIndex = 0; pages.setAttribute('aria-label', '主屏幕，左右滑动切换页面');
-        const groups = [ ['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone'] ];
+        const groups = this.settings.homeLayout.slice(0, 2);
         for (const [index, keys] of groups.entries()) {
             const page = this.el('section', 'home-page', this.el('div', 'home-widget-grid', ...this.settings.homeWidgets.filter(item => item.page === index).map(item => this.homeWidget(item))), this.el('div', 'app-grid', ...keys.map(key => appButton(key))));
             page.setAttribute('aria-label', index ? '工具，第 2 页，共 2 页' : '社交，第 1 页，共 2 页');
@@ -798,13 +832,13 @@ class Phone {
             this.homeSearch = search.value;
             const query = search.value.trim().toLocaleLowerCase();
             pages.hidden = pager.hidden = !!query; results.hidden = !query;
-            const matches = query ? Object.keys(APPS).filter(key => `${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
+            const matches = query ? Object.keys(APPS).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
             results.replaceChildren(...matches.map(key => appButton(key))); empty.hidden = !query || !!matches.length;
             if (!query && pages.isConnected) setPage(this.homePage || 0, 'auto');
         };
         search.oninput = filter; filter();
         this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
-        const dock = this.el('div', 'dock', ...['messages', 'contacts', 'moments', 'settings'].map(key => appButton(key, true)));
+        const dock = this.el('div', 'dock', ...this.settings.homeLayout[2].map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');
         const widget = this.button('', () => this.navigate('lock'), 'home-widget', '查看时钟与通知');
         widget.append(this.el('span', 'home-widget-clock', this.el('span', 'home-widget-date'), this.el('strong')),

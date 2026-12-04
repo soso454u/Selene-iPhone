@@ -11,13 +11,15 @@ const { safeUrl, stickerSource } = require('./media.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { WALLPAPERS, wallpaperImage, cleanWallpaperLibrary } = require('./wallpapers.cjs');
 
+const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone'], ['messages', 'contacts', 'moments', 'settings']];
+
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
     sync: 'auto', syncChars: 5200, reverse: true, imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeIcons: {}, homeWidgets: [], theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeIcons: {}, homeWidgets: [], theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -37,6 +39,15 @@ function phoneSettings(input) {
     settings.autoCompressImages = true;
     const homeApps = new Set(['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications', 'imagegen', 'debug', 'characterPhone', 'messages', 'contacts', 'moments', 'settings']);
     settings.homeIcons = Object.fromEntries(Object.entries(settings.homeIcons || {}).filter(([key, value]) => homeApps.has(key) && stickerSource(value)));
+    settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
+    settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
+    const placed = new Set();
+    settings.homeLayout = HOME_LAYOUT.map((fallback, index) => {
+        const source = Array.isArray(settings.homeLayout?.[index]) ? settings.homeLayout[index] : fallback;
+        return source.filter(key => { if (!homeApps.has(key) || placed.has(key)) return false; placed.add(key); return true; });
+    });
+    const overflow = settings.homeLayout[2].splice(4);
+    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key)));
     const widgetIds = new Set();
     settings.homeWidgets = (Array.isArray(settings.homeWidgets) ? settings.homeWidgets : []).filter(item => {
         if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut'].includes(item.type)) return false;

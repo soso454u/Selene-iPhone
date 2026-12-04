@@ -1677,3 +1677,6 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 
 .widget-app-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); max-height: 185px; overflow-y: auto; }
 .widget-editor > .widget-save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 3px 15px #0002; }
+
+.springboard .app[style] .app-icon { width: var(--home-icon-size); height: var(--home-icon-size); max-width: 100%; }
+.springboard .app[style] .app-icon svg { width: calc(var(--home-icon-size) * .625); height: calc(var(--home-icon-size) * .625); }
