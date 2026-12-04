@@ -43,6 +43,8 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.25/dist/index.
 
 ![壁纸与剧情时钟](assets/feature-guide/06-appearance.png)
 
+![正文 iMessage 互动](assets/feature-guide/07-imessage.png)
+
 更多用法见手机内「设置 → 作者说明」。[历史长版 README](https://github.com/soso454u/Selene-iPhone/blob/cb687fe8ee90f7226ad60975ef5a2d2e92503b84/README.md)
 
 作者：Selene海莉 · Discord @beauty_co
