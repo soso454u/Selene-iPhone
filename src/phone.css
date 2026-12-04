@@ -1653,3 +1653,26 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .custom-widget-body img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .custom-widget-clock { font-size: 34px; font-weight: 500; }
 .widget-edit { position: absolute; right: 6px; top: 5px; padding: 1px 8px; background: #ffffffd9; border-radius: 10px; color: #243444; }
+
+.widget-editor-page .wechat-page-body { background: var(--paper); }
+.widget-editor { padding: 14px 16px 24px; display: grid; gap: 16px; }
+.widget-segments { display: flex; padding: 3px; gap: 3px; background: var(--surface); border-radius: 10px; }
+.widget-segments button { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px; color: var(--muted); font-size: 12px; }
+.widget-segments button[aria-pressed=true] { background: var(--card); color: var(--ink); box-shadow: 0 2px 5px #00000013; }
+.widget-type-choices { gap: 7px; padding: 0; background: transparent; }
+.widget-type-choices button { display: grid; justify-items: center; gap: 7px; padding: 12px 4px; border: 1px solid transparent; border-radius: 15px; background: var(--surface); }
+.widget-type-choices button[aria-pressed=true] { border-color: var(--blue); color: var(--blue); }
+.widget-live-preview { min-height: 160px; display: grid; place-items: center; padding: 16px; border-radius: 23px; background: var(--wall); }
+.widget-live-preview .custom-home-widget { width: 138px; box-shadow: 0 8px 18px #0002; }
+.widget-live-preview .custom-home-widget.wide { width: 100%; }
+.widget-live-preview .custom-widget-body { pointer-events: none; }
+.widget-form-group { display: grid; gap: 12px; padding: 14px; border-radius: 16px; background: var(--card); }
+.widget-form-group[hidden] { display: none; }
+.widget-form-group input,.widget-form-group textarea { background: var(--surface); border: 0; border-radius: 10px; }
+.widget-option-row { display: grid; grid-template-columns: 50px minmax(0,1fr); gap: 12px; align-items: center; font-size: 13px; }
+.widget-upload { display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; padding: 13px; background: var(--surface); color: var(--blue); border-radius: 12px; font-size: 13px; cursor: pointer; overflow: hidden; }
+.widget-upload input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.widget-editor > .primary { border-radius: 14px; min-height: 44px; }
+
+.widget-app-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); max-height: 185px; overflow-y: auto; }
+.widget-editor > .widget-save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 3px 15px #0002; }

@@ -558,28 +558,32 @@ class Phone {
         const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), 'messages');
         const image = this.input('file', ''); image.accept = 'image/png,image/jpeg,image/webp,image/gif';
         image.setAttribute('aria-label', '上传应用图标');
+        const url = this.input('url', '', '粘贴图标图片链接'); url.setAttribute('aria-label', '图标图片链接');
         const preview = this.el('div', 'home-icon-preview');
         const update = () => {
             const saved = this.settings.homeIcons[app.value];
             preview.replaceChildren(this.appIcon(app.value));
             if (saved) { const img = this.el('img'); img.src = saved; img.alt = '当前图标'; preview.replaceChildren(img); }
         };
-        app.onchange = () => { image.value = ''; update(); }; update();
+        app.onchange = () => { image.value = ''; url.value = ''; update(); };
+        url.oninput = () => { image.value = ''; };
+        image.onchange = () => { url.value = ''; };
+        update();
         const error = this.el('p', 'editor-error');
         const save = this.button('保存图标', async () => {
-            if (!image.files[0]) { error.textContent = '请先选择图片'; return; }
+            if (!image.files[0] && !safeUrl(url.value.trim())) { error.textContent = '请选择图片或填写有效图片链接'; return; }
             const key = app.value;
             const file = image.files[0];
             save.disabled = true;
             try {
-                const result = await uploadImage(this.host, file, { maxDimension: 256, targetBytes: 128 * 1024 });
-                await this.action('settings', { homeIcons: { ...this.settings.homeIcons, [key]: result.data } });
+                const source = file ? (await uploadImage(this.host, file, { maxDimension: 256, targetBytes: 128 * 1024 })).data : safeUrl(url.value.trim());
+                await this.action('settings', { homeIcons: { ...this.settings.homeIcons, [key]: source } });
                 update();
             } catch (failure) { error.textContent = failure.message; }
             finally { save.disabled = false; }
         }, 'primary');
         this.fullPage('主屏幕', this.el('div', 'form',
-            this.el('h3', '', '自定义应用图标'), app, preview, image, error, save,
+            this.el('h3', '', '自定义应用图标'), app, preview, this.el('label', 'widget-upload', this.icon('photo'), '选择图标图片', image), url, error, save,
             this.button('恢复所选图标', async () => {
                 const icons = { ...this.settings.homeIcons }; delete icons[app.value];
                 await this.action('settings', { homeIcons: icons }); update();
@@ -598,13 +602,56 @@ class Phone {
         const size = this.select([['small', '小尺寸'], ['wide', '宽尺寸']], widget?.size || 'wide');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传组件照片');
+        const url = this.input('url', widget?.image && safeUrl(widget.image) ? widget.image : '', '粘贴图片直链');
+        url.setAttribute('aria-label', '组件图片链接');
         const error = this.el('p', 'editor-error');
-        const update = () => { text.hidden = type.value !== 'note'; file.hidden = type.value !== 'photo'; app.hidden = type.value !== 'shortcut'; };
-        type.onchange = update; update();
+        const preview = this.el('div', 'widget-live-preview');
+        let localPreview = '';
+        const update = () => {
+            text.hidden = type.value !== 'note';
+            photoGroup.hidden = type.value !== 'photo';
+            shortcutGroup.hidden = type.value !== 'shortcut';
+            const item = { type: type.value, title: title.value, text: text.value, app: app.value, size: size.value,
+                image: localPreview || safeUrl(url.value.trim()) || widget?.image || '' };
+            const card = this.homeWidget(item);
+            card.querySelector('.widget-edit').remove();
+            card.querySelector('button').tabIndex = -1;
+            if (item.type === 'photo' && !item.image) card.querySelector('.custom-widget-body').replaceChildren(this.icon('photo'), this.el('small', '', '选择照片或粘贴链接'));
+            preview.replaceChildren(card);
+        };
+        const choices = (control, options, classes = '') => {
+            const group = this.el('div', 'widget-segments ' + classes);
+            const refresh = () => {
+                for (const button of group.children) button.setAttribute('aria-pressed', String(button.dataset.value === control.value));
+            };
+            for (const [value, label, icon] of options) {
+                const button = this.button('', () => { control.value = value; refresh(); update(); }, '', label);
+                button.dataset.value = value;
+                if (icon) button.append(this.icon(icon));
+                button.append(this.el('span', '', label)); group.append(button);
+            }
+            group.setAttribute('role', 'group'); refresh(); return group;
+        };
+        const types = choices(type, [['clock', '时钟', 'clock'], ['note', '便签', 'edit'], ['photo', '照片', 'photo'], ['shortcut', '快捷', 'add']], 'widget-type-choices');
+        const pages = choices(page, [['0', '第 1 页'], ['1', '第 2 页']]);
+        const sizes = choices(size, [['small', '小尺寸'], ['wide', '宽尺寸']]);
+        const photoGroup = this.el('div', 'widget-form-group', this.el('label', 'widget-upload', this.icon('photo'), '从相册选择照片', file), url);
+        const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
+        title.oninput = text.oninput = update;
+        url.oninput = () => { file.value = ''; if (localPreview) this.host.URL.revokeObjectURL(localPreview); localPreview = ''; update(); };
+        file.onchange = () => {
+            if (localPreview) this.host.URL.revokeObjectURL(localPreview);
+            localPreview = file.files[0] ? this.host.URL.createObjectURL(file.files[0]) : '';
+            if (localPreview) url.value = '';
+            update();
+        };
+        app.onchange = update;
+        update();
         const save = this.button('保存小组件', async () => {
             save.disabled = true;
             try {
-                let image = widget?.image || '';
+                let image = safeUrl(url.value.trim()) || (url.value.trim() ? '' : widget?.image || '');
+                if (type.value === 'photo' && url.value.trim() && !safeUrl(url.value.trim())) throw new Error('请填写有效的图片链接');
                 if (type.value === 'photo' && file.files[0]) image = (await uploadImage(this.host, file.files[0], { maxDimension: 1024, targetBytes: 512 * 1024 })).data;
                 if (type.value === 'photo' && !image) throw new Error('请选择一张照片');
                 const widgets = this.settings.homeWidgets;
@@ -623,12 +670,20 @@ class Phone {
             [widgets[index], widgets[target]] = [widgets[target], widgets[index]];
             if (await this.action('settings', { homeWidgets: widgets })) this.closeDialog();
         };
-        this.dialog(widget ? '编辑小组件' : '添加小组件', this.el('div', 'form', type, title, text, file, app,
-            this.el('label', 'field', '位置', page), this.el('label', 'field', '尺寸', size), error, save,
+        this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'widget-editor',
+            types, preview,
+            this.el('div', 'widget-form-group', this.el('label', 'field', '组件标题', title), text),
+            photoGroup, shortcutGroup,
+            this.el('div', 'widget-form-group', this.el('div', 'widget-option-row', this.el('strong', '', '位置'), pages), this.el('div', 'widget-option-row', this.el('strong', '', '尺寸'), sizes)),
+            error, save,
             widget ? this.el('div', 'actions', this.button('前移', () => move(-1), 'outline'), this.button('后移', () => move(1), 'outline'),
                 this.button('移除', async () => {
                     if (await this.action('settings', { homeWidgets: this.settings.homeWidgets.filter(item => item.id !== widget.id) })) this.closeDialog();
                 }, 'outline danger')) : null));
+        save.classList.add('widget-save');
+        this.pop.classList.add('widget-editor-page');
+        this.dialogCleanup = () => { if (localPreview) this.host.URL.revokeObjectURL(localPreview); };
+
     }
 
     homeWidget(item) {
