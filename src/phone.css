@@ -458,7 +458,8 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .wechat-chat .bubble.own { --im-bg: #95ec69; color: #111; }
 .wechat-chat .bubble::before { inset: 13px auto auto -5px; width: 9px; height: 9px; background: var(--im-bg); mask: none; border-radius: 1px; transform: rotate(45deg); }
 .wechat-chat .bubble.own::before { left: auto; right: -5px; transform: rotate(45deg); }
-.wechat-chat .bubble-quote { margin: 0 0 4px; padding: 5px 7px; border-radius: 3px; border: 0; border-left: 2px solid #8e978b; background: #80808018; color: inherit; opacity: .75; }
+.wechat-chat .bubble-quote { display: block; max-width: 100%; margin: 0; padding: 4px 7px; border-radius: 3px; border: 0; background: #dedede; color: #777; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.phone[data-theme=dark] .wechat-chat .bubble-quote { background: #30343b; color: #b4b8bf; }
 .wechat-chat .bubble-quote::after { display: none; }
 .phone[data-page=chat] .compose { padding: 8px 8px 10px; background: var(--paper); border-top: 1px solid var(--line); }
 .phone[data-page=chat] .input-row { gap: 7px; }

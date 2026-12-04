@@ -634,7 +634,7 @@ function mountPhone(frame, host, context, getContext) {
             if (!chat && !Object.hasOwn(PAGES, data.target?.page)) throw new Error('请选择有效的页面。');
             let image = data.config?.image || '';
             if (data.file) {
-                const { data: value } = await uploadImage(host, data.file, { compress: settings.autoCompressImages });
+                const { data: value } = await uploadImage(host, data.file, { compress: true });
                 if (session && !session.valid()) throw new Error('角色或会话已切换，未保存背景。');
                 const id = newId();
                 await ledger.saveMeta(`background:${id}`, { data: value }); image = `asset:${id}`;
@@ -680,7 +680,7 @@ function mountPhone(frame, host, context, getContext) {
             if (!old && settings.wallpaperLibrary.length >= 30) throw new Error('我的壁纸最多保存 30 张，请先移除不需要的壁纸。');
             let source = data.url || old?.image || data.source;
             if (data.file) {
-                source = (await uploadImage(host, data.file, { compress: settings.autoCompressImages })).data;
+                source = (await uploadImage(host, data.file, { compress: true })).data;
             }
             const resolved = await wallpapers.resolve(source);
             if (!valid()) throw new Error('角色或聊天已切换，未保存壁纸。');
@@ -695,7 +695,7 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (['wallpaperFile', 'avatarFile', 'stickerFile'].includes(name)) {
             const uploadSession = await loadSession();
-            const uploaded = await uploadImage(host, data.file, { compress: settings.autoCompressImages, ...(name === 'wallpaperFile' ? {} : { maxDimension: 512, targetBytes: 512 * 1024 }) });
+            const uploaded = await uploadImage(host, data.file, { compress: true, ...(name === 'wallpaperFile' ? {} : { maxDimension: name === 'stickerFile' ? 256 : 512, targetBytes: name === 'stickerFile' ? 128 * 1024 : 512 * 1024 }) });
             const value = uploaded.data;
             if (!uploadSession?.valid()) throw new Error('聊天已切换，未保存图片。');
             if (name === 'stickerFile') {
@@ -902,7 +902,7 @@ function mountPhone(frame, host, context, getContext) {
             if (name === 'savePhoto') {
                 let url = photoSource(data.url); let blob;
                 if (data.file) {
-                    blob = (await uploadImage(host, data.file, { compress: settings.autoCompressImages })).blob;
+                    blob = (await uploadImage(host, data.file, { compress: true })).blob;
                 }
                 if (!session.valid()) throw new Error('聊天已切换，未保存图片。');
                 await photos.save(scope, { ...data, url, blob, ownerId: PLAYER, inAlbum: true }); setNotice('已保存到我的相册。'); return refresh();

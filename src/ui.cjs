@@ -208,7 +208,7 @@ class Phone {
     avatar(person, size = '') {
         person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || this.settings.characterAvatars?.[person?.name] || person?.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean) || person?.avatar };
         const node = this.el('span', `avatar ${size}`, (person?.name || '?').trim().slice(0, 1));
-        node.style.borderRadius = this.settings.avatarShape === 'circle' ? '50%' : '9px';
+        node.style.borderRadius = '9px';
         if (person?.avatar) {
             const image = this.el('img'); image.alt = ''; image.loading = 'lazy';
             try {
@@ -722,7 +722,7 @@ class Phone {
         }, 'wechat-primary');
         this.fullPage(target.type === 'chat' ? '聊天背景' : PAGES[target.page] + '背景', this.el('div', 'wechat-page-body form profile-editor', preview,
             this.el('label', 'field', '背景样式', preset), this.el('label', 'field', '图片地址', image), this.el('label', 'field', '上传本地图片', file),
-            this.small('开启自动压缩时静态原图最大 20 MiB；关闭时最大 2 MiB。'), this.el('label', 'field', '文字区配色', tone), this.el('label', 'field', '遮罩浓度', shade), save,
+            this.small('静态原图最大 20 MiB，上传时自动适量压缩。'), this.el('label', 'field', '文字区配色', tone), this.el('label', 'field', '遮罩浓度', shade), save,
             this.button('恢复默认', async () => { if (await this.action('background', { target, config: { preset: 'default' } })) goBack(); }, 'outline')), null, goBack);
         this.dialogCleanup = () => { if (temporary) this.host.URL.revokeObjectURL(temporary); };
         update();
@@ -1005,7 +1005,13 @@ class Phone {
                 messages.append(this.el('div', 'chat-system-message', row.text));
                 continue;
             }
-            if (row.quote || payload?.components?.some(part => part.type === 'reply')) bubble.append(this.el('span', 'bubble-quote', row.quote || payload.components.find(part => part.type === 'reply')?.fields?.quote || '引用消息'));
+            const reply = payload?.components?.find(part => part.type === 'reply');
+            const quoteText = row.quote || reply?.fields?.quote;
+            const quotedRow = quoteText ? ordered.slice(0, index).reverse().find(item => item.text === quoteText || item.payload?.components?.some(part => part.text === quoteText)) : null;
+            const from = reply?.fields?.from;
+            const quoteAuthor = quotedRow?.speaker || state.people.find(person => person.id === from || person.name === from)?.name
+                || (from === 'user' ? state.people.find(person => person.id === PLAYER)?.name : from === 'char' ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id))?.name : from && from !== 'npc' ? from : '');
+            const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
             if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
             if (hasComponent && payload.caption) bubble.append(this.el('span', '', payload.caption));
@@ -1029,7 +1035,7 @@ class Phone {
                     });
                 }
             }
-            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript);
+            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript, quote);
             const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(state.people.find(person => person.id === row.speakerId) || { name: row.speaker }), content);
             messages.append(line);
         }
@@ -1315,7 +1321,7 @@ class Phone {
             if (ok) this.closeDialog();
             else { add.disabled = false; error.textContent = '表情未保存，请检查图片后重试'; }
         }, 'wechat-primary');
-        this.dialog('添加表情', this.el('div', 'form', name, file, url, resolvedName,
+        this.dialog('添加表情', this.el('div', 'form', name, file, url, resolvedName, this.small('上传的静态表情会自动压缩，最长边缩小至 256 像素；小图不放大。动图保留动画，最大 2 MiB。'),
             this.small('保存后，在设置 → 酒馆联动点击「一键安装全部联动资源」，新名称会加入世界书库存，图片会写入正文正则。'), error, add));
     }
 
@@ -1440,6 +1446,7 @@ class Phone {
         const fields = part.fields || {};
         if (part.type === 'link' && fields.kind === 'selene-music') return this.el('span', 'shared-music-card', this.musicApp.art(fields.src, 'shared-music-art'), this.el('span', 'shared-music-info', this.el('strong', '', fields.title || '分享的歌曲'), this.el('span', '', fields.artist || '未知歌手'), this.el('small', '', '♫ Selene 音乐')));
         if (part.type === 'link' && fields.postId) return this.el('span', 'shared-social-card', this.el('strong', '', fields.title || '分享的动态'), this.el('span', '', part.text), this.el('small', '', `${PLATFORMS[fields.platform] || '动态'} · ${fields.author || ''}`));
+        if (part.type === 'reply') return this.el('span', 'reply-text', part.text || '');
         if (part.type === 'sys') return this.el('span', 'chat-system-message', part.text);
         if (part.type === 'voice') {
             const seconds = Number(fields.sec);
@@ -2356,7 +2363,7 @@ class Phone {
         const url = this.input('url', '', '图片地址（或上传本地图片）');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         const description = this.input('text', '', '图片说明（可选）');
-        this.dialog('添加相册图片', this.el('div', 'form', file, url, description, this.small('开启自动压缩时静态原图最大 20 MiB；关闭时最大 2 MiB。')), () => this.action('savePhoto', { file: file.files[0], url: url.value, description: description.value }));
+        this.dialog('添加相册图片', this.el('div', 'form', file, url, description, this.small('静态原图最大 20 MiB，上传时自动适量压缩。')), () => this.action('savePhoto', { file: file.files[0], url: url.value, description: description.value }));
     }
 
     imageView(state) {
@@ -2619,7 +2626,7 @@ class Phone {
         }, 'primary');
         this.dialog(item.id ? '编辑我的壁纸' : '添加到我的壁纸', this.el('div', 'form wallpaper-editor', preview,
             this.el('label', 'field', '壁纸名称', name), this.el('label', 'field', '图片链接', url), this.el('label', 'field', '或上传本地图片', file),
-            this.small('开启自动压缩时静态原图最大 20 MiB；关闭时最大 2 MiB。支持图片直链和 freeimage.host 分享链接；保存后可在壁纸列表切换。'), this.button('预览图片', showPreview, 'outline'), status, save));
+            this.small('静态原图最大 20 MiB，上传时自动适量压缩。支持图片直链和 freeimage.host 分享链接；保存后可在壁纸列表切换。'), this.button('预览图片', showPreview, 'outline'), status, save));
         this.dialogCleanup = () => { revision++; revoke(); };
     }
 
@@ -2751,7 +2758,7 @@ class Phone {
                     this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
                     this.small('保留其他聊天、API 与密钥、手机预设、外观和角色绑定，以及酒馆正文、世界书和正则。已有正文中的旧手机消息不会重新导入。此操作不可撤销，建议先在“本地账本”导出备份。')),
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
-            this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, field('autoCompressImages', '上传图片自动压缩', 'checkbox'), this.small('适用于头像、表情、壁纸、聊天背景和相册。开启后按画质和尺寸逐步压缩；小图与动图保持原文件。关闭后原图最大 2 MiB。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
+            this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, this.small('适用于头像、表情、壁纸、聊天背景和相册。上传时优先以高画质适量压缩并按用途缩小尺寸；小图保留原文件，动图保留动画。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
                 field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息仅用于此界面，不进入剧情。'),
                 this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
                 this.backgroundPages(state),

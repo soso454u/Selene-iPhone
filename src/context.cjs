@@ -34,6 +34,7 @@ function phoneSettings(input) {
     settings.storyTags = typeof settings.storyTags === 'string' ? settings.storyTags.slice(0, 500) : DEFAULTS.storyTags;
     settings.musicIsland = settings.musicIsland !== false;
     settings.rpTimeAuto = settings.rpTimeAuto !== false;
+    settings.autoCompressImages = true;
     settings.scale = Number.isFinite(Number(settings.scale)) ? Math.min(150, Math.max(50, Number(settings.scale))) : 100;
     const position = settings.launcherPosition;
     settings.launcherPosition = position && Number.isFinite(position.x) && Number.isFinite(position.y) ? { x: Math.min(1, Math.max(0, position.x)), y: Math.min(1, Math.max(0, position.y)) } : null;

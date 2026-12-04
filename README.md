@@ -7,7 +7,7 @@
 在 **酒馆助手（JS-Slash-Runner）→ 脚本** 新建 JavaScript 脚本，粘贴下面一行，保存并启用。需要跨角色使用时可设为全局脚本。
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.25/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.26/dist/index.js';
 ```
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。
