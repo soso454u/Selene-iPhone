@@ -80,6 +80,19 @@ test('live avatar rules match sanitized Tavern classes and keep the player image
     assert.ok(phoneRegexes({ userAvatar: avatar }, base).every(rule => !rule.replaceString.includes(avatar)));
 });
 
+test('private chat remarks and added-contact notices identify aliases with an existing canonical person', () => {
+    const content = '<chat owner="user" peer="char" name="老婆"><sys time="17:06">你已添加“偷糕的”为联系人</sys><im sender="char" name="偷糕的" time="17:06">珠子押我这儿</im></chat>';
+    const people = screenPeople([{ ...row, mes: content }], [...base, { id: 'summer', name: '夏禾', source: '世界书' }], settings);
+    assert.ok(!people.some(person => person.name === '偷糕的'));
+    assert.ok(people.find(person => person.id === 'summer').aliases.includes('偷糕的'));
+    const events = parseStory({ ...row, mes: content }, people, settings);
+    assert.equal(events.length, 2);
+    assert.equal(events[1].speakerId, 'summer');
+    assert.ok(phoneAvatarCss({ characterAvatars: { summer: 'https://example.com/summer.png' } }, people).includes('[data-person="偷糕的"]'));
+    const unknown = screenPeople([{ ...row, mes: content.replace('name="老婆"', 'name="未知备注"') }], base, settings);
+    assert.ok(unknown.some(person => person.name === '偷糕的'));
+});
+
 test('default body tags isolate prose and messages and can be customized', () => {
     const tagged = normalizeSettings();
     const outside = '<im sender="npc" name="外部人物">不应读取</im>';

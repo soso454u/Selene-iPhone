@@ -206,7 +206,7 @@ class Phone {
     appIcon(name) { const node = this.icon(name); if (APP_ART[name]) node.innerHTML = APP_ART[name]; return node; }
 
     avatar(person, size = '') {
-        person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || this.settings.characterAvatars?.[person?.name] || person?.avatar };
+        person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || this.settings.characterAvatars?.[person?.name] || person?.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean) || person?.avatar };
         const node = this.el('span', `avatar ${size}`, (person?.name || '?').trim().slice(0, 1));
         node.style.borderRadius = this.settings.avatarShape === 'circle' ? '50%' : '9px';
         if (person?.avatar) {
@@ -722,7 +722,7 @@ class Phone {
         }, 'wechat-primary');
         this.fullPage(target.type === 'chat' ? '聊天背景' : PAGES[target.page] + '背景', this.el('div', 'wechat-page-body form profile-editor', preview,
             this.el('label', 'field', '背景样式', preset), this.el('label', 'field', '图片地址', image), this.el('label', 'field', '上传本地图片', file),
-            this.small('静态图片最大 20 MiB，保存时自动压缩。'), this.el('label', 'field', '文字区配色', tone), this.el('label', 'field', '遮罩浓度', shade), save,
+            this.small('开启自动压缩时静态原图最大 20 MiB；关闭时最大 2 MiB。'), this.el('label', 'field', '文字区配色', tone), this.el('label', 'field', '遮罩浓度', shade), save,
             this.button('恢复默认', async () => { if (await this.action('background', { target, config: { preset: 'default' } })) goBack(); }, 'outline')), null, goBack);
         this.dialogCleanup = () => { if (temporary) this.host.URL.revokeObjectURL(temporary); };
         update();
@@ -919,9 +919,9 @@ class Phone {
     socialNicknameEditor(state, personId = PLAYER, nickname = '') {
         const person = state.people.find(item => item.id === personId) || state.people.find(item => item.id === PLAYER);
         const target = this.select(state.people.map(item => [item.id, item.name]), person.id);
-        target.setAttribute('aria-label', '网名对应人物');
+        target.setAttribute('aria-label', '外号对应人物');
         const name = this.input('text', nickname || socialNickname(person, this.settings), '网名'); name.maxLength = 80;
-        name.setAttribute('aria-label', '社交网名');
+        name.setAttribute('aria-label', '网名与外号');
         const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert');
         const save = this.button('保存', async () => {
             if (!name.value.trim()) { error.textContent = '请填写网名'; return; }
@@ -932,12 +932,12 @@ class Phone {
             }
             else { save.disabled = false; error.textContent = '网名未保存，请检查填写内容'; }
         }, 'wechat-primary');
-        target.onchange = () => { name.value = socialNickname(state.people.find(item => item.id === target.value), this.settings); };
+        // Keep the entered alias when changing the person it belongs to.
         const body = this.el('div', 'form', this.el('label', 'field', '对应人物', target), this.el('label', 'field', '网名', name),
-            this.small('用于社交动态与评论；正文中的这个网名会对应到所选人物。以前保存的网名仍可识别。'), error, save);
+            this.small('填写正文里的外号、备注或网名，再选择真实人物。比如确认“偷糕的”是夏禾后，可填写“偷糕的”并选择夏禾。已有消息与头像会按这个对应关系重新识别。'), error, save);
         const details = this.pop?.querySelector('.chat-detail-body')?.parentElement;
-        const layer = details ? this.noteSheet('社交网名', body, details) : null;
-        if (!layer) this.dialog('社交网名', body);
+        const layer = details ? this.noteSheet('网名与外号', body, details) : null;
+        if (!layer) this.dialog('网名与外号', body);
         const dialog = this.pop;
     }
 
@@ -1103,7 +1103,7 @@ class Phone {
         const clear = () => this.dialog('清空聊天记录？', this.el('div', 'form', this.small('清空此会话在小手机中的显示。原始记录和酒馆正文保留，可在聊天详情中恢复显示。')),
             async () => { await this.action('clearChatDisplay'); this.chatDetails(this.state, controls, speaker); });
         const body = this.el('div', 'wechat-page-body chat-detail-body', tiles,
-            !group ? this.el('div', 'chat-detail-section', row('社交网名', () => this.socialNicknameEditor(this.state, thread.members.find(id => id !== PLAYER)))) : null,
+            !group ? this.el('div', 'chat-detail-section', row('网名与外号', () => this.socialNicknameEditor(this.state, thread.members.find(id => id !== PLAYER)))) : null,
             group ? this.el('div', 'chat-detail-section', row('群聊名称', () => this.groupNameEditor(this.state, controls, speaker), this.el('span', 'chat-detail-value', group.name === '群聊' ? '未命名' : group.name, this.icon('right')))) : null,
             this.el('div', 'chat-detail-section', row('查找聊天内容', () => this.chatSearch())),
             this.el('div', 'chat-detail-section', this.el('label', 'chat-detail-row', this.el('span', '', '消息免打扰'), mute), this.el('label', 'chat-detail-row', this.el('span', '', '置顶聊天'), pin)),
@@ -1680,7 +1680,7 @@ class Phone {
         const back = () => this.contactProfile(current);
         const nickname = socialNickname(current, this.settings);
         const openChat = () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); };
-        const aliases = [...new Set(String(this.settings.socialAliases || '').split('\n').map(line => line.split(/[=＝]/)).filter(([, target]) => [current.id, current.name].includes(target?.trim())).map(([name]) => name.trim()))];
+        const aliases = [...new Set([...(current.aliases || []), ...String(this.settings.socialAliases || '').split('\n').map(line => line.split(/[=＝]/)).filter(([, target]) => [current.id, current.name].includes(target?.trim())).map(([name]) => name.trim())])];
         const avatar = this.button('', () => this.avatarEditor(current, back), 'contact-profile-avatar', '修改人物头像');
         avatar.append(this.avatar(current, 'large'), this.el('span', 'contact-avatar-edit', this.icon('camera')));
         const hero = this.el('div', 'contact-profile-hero', avatar, this.el('h2', '', current.name),
@@ -1692,7 +1692,7 @@ class Phone {
             aliases.length ? this.el('div', '', this.el('span', '', '网名与备注'), this.el('strong', '', aliases.join('、'))) : null,
             current.notes ? this.el('div', '', this.el('span', '', '人物资料'), this.el('p', '', current.notes)) : null);
         this.fullPage('人物资料', this.el('div', 'wechat-page-body contact-profile', hero, actions, details,
-            this.button('设置网名与人物对应', () => this.socialNicknameEditor(this.state, current.id), 'outline'),
+            this.button('设置外号与人物对应', () => this.socialNicknameEditor(this.state, current.id), 'outline'),
             this.button('聊天背景', () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); this.action('refresh').then(() => this.backgroundEditor(this.state, { type: 'chat', thread: threadKey([PLAYER, current.id]), scope: this.state.scope })); }, 'outline')));
     }
 
@@ -2350,7 +2350,7 @@ class Phone {
         const url = this.input('url', '', '图片地址（或上传本地图片）');
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         const description = this.input('text', '', '图片说明（可选）');
-        this.dialog('添加相册图片', this.el('div', 'form', file, url, description, this.small('静态图片最大 20 MiB，保存时自动压缩。')), () => this.action('savePhoto', { file: file.files[0], url: url.value, description: description.value }));
+        this.dialog('添加相册图片', this.el('div', 'form', file, url, description, this.small('开启自动压缩时静态原图最大 20 MiB；关闭时最大 2 MiB。')), () => this.action('savePhoto', { file: file.files[0], url: url.value, description: description.value }));
     }
 
     imageView(state) {
@@ -2613,7 +2613,7 @@ class Phone {
         }, 'primary');
         this.dialog(item.id ? '编辑我的壁纸' : '添加到我的壁纸', this.el('div', 'form wallpaper-editor', preview,
             this.el('label', 'field', '壁纸名称', name), this.el('label', 'field', '图片链接', url), this.el('label', 'field', '或上传本地图片', file),
-            this.small('静态图最大 20 MiB，保存时自动压缩。支持图片直链和 freeimage.host 分享链接；保存后可在壁纸列表切换。'), this.button('预览图片', showPreview, 'outline'), status, save));
+            this.small('开启自动压缩时静态原图最大 20 MiB；关闭时最大 2 MiB。支持图片直链和 freeimage.host 分享链接；保存后可在壁纸列表切换。'), this.button('预览图片', showPreview, 'outline'), status, save));
         this.dialogCleanup = () => { revision++; revoke(); };
     }
 
@@ -2737,7 +2737,7 @@ class Phone {
                     }, 'outline'), this.button('导出文本', () => this.action('exportPreset', { text: fields.preset.value }), 'outline'),
                     this.button('恢复默认', () => this.dialog('恢复内置手机预设？', this.small('将替换当前预设文本，不改变启用状态。'), () => this.action('resetPreset')), 'outline'))),
             this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts', field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
-            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '网名与人物对应（每行：网名=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
+            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
             this.settingsGroup('酒馆联动', '世界书与角色局部正则', 'contacts', state?.resourceTarget && this.resourceManager ? this.resourcePanel(state.resourceTarget, this.resourceManager) : this.small(state?.resourceError || '选择角色后，可在此一键导入世界书和局部正则。')),
             this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
                 this.button('立即同步', () => this.action('cloudSave'), 'outline'), this.button('从云端恢复', () => this.action('cloudRestore'), 'outline'),
@@ -2745,7 +2745,7 @@ class Phone {
                     this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
                     this.small('保留其他聊天、API 与密钥、手机预设、外观和角色绑定，以及酒馆正文、世界书和正则。已有正文中的旧手机消息不会重新导入。此操作不可撤销，建议先在“本地账本”导出备份。')),
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
-            this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
+            this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, field('autoCompressImages', '上传图片自动压缩', 'checkbox'), this.small('适用于头像、表情、壁纸、聊天背景和相册。开启后按画质和尺寸逐步压缩；小图与动图保持原文件。关闭后原图最大 2 MiB。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
                 field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息仅用于此界面，不进入剧情。'),
                 this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
                 this.backgroundPages(state),
@@ -2805,11 +2805,12 @@ class Phone {
     avatarEditor(persona, onBack = null) {
         const goBack = onBack || (() => this.closeDialog());
         const preview = this.el('div', 'avatar-editor-preview', this.avatar(persona, 'large'), this.el('strong', '', persona.name));
-        const url = this.input('url', safeUrl(persona.id === PLAYER ? this.settings.userAvatar : (this.settings.characterAvatars?.[persona.id] || this.settings.characterAvatars?.[persona.name])), 'https://… 图片地址');
+        const customAvatar = this.settings.characterAvatars?.[persona.id] || this.settings.characterAvatars?.[persona.name] || persona.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean);
+        const url = this.input('url', safeUrl(persona.id === PLAYER ? this.settings.userAvatar : customAvatar), 'https://… 图片地址');
         url.setAttribute('aria-label', '头像图片地址');
         const shape = this.select([['square', '方形'], ['circle', '圆形']], this.settings.avatarShape);
         shape.setAttribute('aria-label', '头像形状');
-        shape.onchange = () => this.action('settings', { avatarShape: shape.value }).then(() => updatePreview(temporary || safeUrl(url.value) || this.settings.characterAvatars?.[persona.id] || persona.avatar));
+        shape.onchange = () => this.action('settings', { avatarShape: shape.value }).then(() => updatePreview(temporary || safeUrl(url.value) || customAvatar || persona.avatar));
         const file = this.input('file', ''); file.accept = 'image/png,image/jpeg,image/webp,image/gif';
         file.setAttribute('aria-label', '上传头像图片');
         let temporary = '';
@@ -2840,8 +2841,8 @@ class Phone {
             if (ok) goBack();
         }, 'primary');
         this.fullPage(persona.id === PLAYER ? '我的头像' : persona.name + '的头像', this.el('div', 'wechat-page-body form profile-editor', preview, this.el('label', 'field', '头像形状', shape), this.el('label', 'field', '上传图片', file), this.el('label', 'field', '图片地址', url),
-            this.small('静态图支持最大 20 MiB，自动调整尺寸和画质。GIF 与动态 WebP 保留动画，最大 2 MiB。'), save,
-            this.button('恢复原头像', async () => { if (await this.action('settings', persona.id === PLAYER ? { userAvatar: '' } : { characterAvatars: Object.fromEntries(Object.entries(this.settings.characterAvatars).filter(([id]) => id !== persona.id && id !== persona.name)) })) goBack(); }, 'outline'),
+            this.small('开启自动压缩时静态原图最大 20 MiB，按尺寸和画质压缩；关闭时原图最大 2 MiB。GIF 与动态 WebP 保留动画，最大 2 MiB。'), save,
+            this.button('恢复原头像', async () => { const keys = new Set([persona.id, persona.name, ...(persona.aliases || []).flatMap(alias => [alias, 'screen:' + digest(alias)])]); if (await this.action('settings', persona.id === PLAYER ? { userAvatar: '' } : { characterAvatars: Object.fromEntries(Object.entries(this.settings.characterAvatars).filter(([id]) => !keys.has(id))) })) goBack(); }, 'outline'),
             this.button('人设与联系人', () => { this.closeDialog(); this.navigate('contacts'); }, 'link')), null, goBack);
         this.dialogCleanup = clearTemporary;
     }

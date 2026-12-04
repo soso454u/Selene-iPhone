@@ -33,7 +33,7 @@ function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseU
     const roles = [], bySender = [], named = [], explicit = [];
     for (const person of people) {
         if (person.id === PLAYER && !includePlayer) continue;
-        let source = settings.characterAvatars?.[person.id] || settings.characterAvatars?.[person.name] || (person.id === PLAYER ? settings.userAvatar || person.avatar : person.avatar);
+        let source = settings.characterAvatars?.[person.id] || settings.characterAvatars?.[person.name] || person.aliases?.map(alias => settings.characterAvatars?.[alias]).find(Boolean) || (person.id === PLAYER ? settings.userAvatar || person.avatar : person.avatar);
         if (baseUrl && source) { try { source = new URL(source, baseUrl).href; } catch { continue; } }
         source = stickerSource(source);
         const role = person.id === PLAYER ? 'user' : person.current ? 'char' : '';
@@ -42,18 +42,21 @@ function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseU
         const message = '.im-chat .im-message';
         const side = '>.im-message-avatar{--selene-avatar:' + image + '!important;}';
         const header = '>.im-contact>.im-contact-avatar';
-        const contact = selector => selector + header + '{--selene-avatar:' + image + '!important;}' + selector + header + '>.im-contact-image{display:none!important;}';
+        // Paint the header directly as well, including wrappers predating ::after.
+        const contact = selector => selector + header + '{--selene-avatar:' + image + '!important;background-image:' + image + '!important;background-size:cover!important;background-position:center!important;}' + selector + header + '>.im-contact-image{display:none!important;}' + selector + header + '>.im-contact-initial{visibility:' + (source ? 'hidden' : 'visible') + '!important;}';
         if (role) {
             roles.push(message + '[data-sender="' + role + '"]' + side);
             roles.push(contact('.im-chat[data-contact="' + role + '"]'));
         }
-        const names = new Set([person.name, ...aliases.filter(([, target]) => target === person.id || target === person.name).map(([name]) => name)]);
+        const names = new Set([person.name, ...(person.aliases || []), ...aliases.filter(([, target]) => target === person.id || target === person.name).map(([name]) => name)]);
         for (const name of names) {
             const value = cssString(name);
             named.push(message + '[data-name=' + value + ']' + side);
-            const npc = '.im-message[data-sender="npc"]';
-            // A remark can differ from the only NPC sender's name in old chats.
-            if (!role) bySender.push(contact('.im-chat[data-contact="npc"]:where(:has(' + npc + '[data-name=' + value + ']):not(:has(' + npc + ':not([data-name=' + value + ']))))'));
+            // Older wrappers can label a named character as either char or NPC.
+            for (const peer of ['char', 'npc']) {
+                const sender = '.im-message[data-sender="' + peer + '"]';
+                bySender.push(contact('.im-chat[data-contact="' + peer + '"]:where(:has(' + sender + '[data-name=' + value + ']):not(:has(' + sender + ':not([data-name=' + value + ']))))'));
+            }
             named.push(contact('.im-chat:has(>.im-contact .im-contact-name[data-person=' + value + '])'));
             explicit.push(contact('.im-chat:has(>.im-contact .im-contact-name[data-peer-name=' + value + '])'));
         }

@@ -230,13 +230,48 @@ function screenPeople(chat, people, settings) {
             try { for (const item of [JSON.parse(body)].flat().slice(0, 50)) if (item && ['message', 'call'].includes(item.type || item.kind || 'message')) { add(item.from || item.sender); (Array.isArray(item.to) ? item.to : String(item.to || '').split(/[,，、]/)).forEach(add); } } catch {}
         }
     }
-    return result.filter(person => person.source !== '正文手机' || !aliases.has(person.name) || !result.some(other => other.id !== person.id && (other.id === aliases.get(person.name) || other.name === aliases.get(person.name))));
+    // Only structured private chats provide evidence that two labels are one person.
+    const links = new Map();
+    const connect = names => {
+        const values = unique(names.filter(name => name && !['user', 'char', 'npc'].includes(name)));
+        for (const name of values) links.set(name, new Set([...(links.get(name) || []), ...values]));
+    };
+    for (const [alias, target] of aliases) connect([alias, target]);
+    if (settings.imessage) for (const row of chat.filter(dialogue)) {
+        for (const [, attributes, body] of phoneSource(row.mes, settings).matchAll(/<chat\b([^>]*?)>([\s\S]*?)<\/chat>/gi)) {
+            const fields = attrs(attributes);
+            if (fields.members || fields.type === 'group' || fields.peer === 'group') continue;
+            const messages = [...body.matchAll(/<im\b([^>]*?)>/gi)].map(([, attributes]) => attrs(attributes));
+            const added = [...body.matchAll(/你已添加\s*[“「"]([^”」"]+)[”」"]\s*为联系人/g)].map(([, name]) => name);
+            for (const role of ['user', 'char', 'npc']) {
+                const names = messages.filter(message => message.sender === role).map(message => message.name);
+                if (role === fields.peer) names.push(fields['peer-name'], fields.name, ...added);
+                if (role === fields.owner) names.push(fields['owner-name']);
+                connect(names);
+            }
+        }
+    }
+    const resolved = new Map(aliases);
+    const visited = new Set();
+    const targets = new Set(aliases.values());
+    for (const start of links.keys()) {
+        if (visited.has(start)) continue;
+        const component = new Set([start]);
+        for (const name of component) { visited.add(name); for (const other of links.get(name) || []) component.add(other); }
+        const candidates = result.filter(person => component.has(person.id) || component.has(person.name))
+            .filter(person => !aliases.has(person.name) && (person.source !== '正文手机' || targets.has(person.name) || targets.has(person.id)));
+        if (candidates.length !== 1) continue;
+        for (const name of component) if (!resolved.has(name) && name !== candidates[0].name && name !== candidates[0].id) resolved.set(name, candidates[0].id);
+    }
+    return result.filter(person => person.source !== '正文手机' || !resolved.has(person.name) || !result.some(other => other.id !== person.id && [other.id, other.name].includes(resolved.get(person.name))))
+        .map(person => ({ ...person, aliases: [...resolved].filter(([, target]) => [person.id, person.name].includes(target)).map(([alias]) => alias) }));
 }
 
 function canonicalPhoneEvent(row, people, settings) {
     if (!['message', 'call'].includes(row.kind) || row.origin !== 'phone' || row.participants?.length !== 2) return row;
     const mappings = new Map();
-    for (const [alias, target] of socialAliases(settings)) {
+    const aliases = new Map([...people.flatMap(person => (person.aliases || []).map(alias => [alias, person.id])), ...socialAliases(settings)]);
+    for (const [alias, target] of aliases) {
         const person = people.find(item => item.id === target || item.name === target);
         if (!person) continue;
         mappings.set('screen:' + digest(alias), person.id);
@@ -261,7 +296,7 @@ function parseStory(row, people, settings) {
         if (['char', '{{char}}'].includes(key)) return actor?.id;
         const target = socialAliases(settings).get(key);
         const mapped = target ? people.filter(person => person.id === target || person.name === target) : [];
-        const matches = mapped.length ? mapped : people.filter(person => person.id === key || person.name === key);
+        const matches = mapped.length ? mapped : people.filter(person => person.id === key || person.name === key || person.aliases?.includes(key));
         return matches.length === 1 ? matches[0].id : undefined;
     };
     const list = value => (Array.isArray(value) ? value : String(value ?? '').split(/[,，、]/)).map(resolve);

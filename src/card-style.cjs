@@ -114,7 +114,7 @@ class CardStyles {
             const installed = before.data.extensions?.regex_scripts;
             if (Array.isArray(installed) && options.people) {
                 const wrappers = phoneRegexes(values, options.people).filter(entry => entry.scriptName.startsWith('00'));
-                const updated = installed.map(entry => wrappers.find(rule => rule.id === entry.id && /data-selene-avatars/.test(entry.replaceString)) || entry);
+                const updated = installed.map(entry => wrappers.find(rule => rule.id === entry.id && /data-selene-avatars|--selene-avatar/.test(entry.replaceString)) || entry);
                 if (fingerprint(updated) !== fingerprint(installed)) extensions.regex_scripts = updated;
             }
             await resources.request('characters/merge-attributes', { avatar: target, data: { extensions } });

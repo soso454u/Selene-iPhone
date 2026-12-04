@@ -69,19 +69,28 @@ test('upload preparation rejects oversized pixel headers before decoding and pre
     assert.equal((await prepareImage({}, gif)).blob, gif);
     await assert.rejects(prepareImage({}, new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: 'image/gif' })), /动图/);
 });
-test('linked avatars have shape controls, native char fallback and top alignment, and prompts define frame count', () => {
+test('linked avatars use circles, native char fallback and final-message alignment, and prompts define frame count', () => {
     const html = phoneRegexes({ avatarShape: 'circle' }).filter(rule => rule.scriptName.startsWith('00')).map(rule => rule.replaceString).join('\n');
     assert.match(html, /border-radius:50%/);
-    assert.match(html, /align-self:flex-start/);
+    assert.match(html, /align-self:flex-end/);
     assert.match(html, /\{\{charAvatarPath\}\}/);
     assert.match(DEFAULT_IMAGE_RULES, /single frame/);
     assert.match(IMAGE_DRAFT_PROTOCOL, /exact panel count/);
+});
+
+test('disabling upload compression preserves bytes and rejects files over the raw upload limit', async () => {
+    const file = new Blob(['original image'], { type: 'image/png' });
+    const result = await prepareImage({}, file, { compress: false });
+    assert.equal(result.blob, file);
+    assert.equal(result.optimized, false);
+    await assert.rejects(prepareImage({}, new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: 'image/png' }), { compress: false }), /自动压缩已关闭/);
 });
 test('binding refreshes owned avatar wrappers without exporting a previously embedded player avatar', async () => {
     const { ledger, card, resources } = fixture();
     const people = [{ id: '$player', name: '玩家' }, { id: 'card:role.png', name: '夏禾', current: true }];
     const wrappers = phoneRegexes().filter(rule => rule.scriptName.startsWith('00'));
-    wrappers[0].replaceString = wrappers[0].replaceString.replace('data-selene-avatars>', 'data-selene-avatars>.old{background:url("private-user-avatar")}');
+    const legacy = wrappers.find(rule => rule.replaceString.startsWith('<style>'));
+    legacy.replaceString = '<style data-selene-avatars>.old{background:url("private-user-avatar")}</style>' + legacy.replaceString;
     let server = { ...structuredClone(card), data: { extensions: { regex_scripts: wrappers } } };
     resources.request = async (path, body) => {
         if (path === 'characters/get') return structuredClone(server);
@@ -90,7 +99,8 @@ test('binding refreshes owned avatar wrappers without exporting a previously emb
     await new CardStyles(ledger, 'account').bind(resources, card, { userAvatar: 'https://private.test/me.png', characterAvatars: { 夏禾: 'https://example.com/role.png' } }, undefined, { people });
     assert.doesNotMatch(JSON.stringify(server.data.extensions), /private-user-avatar|private\.test/);
     assert.match(JSON.stringify(server.data.extensions.regex_scripts), /charAvatarPath/);
-    assert.match(JSON.stringify(server.data.extensions.regex_scripts), /example\.com/);
+    const css = server.data.extensions.regex_scripts.map(rule => rule.replaceString).join('\n').replace(/\\([a-f0-9]{6})/g, (_, code) => String.fromCodePoint(parseInt(code, 16)));
+    assert.match(css, /example\.com/);
 });
 test('small static uploads preserve the original file and close decoded image resources', async () => {
     const header = new Uint8Array(24); const view = new DataView(header.buffer);

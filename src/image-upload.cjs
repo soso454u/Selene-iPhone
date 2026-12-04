@@ -1,5 +1,5 @@
 // Adapted from the user's SillyTavern-Fanqie-Reader image preparation.
-// https://github.com/soso454u/SillyTavern-Fanqie-Reader/blob/main/index.js
+// https://github.com/soso454u/SillyTavern-Fanqie-Reader/blob/main/src/assets.js
 const IMAGE_TARGET = 1280 * 1024;
 const IMAGE_MAX = 2 * 1024 * 1024;
 async function headerDimensions(file) {
@@ -30,14 +30,18 @@ async function headerDimensions(file) {
   }
   return null;
 }
-async function prepareImage(host, file, { maxDimension = 2560, targetBytes = IMAGE_TARGET } = {}) {
+async function prepareImage(host, file, { maxDimension = 2560, targetBytes = IMAGE_TARGET, compress = true } = {}) {
   if (!file) throw new Error('请先选择图片。');
-  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) throw new Error('请上传 JPG、PNG 或 WebP 图片。');
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) throw new Error('请上传 JPG、PNG、WebP 或 GIF 图片。');
   if (file.size > 20 * 1024 * 1024) throw new Error('原图不能超过 20 MB。');
   const header = await headerDimensions(file);
   if (header && header[0] * header[1] > 32_000_000) throw new Error('图片像素不能超过 3200 万，请先缩小。');
   if (file.type === 'image/gif') {
     if (file.size > IMAGE_MAX) throw new Error('动图最大 2 MiB，请缩小 GIF 后再上传。');
+    return { blob: file, originalBytes: file.size, optimized: false };
+  }
+  if (!compress) {
+    if (file.size > IMAGE_MAX) throw new Error('自动压缩已关闭，原图最大 2 MiB；请开启自动压缩或选择较小图片。');
     return { blob: file, originalBytes: file.size, optimized: false };
   }
   const bitmap = await host.createImageBitmap(file);
@@ -55,7 +59,7 @@ async function prepareImage(host, file, { maxDimension = 2560, targetBytes = IMA
         return { blob, ...dimensions };
       } finally { canvas.width = canvas.height = 0; }
     }
-    // 足够小的静态图片保留原文件，避免再次有损编码；动画 WebP 则转为静态背景。
+    // 小图保留原文件，动画 WebP 保留动画。
     const bytes = new Uint8Array(await file.slice(0, 24).arrayBuffer());
     const animated = file.type === 'image/webp' && bytes.length >= 21 && String.fromCharCode(...bytes.slice(12, 16)) === 'VP8X' && Boolean(bytes[20] & 2);
     if (animated) {
