@@ -4,13 +4,25 @@
 
 ## 安装
 
-在 **酒馆助手（JS-Slash-Runner）→ 脚本** 新建 JavaScript 脚本，粘贴下面一行，保存并启用。需要跨角色使用时可设为全局脚本。
+在 **酒馆助手（JS-Slash-Runner）→ 脚本** 新建 JavaScript 脚本，选择下面一种入口，粘贴一行代码，保存并启用。需要跨角色使用时可设为全局脚本。
+
+### 自动更新（推荐）
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.31/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js';
 ```
 
-也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。
+跟随 `main` 分支。新版推送到 GitHub 后，等待 jsDelivr CDN 缓存刷新，再重新启用脚本或刷新酒馆即可；不需要填写版本号。CDN 缓存可能造成更新延迟。也可以直接复制[自动更新入口文件](dist/import-auto.js)。
+
+### 固定版本（手动指定）
+
+```js
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v版本号/dist/index.js';
+```
+
+把 `v版本号` 替换为想使用的发布标签，例如 `v0.1.31`。固定版本不会跟随后续更新；升级时再修改版本号。也可以直接复制[当前固定版本入口文件](dist/import.js)。
+
+也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
 
 ## 开始使用
 
