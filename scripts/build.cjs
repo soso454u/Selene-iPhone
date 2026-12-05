@@ -16,12 +16,14 @@ const output = `// Selene build: ${buildId}\n${script}`;
 // A side-effect-only bundle also runs as an ES module, so remote imports use
 // exactly the same implementation and persistent storage as the pasted script.
 const outputs = ['Selene手机.js', '外置小手机.js', 'index.js'].map(name => ({ path: join(root, 'dist', name), content: output }));
-const remoteUrl = `https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v${version}/dist/index.js`;
-outputs.push({ path: join(root, 'dist', 'import.js'), content: `// Selene手机 v${version} · 远程加载入口\n// 更新时只改下面 @ 后的版本号，保存后重新启用脚本或刷新酒馆。\nimport '${remoteUrl}';\n` });
+const fixedRemoteUrl = `https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v${version}/dist/index.js`;
+const latestRemoteUrl = 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js';
+outputs.push({ path: join(root, 'dist', 'import.js'), content: `// Selene手机 v${version} · 固定版本入口\n// 固定使用 v${version}；升级时换成新的发布版本号。\nimport '${fixedRemoteUrl}';\n` });
+outputs.push({ path: join(root, 'dist', 'import-auto.js'), content: `// Selene手机 · 自动更新入口（跟随 main）\n// 新版推送到 main 后，等待 CDN 缓存刷新，再重新启用脚本或刷新酒馆。\nimport '${latestRemoteUrl}';\n` });
 for (const { path, content } of outputs) writeFileSync(`${path}.tmp`, content);
 for (const { path } of outputs) renameSync(`${path}.tmp`, path);
 for (const { path, content } of outputs) if (readFileSync(path, 'utf8') !== content) throw new Error(`成品写入校验失败：${path}`);
-console.log(`Selene v${version} build ${buildId}: 三份同内容脚本与远程导入入口写入并回读校验通过。`);
+console.log(`Selene v${version} build ${buildId}: 三份同内容脚本与两个远程导入入口写入并回读校验通过。`);
 
 const latest = join(root, 'iMessage线上规则', '最新版');
 mkdirSync(latest, { recursive: true });
