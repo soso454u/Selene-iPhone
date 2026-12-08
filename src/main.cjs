@@ -23,9 +23,10 @@ const { resolveRpTime } = require('./story-time.cjs');
 const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
 const { EventIndex, compareRows } = require('./event-index.cjs');
-const { LIFE_APPS, cleanLife, mutateLife } = require('./life-data.cjs');
+const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef } = require('./life-data.cjs');
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
+const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -170,6 +171,7 @@ function mountPhone(frame, host, context, getContext) {
     let models = [];
     let imageModels = [];
     let current;
+    let lifePreview;
     let lastRequest;
     let resultMessage = '';
     let running = '';
@@ -300,8 +302,10 @@ function mountPhone(frame, host, context, getContext) {
         if (!phone.visible || disposed || clearing) return;
         const session = await loadSession(rescan);
         if (sequence !== refreshNumber || !phone.visible || disposed) return;
-        if (!session) { current = null; phone.render(null); return; }
+        if (!session) { lifePreview=null; if (phone.pop?.dataset.lifeScope) phone.closeDialog(); current = null; phone.render(null); return; }
         const { scope, trail } = session;
+        if (lifePreview && (lifePreview.scope !== scope || lifePreview.tail !== trail.tail || lifePreview.parser !== parserKey(session.settings))) lifePreview = null;
+        if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || phone.pop.dataset.lifeTail!==trail.tail)) phone.closeDialog();
         const accept = row => active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && !session.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
         const lifePage = LIFE_APPS.includes(tab);
@@ -565,7 +569,7 @@ function mountPhone(frame, host, context, getContext) {
         await requests.enqueue(() => generate({ session, actor, thread, mode: settings.auto === 'post' ? 'post' : 'initiative', hint: '仅判断是否确有必要另发一条新内容；不重发正文已有的消息。' }), { valid: session.valid });
     }
 
-    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
+    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
@@ -586,13 +590,14 @@ function mountPhone(frame, host, context, getContext) {
             try { return await performAction(name, input, { valid, threadId }); }
             finally { if (!generation && !transport.job && !images.job) { running = ''; if (!disposed) phone.activity(''); } }
         }, {
-            valid, key: name === 'generateCharacterPhone' ? `${state.scope}:character-phone:${input.actor}` : name === 'generateImage' && input.taskId ? `${state.scope}:image:${input.taskId}` : undefined,
+            valid, key: name === 'lifeSuggest' ? `${state.scope}:life-suggest:${tail}:${input.section}` : name === 'generateCharacterPhone' ? `${state.scope}:character-phone:${input.actor}` : name === 'generateImage' && input.taskId ? `${state.scope}:image:${input.taskId}` : undefined,
         }).finally(schedulePhotoTrim);
     }
 
-    async function requestSession(request) {
+    async function requestSession(request, includeThread = true) {
         const fresh = await loadSession();
         if (!fresh || !request.valid() || !fresh.valid()) throw new Error('聊天或正文已变化，未执行排队请求');
+        if (!includeThread) return fresh;
         const page = await ledger.query(fresh.scope, { thread: request.threadId, limit: 35, accept: row => active(row, fresh.trail) && accepts(fresh, row) && row.audience.includes(PLAYER) && !fresh.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && row.stamp > (fresh.prefs.hiddenBefore?.[row.thread] || 0) });
         const thread = resolveThreads(fresh, page.rows).find(item => item.id === request.threadId);
         return { ...fresh, rows: page.rows, thread };
@@ -794,15 +799,69 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = request ? await requestSession(request) : ['syncCharacterPhone', 'cancelCharacterPhoneSync'].includes(name) ? await loadSession() : current;
+        const session = request ? await requestSession(request, name !== 'lifeSuggest') : ['syncCharacterPhone', 'cancelCharacterPhoneSync'].includes(name) ? await loadSession() : current;
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
+        if (name === 'lifeSuggest') {
+            if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新提取。');
+            if (!['all','wishlist','orders'].includes(data.section)) throw new Error('未知提取范围。');
+            if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
+            lifePreview = null;
+            const sources = lifeStorySources(session.chat,trail,session.settings);
+            if (!sources.length) return {items:[],rejected:0,noSource:true};
+            const job = { kind:'life-story', cancelled:false, cancel() { this.cancelled=true; transport.cancel(); } };
+            generation=job; running='正在读取剧情生活记录…'; phone.activity(running);
+            const parser=parserKey(session.settings);
+            try {
+                const connection=generationConnection(session.settings,credentials);
+                const raw=await transport.execute(connection.settings,session.context,lifeStoryMessages(sources,data.section),{token:connection.token,onProgress:progress=>{
+                    if (!disposed && generation===job && !job.cancelled && session.valid()) phone.activity(`正在提取生活记录 · ${progress.characters||0} 字符`);
+                }});
+                if (!session.valid() || job.cancelled || parserKey(settings)!==parser) throw new Error('剧情、提取设置已变化或请求已取消，本次未保存。');
+                const parsed=parseLifeSuggestions(raw,sources,data.section);
+                const latest=cleanLife((await ledger.readMeta(`${scope}:prefs`))?.life);
+                if (!session.valid() || job.cancelled || parserKey(settings)!==parser) throw new Error('剧情已变化，本次未保存。');
+                const items=parsed.items.filter(item=>!knownSuggestion(latest,item));
+                lifePreview={id:newId(),scope,tail:trail.tail,parser,revision:dataRevision,items};
+                return {id:lifePreview.id,items,rejected:parsed.rejected,duplicates:parsed.items.length-items.length};
+            } finally { if (generation===job) generation=null; running=''; if (!disposed) phone.activity(''); }
+        }
+        if (name === 'lifeImport') {
+            const preview=lifePreview;
+            if (!preview || preview.id!==data.preview || data.scope!==scope || data.tail!==trail.tail || preview.scope!==scope ||
+                preview.tail!==trail.tail || preview.revision!==dataRevision || preview.parser!==parserKey(session.settings))
+                throw new Error('提取预览已失效，请重新读取当前剧情。');
+            if (cloud.applying) throw new Error('正在恢复云端数据，请稍后再保存。');
+            const selected=new Set(Array.isArray(data.ids)?data.ids:[]);
+            const items=preview.items.filter(item=>selected.has(item.id));
+            if (!items.length) throw new Error('请选择要保存的生活记录。');
+            let imported;
+            await ledger.updateMeta(`${scope}:prefs`,prefs=>{
+                if (!session.valid() || cloud.applying || lifePreview!==preview || parserKey(settings)!==preview.parser) throw new Error('聊天已变化或正在恢复数据，未保存。');
+                imported=importLifeSuggestions(prefs?.life,items,{trail,stamp:Date.now(),rpTime:session.rpTime});
+                return imported.added ? {...prefs,life:imported.life} : undefined;
+            });
+            if (lifePreview===preview) lifePreview=null;
+            setNotice(`已保存 ${imported.added} 条剧情记录${imported.skipped?`，跳过 ${imported.skipped} 条重复记录`:''}。`);
+            return refresh();
+        }
+        if (name === 'lifeWidget') {
+            if (data.scope!==scope || data.tail!==trail.tail) throw new Error('聊天或剧情分支已变化。');
+            if (cloud.applying) throw new Error('正在恢复数据，请稍后再试。');
+            const latest=cleanLife((await ledger.readMeta(`${scope}:prefs`))?.life);
+            const item=lifeItems(latest,'wishlist',trail).find(row=>row.id===data.id);
+            if (!session.valid() || !item?.targetDate) throw new Error('请先为当前清单设置目标日期。');
+            const ref=wishRef(scope,item.id);
+            if (settings.homeWidgets.some(widget=>widget.wishRef?.id===ref.id && widget.wishRef?.scopeKey===ref.scopeKey)) throw new Error('这条约定已链接到桌面。');
+            if (settings.homeWidgets.length>=8) throw new Error('最多添加 8 个小组件，请先移除不用的组件。');
+            return saveSettings({homeWidgets:[...settings.homeWidgets,{id:newId(),type:'countdown',wishRef:ref,size:'small',page:0}]},'已添加联动倒计时；修改清单日期即可更新桌面。');
+        }
         if (name === 'lifeSave') {
             if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新打开生活应用。');
             if (cloud.applying) throw new Error('正在恢复云端数据，请稍后再保存。');
             const saved = await ledger.updateMeta(`${scope}:prefs`, prefs => {
                 if (!session.valid() || cloud.applying) throw new Error('聊天已变化或正在恢复数据，未保存。');
-                return { ...prefs, life: mutateLife(prefs?.life, data, { id: newId(), stamp: Date.now(), rpTime: session.rpTime, anchor: before(trail) }) };
+                return { ...prefs, life: mutateLife(prefs?.life, data, { id: newId(), stamp: Date.now(), rpTime: session.rpTime, anchor: before(trail), trail }) };
             });
             if (!saved) throw new Error('未保存，请重试。');
             setNotice(data.kind === 'weather' && data.operation === 'reset' ? '已恢复自动读取剧情天气。' : '生活记录已保存。');
@@ -1208,7 +1267,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     phone.resolveAlbum = async (scope, sourceIds) => {
         photoReaders++;
         try {
@@ -1218,6 +1277,7 @@ function mountPhone(frame, host, context, getContext) {
     };
     phone.onDialogClosed = schedulePhotoTrim;
     phone.onMinimize = () => {
+        lifePreview=null;
         // Dialogs and visible image nodes have been removed. Active jobs may
         // still return a preview, so leave their URLs intact until next close.
         if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {

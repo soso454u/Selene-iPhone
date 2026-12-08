@@ -75,12 +75,13 @@ window.fetch = async (url, options) => {
     const comments = length => Array.from({ length }, (_, i) => ({ id: `visitor_${i}`, nickname: `路过${i}`, text: `这是第 ${i + 1} 条模拟评论` }));
     const commentsOnly = body.messages?.some(message => message.content.includes('仅为指定原帖生成'));
     const characterPhone = body.messages?.some(message => message.content.includes('本轮只准备指定角色手机里的私人生活记录'));
-    const content = characterPhone ? { messages: [{ peer: '宋悦', messages: [{ from: 'owner', text: '下班顺路带一份点心。', time: '19:40' }, { from: 'peer', text: '好，那我等你。', time: '19:41' }] }], notes: [{ title: '周末待办', content: '给朋友带一份点心。' }], history: [{ title: '附近的点心店', site: '地图', summary: '查看营业时间。' }], cart: [{ name: '礼物包装', price: '¥29', quantity: 1, reason: '浅蓝色，小号。' }] } : commentsOnly ? { comments: comments(15) } : batch ? { posts: Array.from({ length: Number(count) }, (_, i) => ({ text: `今天的小记录 ${i + 1}`, payload: { title: `日常 ${i + 1}`, postedAt: fixture.postDates[i] || '今天', media: [{ type: 's-image', text: `街角的一束花 ${i + 1}` }], comments: comments(Math.ceil(15 / Number(count))) } })) } : social ? { messages: ['今天的小记录'], payload: { title: '单条笔记', postedAt: fixture.postDates[0], media: [{ type: 's-image', text: '街角的花' }], comments: comments(15) } } : { messages: ['晚点见。', '我带了蛋糕。'], memory: '' };
+    const lifeExtract = body.messages?.some(message => message.content.includes('你只负责从给出的剧情正文摘录中提取'));
+    const content = lifeExtract ? fixture.lifeResponse || { items: [] } : characterPhone ? { messages: [{ peer: '宋悦', messages: [{ from: 'owner', text: '下班顺路带一份点心。', time: '19:40' }, { from: 'peer', text: '好，那我等你。', time: '19:41' }] }], notes: [{ title: '周末待办', content: '给朋友带一份点心。' }], history: [{ title: '附近的点心店', site: '地图', summary: '查看营业时间。' }], cart: [{ name: '礼物包装', price: '¥29', quantity: 1, reason: '浅蓝色，小号。' }] } : commentsOnly ? { comments: comments(15) } : batch ? { posts: Array.from({ length: Number(count) }, (_, i) => ({ text: `今天的小记录 ${i + 1}`, payload: { title: `日常 ${i + 1}`, postedAt: fixture.postDates[i] || '今天', media: [{ type: 's-image', text: `街角的一束花 ${i + 1}` }], comments: comments(Math.ceil(15 / Number(count))) } })) } : social ? { messages: ['今天的小记录'], payload: { title: '单条笔记', postedAt: fixture.postDates[0], media: [{ type: 's-image', text: '街角的花' }], comments: comments(15) } } : { messages: ['晚点见。', '我带了蛋糕。'], memory: '' };
     return Response.json(path.endsWith('/status') ? { data: [{ id: 'fixture' }] } : { choices: [{ message: { content: JSON.stringify(content) } }] });
 };
 
 window.fixture = {
-    context, events, requests: [], imageRequests: [], slashRequests: [], imageDelay: 0, imageFailAt: 0, postDates: ['3天前', '昨天', '今天'],
+    context, events, requests: [], lifeResponse: null, imageRequests: [], slashRequests: [], imageDelay: 0, imageFailAt: 0, postDates: ['3天前', '昨天', '今天'],
     async native() {
         await eventSource.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false);
         context.chat.push({ name: '林遥', is_user: true, mes: '我点点头。' });

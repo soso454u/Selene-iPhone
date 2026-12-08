@@ -20,13 +20,20 @@ const { SKINS, normalizeSkin, skinGeometry } = require('./skins.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS } = require('./about.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
-const { normalizeDate, countdownSummary } = require('./countdown.cjs');
+const { wishCountdown } = require('./life-data.cjs');
+const { normalizeDate } = require('./countdown.cjs');
 
 const ICONS = {
     wallet: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-5a2 2 0 0 0 0 4h5"/><circle cx="16.5" cy="12" r=".5" fill="currentColor"/>',
     wishlist: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m7 9 2 2 4-4m1 3h3M7 15h2m3 0h5M7 18h10"/>',
     orders: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8m-8 4h5"/>',
     weather: '<path d="M5 9a4 4 0 1 1 7-4M7 3V1M2 7H0m3-4L1 1M9 19a4 4 0 1 1 0-8 6 6 0 0 1 11 2 3 3 0 0 1-1 6Z"/>',
+    'sky-sun': '<circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    'sky-cloud': '<path d="M6 18a4 4 0 1 1 .2-8 6 6 0 0 1 11.6 2A3 3 0 1 1 18 18Z"/>',
+    'sky-rain': '<path d="M7 14a4 4 0 1 1 .2-8 6 6 0 0 1 11.6 2A3 3 0 1 1 18 14ZM8 17l-1 3m6-3-1 3m6-3-1 3"/>',
+    'sky-snow': '<path d="M7 13a4 4 0 1 1 .2-8 6 6 0 0 1 11.6 2A3 3 0 1 1 18 13ZM9 16v5m-2.5-2.5h5m-4.2-1.7 3.4 3.4m0-3.4-3.4 3.4M17 16v5m-2.5-2.5h5"/>',
+    'sky-storm': '<path d="M7 14a4 4 0 1 1 .2-8 6 6 0 0 1 11.6 2A3 3 0 1 1 18 14h-4m-3 0-3 5h4l-2 3"/>',
+    'sky-unknown': '<path d="M6 18a4 4 0 1 1 .2-8 6 6 0 0 1 11.6 2A3 3 0 1 1 18 18Z"/><path d="M11 10a2 2 0 1 1 2.4 2c-.8.3-1.4.7-1.4 1.5m0 1.8v.2"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 3h2m4 0h2"/>',
 
     characterPhone: '<rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="9" r="2"/><path d="M8 16a4 4 0 0 1 8 0m-6 3h4"/>',
@@ -620,8 +627,8 @@ class Phone {
         const countdowns = new Map(this.settings.homeWidgets.filter(item => item.type === 'countdown').map(item => ['widget:' + item.id,item]));
         for (const tile of root.querySelectorAll('.custom-home-widget[data-tile]')) {
             const item = countdowns.get(tile.dataset.tile); if (!item) continue;
-            const info = countdownSummary(item.targetDate,item.dateMode,this.rpTime);
-            for (const [selector,value] of [['.custom-widget-countdown',info.main],['.custom-widget-countdown-sub',info.sub]]) {
+            const info = wishCountdown(item,{...state,rpTime:this.rpTime});
+            for (const [selector,value] of [['.custom-countdown-title',info.title],['.custom-widget-countdown',info.main],['.custom-widget-countdown-sub',info.sub]]) {
                 const node = tile.querySelector(selector); if (node && node.textContent !== value) node.textContent = value;
             }
         }
@@ -708,6 +715,7 @@ class Phone {
     }
 
     widgetEditor(widget = null) {
+        const linked=widget?.type==='countdown' && widget.wishRef;
         const type = this.select([['clock', '时钟'], ['note', '便签'], ['photo', '照片'], ['shortcut', '快捷入口'], ['countdown','纪念日']], widget?.type || 'clock');
         const targetDate = this.input('date',widget?.targetDate || '');
         targetDate.min = '0001-01-01'; targetDate.max = '9999-12-31';
@@ -731,10 +739,10 @@ class Phone {
         let localPreview = '';
         const update = () => {
             text.hidden = type.value !== 'note';
-            countdownGroup.hidden = type.value !== 'countdown';
+            countdownGroup.hidden = type.value !== 'countdown' || !!linked;
             photoGroup.hidden = type.value !== 'photo';
             shortcutGroup.hidden = type.value !== 'shortcut';
-            const item = { type: type.value, title: title.value, text: text.value, app: app.value, size: size.value, targetDate:targetDate.value,dateMode:dateMode.value,
+            const item = { type: type.value, title: title.value, text: text.value, app: app.value, size: size.value, targetDate:targetDate.value,dateMode:dateMode.value,...(linked?{wishRef:linked}:{}),
                 image: localPreview || safeUrl(url.value.trim()) || widget?.image || '' };
             const card = this.homeWidget(item);
             card.querySelector('.widget-edit').remove();
@@ -780,11 +788,11 @@ class Phone {
                 let image = safeUrl(url.value.trim()) || (url.value.trim() ? '' : widget?.image || '');
                 if (type.value === 'photo' && url.value.trim() && !safeUrl(url.value.trim())) throw new Error('请填写有效的图片链接');
                 if (type.value === 'photo' && file.files[0]) image = (await uploadImage(this.host, file.files[0], { maxDimension: 1024, targetBytes: 512 * 1024 })).data;
-                if (type.value === 'countdown' && !normalizeDate(targetDate.value)) throw new Error('请选择有效的目标日期');
+                if (type.value === 'countdown' && !linked && !normalizeDate(targetDate.value)) throw new Error('请选择有效的目标日期');
                 if (type.value === 'photo' && !image) throw new Error('请选择一张照片');
                 const widgets = this.settings.homeWidgets;
                 if (!widget && widgets.length >= 8) throw new Error('最多添加 8 个小组件');
-                const value = { id: widget?.id || this.host.crypto.randomUUID(), type: type.value, title: title.value, text: text.value, app: app.value, page: Number(page.value), size: size.value, image: type.value === 'photo' ? image : '', ...(type.value==='countdown'?{targetDate:targetDate.value,dateMode:dateMode.value}:{}) };
+                const value = { id: widget?.id || this.host.crypto.randomUUID(), type: type.value, title: title.value, text: text.value, app: app.value, page: Number(page.value), size: size.value, image: type.value === 'photo' ? image : '', ...(type.value==='countdown'?(linked?{wishRef:linked,targetDate:'',dateMode:'story'}:{targetDate:targetDate.value,dateMode:dateMode.value}):{}) };
                 const nextWidgets = widget ? widgets.map(item => item.id === widget.id ? value : item) : [...widgets, value];
                 const nextBoard = homeBoard(this.settings);
                 if (!nextBoard.pages[value.page]) nextBoard.pages.push([]);
@@ -804,8 +812,8 @@ class Phone {
             if (arranged && await this.action('settings', boardPatch(arranged, this.settings.homeWidgets))) this.closeDialog();
         };
         this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'wechat-page-body widget-editor',
-            types, preview,
-            this.el('div', 'widget-form-group', this.el('label', 'field', '组件标题', title), text),
+            linked ? this.small('已关联共同清单，标题、日期和完成状态直接跟随约定；可调整位置、尺寸，或移除组件。') : types, preview,
+            linked ? null : this.el('div', 'widget-form-group', this.el('label', 'field', '组件标题', title), text),
             countdownGroup, photoGroup, shortcutGroup,
             this.el('div', 'widget-form-group', this.el('div', 'widget-option-row', this.el('strong', '', '位置'), pages), this.el('div', 'widget-option-row', this.el('strong', '', '尺寸'), sizes)),
             error, save,
@@ -823,13 +831,14 @@ class Phone {
         const node = this.el('div', 'custom-home-widget');
         node.classList.toggle('wide', item.size === 'wide');
         node.dataset.tile = 'widget:' + item.id;
-        const open = () => item.type === 'shortcut' ? this.navigate(item.app) : this.widgetEditor(item);
-        const body = this.button('', open, 'custom-widget-body', item.title || '打开小组件');
+        if (item.type==='countdown') node.classList.add('countdown-widget');
+        const open = () => item.type === 'shortcut' ? this.navigate(item.app) : item.wishRef ? this.navigate('wishlist') : this.widgetEditor(item);
+        const body = this.button('', open, 'custom-widget-body', item.wishRef ? '打开关联的共同清单' : item.title || '打开小组件');
         if (item.type === 'photo') { const image = this.el('img'); image.src = item.image; image.alt = item.title || '照片'; body.append(image); }
         else if (item.type === 'clock') body.append(this.el('small', '', item.title || '时钟'), this.el('strong', 'custom-widget-clock', this.clock.textContent));
         else if (item.type === 'countdown') {
-            const info = countdownSummary(item.targetDate,item.dateMode,this.rpTime);
-            body.append(this.el('small','custom-countdown-title',item.title || '纪念日'),this.el('strong','custom-widget-countdown',info.main),this.el('small','custom-widget-countdown-sub',info.sub));
+            const info = wishCountdown(item,{...this.state,rpTime:this.rpTime});
+            body.append(this.el('small','custom-countdown-title',info.title),this.el('strong','custom-widget-countdown',info.main),this.el('small','custom-widget-countdown-sub',info.sub));
         }
         else if (item.type === 'note') body.append(this.el('strong', '', item.title || '便签'), this.el('p', '', item.text || '点此编辑便签'));
         else body.append(this.homeAppIcon(item.app), this.el('strong', '', item.title || APPS[item.app]?.[0] || '快捷入口'));

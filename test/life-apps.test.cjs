@@ -142,3 +142,124 @@ test('new apps migrate onto the second saved desktop page with no changes to exi
     assert.ok(board.pages.flat().includes('widget:count'));
     assert.deepEqual(phoneSettings(home).homeLayout,home.homeLayout);
 });
+
+const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions }=require('../src/life-story.cjs');
+const { wishRef, wishCountdown }=require('../src/life-data.cjs');
+
+const wishQuote='顾砚卿与林遥约好2027年1月3日一起去看电影。';
+const orderQuote='林遥已经支付38.20元购买两张电影票，等待使用。';
+const sourceRows=()=>[
+    {name:'甲',is_user:false,mes:'<think>隐藏思考</think><content>'+wishQuote+'\n'+orderQuote+'</content><CACHE_MEMORY>秘密历史</CACHE_MEMORY><side_story>未发生订单</side_story>'},
+    {name:'玩家',is_user:true,mes:'我答应了。<think>不要读我</think>'},
+    {name:'系统',is_system:true,mes:'系统内容'},
+];
+const lifeModel=(items)=>JSON.stringify({items});
+const wishSuggestion={kind:'wishlist',floor:1,quote:wishQuote,title:'看电影',note:'两人约定',targetDate:'2027-01-03'};
+const orderSuggestion={kind:'orders',floor:1,quote:orderQuote,title:'电影票',category:'ticket',status:'待使用',detail:'两张',amount:'38.20'};
+
+test('life extraction uses only bounded eligible current body and requires exact evidence, amount and complete date',()=>{
+    const chat=sourceRows(), trail=lineage(chat), settings=phoneSettings({excludeTags:''});
+    const sources=lifeStorySources(chat,trail,settings);
+    assert.deepEqual(sources.map(row=>row.floor),[1,2]);
+    const payload=JSON.stringify(lifeStoryMessages(sources,'all'));
+    for(const banned of ['隐藏思考','秘密历史','未发生订单','不要读我','系统内容']) assert.ok(!payload.includes(banned));
+    const result=parseLifeSuggestions(lifeModel([wishSuggestion,orderSuggestion,{...wishSuggestion,title:'不存在',quote:'原文里没有写过的内容'},{...wishSuggestion,title:'未知日期',targetDate:'2027-01-04'},{...orderSuggestion,title:'错误金额',amount:'99'}]),sources);
+    assert.equal(result.rejected,1);assert.equal(result.items[0].item.targetDate,'2027-01-03');
+    assert.equal(result.items[1].item.amount,'38.20');assert.equal(result.items[2].item.targetDate,'');assert.equal(result.items[3].item.amount,'');
+    assert.equal(parseLifeSuggestions(lifeModel([orderSuggestion]),sources,'wishlist').items.length,0);
+    assert.throws(()=>parseLifeSuggestions(lifeModel(Array(9).fill(wishSuggestion)),sources),/无效/);
+    const bounded=Array.from({length:30},(_,i)=>({is_user:true,mes:'x'.repeat(4000)+i}));
+    const tailSources=lifeStorySources(bounded,lineage(bounded),settings);
+    assert.ok(tailSources.length<=8 && tailSources.reduce((sum,row)=>sum+row.text.length,0)<=12000);
+    assert.equal(tailSources.at(-1).floor,30);
+});
+
+test('confirmed story links are branch-specific, idempotent, persist on edits and tombstones, and preserve manual records',()=>{
+    const chat=sourceRows(),trail=lineage(chat),sources=lifeStorySources(chat,trail,phoneSettings());
+    const suggestions=parseLifeSuggestions(lifeModel([wishSuggestion,orderSuggestion]),sources).items;
+    const manual=addWish(null,'manual','手动心愿');
+    const {life,added}=importLifeSuggestions(manual,suggestions,{trail,stamp:123,rpTime:'2026年12月9日'});
+    assert.equal(added,2);assert.equal(lifeItems(life,'wishlist',trail).length,2);
+    assert.equal(importLifeSuggestions(life,suggestions,{trail,stamp:234,rpTime:''}).added,0);
+    assert.equal(knownSuggestion(life,{...suggestions[0],id:'different',link:{...suggestions[0].link,title:'另外的标题'}}),true);
+    const branch=lineage([{...chat[0],mes:'<content>不同剧情。</content>'},...chat.slice(1)]);
+    assert.deepEqual(lifeItems(life,'wishlist',branch).map(row=>row.id),['manual']);
+    assert.throws(()=>importLifeSuggestions(manual,suggestions,{trail:branch,stamp:123}),/分支/);
+    const id=suggestions[0].id;
+    assert.throws(()=>mutateLife(life,{kind:'wishlist',operation:'delete',id},{...options('x'),trail:branch}),/移除/);
+    const edited=mutateLife(life,{kind:'wishlist',operation:'edit',id,item:{title:'约会',note:'改',targetDate:'2027-01-05'}},{...options('x'),trail});
+    assert.deepEqual(edited.wishlist[id].link,suggestions[0].link);
+    const deleted=mutateLife(edited,{kind:'wishlist',operation:'delete',id},{...options('x'),trail});
+    assert.equal(knownSuggestion(deleted,suggestions[0]),true);
+    assert.equal(mergeLife(life,deleted,true).wishlist[id].deleted,true);
+    assert.ok(mergeLife(life,deleted,true).wishlist[id].link);
+    assert.equal(importLifeSuggestions(deleted,suggestions,{trail,stamp:234}).added,0);
+    assert.deepEqual(cleanLife(portablePrefs({life:edited}).life),edited);
+});
+
+test('linked countdown updates from the current wish and never exposes the title in another chat or divergent branch',()=>{
+    const chat=sourceRows(),trail=lineage(chat);
+    const [suggestion]=parseLifeSuggestions(lifeModel([wishSuggestion]),lifeStorySources(chat,trail,phoneSettings())).items;
+    const {life}=importLifeSuggestions(null,[suggestion],{trail,stamp:123});
+    const scope='test:chat1',ref=wishRef(scope,suggestion.id);
+    const widget=phoneSettings({homeWidgets:[{id:'w',type:'countdown',title:'不能泄露的标题',targetDate:'2027-01-03',wishRef:ref}]}).homeWidgets[0];
+    assert.equal(widget.title,'');assert.equal(widget.targetDate,'');assert.deepEqual(widget.wishRef,ref);
+    const state={scope,trail,life,rpTime:'2027年1月1日'};
+    assert.equal(wishCountdown(widget,state).main,'还剩 2 天');assert.equal(wishCountdown(widget,state).title,'看电影');
+    assert.equal(wishCountdown(widget,{...state,scope:'test:chat2'}).title,'共同清单');
+    assert.equal(wishCountdown(widget,{...state,trail:lineage([{mes:'另一个分支'}])}).main,'暂不可用');
+    const updated=mutateLife(life,{kind:'wishlist',operation:'edit',id:suggestion.id,item:{title:'新的约定',targetDate:'2027-01-06'}},{...options('x'),trail});
+    assert.equal(wishCountdown(widget,{...state,life:updated}).main,'还剩 5 天');
+    const done=mutateLife(updated,{kind:'wishlist',operation:'toggle',id:suggestion.id,done:true},{...options('x'),trail});
+    assert.equal(wishCountdown(widget,{...state,life:done}).main,'已完成');
+    const deleted=mutateLife(done,{kind:'wishlist',operation:'delete',id:suggestion.id},{...options('x'),trail});
+    assert.equal(wishCountdown(widget,{...state,life:deleted}).main,'暂不可用');
+});
+
+test('life app views render distinct layouts and expose opt-in preview, selective import and linked widget actions',async()=>{
+    const { LIFE_VIEWS,weatherKind }=require('../src/life-apps.cjs');
+    const chat=sourceRows(),trail=lineage(chat),sources=lifeStorySources(chat,trail,phoneSettings());
+    const result=parseLifeSuggestions(lifeModel([wishSuggestion,orderSuggestion]),sources);
+    const state={scope:'mock-scope',trail,life:importLifeSuggestions(null,result.items,{trail,stamp:1}).life,rpTime:'2027年1月1日',weather:{location:'书店',condition:'小雨',temp:'18°C',source:'场景栏'},wallet:{entries:[],income:0,expense:0,net:0,pendingCount:0,unknownCount:0}};
+    const calls=[];
+    const p={
+        state,settings:phoneSettings(),feedTabs:new Map(),content:{scrollTop:0},
+        el(tag,cls,...children){return {tag,cls:cls||'',children:children.filter(x=>x!=null),attrs:{},append(...nodes){this.children.push(...nodes.filter(x=>x!=null));},setAttribute(k,v){this.attrs[k]=v;},get textContent(){return this._text??this.children.map(child=>typeof child==='object'?child.textContent??'':String(child)).join('');},set textContent(text){this._text=text;}};},
+        button(label,click,cls,name){const node=this.el('button',cls,label);node.click=click;node.attrs['aria-label']=name;return node;},
+        icon(name){return this.el('svg','icon-'+name);},
+        iconButton(icon,label,cb){return this.button('',cb,'icon-button',label);},
+        input(type,value){const node=this.el('input','');node.type=type;node.value=value;node.checked=type==='checkbox'?!!value:false;return node;},
+        select(choices,value){const node=this.el('select','');node.value=value;return node;},
+        heading(title,caption,controls){return this.el('header','',title,controls);},
+        small(value){return this.el('small','small',value);},
+        dialog(title,body){this.pop=this.el('dialog','',title,body);},
+        closeDialog(){this.pop=null;},render(){},navigate(){},
+        async action(name,data){calls.push({name,data});return name==='lifeSuggest'?{...result,id:'preview'}:true;}
+    };
+    const find=(root,predicate)=>{
+        if (!root||typeof root!=='object')return null;
+        if (predicate(root))return root;
+        for (const child of root.children||[]){const found=find(child,predicate);if(found)return found;}
+        return null;
+    };
+    const named=(root,name)=>find(root,node=>node.attrs?.['aria-label']===name||node.tag==='button'&&node.textContent===name);
+    for(const [key,cls] of [['wallet','life-wallet-hero'],['wishlist','life-wish-hero'],['orders','life-receipt'],['weather','weather-hero']]){
+        const view=LIFE_VIEWS[key](p,state);
+        assert.ok(find(view,node=>node.cls?.split(' ').includes(cls)),key);
+    }
+    assert.equal(weatherKind('暴雨'),'rain');assert.equal(weatherKind('雷阵雨'),'storm');assert.equal(weatherKind('未知'),'unknown');
+    const view=LIFE_VIEWS.wishlist(p,state);
+    await named(view,'添加倒计时').click();
+    assert.deepEqual(calls.at(-1),{name:'lifeWidget',data:{scope:state.scope,tail:trail.tail,id:result.items[0].id}});
+    named(view,'从近期剧情提取生活记录').click();
+    assert.equal(calls.filter(x=>x.name==='lifeSuggest').length,0);
+    const select=find(p.pop,node=>node.tag==='select');select.value='all';
+    await named(p.pop,'读取近期剧情（AI）').click();
+    const submit=named(p.pop,'保存所选记录');
+    assert.equal(submit.disabled,true);
+    const option=named(p.pop,'选择 看电影');option.checked=true;option.onchange();
+    assert.equal(submit.disabled,false);
+    await submit.click();
+    assert.deepEqual(calls.at(-1),{name:'lifeImport',data:{scope:state.scope,tail:trail.tail,preview:'preview',ids:[result.items[0].id]}});
+    assert.equal(p.pop,null);
+});

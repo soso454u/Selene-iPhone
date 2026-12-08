@@ -1747,3 +1747,135 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .life-wallet-amount { display: grid; flex: none; gap: 3px; max-width: 42%; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 .life-wallet-amount strong { overflow-wrap: anywhere; }
 .life-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Life pages: different information hierarchies, one Selene visual language.
+   All artwork is lightweight inline SVG; do not override custom page backgrounds. */
+.life-screen { --life-tone: var(--accent); --life-tint: var(--surface); gap: 11px; }
+.phone[data-skin=default] .life-wallet { --life-tone:#26725b; }
+.phone[data-skin=default] .life-wishlist { --life-tone:#a65778; }
+.phone[data-skin=default] .life-orders { --life-tone:#9a642e; }
+.phone[data-skin=default] .life-weather { --life-tone:#406f9d; }
+.phone[data-skin=default][data-theme=dark] :is(.life-wallet,.life-wishlist,.life-orders,.life-weather),
+.phone[data-skin=default].custom-surface :is(.life-wallet,.life-wishlist,.life-orders,.life-weather) { --life-tone:var(--accent); }
+@media (prefers-color-scheme:dark) {
+    .phone[data-skin=default][data-theme=auto] :is(.life-wallet,.life-wishlist,.life-orders,.life-weather) { --life-tone:var(--accent); }
+}
+@supports (background:color-mix(in srgb, red 10%, white)) {
+    .life-screen { --life-tint:color-mix(in srgb,var(--life-tone) 9%,var(--card)); }
+}
+.life-screen .life-hero { padding:17px 16px; gap:10px; background:linear-gradient(145deg,var(--life-tint),var(--card)); }
+.life-hero-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.life-hero-mark,.life-link-icon,.life-receipt-icon,.life-empty-icon { display:grid; place-items:center; flex:none; color:var(--life-tone,var(--accent)); background:var(--life-tint,var(--surface)); border:1px solid var(--line); border-radius:var(--skin-icon-radius,12px); }
+.life-hero-mark { width:36px; height:36px; }
+.life-hero-mark svg { width:20px; height:20px; }
+.life-hero-top .life-kicker { letter-spacing:.07em; font-weight:650; color:var(--life-tone); }
+.life-group-title { display:flex; justify-content:space-between; align-items:baseline; gap:8px; min-width:0; padding:2px 2px 0; }
+.life-group-title strong { font-size:15px; font-weight:700; }
+.life-group-title small { font-size:11px; color:var(--muted); text-align:right; }
+.life-link-entry { display:flex; align-items:center; gap:10px; width:100%; padding:11px 12px; text-align:left; border:1px solid var(--line); border-radius:var(--skin-radius,16px); background:var(--card); color:var(--ink); }
+.life-link-entry > svg { width:15px; height:15px; color:var(--muted); margin-left:auto; }
+.life-link-icon { width:35px; height:35px; }
+.life-link-icon svg { width:19px; height:19px; }
+.life-link-copy { display:grid; flex:1; min-width:0; gap:2px; }
+.life-link-copy strong { font-size:13px; }
+.life-link-copy small { font-size:11px; color:var(--muted); }
+.life-card { background:var(--card); border:1px solid var(--line); border-radius:var(--skin-radius,16px); padding:13px; display:grid; gap:10px; min-width:0; }
+.life-empty { display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px; padding:24px 12px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:var(--skin-radius,16px); min-width:0; }
+.life-list .life-empty { border:0; border-radius:0; }
+.life-empty-icon { width:44px; height:44px; }
+.life-empty-icon svg { width:23px; height:23px; }
+.life-empty > strong { font-size:14px; }
+.life-empty > .small { font-size:12px; max-width:240px; text-wrap:balance; }
+/* Wallet: compact digital ledger, clear income / expense / pending sections. */
+.life-wallet-hero .life-hero-value { font-size:33px; line-height:1.16; color:var(--ink); }
+.life-wallet-hero .life-wallet-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px solid var(--line); padding-top:11px; gap:10px; }
+.life-wallet-stats > div,.life-wallet-summary > div { display:grid; gap:3px; min-width:0; }
+.life-wallet-stats > div + div,.life-wallet-summary > div + div { padding-left:10px; border-left:1px solid var(--line); }
+.life-wallet-stats small,.life-wallet-summary small { font-size:11px; color:var(--muted); }
+.life-wallet-stats strong { font-size:17px; overflow-wrap:anywhere; }
+.life-wallet-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:1px solid var(--line); border-radius:var(--skin-radius,15px); background:var(--card); padding:11px; }
+.life-wallet-summary strong { font-size:19px; font-variant-numeric:tabular-nums; }
+.life-wallet .life-money-icon { color:var(--life-tone); background:var(--life-tint); }
+.life-wallet .life-wallet-amount.incoming strong { color:var(--life-tone); }
+.life-wallet .life-wallet-amount.outgoing strong { color:var(--ink); }
+.life-wallet .life-money-returned .life-wallet-amount strong,.life-wallet .life-money-unknown .life-wallet-amount strong { color:var(--muted); }
+/* Wishlist: notebook cards, clear completed state, linked civil-date reminders. */
+.life-wish-progress-text { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.life-wish-progress-text > span { font-size:12px; color:var(--muted); }
+.life-wishlist .life-progress::-webkit-progress-value { background:var(--life-tone); }
+.life-wishlist .life-progress::-moz-progress-bar { background:var(--life-tone); }
+.life-wish-card { display:grid; gap:9px; padding:10px 12px; min-width:0; background:var(--card); border:1px solid var(--line); border-inline-start:3px solid var(--life-tone); border-radius:var(--skin-radius,14px); }
+.life-wish-card.is-done { border-inline-start-color:var(--line); }
+.life-wish-row { display:flex; min-width:0; }
+.life-wish-card .life-wish-row > input { accent-color:var(--life-tone); }
+.life-wish-card.is-done .life-item-title { text-decoration:line-through; color:var(--muted); }
+.life-wish-card .life-wish-row .icon-button { width:31px; height:31px; min-width:31px; padding:5px; }
+.life-date-row { display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px; padding:8px; background:var(--life-tint); border-radius:var(--skin-control-radius,9px); font-size:11px; }
+.life-date-row > span { display:flex; align-items:center; gap:4px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.life-date-row svg { width:13px; height:13px; }
+.life-date-row > strong { color:var(--life-tone); font-size:11px; }
+.life-widget-button { margin-left:auto; padding:4px 7px; border:1px solid var(--line); border-radius:var(--skin-control-radius,8px); font-size:10px; background:var(--card); color:var(--life-tone); }
+.life-origin { color:var(--muted); font-size:10px; }
+.life-evidence { flex:1; min-width:0; font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
+.life-evidence summary { cursor:pointer; display:flex; align-items:center; gap:4px; width:fit-content; color:var(--life-tone,var(--accent)); padding:3px 0; list-style:none; }
+.life-evidence summary::-webkit-details-marker { display:none; }
+.life-evidence summary svg { width:13px; height:13px; }
+.life-evidence blockquote,.life-candidate-evidence blockquote { margin:6px 0 0; padding:7px 9px; border-inline-start:2px solid var(--line); border-radius:0 6px 6px 0; background:var(--surface); color:var(--muted); font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.life-evidence[open] summary { font-weight:650; }
+/* Orders: a ticket folder, visible category and confirmed stage. */
+.life-order-categories { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.life-order-categories button { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; min-height:75px; padding:9px 3px; background:var(--card); color:var(--muted); border:1px solid var(--line); border-radius:var(--skin-control-radius,11px); }
+.life-order-categories button svg { width:20px; height:20px; color:var(--life-tone); }
+.life-order-categories button > span { font-size:12px; }
+.life-order-categories button > small { font-size:10px; }
+.life-order-categories button.selected { background:var(--life-tint); border-color:var(--life-tone); color:var(--ink); font-weight:650; }
+.life-receipt { display:grid; gap:10px; min-width:0; background:var(--card); border:1px solid var(--line); border-radius:var(--skin-radius,16px); padding:13px; }
+.life-receipt-head { display:flex; align-items:flex-start; gap:9px; min-width:0; }
+.life-receipt-icon { width:36px; height:36px; }
+.life-receipt-icon svg { width:20px; height:20px; }
+.life-receipt-title { display:grid; gap:3px; flex:1; min-width:0; }
+.life-receipt-title > small { font-size:10px; color:var(--life-tone); }
+.life-receipt .life-pill { flex:none; white-space:nowrap; color:var(--life-tone); background:var(--life-tint); }
+.life-receipt .life-pill.cancelled { color:var(--muted); background:var(--surface); }
+.life-receipt-total { display:flex; align-items:flex-end; justify-content:space-between; gap:10px; border-top:1px dashed var(--line); padding-top:10px; }
+.life-receipt-total > div { display:grid; gap:2px; min-width:0; }
+.life-receipt-total strong { font-size:19px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.life-receipt-total > small { text-align:right; max-width:48%; overflow-wrap:anywhere; }
+.life-receipt-footer { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.life-order-progress { display:flex; gap:3px; width:100%; }
+.life-order-step { display:grid; align-content:start; gap:4px; flex:1; text-align:center; min-width:0; color:var(--muted); }
+.life-order-step > i { height:4px; border-radius:3px; background:var(--surface); }
+.life-order-step > small { font-size:10px; overflow-wrap:anywhere; }
+.life-order-step.reached > i { background:var(--life-tone); opacity:.5; }
+.life-order-step.current > i { opacity:1; }
+.life-order-step.current > small { color:var(--life-tone); font-weight:650; }
+/* Weather: scene-specific iconography without forecasts, animation or network. */
+.weather-hero .life-order-kind { color:var(--life-tone); }
+.weather-hero .life-pill { max-width:40%; text-align:right; flex:none; }
+.life-weather-main { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:108px; }
+.life-weather-value { flex:1; min-width:0; flex-direction:column; align-items:flex-start; gap:4px; }
+.weather-hero .life-hero-value { font-size:clamp(28px,10vw,43px); line-height:1.12; }
+.life-weather-value > span { color:var(--life-tone); font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+.life-weather-visual { display:grid; place-items:center; width:90px; height:90px; flex:none; border-radius:50%; color:var(--life-tone); background:var(--life-tint); border:1px solid var(--line); }
+.life-weather-visual svg { width:58px; height:58px; stroke-width:1.15; }
+.life-weather-info { gap:11px; }
+.life-info-row { display:flex; align-items:center; gap:9px; border-bottom:1px solid var(--line); padding:0 0 10px; font-size:12px; }
+.life-info-row svg { width:17px; height:17px; color:var(--life-tone); }
+.life-info-row > span { color:var(--muted); flex:none; }
+.life-info-row strong { margin-left:auto; min-width:0; text-align:right; overflow-wrap:anywhere; }
+.life-extract-form .life-preview-list { display:grid; gap:10px; min-width:0; }
+.life-candidate { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:var(--skin-radius,12px); background:var(--card); }
+.life-candidate-head { display:flex; align-items:center; gap:9px; }
+.life-candidate-head input { flex:none; width:20px; height:20px; accent-color:var(--accent); }
+.life-candidate-head > span { display:grid; gap:2px; min-width:0; }
+.life-candidate-evidence > small { font-size:10px; color:var(--muted); }
+.countdown-widget .custom-widget-body { background:linear-gradient(150deg,var(--surface),var(--card)); gap:4px; }
+.countdown-widget .custom-countdown-title { font-weight:650; color:inherit; }
+.countdown-widget .custom-widget-countdown-sub { opacity:.78; }
+.phone[data-skin=default].wall .countdown-widget .custom-widget-body { background:linear-gradient(140deg,#fffdfb,#eaf1fa); color:#26354a; }
+@media (max-width:340px) {
+    .life-weather-visual { width:70px; height:70px; }
+    .life-weather-visual svg { width:45px; height:45px; }
+    .life-wallet-hero .life-hero-value { font-size:28px; }
+    .life-receipt { padding:10px; }
+}

@@ -12,7 +12,7 @@ const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { WALLPAPERS, wallpaperImage, cleanWallpaperLibrary } = require('./wallpapers.cjs');
 
 const { normalizeSkin } = require('./skins.cjs');
-const { LIFE_APPS } = require('./life-data.cjs');
+const { LIFE_APPS, cleanWishRef } = require('./life-data.cjs');
 const { normalizeDate } = require('./countdown.cjs');
 
 const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone', ...LIFE_APPS], ['messages', 'contacts', 'moments', 'settings']];
@@ -60,8 +60,8 @@ function phoneSettings(input) {
         if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut', 'countdown'].includes(item.type)) return false;
         widgetIds.add(item.id); return true;
     }).slice(0, 8).map(item => ({
-        id: item.id.slice(0, 80), type: item.type, title: clip(item.title, 40), text: clip(item.text, 500),
-        ...(item.type === 'countdown' ? { targetDate: normalizeDate(item.targetDate), dateMode: item.dateMode === 'device' ? 'device' : 'story' } : {}),
+        id: item.id.slice(0, 80), type: item.type, title: item.type==='countdown' && cleanWishRef(item.wishRef) ? '' : clip(item.title, 40), text: item.type==='countdown' && cleanWishRef(item.wishRef) ? '' : clip(item.text, 500),
+        ...(item.type === 'countdown' ? (cleanWishRef(item.wishRef) ? { targetDate:'', dateMode:'story', wishRef:cleanWishRef(item.wishRef) } : { targetDate:normalizeDate(item.targetDate), dateMode:item.dateMode==='device'?'device':'story' }) : {}),
         image: stickerSource(item.image) || '', app: homeApps.has(item.app) ? item.app : 'messages',
         page: Number.isInteger(item.page) && item.page >= 0 && item.page < 25 ? item.page : 0, size: item.size === 'small' ? 'small' : 'wide',
     }));

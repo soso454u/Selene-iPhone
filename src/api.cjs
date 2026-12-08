@@ -306,4 +306,4 @@ function filterPlayerComments(comments, playerNames = []) {
     return comments.filter(comment => !aliases.has(normalize(comment.id)) && !aliases.has(normalize(comment.nickname)));
 }
 
-module.exports = { Transport, connection, parseReply, modelList, streamReply, filterPlayerComments };
+module.exports = { Transport, connection, parseReply, replyJson, modelList, streamReply, filterPlayerComments };
