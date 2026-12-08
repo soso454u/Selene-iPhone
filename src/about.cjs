@@ -1,6 +1,11 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.36', date: '2026-12-08', changes: [
+        '重新统一曜石、手账、果冻和掌机主题的状态栏、桌面图标、底栏、锁屏、卡片、设置及聊天输入区，移除拼接感较强的厚外框和装饰性按键；默认外观不变。',
+        '掌机使用简洁的 LCD 风格与可操作的返回、主屏幕键；保留原桌面分页及全部自定义图标、壁纸、小组件与应用布局。',
+        '主题适配浅色、深色和音乐灵动岛；自定义壁纸加载期间使用主题底色，优化可读性；同步更新安装入口与版本日志。',
+    ] },
     { version: '0.1.35', date: '2026-12-08', changes: [
         '新增曜石拟物、手账拍立得、千禧果冻、复古掌机四套可选手机皮肤；默认外观保持原样。',
         '皮肤兼容浅色、深色和跟随系统模式，保留自定义壁纸及页面背景；曜石双列、掌机单列桌面使用统一分页规则。',

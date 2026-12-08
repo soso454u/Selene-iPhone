@@ -208,6 +208,9 @@ class Phone {
     }
 
     appIcon(name) { const node = this.icon(name); if (APP_ART[name]) node.innerHTML = APP_ART[name]; return node; }
+    // The launcher and its icon editor share line artwork in optional themes.
+    // Platform-specific branding elsewhere still uses appIcon().
+    homeAppIcon(name) { return normalizeSkin(this.settings.skin) === 'default' ? this.appIcon(name) : this.icon(name); }
 
     avatar(person, size = '') {
         person = { ...person, avatar: this.settings.characterAvatars?.[person?.id] || this.settings.characterAvatars?.[person?.name] || person?.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean) || person?.avatar };
@@ -307,11 +310,8 @@ class Phone {
             this.panel.style.setProperty('--home-small-span', String(geometry.small));
             if (skin === 'handheld') {
                 this.handheldControls = this.el('div', 'handheld-controls',
-                    this.el('span', 'handheld-dpad', this.el('i'), this.el('i')),
-                    this.el('span', 'handheld-speaker', this.el('i'), this.el('i'), this.el('i'), this.el('i')),
-                    this.el('span', 'handheld-ab',
-                        this.button('B', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home'), 'handheld-btn', '返回'),
-                        this.button('A', () => this.view === 'characterPhone' && this.characterPhone.app !== 'home' ? this.characterPhone.home() : this.navigate('home'), 'handheld-btn', '主屏幕')));
+                    this.button('返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home'), 'handheld-btn', '返回'),
+                    this.button('主屏幕', () => this.view === 'characterPhone' && this.characterPhone.app !== 'home' ? this.characterPhone.home() : this.navigate('home'), 'handheld-btn', '主屏幕'));
                 this.panel.append(this.handheldControls);
             } else {
                 this.handheldControls?.remove();
@@ -320,7 +320,6 @@ class Phone {
         }
         this.panel.dataset.wallpaper = settings.wallpaper;
         const source = wallpaperSource(settings);
-        this.panel.dataset.skinWallpaper = source || settings.wallpaper !== 'dusk' ? 'custom' : 'skin';
         if (this.wallpaperSourceKey !== source) {
             this.wallpaperSourceKey = source; this.wallpaperResolved = '';
             this.wallpaperStatus(source ? '正在检查壁纸图片…' : '使用内置壁纸');
@@ -341,6 +340,8 @@ class Phone {
 
     paintWallpaper() {
         const image = this.wallpaperResolved || '';
+        // Keep the theme's readable fallback while a custom image is loading or unavailable.
+        this.panel.dataset.skinWallpaper = image || ['ocean', 'peach'].includes(this.settings.wallpaper) ? 'custom' : 'skin';
         const shade = Math.min(85, Math.max(0, Number(this.settings.wallpaperShade) || 0)) / 100;
         const css = image ? `linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(image)}),var(--wall)` : 'var(--wall)';
         if (this.panel.style.getPropertyValue('--custom-wall') !== css) this.panel.style.setProperty('--custom-wall', css);
@@ -630,7 +631,7 @@ class Phone {
             location.replaceChildren(...locations().map(([value, label]) => { const option = this.el('option', '', label); option.value = value; return option; }));
             location.value = String(groups.findIndex(keys => keys.includes(app.value)));
             updatePositions(groups[Number(location.value)].indexOf(app.value));
-            preview.replaceChildren(this.appIcon(app.value));
+            preview.replaceChildren(this.homeAppIcon(app.value));
             if (saved) { const img = this.el('img'); img.src = saved; img.alt = '当前图标'; preview.replaceChildren(img); }
         };
         app.onchange = () => { image.value = ''; url.value = ''; update(); };
@@ -795,7 +796,7 @@ class Phone {
         if (item.type === 'photo') { const image = this.el('img'); image.src = item.image; image.alt = item.title || '照片'; body.append(image); }
         else if (item.type === 'clock') body.append(this.el('small', '', item.title || '时钟'), this.el('strong', 'custom-widget-clock', this.clock.textContent));
         else if (item.type === 'note') body.append(this.el('strong', '', item.title || '便签'), this.el('p', '', item.text || '点此编辑便签'));
-        else body.append(this.appIcon(item.app), this.el('strong', '', item.title || APPS[item.app]?.[0] || '快捷入口'));
+        else body.append(this.homeAppIcon(item.app), this.el('strong', '', item.title || APPS[item.app]?.[0] || '快捷入口'));
         node.append(body, this.button('···', () => this.widgetEditor(item), 'widget-edit', '编辑小组件'));
         return node;
     }
@@ -916,7 +917,7 @@ class Phone {
             app.title = `${name} · 长按排列 · 右键更换图标`;
             if (this.settings.homeIconSize !== 56) app.style.setProperty('--home-icon-size', `${this.settings.homeIconSize}px`);
             const customIcon = this.settings.homeIcons[key];
-            let artwork = this.appIcon(key);
+            let artwork = this.homeAppIcon(key);
             if (customIcon) { artwork = this.el('img', 'custom-app-icon'); artwork.src = customIcon; artwork.alt = ''; }
             app.append(this.el('span', `app-icon ${color} app-${key}`, artwork, badge));
             if (!inDock) app.append(this.el('span', 'app-label', name));
@@ -3203,7 +3204,7 @@ class Phone {
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
             this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, this.small('适用于头像、表情、壁纸、聊天背景和相册。上传时优先以高画质适量压缩并按用途缩小尺寸；小图保留原文件，动图保留动画。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
                 field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息仅用于此界面，不进入剧情。'),
-                this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('skin', '手机皮肤', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
+                this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('skin', '手机主题', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])), this.small('统一桌面图标、锁屏、状态栏和应用通用界面。自定义图标、壁纸及各应用内容保留原样。'), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
                 this.backgroundPages(state),
                 field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'),
                 this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
