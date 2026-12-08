@@ -2,6 +2,7 @@ const { before, active, clip, digest, dialogue, handoffs, lineage, makeEvent, pa
 const { cacheMemoryBlocks } = require('./story-sources.cjs');
 const { stickerUrl, xSideStory } = require('./media.cjs');
 const { collapseEventConflicts } = require('./event-merge.cjs');
+const { serializeLifeNotes, LIFE_NOTE_PREFIX } = require('./life-data.cjs');
 const { conversationDeleted } = require('./conversations.cjs');
 
 const echoText = value => String(value || '').replace(/\r\n/g, '\n').trim();
@@ -62,7 +63,7 @@ async function handedOffMessages({ ledger, scope, chat, trail, floor, settings }
     if (prior < 0 || !chat[prior].is_user) return [];
     const entries = handoffs(chat[prior].mes).flatMap(block => block.events);
     const originals = await Promise.all(entries.map(async item => {
-        if (typeof item?.id !== 'string' || trail.byEvent.get(item.id)?.floor !== prior) return null;
+        if (typeof item?.id !== 'string' || item.id.startsWith(LIFE_NOTE_PREFIX) || trail.byEvent.get(item.id)?.floor !== prior) return null;
         const event = await ledger.get(scope, item.id);
         return event?.origin === 'phone' && event.kind === 'message' && active(event, trail) && storyPictureText(event.text, event.payload?.components) === item.原话 ? { event, key: messageEchoKey(event, settings) } : null;
     }));
@@ -85,7 +86,7 @@ async function blockedPostSync(ledger, scope, trail) {
     blocked.prefs = prefs;
     return blocked;
 }
-const allowedSync = (row, blocked) => !row.echoOf && !conversationDeleted(row, blocked.prefs) && row.kind !== 'phoneSnapshot' && !xSideStory(row) && row.sync !== false && (row.kind === 'post' ? !blocked.has(row.id) && !blocked.has(row.reference) : !blocked.has(row.target));
+const allowedSync = (row, blocked) => row.thread !== 'treehole' && !row.echoOf && !conversationDeleted(row, blocked.prefs) && row.kind !== 'phoneSnapshot' && !xSideStory(row) && row.sync !== false && (row.kind === 'post' ? !blocked.has(row.id) && !blocked.has(row.reference) : !blocked.has(row.target));
 
 async function pendingSyncEvents(ledger, scope, trail, limit = 35, onlyReveals = false) {
     const blocked = await blockedPostSync(ledger, scope, trail);
@@ -253,6 +254,7 @@ class Sync {
         const trail = lineage(chat);
         const automatic = settings.sync === 'auto' || settings.sync === 'manual' && this.armed.has(scope);
         let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic);
+        const life = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? (await this.ledger.readMeta(`${scope}:prefs`))?.life : null;
         const current = this.getState();
         if (this.closed || this.round !== round || round.signal?.aborted || current?.scope !== scope || current.chat !== chat || chat[floor] !== row || row.mes !== original || lineage(chat).tail !== trail.tail) return;
         const stillAutomatic = current.settings.sync === 'auto' || current.settings.sync === 'manual' && this.armed.has(scope);
@@ -262,15 +264,14 @@ class Sync {
         const reveals = pending.filter(row => row.kind === 'phoneReveal');
         const extra = reveals.length ? serializeHandoff(reveals, Infinity).block.length : 0;
         const handoff = serializeHandoff(pending, current.settings.syncChars + extra);
-        if (!handoff.block) {
-            if (pending.length) this.onError(new Error('最早的待同步事件超过交接预算；请调高设置中的交接字数。'));
-            return;
-        }
-        const combined = `${original}\n\n${handoff.block}`;
+        const short = current.settings.lifeSync!==false && ['auto','manual'].includes(current.settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail)) : {block:''};
+        if (!handoff.block && pending.length) this.onError(new Error('最早的待同步事件超过交接预算；请调高设置中的交接字数。'));
+        if (!handoff.block && !short.block) return;
+        const combined = [original,handoff.block,short.block].filter(Boolean).join('\n\n');
         row.mes = combined;
         try { await context.saveChat(); }
         catch (error) { if (row.mes === combined) row.mes = original; throw error; }
-        this.armed.delete(scope);
+        if(handoff.block) this.armed.delete(scope);
         this.onChange();
     }
 
@@ -314,7 +315,7 @@ class Sync {
         else this.snapshot = null;
         this.loreSnapshot = round.lore?.length ? { scope: state.scope, anchor, entries: round.lore } : null;
         if (!round.observed?.length) return true;
-        const events = await Promise.all(round.observed.map(async ([id, source]) => {
+        const events = await Promise.all(round.observed.filter(([id])=>!id.startsWith(LIFE_NOTE_PREFIX)).map(async ([id, source]) => {
             const event = await this.ledger.get(state.scope, id);
             return event && active(event, trail) && trail.byEvent.get(id)?.raw === source.raw ? { ...event, participation: { batch: source.batch, source: source.prefix, content: digest(source.raw), reply: before(trail, floor + 1) } } : null;
         }));

@@ -136,7 +136,7 @@ test('new apps migrate onto the second saved desktop page with no changes to exi
     const legacy=[['album','music','redbook','douyin','weibo','x','forum','notifications'],['imagegen','debug','characterPhone'],['messages','contacts','moments','settings']];
     const home=phoneSettings({homeLayout:legacy,homeWidgets:[{id:'count',type:'countdown',targetDate:'2026-12-09',dateMode:'device',page:0,size:'small'}]});
     assert.deepEqual(home.homeLayout[0],legacy[0]); assert.deepEqual(home.homeLayout[2],legacy[2]);
-    assert.deepEqual(home.homeLayout[1],[...legacy[1],'wallet','wishlist','orders','weather']);
+    assert.deepEqual(home.homeLayout[1],[...legacy[1],'wallet','wishlist','orders','weather','treehole','phoneCalls']);
     assert.equal(home.homeWidgets[0].dateMode,'device');
     const board=homeBoard(home);
     assert.ok(board.pages.flat().includes('widget:count'));
@@ -262,4 +262,80 @@ test('life app views render distinct layouts and expose opt-in preview, selectiv
     await submit.click();
     assert.deepEqual(calls.at(-1),{name:'lifeImport',data:{scope:state.scope,tail:trail.tail,preview:'preview',ids:[result.items[0].id]}});
     assert.equal(p.pop,null);
+});
+
+const { lifeNoteText, pendingLifeNotes, queueLifeNote, serializeLifeNotes, anonymousIdentity }=require('../src/life-data.cjs');
+const { handoffs, stripHandoff, makeEvent }=require('../src/domain.cjs');
+const { Sync, pendingSyncEvents }=require('../src/sync.cjs');
+test('private and anonymous diaries survive backup; identity is independent and persistent',()=>{
+    const trail=lineage([]),opts={...options('d'),trail};
+    let life=mutateLife(null,{kind:'diary',operation:'add',item:{title:'晚安',body:'秘密日记',mode:'private',mood:'想念'}},opts);
+    assert.equal(life.identity,null);
+    life=mutateLife(life,{kind:'diary',operation:'add',item:{title:'心事',body:'匿名内容',mode:'anonymous',mood:'开心'}},{...opts,id:'anonpost'});
+    assert.match(life.identity.name,/^匿名·[A-Z0-9]{6}$/);
+    assert.equal(anonymousIdentity('a').id,anonymousIdentity('a').id);
+    assert.notEqual(anonymousIdentity('a').id,anonymousIdentity('b').id);
+    assert.deepEqual(portablePrefs({life}).life,life);
+    assert.deepEqual(mergeLife(null,life).identity,life.identity);
+    assert.equal(lifeItems(life,'diary',trail).length,2);
+    assert.equal(pendingLifeNotes(life,trail).length,0);
+});
+test('life notes are explicit, branch-safe, bounded, editable and cancelable',()=>{
+    const chat=[{name:'甲',mes:'一段故事'}],trail=lineage(chat);
+    let life=null;
+    const add=(id,title,body)=>mutateLife(life,{kind:'diary',operation:'add',item:{title,body,mode:'private'}},{...options(id,before(trail)),trail});
+    for(let i=0;i<5;i++){
+        const id='d'+i;life=add(id,'标题'+i,'秘密'.repeat(200)+'</phone_events>');
+        const summary=lifeNoteText(life,'diary',id,trail);
+        assert.ok(summary.length<=100);assert.doesNotMatch(summary,/<|>/);
+        life=queueLifeNote(life,{operation:'add',kind:'diary',id,summary},{id:'life-summary:'+i,anchor:before(trail),trail,audience:['玩家','甲'],now:i});
+    }
+    const sent=serializeLifeNotes(life,trail,'batch');
+    assert.ok(sent.block.length<=600&&sent.ids.length>0&&sent.ids.length<=3);
+    assert.equal(handoffs(sent.block)[0].events.length,sent.ids.length);
+    assert.equal(stripHandoff(sent.block),'');
+    assert.doesNotMatch(sent.block,/秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密秘密/);
+    chat.push({name:'玩家',is_user:true,mes:'继续\n\n'+sent.block});
+    assert.equal(pendingLifeNotes(life,lineage(chat)).length,5-sent.ids.length);
+    const branch=lineage([{name:'甲',mes:'其他剧情'}]);
+    assert.equal(pendingLifeNotes(life,branch).length,0);
+    const original=lineage(chat.slice(0,1));
+    const deleted=mutateLife(life,{kind:'diary',operation:'delete',id:'d0'},{...options('x'),trail:original});
+    assert.equal(pendingLifeNotes(deleted,original).length,4);
+    const cleared=queueLifeNote(deleted,{operation:'clear'},{trail:original});
+    assert.equal(pendingLifeNotes(mergeLife(life,cleared),original).length,0); // source and pending tombstones both survive merge
+    assert.equal(pendingLifeNotes(cleared,original).length,0);
+});
+test('explicit life handoff sends once in manual mode; pause and off hold it, anonymous interactions never sync',async()=>{
+    const chat=[{name:'甲',mes:'前情'}],trail=lineage(chat);
+    let life=addWish(null,'a','一起看海');
+    life=queueLifeNote(life,{operation:'add',kind:'wishlist',id:'a',summary:lifeNoteText(life,'wishlist','a',trail)},{id:'life-summary:1',anchor:before(trail),trail,audience:['玩家'],now:1});
+    const anon=makeEvent('s',trail,{kind:'comment',speakerId:'anon:testing',participants:['anon:testing'],audience:[PLAYER],thread:'treehole',text:'匿名评论'},[],{sync:true});
+    const ledger={
+        readMeta:async()=>({life}),
+        query:async(_,o)=>({rows:[anon].filter(o.accept||(()=>true))}),
+        get:async()=>anon,
+        write:async()=>{},
+    };
+    const state={scope:'s',chat,context:{saveChat:async()=>{}},settings:{sync:'pause',lifeSync:true,syncChars:5200}};
+    const sync=new Sync({ledger,getState:()=>state,onError:assert.fail,onChange(){}});
+    const send=async()=>{sync.begin('normal');chat.push({name:'玩家',is_user:true,mes:'继续'});await sync.sent(chat.length-1);return handoffs(chat.at(-1).mes);};
+    assert.equal((await send()).length,0);state.settings.sync='off';assert.equal((await send()).length,0);
+    state.settings.sync='manual';state.settings.lifeSync=false;assert.equal((await send()).length,0);
+    state.settings.lifeSync=true;const blocks=await send();assert.equal(blocks.length,1);assert.equal(blocks[0].events[0].id,'life-summary:1');
+    assert.equal((await send()).length,0);
+    assert.deepEqual(await pendingSyncEvents(ledger,'s',lineage(chat)),[]);
+});
+test('call and anonymous social projections reuse sparse indexes without raw payload',async()=>{
+    const trail=lineage([]),base={scope:'s',anchor:before(trail),stamp:1,origin:'phone',participants:[PLAYER,'a'],audience:[PLAYER,'a'],speakerId:'a',speaker:'甲',names:['玩家','甲'],text:'正文',thread:'chat'};
+    const call={...base,id:'call',kind:'call',payload:{components:[{type:'call',fields:{state:'已接听',type:'incoming',sec:'20'}}],large:'x'.repeat(10000)}};
+    const comment={...base,id:'c',kind:'comment',thread:'treehole',target:'post',text:'匿名评论'};
+    const rows=[call,comment,{...call,id:'hidden',deleted:true}];
+    const ledger={eventRevision:async()=>1,query:async(_,o)=>({revision:1,rows:rows.map(o.project)})};
+    const index=await new EventIndex(ledger).load('s');
+    assert.deepEqual(index.callRows(row=>active(row,trail)).map(row=>row.id),['call']);
+    assert.equal(index.rows.get('call').payload,undefined);
+    assert.equal(index.rows.get('call').calls[0].sec,'20');
+    assert.deepEqual(index.related('target',new Set(['post']),row=>row.thread==='treehole'),['c']);
+    assert.equal(index.rows.get('c').text,'匿名评论');
 });

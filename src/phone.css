@@ -1704,6 +1704,8 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .app-wallet { color: #fff; background: linear-gradient(145deg,#38bd82,#178654); }
 .app-wishlist { color: #fff; background: linear-gradient(145deg,#ef8bad,#cf527f); }
 .app-orders { color: #fff; background: linear-gradient(145deg,#f2b16b,#ce7837); }
+.app-treehole { color:#fff; background:linear-gradient(145deg,#a7a1d9,#7968ad); }
+.app-phoneCalls { color:#fff; background:linear-gradient(145deg,#38bd82,#178654); }
 .app-weather { color: #fff; background: linear-gradient(145deg,#75bde8,#317bc0); }
 .home-widget-context > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .widget-type-choices { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); }
@@ -1879,3 +1881,36 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
     .life-wallet-hero .life-hero-value { font-size:28px; }
     .life-receipt { padding:10px; }
 }
+
+
+/* Diary and calls use the same surface, typography and skin tokens. */
+.life-diary-heading { font-size:24px; font-weight:680; letter-spacing:-.04em; }
+.life-diary-card h3 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+.life-diary-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.life-diary-body { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; font-size:13px; }
+.life-note-preview { margin:0; padding:12px; border-left:3px solid var(--accent); border-radius:8px; background:var(--surface); white-space:pre-wrap; overflow-wrap:anywhere; }
+.life-call-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.life-call-symbol { display:grid; place-items:center; margin:4px auto; width:64px; height:64px; border-radius:50%; background:var(--surface); color:var(--accent); border:1px solid var(--line); }
+.life-call-symbol svg { width:29px; height:29px; }
+.life-call-description { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.life-call-row > svg { flex:none; width:15px; color:var(--muted); }
+
+/* Call has presentation priority; it does not pause or replace playback. */
+.phone .camera.call-active { width:148px; height:28px; background:#080b09; box-shadow:none; cursor:pointer; }
+.phone .camera.call-active::after { opacity:0; }
+.camera.call-active .music-art,.camera.call-active .music-bars { visibility:hidden; }
+.call-island-badge { position:absolute; inset:0; display:grid; place-items:center; font-size:11px; font-weight:700; color:#82e6a9; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.call-island-badge[hidden],.call-island-card[hidden] { display:none!important; }
+.call-island-card .call-island-info { display:flex; gap:14px; align-items:center; }
+.call-island-info > svg { width:38px; height:38px; color:#81e4a6; flex:none; }
+.call-island-info > div { min-width:0; display:grid; gap:4px; }
+.call-island-title { font-size:18px; overflow-wrap:anywhere; }
+.call-island-detail { color:#b0b8b4; }
+.call-island-actions { display:flex; gap:10px; margin-top:18px; }
+.call-island-actions button { flex:1; border:0; border-radius:999px; min-height:40px; color:white; background:#ca414d; font-weight:700; }
+.call-island-actions .call-accept { background:#21894d; }
+.call-island-actions button[hidden] { display:none; }
+
+.treehole-interactions { border-top:1px solid var(--line); padding-top:6px; display:grid; gap:7px; }
+.treehole-comment { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; font-size:12px; overflow-wrap:anywhere; }
+.treehole-comment > strong { color:var(--muted); font-weight:650; }

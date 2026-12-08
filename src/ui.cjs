@@ -19,11 +19,14 @@ const { version } = require('./bundled.cjs');
 const { SKINS, normalizeSkin, skinGeometry } = require('./skins.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS } = require('./about.cjs');
+const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { normalizeDate } = require('./countdown.cjs');
 
 const ICONS = {
+    treehole: '<path d="M5 20c2-4 3-7 3-12a4 4 0 0 1 8 0c0 5 1 8 3 12H5Z"/><path d="M12 9c-3-3-5 2 0 5 5-3 3-8 0-5Z"/>',
+    phoneCalls: '<path d="M6 3h3l2 5-3 2c1 3 3 5 6 6l2-3 5 2v3c0 2-2 3-4 3C9 20 4 15 3 7c0-2 1-4 3-4Z"/>',
     wallet: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-5a2 2 0 0 0 0 4h5"/><circle cx="16.5" cy="12" r=".5" fill="currentColor"/>',
     wishlist: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m7 9 2 2 4-4m1 3h3M7 15h2m3 0h5M7 18h10"/>',
     orders: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8m-8 4h5"/>',
@@ -119,6 +122,8 @@ const APP_ART = {
     forum: '<rect x="3" y="3" width="18" height="16" rx="5" fill="white" stroke="none"/><path d="m7 18-2 4 7-4" fill="white" stroke="none"/><path d="M7 8h10M7 12h7" stroke="#2b76de" stroke-width="1.8"/>',
 };
 const APPS = {
+    treehole: ['树洞日记','violet','私人日记与匿名心情'],
+    phoneCalls: ['电话','green','剧情通话与来电记录'],
     wallet: ['钱包', 'green', '剧情红包与转账账单'],
     wishlist: ['共同清单', 'rose', '愿望与约定待办'],
     orders: ['生活订单', 'sunset', '外卖、快递与票根'],
@@ -189,6 +194,7 @@ class Phone {
         this.installWandMenu();
         this.musicIsland = new MusicIsland(this, frame, settings.musicIsland !== false);
         this.musicApp = new MusicApp(this, this.musicIsland);
+        this.callIsland = new CallIsland(this);
         this.characterPhone = new CharacterPhone(this);
         this.appearance(settings);
     }
@@ -256,6 +262,7 @@ class Phone {
     }
 
     minimize() {
+        this.callIsland.cancel();
         this.homeEditing = false;
         this.musicApp.setActive(false);
         this.closeDialog();
@@ -287,6 +294,7 @@ class Phone {
     }
 
     reset() {
+        this.callIsland.cancel();
         this.closeDialog();
         this.characterPhone.reset();
         this.state = null; this.thread = null; this.draft = ''; this.quote = ''; this.search = ''; this.view = 'home'; this.actors.clear(); this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
@@ -450,7 +458,7 @@ class Phone {
         let drag;
         this.statusBar.addEventListener('pointerdown', event => {
             if (event.button !== 0) return;
-            if (event.composedPath().includes(this.camera) && this.musicIsland?.interactive()) return;
+            if (event.composedPath().includes(this.camera) && (this.musicIsland?.interactive()||this.callIsland?.session)) return;
             const rectangle = this.panel.getBoundingClientRect();
             drag = { id: event.pointerId, dx: event.clientX - rectangle.left, dy: event.clientY - rectangle.top };
             this.statusBar.setPointerCapture(event.pointerId);
@@ -528,6 +536,7 @@ class Phone {
         this.flushAutosaves();
         if (!this.visible) return;
         this.state = state;
+        this.callIsland.check(state);
         if (this.view !== 'chat' || !state?.thread) this.chatMenu = null;
         const activeNode = this.shadow.activeElement;
         const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
@@ -1945,6 +1954,7 @@ class Phone {
                     this.el('small', '', fields.state || (red ? '红包' : part.text || '转账')))),
                 this.el('span', 'money-card-footer', red ? '微信红包' : '微信转账'));
         }
+        if (part.type === 'call' && ['incoming','outgoing'].includes(fields.type)) return this.el('span','im-component im-call',this.el('strong','',fields.type==='incoming'?'剧情来电':'剧情拨出'),this.el('span','',[fields.state,fields.sec?fields.sec+' 秒':'',part.text].filter(Boolean).join(' · ')));
         if (part.type === 'loc') return this.el('span', 'wechat-location-card', this.el('strong', '', fields.place || '位置分享'), this.el('small', '', part.text || ''), this.locationMap());
         if (part.type === 'sticker') {
             const name = fields.name || part.text;
@@ -3239,7 +3249,7 @@ class Phone {
                     }, 'outline'), this.button('导出文本', () => this.action('exportPreset', { text: fields.preset.value }), 'outline'),
                     this.button('恢复默认', () => this.dialog('恢复内置手机预设？', this.small('将替换当前预设文本，不改变启用状态。'), () => this.action('resetPreset')), 'outline'))),
             this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts', field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
-            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
+            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('lifeSync','精简生活摘要注入','checkbox'), this.small('手动选择的生活摘要每轮最多 3 条、整个附加块最多 600 字符；暂停/关闭正文同步时保留队列。'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
             this.settingsGroup('酒馆联动', '世界书与角色局部正则', 'contacts', state?.resourceTarget && this.resourceManager ? this.resourcePanel(state.resourceTarget, this.resourceManager) : this.small(state?.resourceError || '选择角色后，可在此一键导入世界书和局部正则。')),
             this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、生活清单/订单/手动天气、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
                 this.button('立即同步', () => this.action('cloudSave'), 'outline'), this.button('从云端恢复', () => this.action('cloudRestore'), 'outline'),
@@ -3392,6 +3402,7 @@ class Phone {
     closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }
 
     close() {
+        this.callIsland.dispose();
         this.host.clearTimeout(this.keyboardTimer);
         if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);
         if (this.wandFrame != null) this.host.cancelAnimationFrame(this.wandFrame);

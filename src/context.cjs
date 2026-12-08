@@ -19,7 +19,7 @@ const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'foru
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
-    sync: 'auto', syncChars: 5200, reverse: true, imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
+    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
@@ -33,6 +33,7 @@ function phoneSettings(input) {
     settings.autoCloud = input?.autoCloudDefaultVersion === 1 ? input.autoCloud !== false : true;
     settings.autoCloudDefaultVersion = 1;
     settings.showLauncher = settings.showLauncher !== false;
+    settings.lifeSync = settings.lifeSync !== false;
     settings.autoCompressImages = settings.autoCompressImages !== false;
     settings.socialAliases = typeof settings.socialAliases === 'string' ? settings.socialAliases.slice(0, 12000) : DEFAULTS.socialAliases;
     for (const key of ['socialNames', 'contactRemarks']) settings[key] = Object.fromEntries(Object.entries(settings[key] || {}).filter(([name, value]) => !['__proto__', 'constructor', 'prototype'].includes(name) && typeof value === 'string' && value.trim() && !/[=＝\r\n<>]/.test(value)).slice(0, 200).map(([name, value]) => [name, clip(value, 80)]));

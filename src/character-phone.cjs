@@ -121,6 +121,16 @@ function phoneDisclosure(rows, owner, trail, people, settings, sections, thread 
     });
 }
 
+// A compact preview is a bounded selection, not AI-generated or invented facts.
+function compactPhoneDisclosure(entries) {
+    const short=(value,max=60)=>String(value??'').replace(/\s+/g,' ').trim().slice(0,max);
+    return entries.map(({section,items})=>({section,items:(section==='messages'?items.slice(-2):items.slice(0,2)).map(item=>{
+        if(section==='messages') return {from:short(item.from,32),participants:(item.participants||[]).map(name=>short(name,32)),text:short(item.text,100),time:short(item.time,24),...(item.group?{group:{id:item.group.id,name:short(item.group.name,24),members:item.group.members}}:{}),...(item.attachments?.length?{attachments:item.attachments.slice(0,2).map(part=>({type:part.type,text:short(part.text,32),fields:{}}))}:{})};
+        if(section==='notes')return {title:short(item.title,40),content:short(item.content,100),time:short(item.time,24)};
+        if(section==='history')return {title:short(item.title,40),site:short(item.site,24),summary:short(item.summary,64),time:short(item.time,24)};
+        return {name:short(item.name,40),quantity:item.quantity,price:short(item.price,20),reason:short(item.reason,64),time:short(item.time,24)};
+    })}));
+}
 function disclosureEvents(session, owner, entries, stamp = Date.now()) {
     const selected = entries.filter(entry => entry.items.length);
     if (!selected.length) throw new Error('所选栏目还没有记录，请先生成或读取聊天。');
@@ -184,9 +194,9 @@ class CharacterPhone {
         else {
             const entries = (contents[this.app]?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents[this.app].rpTime) }));
             body = el('div', `character-phone-records character-records-${this.app}`, ...entries.map((item, index) => {
-                if (this.app === 'notes') return el('article', 'character-note', el('small', 'character-note-number', `NOTE ${String(index + 1).padStart(2, '0')}`), el('h3', '', item.title), el('p', '', item.content), item.time ? el('small', '', item.time) : null);
+                if (this.app === 'notes') return el('article', 'character-note', el('small', 'character-note-number', `NOTE ${String(index + 1).padStart(2, '0')}`), el('h3', '', item.title), el('p', '', item.content), item.time ? el('small', '', item.time) : null,p.button('收藏到共同清单',()=>this.collectWish(state,item.title),'link'));
                 if (this.app === 'history') return el('article', 'character-history', el('span', 'character-record-icon', p.icon('search')), el('div', '', el('h3', '', item.title), el('p', '', item.summary), el('small', '', [item.site, item.time].filter(Boolean).join(' · '))));
-                return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`))));
+                return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`),p.button('收藏',()=>this.collectWish(state,item.name),'link'))));
             }));
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
             body.append(el('p', 'character-phone-footnote', contents[this.app] ? '私人记录 · 可在「同步剧情」中选择注入' : ''));
@@ -352,21 +362,28 @@ class CharacterPhone {
         p.dialog(`${owner.name} · 生成手机内容`, p.el('div', 'form character-phone-editor', p.el('span', 'character-request-badge', p.icon('spark'), '所选内容只发送 1 次请求'), choices.node, counts,
             p.small('可包含几天前、几年前的日常记录，以人物经历和 RP 时间为准。所有选中栏目只请求一次，失败不自动重试；重新生成替换所选栏目，正文原始聊天保留。'), hint, submit));
     }
+    collectWish(state,title){
+        const p=this.phone;
+        const input=p.input('text','留意：'+String(title).slice(0,100));
+        input.maxLength=120;
+        p.dialog('收藏到共同清单',p.el('div','form',p.small('仅作者手动收藏，不代表角色公开资料、已经购买或双方达成约定。不会自动注入正文。'),input),()=>p.action('lifeSave',{scope:state.scope,tail:state.trail.tail,kind:'wishlist',operation:'add',item:{title:input.value,note:'作者从角色手机收藏，未确认共同约定。',referenceOnly:true}}));
+    }
     syncEditor(state, owner) {
         const p = this.phone, records = state.characterPhoneRows || [], thread = this.app === 'messages' ? this.thread : '';
         const entries = phoneDisclosure(records, owner, state.trail, state.people, state.settings, 'all', thread);
         const counts = Object.fromEntries(entries.map(entry => [entry.section, entry.items.length]));
         const staged = records.filter(row => row.kind === 'phoneReveal' && row.speakerId === owner.id && active(row, state.trail) && row.sync !== false && !state.trail.byEvent.has(row.id));
         const defaults = staged.length ? staged.map(row => row.payload.phoneDisclosure.section) : this.app === 'home' ? [] : [this.app];
+        const mode = p.select([['compact','精简（每栏最多2条）'],['full','完整栏目']], 'compact');
         const choices = this.choices(defaults, counts), preview = p.el('pre', 'character-sync-preview'), size = p.el('p', 'small');
         const submit = p.button('安排下一条正文注入', async () => {
             if (submit.disabled) return;
             submit.disabled = true;
-            if (await p.action('syncCharacterPhone', { actor: owner.id, sections: choices.values(), thread, scope: state.scope, tail: state.trail.tail })) p.closeDialog();
+            if (await p.action('syncCharacterPhone', { actor: owner.id, sections: choices.values(), compact:mode.value==='compact', thread, scope: state.scope, tail: state.trail.tail })) p.closeDialog();
             else submit.disabled = false;
         }, 'primary');
         const update = () => {
-            const selected = entries.filter(entry => choices.values().includes(entry.section) && entry.items.length);
+            const selected = (mode.value==='compact'?compactPhoneDisclosure(entries):entries).filter(entry => choices.values().includes(entry.section) && entry.items.length);
             preview.textContent = selected.map(({ section, items }) => `${PHONE_SECTIONS[section][0]}\n\n${items.map(item => {
                 if (section === 'messages') return `${item.time ? `${item.time} · ` : ''}${item.from} → ${item.participants.filter(name => name !== item.from).join('、')}\n${item.text}${item.quote ? `\n引用：${item.quote}` : ''}${item.attachments?.length ? `\n${item.attachments.map(part => part.text || part.type).join('\n')}` : ''}`;
                 if (section === 'notes') return `${item.title}${item.time ? ` · ${item.time}` : ''}\n${item.content}`;
@@ -378,12 +395,12 @@ class CharacterPhone {
             submit.disabled = !selected.length || length > 24000;
             if (length > 24000) size.textContent = '所选记录过多，请分次选择栏目或只同步当前聊天会话。';
         };
-        choices.inputs.forEach(({ input }) => { input.onchange = update; }); update();
+        choices.inputs.forEach(({ input }) => { input.onchange = update; }); mode.onchange=update; update();
         const details = p.el('details', 'character-sync-details', p.el('summary', '', '预览将注入的内容'), preview);
-        p.dialog(`${owner.name} · 同步剧情`, p.el('div', 'form character-phone-editor', p.small(thread ? '聊天记录仅包含当前会话；其他栏目可一起勾选。' : '按栏目选择手机资料，仅本次安排的内容会随下一条正文注入。'), choices.node, size, details,
+        p.dialog(`${owner.name} · 同步剧情`, p.el('div', 'form character-phone-editor', p.small(thread ? '聊天记录仅包含当前会话；其他栏目可一起勾选。' : '按栏目选择手机资料，仅本次安排的内容会随下一条正文注入。'), p.el('label','field',p.el('span','','注入模式'),mode), choices.node, size, details,
             p.el('div', 'character-sync-tip', '接下来在酒馆输入你的行动，例如：“我查看了她的手机，翻到她和朋友的聊天。” 同步只提供资料，不自动替 user 写行动或认定谁已经看见。'), submit,
             staged.length ? p.button('取消待注入内容', async () => { if (await p.action('cancelCharacterPhoneSync', { actor: owner.id, scope: state.scope })) p.closeDialog(); }, 'outline') : null));
     }
 }
 
-module.exports = { CharacterPhone, PHONE_SECTIONS, PHONE_CONTENT_PROTOCOL, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, disclosureEvents };
+module.exports = { CharacterPhone, PHONE_SECTIONS, PHONE_CONTENT_PROTOCOL, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, compactPhoneDisclosure, disclosureEvents };

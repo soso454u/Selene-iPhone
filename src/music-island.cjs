@@ -181,7 +181,8 @@ class MusicIsland {
         if (result?.ok === false || LIBRARY_METHODS.includes(method) && result?.ok !== true) { const error = new Error(result?.error?.message || '播放器未确认此操作'); error.code = result?.error?.code; throw error; }
         return result;
     }
-    interactive() { return this.islandEnabled && this.available(); }
+    interactive() { return !this.callActive && this.islandEnabled && this.available(); }
+    setCallActive(active) { this.callActive=active; if(active){this.closeCard();this.cancelHold();this.gesture=null;} this.accept(this.state); }
     readCurrent() {
         if (this.enabled) { this.connect(true); return this.state; }
         try { return playbackState(this.find().api?.getPlaybackState()); } catch { return null; }
@@ -202,16 +203,16 @@ class MusicIsland {
         const previous = this.state;
         this.state = state; this.sampledAt = this.host.performance.now();
         if (previous?.trackId !== state?.trackId || previous?.title !== state?.title) this.seeking = false;
-        const available = this.interactive();
+        const available = this.islandEnabled && this.available();
         const playing = available && state.playing;
         this.camera.classList.toggle('music-playing', !!playing);
         this.card.classList.toggle('music-playing', !!playing);
         this.host.clearTimeout(this.collapseTimer);
         if (playing) this.camera.classList.add('music-active');
         else if (available && this.camera.classList.contains('music-active') && this.isVisible()) {
-            this.collapseTimer = this.host.setTimeout(() => { this.camera.classList.remove('music-active'); this.camera.tabIndex = this.card.hidden ? -1 : 0; }, 650);
+            this.collapseTimer = this.host.setTimeout(() => { this.camera.classList.remove('music-active'); this.camera.tabIndex = this.callActive || !this.card.hidden ? 0 : -1; }, 650);
         } else this.camera.classList.remove('music-active');
-        this.camera.tabIndex = available && (playing || !this.card.hidden || this.camera.classList.contains('music-active')) ? 0 : -1;
+        this.camera.tabIndex = this.callActive || available && (playing || !this.card.hidden || this.camera.classList.contains('music-active')) ? 0 : -1;
         if (!available) this.closeCard();
         this.title.textContent = state?.title || '未知曲目'; this.artist.textContent = state?.artist || '未知歌手';
         this.play.setAttribute('aria-label', playing ? '暂停' : '播放'); this.play.title = playing ? '暂停' : '播放';
