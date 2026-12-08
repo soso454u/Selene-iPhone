@@ -43,10 +43,10 @@
 }
 /* The idle top bar is typography, not a fake camera cutout. The active music
    island retains the artwork, waveform, expansion and actual playback controls. */
-.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active) {
+.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active):not(.call-active) {
     width: 83px; height: 21px; border: 0; background: transparent; box-shadow: none;
 }
-.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active)::after {
+.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active):not(.call-active)::after {
     content: "SELENE"; position: absolute; inset: 0; display: grid; place-items: center;
     width: auto; height: auto; margin: 0; border-radius: 0; background: none; box-shadow: none;
     color: currentColor; font-size: 9px; letter-spacing: .24em; font-weight: 650; opacity: .8;
@@ -199,3 +199,10 @@
 @media (max-height:480px) {
     .phone[data-skin]:not([data-skin="default"]) .home-page .home-widget { display: flex; }
 }
+
+/* A current call has priority over the music or idle badge in every skin. */
+.phone[data-skin]:not([data-skin="default"]) .camera.call-active { width:148px;height:28px;border-radius:var(--skin-control-radius);background:var(--skin-card);border:1px solid var(--skin-line); }
+.phone[data-skin]:not([data-skin="default"]) .camera.call-active::after { opacity:0; }
+.phone[data-skin]:not([data-skin="default"]) .call-island-badge { color:var(--skin-ink); }
+.phone[data-skin]:not([data-skin="default"]) .call-island-detail { color:var(--skin-muted); }
+.phone[data-skin]:not([data-skin="default"]) .character-phone-tile .app-icon { color:var(--skin-accent);background:var(--skin-surface);box-shadow:none; }

@@ -92,9 +92,11 @@ function stageLife(p,state,kind,id){
 }
 function queueEntry(p,state){
     const items=pendingLifeNotes(state.life,state.trail);
-    return p.button(`正文摘要 · ${items.length} 条待注入`,()=>{
+    const button=p.button('',()=>{
         lifeDialog(p,state,'生活摘要队列',p.el('div','form',p.small('下一次正常正文发送：最多 3 条，整个额外块最多 600 字符。只有手动选中的记录才会加入；暂停、关闭或关闭精简注入时保留队列。'),...items.map(item=>p.el('div','life-card',p.el('p','',item.summary),p.small('知情：'+item.audience.join('、')),saveButton(p,'撤销这条',()=>queueAction(p,state,{operation:'cancel',id:item.id})))),items.length?saveButton(p,'清空待注入',()=>queueAction(p,state,{operation:'clear'})):p.small('暂无待注入摘要。')));
-    },'outline');
+    },'life-summary-entry',`正文摘要 · ${items.length} 条待注入`);
+    button.append(p.icon('sync'),p.el('span','','摘要'),p.el('strong','',String(items.length)));
+    return button;
 }
 const stageButton=(p,state,kind,id)=>p.button('选入正文',()=>stageLife(p,state,kind,id),'link');
 function wishlistEditor(p,state,item) {
@@ -124,7 +126,7 @@ function wishlistView(p,state) {
     const hero=p.el('section','life-hero life-wish-hero',p.el('div','life-hero-top',p.el('span','life-kicker','OUR LITTLE PROMISES'),p.el('span','life-hero-mark',p.icon('heart'))),
         p.el('div','life-wish-progress-text',p.el('strong','life-hero-value',`${done} / ${items.length}`),p.el('span','','已经一起完成')),progress,p.small(items.length?`还有 ${items.length-done} 件想一起做的事`:'把平凡的小事，慢慢变成共同回忆。'));
     const pending=items.filter(item=>!item.done),finished=items.filter(item=>item.done);
-    return p.el('div','screen life-screen life-wishlist',p.heading('共同清单','',p.iconButton('add','新增约定',()=>wishlistEditor(p,state))),hero,queueEntry(p,state),linkEntry(p,state,'wishlist'),
+    return p.el('div','screen life-screen life-wishlist',p.heading('共同清单','',p.iconButton('add','新增约定',()=>wishlistEditor(p,state))),hero,p.el('div','life-inline-actions',linkEntry(p,state,'wishlist'),queueEntry(p,state)),
         items.length?null:empty(p,'heart','收藏你们的约定','点击 ＋ 新建，或从剧情提取。'),
         pending.length?groupTitle(p,'想要一起完成',String(pending.length)):null,...pending.map(item=>wishlistRow(p,state,item)),
         finished.length?groupTitle(p,'已经完成',String(finished.length)):null,...finished.map(item=>wishlistRow(p,state,item)),
@@ -162,7 +164,7 @@ function ordersView(p,state) {
         const btn=p.button('',()=>{p.feedTabs.set('orders',key);p.render(p.state);},tab===key?'selected':'');
         btn.append(p.icon(categoryIcon[key]||'cart'),p.el('span','',label),p.el('small','',String(key==='all'?items.length:items.filter(item=>item.category===key).length)));btn.setAttribute('aria-pressed',String(tab===key));return btn;
     }));
-    return p.el('div','screen life-screen life-orders',p.heading('生活订单','',p.iconButton('add','新增生活卡片',()=>orderEditor(p,state,null,tab==='all'?'takeout':tab))),tabs,queueEntry(p,state),linkEntry(p,state,'orders'),
+    return p.el('div','screen life-screen life-orders',p.heading('生活订单','',p.iconButton('add','新增生活卡片',()=>orderEditor(p,state,null,tab==='all'?'takeout':tab))),tabs,p.el('div','life-inline-actions',linkEntry(p,state,'orders'),queueEntry(p,state)),
         groupTitle(p,tab==='all'?'生活票夹':ORDER_CATEGORIES[tab],`${filtered.length} 条记录`),filtered.length?p.el('div','life-order-list',...filtered.map(item=>orderRow(p,state,item))):empty(p,'orders','票夹暂时空着','记录剧情里的外卖、包裹和出行观演。'),
         p.small('剧情记录 · 不产生真实订单或钱包扣款。订单状态可手动编辑。'));
 }
@@ -198,7 +200,7 @@ function weatherView(p,state) {
             p.el('div','life-info-row',p.icon('sync'),p.el('span','','识别方式'),p.el('strong','',current.source==='手动设置'?'手动覆盖':'自动读取')),
             p.el('div','life-info-row',p.icon('home'),p.el('span','','桌面时钟'),p.el('strong','','同步显示')),
             p.button(current.source==='手动设置'?'修改手动天气 / 恢复自动':'手动设置剧情天气',()=>weatherEditor(p,state),'outline')),
-        groupTitle(p,'生活联动'),queueEntry(p,state),lifeNoteText(state.life,'weather','weather',state.trail)?stageButton(p,state,'weather','weather'):null,linkEntry(p,state),p.small('只读取当前分支明确的场景天气，不猜测未来天气，不读取设备定位。'));
+        p.el('div','life-inline-actions',groupTitle(p,'生活联动'),queueEntry(p,state)),lifeNoteText(state.life,'weather','weather',state.trail)?stageButton(p,state,'weather','weather'):null,linkEntry(p,state),p.small('只读取当前分支明确的场景天气，不猜测未来天气，不读取设备定位。'));
 }
 
 const STATUS_LABEL={settled:'已确认',pending:'待处理',returned:'已退回 / 取消',unknown:'待核实'};
@@ -259,8 +261,8 @@ function treeholeView(p,state){
     const all=lifeItems(state.life,'diary',state.trail),items=all.filter(row=>row.mode===mode);
     const tabs=p.el('div','life-tabs',...[['private','私人日记'],['anonymous','匿名树洞']].map(([key,label])=>p.button(label,()=>{p.feedTabs.set('treehole',key);p.render(p.state);},key===mode?'selected':'')));
     return p.el('div','screen life-screen life-diary',p.heading('树洞日记','',p.iconButton('add','新增记录',()=>diaryEditor(p,state,null,mode))),
-        p.el('section','life-hero',p.el('div','life-hero-top',p.el('span','life-kicker','QUIET LITTLE CORNER'),p.el('span','life-hero-mark',p.icon('treehole'))),p.el('strong','life-diary-heading','把心事轻轻放下。'),p.small('只属于这段故事的小角落。')),tabs,queueEntry(p,state),groupTitle(p,mode==='private'?'我的日记':'匿名心情',items.length+' 篇'),
-        ...(items.length?items.map(item=>p.el('article','life-card life-diary-card',p.el('div','life-diary-meta',p.el('span','life-pill',item.mood),p.small([item.mode==='anonymous'?(state.life?.identity||anonymousIdentity(state.scope)).name:'',item.rpTime||'剧情记录'].filter(Boolean).join(' · '))),p.el('h3','',item.title),p.el('p','life-diary-body',item.body),item.mode==='anonymous'?treeInteractions(p,state,item):null,p.el('div','life-row-actions',stageButton(p,state,'diary',item.id),p.button('编辑',()=>diaryEditor(p,state,item),'link'),p.button('移除',()=>removeItem(p,state,'diary',item),'link danger')))):[empty(p,'treehole','还没有写下的心事','点击 ＋ 留下一篇私人日记或匿名记录。')]),p.small('树洞使用独立的聊天内匿名昵称；互动不注入正文。匿名仅指应用内展示，记录及备份并非独立加密保险箱。'));
+        tabs,p.el('div','life-diary-intro',p.el('small','',mode==='private'?'仅保存在当前聊天的日记':'使用独立匿名身份的心情记录'),queueEntry(p,state)),groupTitle(p,mode==='private'?'我的日记':'匿名心情',items.length+' 篇'),
+        ...(items.length?items.map(item=>p.el('article','life-card life-diary-card',p.el('div','life-diary-meta',p.el('span','life-pill',item.mood),p.small([item.mode==='anonymous'?(state.life?.identity||anonymousIdentity(state.scope)).name:'',item.rpTime||'剧情记录'].filter(Boolean).join(' · '))),p.el('h3','',item.title),p.el('p','life-diary-body',item.body),item.mode==='anonymous'?treeInteractions(p,state,item):null,p.el('div','life-row-actions',p.button('更多',()=>lifeDialog(p,state,'记录操作',p.el('div','form',p.button('编辑记录',()=>diaryEditor(p,state,item),'outline'),p.button('选入正文',()=>stageLife(p,state,'diary',item.id),'outline'),p.button('移除记录',()=>removeItem(p,state,'diary',item),'outline danger'))),'link')))):[empty(p,'treehole','还没有写下的心事','点击 ＋ 留下一篇私人日记或匿名记录。')]),p.small('树洞使用独立的聊天内匿名昵称；互动不注入正文。匿名仅指应用内展示，记录及备份并非独立加密保险箱。'));
 }
 function callEditor(p,state,direction){
     const peers=contacts(state);
@@ -282,9 +284,13 @@ function simulateCall(p,state,direction){
 }
 function callsView(p,state){
     const rows=state.calls||[];
-    return p.el('div','screen life-screen life-calls',p.heading('电话',''),
-        p.el('section','life-hero',p.el('div','life-hero-top',p.el('span','life-kicker','RECENT CALLS'),p.el('span','life-hero-mark',p.icon('phoneCalls'))),p.el('strong','life-diary-heading','剧情通话'),p.small('记录来电、拨出及未接通话。'),p.el('div','life-call-actions',p.button('模拟来电',()=>simulateCall(p,state,'incoming'),'primary'),p.button('模拟拨出',()=>simulateCall(p,state,'outgoing'),'outline'))),
-        p.el('div','life-call-actions',p.button('补记来电',()=>callEditor(p,state,'incoming'),'link'),p.button('补记拨出',()=>callEditor(p,state,'outgoing'),'link')),groupTitle(p,'最近通话',rows.length+' 条'),rows.length?p.el('div','list life-list',...rows.map(row=>{
+    const callAction=(label,icon,direction)=>{
+        const button=p.button('',()=>simulateCall(p,state,direction),'life-call-action',label);
+        button.append(p.el('span','',p.icon(icon)),p.el('strong','',label));return button;
+    };
+    return p.el('div','screen life-screen life-calls',p.heading('电话','',p.iconButton('add','补记通话',()=>lifeDialog(p,state,'补记通话',p.el('div','form',p.button('补记来电',()=>callEditor(p,state,'incoming'),'outline'),p.button('补记拨出',()=>callEditor(p,state,'outgoing'),'outline'))))),
+        p.el('div','life-call-actions',callAction('模拟来电','call-incoming','incoming'),callAction('模拟拨出','call-outgoing','outgoing')),
+        groupTitle(p,'最近通话',rows.length+' 条'),rows.length?p.el('div','list life-list',...rows.map(row=>{
             const peer=(state.people||[]).find(person=>person.id!==PLAYER&&row.participants?.includes(person.id));
             const part=row.calls?.[0],status=part?.state||'通话记录';
             const direction=part?.type==='incoming'?'来电':part?.type==='outgoing'?'拨出':row.speakerId===PLAYER?'拨出':'来电';

@@ -6,7 +6,7 @@ const { uploadImage } = require('./image-upload.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname, contactName } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
-const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, SocialIndex, notificationRows, xHandle, xSideStory } = require('./media.cjs');
+const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, callPresentation, SocialIndex, notificationRows, xHandle, xSideStory } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
@@ -26,6 +26,8 @@ const { normalizeDate } = require('./countdown.cjs');
 
 const ICONS = {
     treehole: '<path d="M5 20c2-4 3-7 3-12a4 4 0 0 1 8 0c0 5 1 8 3 12H5Z"/><path d="M12 9c-3-3-5 2 0 5 5-3 3-8 0-5Z"/>',
+    'call-incoming': '<path d="M6 3h3l2 5-3 2c1 3 3 5 6 6l2-3 5 2v3c0 2-2 3-4 3C9 20 4 15 3 7c0-2 1-4 3-4Z"/><path d="M20 3l-6 6m0-5v5h5"/>',
+    'call-outgoing': '<path d="M6 3h3l2 5-3 2c1 3 3 5 6 6l2-3 5 2v3c0 2-2 3-4 3C9 20 4 15 3 7c0-2 1-4 3-4Z"/><path d="M14 9l6-6m-5 0h5v5"/>',
     phoneCalls: '<path d="M6 3h3l2 5-3 2c1 3 3 5 6 6l2-3 5 2v3c0 2-2 3-4 3C9 20 4 15 3 7c0-2 1-4 3-4Z"/>',
     wallet: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-5a2 2 0 0 0 0 4h5"/><circle cx="16.5" cy="12" r=".5" fill="currentColor"/>',
     wishlist: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m7 9 2 2 4-4m1 3h3M7 15h2m3 0h5M7 18h10"/>',
@@ -139,7 +141,7 @@ const APPS = {
 class Phone {
     constructor(host, settings, action, status, frame = host, resolveWallpaper = null) {
         Object.assign(this, { host, doc: host.document, action, status, resolveWallpaper, visible: false, view: 'home', search: '', draft: '', quote: '', actors: new Map(), rememberScroll: false });
-        this.settingsSections = new Set();
+        this.settingsSection = ''; this.settingsSearch = ''; this.settingsDirectoryTop = 0;
         this.feedTabs = new Map();
         this.expandedVoices = new Set();
         this.newVoices = new Set();
@@ -254,7 +256,7 @@ class Phone {
     }
 
     open() {
-        if (this.view === 'settings') this.settingsSections.clear();
+        if (this.view === 'settings') { this.settingsSection = ''; this.settingsSearch = ''; this.settingsDirectoryTop = 0; }
         this.visible = true; this.panel.hidden = false; this.launch.hidden = true;
         this.musicIsland.visibility();
         this.bound(); this.render(this.state);
@@ -279,7 +281,7 @@ class Phone {
         if (view !== 'music') this.musicApp.setActive(false);
         this.musicIsland.closeCard();
         this.closeDialog();
-        if (view === 'settings') this.settingsSections.clear();
+        if (view === 'settings') { this.settingsSection = ''; this.settingsSearch = ''; this.settingsDirectoryTop = 0; }
         if (view !== this.view || thread !== this.thread) {
             this.draft = ''; this.quote = ''; this.search = ''; this.rememberScroll = false; this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
             this.expandedVoices.clear();
@@ -338,7 +340,7 @@ class Phone {
             this.panel.style.setProperty('--home-small-span', String(geometry.small));
             if (skin === 'handheld') {
                 this.handheldControls = this.el('div', 'handheld-controls',
-                    this.button('返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home'), 'handheld-btn', '返回'),
+                    this.button('返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.view === 'settings' && this.settingsSection ? this.backSettings() : this.navigate(this.view === 'chat' ? 'messages' : 'home'), 'handheld-btn', '返回'),
                     this.button('主屏幕', () => this.view === 'characterPhone' && this.characterPhone.app !== 'home' ? this.characterPhone.home() : this.navigate('home'), 'handheld-btn', '主屏幕'));
                 this.panel.append(this.handheldControls);
             } else {
@@ -544,11 +546,12 @@ class Phone {
         const prevTop = (chatScroll || this.content).scrollTop;
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const prevHeight = (chatScroll || this.content).scrollHeight;
-        const sameView = this.content.dataset.view === `${this.view}:${this.thread || ''}`;
+        const viewKey = `${this.view}:${this.thread || ''}${this.view === 'settings' ? ':' + this.settingsSection : ''}`;
+        const sameView = this.content.dataset.view === viewKey;
         const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage, !!this.homeEditing]) : null;
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
         this.homeConfig = homeConfig;
-        this.content.dataset.view = `${this.view}:${this.thread || ''}`;
+        this.content.dataset.view = viewKey;
         this.panel.classList.toggle('wall', ['home', 'lock'].includes(this.view));
         this.panel.dataset.page = this.view;
         const background = state?.background;
@@ -558,7 +561,7 @@ class Phone {
         else this.panel.style.removeProperty('--page-background');
         this.clock.textContent = this.settings.clockMode === 'device' ? new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : this.rpTime.match(/\d{1,2}:\d{2}/)?.[0] || 'RP';
         const inApp = !['home', 'lock'].includes(this.view);
-        const header = this.view === 'characterPhone' ? this.characterPhone.title : this.view === 'chat' ? (state?.thread ? `${state.thread.name}${state.thread.id.startsWith('group:') ? `（${state.thread.members.length}）` : ''}` : '会话') : APPS[this.view]?.[0] || '';
+        const header = this.view === 'settings' && this.settingsSection ? this.settingsSection : this.view === 'characterPhone' ? this.characterPhone.title : this.view === 'chat' ? (state?.thread ? `${state.thread.name}${state.thread.id.startsWith('group:') ? `（${state.thread.members.length}）` : ''}` : '会话') : APPS[this.view]?.[0] || '';
         const navChatKey = this.view === 'chat' && state?.thread ? JSON.stringify([state.scope, state.thread.id]) : null;
         const reuseNav = navChatKey && navChatKey === this.navChatKey && this.nav.childElementCount === 3;
         this.navChatKey = navChatKey;
@@ -567,7 +570,7 @@ class Phone {
             if (title.textContent !== header) title.textContent = header;
         }
         if (!reuseHome && !reuseNav) {
-            const back = inApp ? this.iconButton('back', '返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home')) : this.iconButton('lock', this.view === 'lock' ? '解锁' : '锁屏', () => this.navigate(this.view === 'lock' ? 'home' : 'lock'));
+            const back = inApp ? this.iconButton('back', '返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.view === 'settings' && this.settingsSection ? this.backSettings() : this.navigate(this.view === 'chat' ? 'messages' : 'home')) : this.iconButton('lock', this.view === 'lock' ? '解锁' : '锁屏', () => this.navigate(this.view === 'lock' ? 'home' : 'lock'));
 
             this.nav.replaceChildren(back, this.el('span', 'nav-title', inApp ? header : ''), this.view === 'chat'
                 ? this.el('div', 'nav-actions', this.iconButton('spark', '请求角色回复', () => this.action('reply', { actor: this.actors.get(this.thread) || '' })), this.iconButton('more', '更多会话操作', () => this.chatMenu?.()))
@@ -1084,7 +1087,7 @@ class Phone {
         return this.el('div', 'lock-screen', this.el('div', 'lock-clock', this.el('p', '', date), this.el('h1', '', time), this.el('small', '', device ? '设备时钟' : '剧情时间')),
             this.el('div', 'lock-notifications', this.el('div', 'lock-notifications-heading', this.el('h2', '', '通知中心'), this.clearNotificationsButton(notifications)), ...rows.map(row => {
                 const button = this.button('', () => this.navigate(['message', 'call'].includes(row.kind) ? 'chat' : row.thread, ['message', 'call'].includes(row.kind) ? row.thread : null), 'lock-notification');
-                button.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', row.speaker), this.el('small', '', row.text)));
+                button.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : row.kind === 'call' ? 'phoneCalls' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', row.speaker), this.el('small', '', row.text)));
                 return button;
             }), rows.length ? null : this.el('p', 'lock-empty', '暂无新通知')),
             this.button('轻触解锁', () => this.navigate('home'), 'unlock'));
@@ -1099,7 +1102,7 @@ class Phone {
 
     backgroundPages(state) {
         const pages = this.el('div', 'background-page-list');
-        const colors = { home: 'blush', lock: 'dusk', messages: 'sage', chat: 'sage', contacts: 'mist', moments: 'sage', redbook: 'blush', douyin: 'dusk', weibo: 'blush', forum: 'mist', x: 'dusk', wallet:'sage', wishlist:'blush', orders:'pearl', weather:'mist', album: 'pearl', imagegen: 'mist', notifications: 'blush', settings: 'pearl', debug: 'mist' };
+        const colors = { home: 'blush', lock: 'dusk', messages: 'sage', chat: 'sage', contacts: 'mist', moments: 'sage', redbook: 'blush', douyin: 'dusk', weibo: 'blush', forum: 'mist', x: 'dusk', wallet:'sage', wishlist:'blush', orders:'pearl', weather:'mist', treehole:'dusk', phoneCalls:'sage', album: 'pearl', imagegen: 'mist', notifications: 'blush', settings: 'pearl', debug: 'mist' };
         const icons = { home: 'launcher', lock: 'lock', chat: 'messages' };
         let customized = 0;
         for (const [page, name] of Object.entries(PAGES)) {
@@ -1206,21 +1209,32 @@ class Phone {
     }
 
     settingsGroup(title, caption, icon, ...children) {
-        const details = this.el('details', 'card settings-group', this.el('summary', '', this.el('span', 'settings-icon', this.icon(icon)),
-            this.el('span', 'settings-label', this.el('strong', '', title), this.el('small', '', caption)), this.icon('right')), this.el('div', 'settings-body', ...children));
-        details.dataset.icon = icon;
-        details.open = this.settingsSections.has(title);
-        details.addEventListener('toggle', () => {
-            if (!details.isConnected) return;
-            if (details.open) this.settingsSections.add(title); else this.settingsSections.delete(title);
-        });
-        return details;
+        const row = this.button('', () => {
+            this.settingsDirectoryTop = this.content.scrollTop;
+            this.settingsSection = title;
+            this.render(this.state);
+        }, 'settings-row', title);
+        row.append(this.el('span', 'settings-icon', this.icon(icon)),
+            this.el('span', 'settings-label', this.el('strong', '', title), this.el('small', '', caption)), this.icon('right'));
+        const body = this.el('div', 'settings-body', ...children);
+        body.hidden = true;
+        const group = this.el('section', 'card settings-group', row, body);
+        group.dataset.icon = icon; group.dataset.title = title;
+        return group;
+    }
+
+    async backSettings() {
+        await this.flushAutosaves();
+        if (this.view !== 'settings') return;
+        this.settingsSection = '';
+        this.render(this.state);
+        this.content.scrollTop = this.settingsDirectoryTop;
     }
 
     updateCloudStatus(status) {
         if (this.state) this.state.cloudStatus = status;
-        const group = [...this.content.querySelectorAll('.settings-group')].find(node => node.querySelector('summary strong')?.textContent === '数据同步');
-        const caption = group?.querySelector('summary small');
+        const group = [...this.content.querySelectorAll('.settings-group')].find(node => node.dataset.title === '数据同步');
+        const caption = this.content.querySelector('.settings-detail-description[data-cloud-status]') || group?.querySelector('.settings-label small');
         if (caption) caption.textContent = status;
     }
 
@@ -1274,7 +1288,7 @@ class Phone {
             list.append(button);
         }
         if (!threads.length) list.append(this.el('p', 'empty', this.search ? '没有匹配的会话。' : '暂无联系人。'));
-        return this.el('div', 'screen', this.heading('消息', 'INBOX', this.iconButton('add', '添加联系人或发起聊天', () => this.inboxMenu(state))), this.el('label', 'search-box', this.icon('search'), search), list);
+        return this.el('div', 'screen inbox-screen', this.heading('消息', 'INBOX', this.iconButton('add', '添加联系人或发起聊天', () => this.inboxMenu(state))), this.el('label', 'search-box', this.icon('search'), search), list);
     }
 
     inboxMenu(state) {
@@ -1447,9 +1461,10 @@ class Phone {
             if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, bubble.messageRow); };
             const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
-            if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
+            if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker', 'call'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
             if (hasComponent && payload.caption) bubble.append(this.el('span', '', payload.caption));
-            if (!hasComponent) bubble.append(this.el('span', '', row.kind === 'call' ? `☎ ${row.text}` : row.text));
+            if (!hasComponent && row.kind === 'call') { bubble.classList.add('wechat-call-bubble'); bubble.append(this.messageComponent({type:'call',text:row.text})); }
+            else if (!hasComponent) bubble.append(this.el('span', '', row.text));
             else for (const [index, part] of payload.components.entries()) bubble.append(this.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId }));
             if (hasComponent === 1 && payload.components[0].type === 'photo' && !payload.caption) bubble.classList.add(bubble.querySelector('.im-photo') ? 'wechat-photo-bubble' : 'wechat-photo-description-bubble');
             bubble.setAttribute('aria-label', `${row.speaker}：${transcript ? '语音消息' : row.text}`);
@@ -1954,7 +1969,14 @@ class Phone {
                     this.el('small', '', fields.state || (red ? '红包' : part.text || '转账')))),
                 this.el('span', 'money-card-footer', red ? '微信红包' : '微信转账'));
         }
-        if (part.type === 'call' && ['incoming','outgoing'].includes(fields.type)) return this.el('span','im-component im-call',this.el('strong','',fields.type==='incoming'?'剧情来电':'剧情拨出'),this.el('span','',[fields.state,fields.sec?fields.sec+' 秒':'',part.text].filter(Boolean).join(' · ')));
+        if (part.type === 'call') {
+            const call = callPresentation(part);
+            return this.el('span', `call-message-card${call.attention?' call-message-attention':''}`,
+                this.el('span','call-message-head',this.el('span','call-message-icon',this.icon(call.icon)),
+                    this.el('span','call-message-copy',this.el('strong','call-message-title',call.title),
+                        call.state || call.duration ? this.el('span','call-message-meta', [call.state,call.duration].filter(Boolean).join(' · ')) : null)),
+                call.note ? this.el('span','call-message-note',call.note) : null);
+        }
         if (part.type === 'loc') return this.el('span', 'wechat-location-card', this.el('strong', '', fields.place || '位置分享'), this.el('small', '', part.text || ''), this.locationMap());
         if (part.type === 'sticker') {
             const name = fields.name || part.text;
@@ -2168,12 +2190,13 @@ class Phone {
 
     contacts(state) {
         const list = this.el('div', 'list');
-        for (const person of state.people.filter(person => person.id !== PLAYER && !contactDeleted(person, state.prefs))) {
+        const people = state.people.filter(person => person.id !== PLAYER && !contactDeleted(person, state.prefs));
+        for (const person of people) {
             const row = this.button('', () => this.contactProfile(person), 'list-row');
             row.append(this.avatar(person), this.el('span', 'list-info', this.el('strong', '', person.name), this.el('small', '', person.source || '手动联系人')), this.icon('right'));
-            list.append(this.el('div', 'contact-manage-row', row, this.iconButton('trash', `删除${person.name}`, () => this.removeConversation(state, person, false))));
+            list.append(row);
         }
-        return this.el('div', 'screen', this.heading('通讯录', 'PEOPLE', this.iconButton('add', '新增联系人', () => this.contactEditor())), this.el('div', 'actions', this.button('重新扫描', () => this.action('scan'), 'outline'), this.button('已删除', () => this.deletedConversations(this.state), 'outline')), state.scanFailed ? this.small('世界书扫描不可用，目前仅列出角色卡与手动联系人。') : null, list);
+        return this.el('div', 'screen contacts-screen', this.heading('通讯录', 'PEOPLE', this.iconButton('add', '新增联系人', () => this.contactEditor())), this.el('div','contact-directory-bar',this.el('span','contact-directory-count',this.icon('contacts'),this.el('strong','',`${people.length} 位联系人`)),this.iconButton('more','联系人管理',()=>this.dialog('联系人管理',this.el('div','form',this.button('重新扫描',()=>{this.closeDialog();this.action('scan');},'outline'),this.button('已删除',()=>this.deletedConversations(this.state),'outline'))))), state.scanFailed ? this.small('世界书扫描不可用，目前仅列出角色卡与手动联系人。') : null, list);
     }
 
     contactProfile(person) {
@@ -2196,9 +2219,11 @@ class Phone {
             aliases.filter(alias => alias !== nickname && alias !== remark).length ? this.el('div', '', this.el('span', '', '已识别外号'), this.el('strong', '', aliases.filter(alias => alias !== nickname && alias !== remark).join('、'))) : null,
             current.notes ? this.el('div', '', this.el('span', '', '人物资料'), this.el('p', '', current.notes)) : null);
         this.fullPage('人物资料', this.el('div', 'wechat-page-body contact-profile', hero, actions, details,
-            this.button('设置联系人备注', () => this.socialNicknameEditor(this.state, current.id, '', true), 'outline'),
-            this.button('设置社交网名', () => this.socialNicknameEditor(this.state, current.id), 'outline'),
-            this.button('聊天背景', () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); this.action('refresh').then(() => this.backgroundEditor(this.state, { type: 'chat', thread: threadKey([PLAYER, current.id]), scope: this.state.scope })); }, 'outline')));
+            this.button('更多设置', () => this.dialog('联系人设置', this.el('div','form',
+                this.button('设置联系人备注', () => this.socialNicknameEditor(this.state,current.id,'',true),'outline'),
+                this.button('设置社交网名', () => this.socialNicknameEditor(this.state,current.id),'outline'),
+                this.button('聊天背景', () => { this.closeDialog(); this.navigate('chat', threadKey([PLAYER, current.id])); this.action('refresh').then(() => this.backgroundEditor(this.state, { type: 'chat', thread: threadKey([PLAYER,current.id]), scope: this.state.scope })); },'outline'),
+                this.button('删除联系人',()=>this.removeConversation(this.state,current,false),'outline danger'))),'outline')));
     }
 
     removeConversation(state, target, group) {
@@ -2660,8 +2685,8 @@ class Phone {
         const tabs = this.el('div', 'feed-tabs', ...[['all', platform === 'redbook' ? '发现' : platform === 'forum' ? '最新' : '动态'], ['mine', '我的'], ['saved', '收藏']].map(([key, caption]) => this.button(caption, () => { this.feedTabs.set(platform, key); this.render(state); }, tab === key ? 'selected' : '')));
         const search = this.input('search', '', platform === 'forum' ? '搜索帖子与讨论' : '搜索内容或作者'); search.setAttribute('aria-label', '搜索当前应用内容');
         search.oninput = () => { for (const card of items.children) if (card.dataset.search) card.hidden = !card.dataset.search.toLowerCase().includes(search.value.toLowerCase()); };
-        return this.el('div', `screen social-screen social-${platform}`, this.el('div', 'social-toolbar', tabs, this.iconButton('add', '发布动态', () => this.postEditor(state))),
-            this.el('label', 'search-box', this.icon('search'), search), this.el('div', 'social-compose', this.el('span', '', '记录生活，也看看他们的世界'), this.button('生成角色动态', () => this.postEditor(state, true), 'link')),
+        return this.el('div', `screen social-screen social-${platform}`, this.el('div','social-toolbar',tabs,this.el('div','social-header-actions',this.iconButton('spark','生成角色动态',()=>this.postEditor(state,true)),this.iconButton('add','发布动态',()=>this.postEditor(state)))),
+            this.el('label','search-box',this.icon('search'),search),
             platform === 'moments' ? this.el('div', 'moment-cover', this.el('strong', '', state.context.name1 || '玩家'), this.avatar(people.get(PLAYER), 'large')) : null, items);
     }
 
@@ -2852,9 +2877,8 @@ class Phone {
             if (photo.generated) button.append(this.el('small', 'generated-badge', 'AI'));
             return button;
         }));
-        return this.el('div', 'screen album-screen', this.heading('相册', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), owner,
-            this.small(owner.value === PLAYER ? '自己保存和生成的图片，以及自己发过的照片。' : '仅展示当前剧情中对你可见的聊天、动态图片和明确生成的图片。'),
-            this.button('生成新图片', () => this.imageEditor({ ownerId: owner.value }), 'outline'), rows.length ? grid : this.el('p', 'empty', '还没有可见图片，可先添加照片或根据画面描述生图。'),
+        return this.el('div', 'screen album-screen', this.heading('相册', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
+            this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), rows.length ? grid : this.el('p', 'empty', '还没有可见图片，可先添加照片或根据画面描述生图。'),
             state.next ? this.button('载入更早的图片来源', () => this.action('more'), 'link') : null);
     }
 
@@ -2867,9 +2891,7 @@ class Phone {
 
     imageView(state) {
         return this.el('div', 'screen image-studio', this.heading('画面工坊', 'IMAGE STUDIO', this.iconButton('settings', '生图设置', () => this.imageSettingsPanel())),
-            this.el('div', 'image-studio-art', this.icon('imagegen')), this.el('h2', '', '把画面描述变成图片'),
-            this.el('p', '', '默认跟随酒馆生图，也可使用自己的直连 API 或代理。可选择一次生成 1–4 张，完成后保存到相册。'),
-            this.button('开始生图', () => this.imageEditor({}), 'primary'), this.button('打开相册', () => this.navigate('album'), 'outline'),
+            this.el('section','studio-intro',this.el('div','image-studio-art',this.icon('imagegen')),this.el('h2','','把画面描述变成图片'),this.el('p','','选择画面与风格，生成后保存至相册。'),this.button('开始生图',()=>this.imageEditor({}),'primary')),this.button('打开相册',()=>this.navigate('album'),'outline'),
             this.small('任务进行中可继续提交请求，按顺序执行。'));
     }
 
@@ -3046,9 +3068,9 @@ class Phone {
     notifications(state) {
         const notifications = notificationRows(state.rows, state.prefs, PLAYER);
         const rows = notifications.slice(0, 35);
-        return this.el('div', 'screen', this.heading('通知中心', 'UPDATES', this.clearNotificationsButton(notifications)), ...rows.map(row => {
+        return this.el('div', 'screen notifications-screen', this.heading('通知中心', 'UPDATES', this.clearNotificationsButton(notifications)), ...rows.map(row => {
             const entry = this.button('', () => this.navigate(['message', 'call'].includes(row.kind) ? 'chat' : row.thread, ['message', 'call'].includes(row.kind) ? row.thread : null), 'notification');
-            entry.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', `${row.speaker} · ${label[row.kind]}`), this.el('small', '', row.text)));
+            entry.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : row.kind === 'call' ? 'phoneCalls' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', `${row.speaker} · ${label[row.kind]}`), this.el('small', '', row.text)));
             return entry;
         }), rows.length ? null : this.el('p', 'empty', '暂无通知。'));
     }
@@ -3179,6 +3201,7 @@ class Phone {
         const settings = this.settings;
         const form = this.el('form', 'screen settings');
         const fields = {};
+        const subsection = (title, ...children) => this.el('details','settings-subsection',this.el('summary','',title),this.el('div','form',...children));
         const field = (name, caption, kind = 'text', options = []) => {
             const node = kind === 'choice' ? this.select(options, settings[name]) : kind === 'area' ? this.el('textarea') : this.input(kind, name === 'secret' ? '' : settings[name]);
             if (kind === 'area') { node.value = settings[name]; node.rows = name === 'preset' ? 7 : 3; }
@@ -3236,8 +3259,9 @@ class Phone {
         if (modelPicker) { modelPicker.setAttribute('aria-label', '服务端模型列表'); modelPicker.onchange = () => { if (modelPicker.value) { fields.model.value = modelPicker.value; fields.model.dispatchEvent(new this.host.Event('change', { bubbles: true })); } }; }
         form.append(this.heading('设置', 'PREFERENCES'), this.settingsGroup('连接与模型', '生成通路、API 和模型参数', 'wifi', field('apiMode', '生成通路', 'choice', [['tavern', '酒馆当前连接'], ['custom', '独立 OpenAI 兼容 API']]),
             field('base', '独立 Base URL'), field('secret', '独立 API 密钥（持久保存）', 'password'), modelPicker, this.el('div', 'settings-model-row', modelField, this.button('拉取模型', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('models'); }, 'outline')), profileControls,
-            field('streaming', '独立 API 流式接收', 'checkbox'), this.small('逐步接收以减轻网关等待；完整结构化回复接收成功后才显示和写入账本。连接测试成功只代表短请求可用。'),
-            field('temperature', '独立温度', 'number'), field('output', '手机最大输出 Token（0＝不额外限制）', 'number'), this.small('默认不发送输出上限，由服务商决定。可填写任意有效正整数；要求明确上限的原生服务沿用当前连接设置。'), this.el('div', 'actions', this.button('测试连接', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('test'); }, 'outline'), this.button('清除当前密钥', () => this.action('settings', { secret: '' }), 'link')),
+            this.el('div', 'actions', this.button('测试连接', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('test'); }, 'outline'), this.button('清除当前密钥', () => this.action('settings', { secret: '' }), 'link')),
+            subsection('高级模型参数',field('streaming', '独立 API 流式接收', 'checkbox'), this.small('逐步接收以减轻网关等待；完整结构化回复成功后才显示和写入账本。'),
+                field('temperature', '独立温度', 'number'), field('output', '手机最大输出 Token（0＝不额外限制）', 'number'), this.small('默认不发送输出上限，由服务商决定；要求明确上限的原生服务沿用当前连接设置。')),
             this.small('连接测试会发一个不含剧情的短请求。模型列表不请求生成。密钥保存在当前酒馆账号的浏览器存储中，刷新或更新脚本后保留；不进入剧情、聊天备份或提示词。')),
             platformApiGroup, platformPromptGroup,
             this.settingsGroup('生图设置', '跟随酒馆、独立 API 与自定义代理', 'imagegen', this.button('打开生图设置', () => this.imageSettingsPanel(), 'outline'), this.small('连接、画风、画面规则与角色参考在此管理；密钥独立保存在本机。')),
@@ -3249,7 +3273,16 @@ class Phone {
                     }, 'outline'), this.button('导出文本', () => this.action('exportPreset', { text: fields.preset.value }), 'outline'),
                     this.button('恢复默认', () => this.dialog('恢复内置手机预设？', this.small('将替换当前预设文本，不改变启用状态。'), () => this.action('resetPreset')), 'outline'))),
             this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts', field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
-            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('lifeSync','精简生活摘要注入','checkbox'), this.small('手动选择的生活摘要每轮最多 3 条、整个附加块最多 600 字符；暂停/关闭正文同步时保留队列。'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
+            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages',
+                field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]),
+                field('reverse', '正文 → 手机', 'checkbox'), field('lifeSync','精简生活摘要注入','checkbox'),
+                this.small('手动选择的生活摘要每轮最多 3 条、整个附加块最多 600 字符；暂停/关闭正文同步时保留队列。'),
+                subsection('正文识别与交接范围',field('syncChars', '每轮交接字符上限', 'number'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'),
+                    this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'),
+                    field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'),
+                    field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area')),
+                subsection('自动触发',field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'),
+                    this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。'))),
             this.settingsGroup('酒馆联动', '世界书与角色局部正则', 'contacts', state?.resourceTarget && this.resourceManager ? this.resourcePanel(state.resourceTarget, this.resourceManager) : this.small(state?.resourceError || '选择角色后，可在此一键导入世界书和局部正则。')),
             this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、生活清单/订单/手动天气、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
                 this.button('立即同步', () => this.action('cloudSave'), 'outline'), this.button('从云端恢复', () => this.action('cloudRestore'), 'outline'),
@@ -3257,14 +3290,20 @@ class Phone {
                     this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册、生活记录及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
                     this.small('保留其他聊天、API 与密钥、手机预设、外观和角色绑定，以及酒馆正文、世界书和正则。已有正文中的旧手机消息不会重新导入。此操作不可撤销，建议先在“本地账本”导出备份。')),
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
-            this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, this.small('适用于头像、表情、壁纸、聊天背景和相册。上传时优先以高画质适量压缩并按用途缩小尺寸；小图保留原文件，动图保留动画。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
-                field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息仅用于此界面，不进入剧情。'),
-                this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('skin', '手机主题', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])), this.small('统一桌面图标、锁屏、状态栏和应用通用界面。自定义图标、壁纸及各应用内容保留原样。'), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
-                this.backgroundPages(state),
-                field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'),
-                this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
-                this.button('恢复内置壁纸', () => this.action('settings', { wallpaper: 'dusk', wallpaperImage: '', wallpaperShade: 30 }), 'outline'), field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),
-                field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.el('p', 'muted rp-time-status', `当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）')),
+            this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments',
+                field('skin', '手机主题', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])),
+                field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]),
+                field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
+                scaleControl,
+                subsection('壁纸与应用背景',this.backgroundPages(state),this.small('本地图片上传按用途适量压缩；小图保留原文件，动图保留动画。'),
+                    field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'),
+                    this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
+                    this.button('恢复内置壁纸', () => this.action('settings', { wallpaper: 'dusk', wallpaperImage: '', wallpaperShade: 30 }), 'outline')),
+                subsection('时钟与灵动岛',field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),
+                    field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.el('p', 'muted rp-time-status', `当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）'),
+                    field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息不进入剧情。')),
+                subsection('悬浮入口',field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后可从酒馆魔法棒工具栏打开。悬浮图标支持拖动，位置自动保存。'),
+                    this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'))),
             this.settingsGroup('角色绑定与分享', state?.cardBound ? `已绑定 ${state.cardName}` : '让背景、表情包和手机预设随角色卡分享', 'contacts',
                 this.small('普通设置、人物头像、表情和背景随角色卡分享。API、聊天记录、玩家头像及生图正负面提示词保留在本机。更新绑定后写入卡片。'),
                 this.button(state?.cardBound ? '更新当前角色绑定' : '绑定当前角色', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('bindCharacter', { avatar: state?.cardAvatar }); }, 'outline'),
@@ -3282,39 +3321,56 @@ class Phone {
         const persona = state?.people?.find(person => person.id === PLAYER) || { id: PLAYER, name: state?.context?.name1 || '玩家', avatar: settings.userAvatar };
         const profile = this.button('', () => this.avatarEditor(persona), 'settings-profile', '修改我的头像');
         profile.append(this.avatar(persona, 'large'), this.el('span', '', this.el('strong', '', persona.name), this.el('small', '', '个人头像 · 点击更换')), this.icon('right'));
-        form.querySelector('.page-heading').after(profile);
-        const categories = [...form.children].filter(node => node.classList.contains('settings-group'));
-        const lists = [];
-        // 连接、剧情、外观、数据分别成组，所有条目统一使用紧凑行。
-        for (const [start, end, caption] of [[0, 4, '连接与生成'], [4, 8, '预设与剧情'], [9, 11, '外观与分享']]) {
-            const list = this.el('div', 'ios-settings-list', ...categories.slice(start, end));
-            list.setAttribute('role', 'group'); list.setAttribute('aria-label', caption); lists.push(list);
+        const groups = [...form.children].filter(node => node.classList.contains('settings-group'));
+        const selected = groups.find(group => group.dataset.title === this.settingsSection);
+        if (selected) {
+            const description = this.el('p','settings-detail-description',selected.querySelector('.settings-label small').textContent);
+            if (this.settingsSection === '数据同步') description.dataset.cloudStatus = '';
+            selected.firstElementChild.hidden = true;
+            selected.lastElementChild.hidden = false;
+            form.classList.add('settings-detail');
+            form.replaceChildren(description, selected);
+            const entries = Object.entries(fields).map(([key, node]) => [node, () => key === 'secret' && !node.value ? {} : { [key]: node.type === 'checkbox' ? node.checked : node.value, ...(key === 'wallpaper' ? { wallpaperImage: '' } : {}) }]);
+            entries.push(...Object.values(promptFields).map(node => [node, () => ({ platformPrompts: promptValues().platformPrompts })]));
+            entries.push(...Object.values(platformFields).map(node => [node, () => ({ platformApis: Object.fromEntries(Object.entries(platformFields).map(([key, select]) => [key, select.value])) })]));
+            const autosave = this.autoSettings(form, entries.filter(([node]) => selected.contains(node)), patch => this.action('settingsAuto', patch));
+            description.after(autosave.status);
+        } else {
+            this.settingsSection = '';
+            form.classList.add('settings-directory');
+            const homeSettings = this.button('', () => this.homeSettings(), 'settings-about-row', '主屏幕设置');
+            homeSettings.append(this.el('span', 'settings-icon', this.icon('home')), this.el('span', 'settings-label', this.el('strong', '', '主屏幕'), this.el('small', '', '自定义图标与小组件')), this.icon('right'));
+            const about = this.button('', () => this.authorInfo(), 'settings-about-row', '作者说明');
+            about.append(this.el('span', 'settings-icon', this.icon('user')), this.el('span', 'settings-label', this.el('strong', '', '作者说明'), this.el('small', '', '版本与更新日志')), this.icon('right'));
+            const byTitle = title => groups.find(group => group.dataset.title === title);
+            const directory = [
+                ['个性化', [byTitle('外观'), homeSettings]],
+                ['连接与生成', ['连接与模型','生图设置','各平台 API','各平台提示词','手机专用预设'].map(byTitle)],
+                ['剧情与记忆', ['正文同步','上下文与记忆','酒馆联动'].map(byTitle)],
+                ['数据与分享', ['数据同步','本地账本','角色绑定与分享'].map(byTitle)],
+                ['关于', [about]]
+            ];
+            const sections = directory.map(([caption, items]) => {
+                const list = this.el('div','ios-settings-list',...items);
+                list.setAttribute('role','group'); list.setAttribute('aria-label',caption);
+                return this.el('section','settings-category',this.el('h2','settings-category-title',caption),list);
+            });
+            const search = this.input('search', this.settingsSearch || '', '搜索设置');
+            search.className = 'search'; search.setAttribute('aria-label','搜索设置'); search.dataset.keep = 'settings-search';
+            const empty = this.el('p','empty','没有找到匹配的设置');
+            const filter = () => {
+                const term = search.value.trim().toLowerCase();
+                this.settingsSearch = search.value;
+                for (const section of sections) {
+                    for (const category of section.lastElementChild.children) category.hidden = !category.textContent.toLowerCase().includes(term);
+                    section.hidden = [...section.lastElementChild.children].every(category => category.hidden);
+                }
+                empty.hidden = sections.some(section => !section.hidden);
+            };
+            search.oninput = filter;
+            form.replaceChildren(profile,this.el('label','search-box settings-search',this.icon('search'),search),...sections,empty);
+            filter();
         }
-        const dataList = this.el('div', 'ios-settings-list', categories[8], categories[11]);
-        dataList.setAttribute('role', 'group'); dataList.setAttribute('aria-label', '数据管理'); lists.push(dataList);
-        form.append(...lists);
-        const homeSettings = this.button('', () => this.homeSettings(), 'settings-about-row', '主屏幕设置');
-        homeSettings.append(this.el('span', 'settings-icon', this.icon('home')), this.el('span', 'settings-label', this.el('strong', '', '主屏幕'), this.el('small', '', '自定义图标与小组件')), this.icon('right'));
-        const homeList = this.el('div', 'ios-settings-list', homeSettings);
-        categories.push(homeSettings); lists.push(homeList); form.append(homeList);
-        const about = this.button('', () => this.authorInfo(), 'settings-about-row', '作者说明');
-        about.append(this.el('span', 'settings-icon', this.icon('user')), this.el('span', 'settings-label', this.el('strong', '', '作者说明')), this.icon('right'));
-        const aboutList = this.el('div', 'ios-settings-list', about);
-        aboutList.setAttribute('role', 'group'); aboutList.setAttribute('aria-label', '作者与使用说明');
-        categories.push(about); lists.push(aboutList); form.append(aboutList);
-        const search = this.input('search', '', '搜索设置');
-        search.className = 'search'; search.setAttribute('aria-label', '搜索设置');
-        search.oninput = () => {
-            for (const category of categories) category.hidden = !category.textContent.includes(search.value.trim());
-            for (const list of lists) list.hidden = [...list.children].every(category => category.hidden);
-        };
-        const searchBox = this.el('label', 'search-box settings-search', this.icon('search'), search);
-        profile.after(searchBox);
-        const entries = Object.entries(fields).map(([key, node]) => [node, () => key === 'secret' && !node.value ? {} : { [key]: node.type === 'checkbox' ? node.checked : node.value, ...(key === 'wallpaper' ? { wallpaperImage: '' } : {}) }]);
-        entries.push(...Object.values(promptFields).map(node => [node, () => ({ platformPrompts: promptValues().platformPrompts })]));
-        entries.push(...Object.values(platformFields).map(node => [node, () => ({ platformApis: Object.fromEntries(Object.entries(platformFields).map(([key, select]) => [key, select.value])) })]));
-        const autosave = this.autoSettings(form, entries, patch => this.action('settingsAuto', patch));
-        searchBox.after(autosave.status);
         return form;
     }
 

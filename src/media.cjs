@@ -33,6 +33,35 @@ function mediaData(body, attrs, entities) {
     return { components, caption, raw: body, text: text(body) };
 }
 
+// Display-only adapter for both the original <call type="语音/视频"> protocol
+// and simulated calls (type="incoming/outgoing"). Never changes stored events.
+function callPresentation(part) {
+    const fields = part?.fields || {};
+    const clean = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+    const type = clean(fields.type);
+    const raw = clean(part?.text);
+    const mode = clean(fields.mode || fields.media || type);
+    const video = /^(?:视频(?:通话)?|video|video call)$/i.test(mode) || !mode && /^视频通话(?:$|[：:、\s])/u.test(raw);
+    const voice = /^(?:语音(?:通话)?|voice|audio|voice call|audio call)$/i.test(mode) || !mode && /^语音通话(?:$|[：:、\s])/u.test(raw);
+    const direction = /^(?:incoming|呼入|来电)$/i.test(type) ? '来电' : /^(?:outgoing|呼出|拨出)$/i.test(type) ? '拨出' : '';
+    const title = video ? '视频通话' : voice ? '语音通话' : direction ? '剧情'+direction : '通话记录';
+    const state = clean(fields.state || fields.status);
+    const seconds = clean(fields.sec);
+    const validSeconds = /^\d{1,6}$/.test(seconds) && Number(seconds)<=86400;
+    const format = value => {
+        const hour = Math.floor(value / 3600), minute = Math.floor(value / 60) % 60, second = value % 60;
+        return (hour ? hour + ':' : '') + String(minute).padStart(2,'0') + ':' + String(second).padStart(2,'0');
+    };
+    const durationText = value => {
+        const m = value.match(/^(?:(?:通话)?时长[：:\s]*)?(\d{1,3}:[0-5]\d(?::[0-5]\d)?|(?:\d+\s*(?:小时|分(?:钟)?|秒)\s*)+)$/);
+        return m ? m[1].trim() : '';
+    };
+    const bodyDuration = durationText(raw);
+    const duration = validSeconds ? format(Number(seconds)) : durationText(clean(fields.duration)) || bodyDuration;
+    const redundant = !raw || ['通话', '通话记录', '语音通话', '视频通话', title, state, direction].includes(raw) || !!bodyDuration;
+    return {title,icon:video?'video':'phoneCalls',state,duration,note:redundant?'':raw,attention:/未接|拒接|拒绝|取消|未接通|失败|missed|declined|cancelled/i.test(state)};
+}
+
 function socialData(body, attrs, entities) {
     const strip = value => entities(String(value ?? '').replace(/<[^>]*>/g, '')).trim();
     const get = tag => strip(body.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'))?.[1]);
@@ -97,4 +126,4 @@ function notificationRows(rows, prefs, player) {
     return rows.filter(row => row.speakerId !== player && row.stamp > cleared && !prefs?.muted?.includes(row.thread));
 }
 
-module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, uniqueStickerName, mediaData, socialData, SocialIndex, reactions, notificationRows };
+module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, uniqueStickerName, mediaData, callPresentation, socialData, SocialIndex, reactions, notificationRows };

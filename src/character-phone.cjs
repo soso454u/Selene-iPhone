@@ -163,40 +163,40 @@ class CharacterPhone {
         const rows = this.app === 'home' || this.app === 'messages' ? characterMessages(records, owner.id, state.trail, state.people, state.settings) : [];
         const contents = this.app === 'messages' ? {} : phoneContents(records, owner.id, state.trail, this.app === 'home' ? Object.keys(PHONE_SECTIONS).filter(key => key !== 'messages') : [this.app]);
         const staged = this.app === 'home' ? records.filter(row => row.kind === 'phoneReveal' && row.speakerId === owner.id && active(row, state.trail) && row.sync !== false && !state.trail.byEvent.has(row.id)) : [];
-        const choose = p.select(people.map(person => [person.id, `${person.name}的手机`]), owner.id);
-        choose.setAttribute('aria-label', '选择要查看的角色手机');
+        const choose = p.select(people.map(person => [person.id, person.name]), owner.id);
+        choose.setAttribute('aria-label', '选择要查看的角色手机'); choose.title = owner.name;
         choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };
-        const identity = el('div', 'character-phone-owner', p.avatar(owner), el('div', 'list-info', choose, el('small', '', 'PRIVATE PHONE · 角色视角')));
+        const identity = el('div', 'character-phone-owner', p.avatar(owner), el('div', 'list-info', choose, el('small', '', '角色视角 · 私人资料')));
         const generate = p.button('', () => this.editor(owner, this.app === 'home' ? 'all' : this.app), 'character-phone-generate', '生成手机内容');
         const generating = this.pending.has(`${state.scope}:${owner.id}`);
-        generate.append(p.icon('spark'), el('span', '', generating ? '生成中' : '生成')); generate.disabled = generating;
+        generate.append(p.icon('spark'), el('span', '', generating ? '生成中' : '生成资料')); generate.disabled = generating;
         const sync = p.button('', () => this.syncEditor(state, owner), 'character-phone-sync', '同步剧情');
-        sync.append(p.icon('sync'), el('span', '', '同步剧情'));
+        sync.append(p.icon('sync'), el('span', '', staged.length ? `待同步 · ${staged.length}` : '同步剧情'));
         const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', generate, sync));
         const changeApp = app => { this.app = app; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };
         if (this.app === 'home') {
             const grid = el('div', 'character-phone-grid', ...Object.entries(PHONE_SECTIONS).map(([key, [title, icon]]) => {
                 const count = key === 'messages' ? rows.length : contents[key]?.items.length || 0;
                 const latest = key === 'messages' ? rows[0]?.text : key === 'notes' ? contents[key]?.items[0]?.title : key === 'history' ? contents[key]?.items[0]?.title : contents[key]?.items[0]?.name;
-                const button = p.button('', () => changeApp(key), 'app character-phone-tile', `查看角色${title}`);
+                const button = p.button('', () => changeApp(key), 'character-phone-tile', `查看角色${title}`);
                 button.dataset.characterApp = key;
-                button.append(el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.appIcon(icon)), el('span', 'app-label', title), el('small', '', `${count} 条记录`), el('span', 'character-tile-preview', latest || '留下一点生活的痕迹'), p.icon('right'));
+                button.append(el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.homeAppIcon(icon)), el('span','character-tile-copy',el('strong','',title),el('small','',`${count} 条记录`)),p.icon('right'),el('span','character-tile-preview',latest || '暂无记录'));
                 return button;
             }));
             const time = p.clock.textContent === 'RP' ? '—:—' : p.clock.textContent;
             return el('div', 'character-phone character-phone-home', top,
-                el('div', 'character-phone-widget', el('small', '', 'A GLIMPSE OF THEIR DAY'), el('strong', '', time), el('span', '', `${owner.name}的私人日常`), el('span', 'character-widget-orbit')),
-                el('div', 'character-phone-section-label', el('span', '', '手机里的生活'), el('small', '', '查看或按需生成')), grid,
-                el('div', 'character-phone-home-bottom', p.button(staged.length ? `${staged.length} 个栏目待注入 · 查看` : '选择记录，再同步到剧情', () => this.syncEditor(state, owner), 'character-phone-sync-status'), p.button('返回我的手机', () => p.navigate('home'), 'character-phone-exit')));
+                el('div','character-phone-widget',el('div','character-widget-copy',el('small','','私人空间'),el('strong','',`${rows.length+Object.values(contents).reduce((sum,section)=>sum+(section?.items?.length||0),0)} 条记录`)),el('div','character-widget-time',el('strong','',time),el('small','','手机时间'))),
+                el('div','character-phone-section-label',el('span','','手机资料'),el('small','','轻点查看')),grid,
+                el('p','character-phone-footnote','私人记录不会自动加入正文。需要时点「同步剧情」。'));
         }
         let body;
         if (this.app === 'messages') body = this.messages(state, owner, rows);
         else {
             const entries = (contents[this.app]?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents[this.app].rpTime) }));
             body = el('div', `character-phone-records character-records-${this.app}`, ...entries.map((item, index) => {
-                if (this.app === 'notes') return el('article', 'character-note', el('small', 'character-note-number', `NOTE ${String(index + 1).padStart(2, '0')}`), el('h3', '', item.title), el('p', '', item.content), item.time ? el('small', '', item.time) : null,p.button('收藏到共同清单',()=>this.collectWish(state,item.title),'link'));
+                if (this.app === 'notes') return el('article', 'character-note', el('small', 'character-note-number', item.time || `备忘 ${String(index + 1).padStart(2, '0')}`), el('h3', '', item.title), el('p', '', item.content),p.button('收藏到共同清单',()=>this.collectWish(state,item.title),'character-record-action link'));
                 if (this.app === 'history') return el('article', 'character-history', el('span', 'character-record-icon', p.icon('search')), el('div', '', el('h3', '', item.title), el('p', '', item.summary), el('small', '', [item.site, item.time].filter(Boolean).join(' · '))));
-                return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`),p.button('收藏',()=>this.collectWish(state,item.name),'link'))));
+                return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`),p.button('收藏',()=>this.collectWish(state,item.name),'character-record-action link'))));
             }));
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
             body.append(el('p', 'character-phone-footnote', contents[this.app] ? '私人记录 · 可在「同步剧情」中选择注入' : ''));
@@ -221,9 +221,10 @@ class CharacterPhone {
         if (this.thread) {
             const messages = groups.get(this.thread); this.chatName = info(messages, this.thread).name;
             const bubbles = el('div', 'character-phone-bubbles', ...chatTimeline([...messages].reverse(), state.rpTime, state.chat).flatMap(({ row, text, raw }) => {
-                const parts = (row.payload?.components || []).map((part, index) => p.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId, viewer: owner.id, readOnly: true }));
-                const caption = parts.length ? row.payload.caption : row.text;
-                const media = parts.length === 1 && !caption && ['photo', 'sticker'].includes(row.payload.components[0].type);
+                const components = row.payload?.components?.length ? row.payload.components : row.kind==='call' ? [{type:'call',text:row.text}] : [];
+                const parts = components.map((part, index) => p.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId, viewer: owner.id, readOnly: true }));
+                const caption = parts.length ? row.payload?.caption : row.text;
+                const media = parts.length === 1 && !caption && ['photo', 'sticker'].includes(components[0].type);
                 const timestamp = text ? el('small', 'character-chat-time', text) : null;
                 if (timestamp) timestamp.title = raw;
                 return [timestamp, el('div', `character-message ${row.speakerId === owner.id ? 'own' : ''}`, el('small', 'character-message-meta', row.speaker),
@@ -359,8 +360,8 @@ class CharacterPhone {
         const update = () => { const keys = choices.values(); conversations.disabled = !keys.includes('messages'); items.disabled = !keys.some(key => key !== 'messages'); submit.disabled = !keys.length || !conversations.checkValidity() || !items.checkValidity(); };
         conversations.oninput = items.oninput = update;
         choices.inputs.forEach(({ input }) => { input.onchange = update; }); update();
-        p.dialog(`${owner.name} · 生成手机内容`, p.el('div', 'form character-phone-editor', p.el('span', 'character-request-badge', p.icon('spark'), '所选内容只发送 1 次请求'), choices.node, counts,
-            p.small('可包含几天前、几年前的日常记录，以人物经历和 RP 时间为准。所有选中栏目只请求一次，失败不自动重试；重新生成替换所选栏目，正文原始聊天保留。'), hint, submit));
+        p.dialog(`${owner.name} · 生成手机内容`, p.el('div', 'form character-phone-editor', p.el('span', 'character-request-badge', p.icon('spark'), '所选内容只发送 1 次请求'), choices.node, p.small('重新生成会替换选中栏目的模拟资料，正文原始聊天保留。'),hint,
+            p.el('details','character-advanced',p.el('summary','','生成数量 · 默认 6 个会话、10 条生活资料'),counts,p.small('根据人物经历与 RP 时间生成；选中栏目共使用一次请求，失败不自动重试。')),submit));
     }
     collectWish(state,title){
         const p=this.phone;
