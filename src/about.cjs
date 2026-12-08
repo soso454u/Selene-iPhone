@@ -1,6 +1,11 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.33', date: '2026-12-08', changes: [
+        '优化聊天页的增量渲染：同一会话保留滚动区、普通消息气泡、时间提示、导航栏和输入区，加载更早消息或接收新消息只调整必要节点。',
+        '减少输入文字时正文刷新造成的焦点与输入法状态丢失；切换会话、回复人物、语音模式及表情设置仍按需更新。外观刷新合并到动画帧，减少同步布局。',
+        '同步更新安装说明、固定版本与可一键复制的脚本入口。',
+    ] },
     { version: '0.1.32', date: '2026-12-08', changes: [
         '优化长剧情、聊天列表与消息刷新：减少重复读取账本、正文识别和未读统计，保留原有同步和剧情分支规则。',
         '优化普通聊天气泡复用，减少刷新时的界面重建；调整拖动、键盘适配的高频布局更新。',

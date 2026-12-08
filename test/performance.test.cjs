@@ -263,5 +263,77 @@ test('package, in-app changelog, and built version are synchronized', () => {
     const { version, fixedVersion } = require('../package.json');
     assert.equal(require('../src/about.cjs').RELEASES[0].version, version);
     assert.ok(fs.readFileSync(path.join(root, 'dist/index.js'), 'utf8').includes('"version":"' + version + '"'));
-    assert.ok(fs.readFileSync(path.join(root, 'dist/import.js'), 'utf8').includes('@v' + (fixedVersion || version) + '/dist/index.js'));
+    const fixed = fs.readFileSync(path.join(root, 'dist/import.js'), 'utf8');
+    assert.ok(fixed.includes('@v' + (fixedVersion || version) + '/dist/index.js'));
+    assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes(fixed.split('\n').find(line => line.startsWith('import '))));
+});
+
+test('in-place DOM patch only inserts or removes changed nodes, including prepended history', () => {
+    const { patchChildren } = require('../src/dom-patch.cjs');
+    const { node, calls } = fakeDom();
+    const parent = node('div'), a = node('a'), b = node('b'), c = node('c'), old = node('old');
+    parent.append(a, b, c); calls.length = 0;
+    patchChildren(parent, [a, b, c]); assert.equal(calls.length, 0);
+    patchChildren(parent, [old, a, b, c]); assert.deepEqual(calls, [['insert', old]]);
+    calls.length = 0;
+    patchChildren(parent, [old, a, c]); assert.deepEqual(calls, [['remove', b]]);
+    assert.deepEqual(parent.children, [old, a, c]);
+});
+
+function fakeDom() {
+    const calls = [];
+    const node = (tag, className = '', ...children) => {
+        const n = {
+            tag, className, children: [], parent: null, dataset: {}, attrs: {}, events: {}, value: '', hidden: false,
+            get firstElementChild() { return this.children[0] || null; },
+            get nextElementSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] || null; },
+            get childElementCount() { return this.children.length; },
+            append(...items) { for (const item of items) if (item && typeof item === 'object') this.insertBefore(item, null); else if (item != null) this.textContent = (this.textContent || '') + item; },
+            insertBefore(item, before) { if (item === before) return; if (item.parent) item.parent.children.splice(item.parent.children.indexOf(item), 1); const pos = before ? this.children.indexOf(before) : this.children.length; this.children.splice(pos, 0, item); item.parent = this; calls.push(['insert', item]); },
+            remove() { if (this.parent) { this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; calls.push(['remove', this]); } },
+            replaceWith(item) { const p = this.parent; p.insertBefore(item, this); this.remove(); },
+            querySelector(selector) { for (const child of this.children) { if (selector.startsWith('.') && child.className.split(' ').includes(selector.slice(1))) return child; const nested = child.querySelector(selector); if (nested) return nested; } return null; },
+            setAttribute(key, value) { this.attrs[key] = value; },
+            addEventListener(key, fn) { this.events[key] = fn; },
+            classList: { add() {} },
+        };
+        n.append(...children); return n;
+    };
+    return { node, calls };
+}
+
+test('chat refresh keeps the real input and rows, skips composition rewrites, updates edited rows and isolates scopes', () => {
+    const { readFileSync } = require('node:fs');
+    const { runInNewContext } = require('node:vm');
+    const bundle = readFileSync(require('node:path').join(__dirname, '../dist/index.js'), 'utf8');
+    const context = { URL, AbortController, structuredClone, crypto: require('node:crypto').webcrypto };
+    runInNewContext(bundle.replace("load('./main.cjs').start(window);", "globalThis.Phone = load('./ui.cjs').Phone;"), context);
+    const { node } = fakeDom();
+    const phone = Object.create(context.Phone.prototype);
+    Object.assign(phone, { content: node('main'), settings: {}, actors: new Map(), expandedVoices: new Set(), newVoices: new Set(), voiceSeenThrough: 0, draft: '', quote: '', el: node,
+        icon: name => node('svg', name), avatar: () => node('span', 'avatar'),
+        button: (txt, run, cls = '') => { const n = node('button', cls, txt); n.run = run; return n; },
+        select: (options, val) => Object.assign(node('select'), { value: val }),
+        action: (type, data) => { phone.lastAction = { type, data }; },
+    });
+    const { PLAYER } = require('../src/domain.cjs');
+    const first = { id: 'a', text: 'hello', speaker: 'NPC', speakerId: 'npc', kind: 'message', origin: 'phone', stamp: 1 };
+    const next = { ...first, id: 'b', text: 'new', speaker: 'Player', speakerId: PLAYER, stamp: 2 };
+    const state = { scope: 'one', thread: { id: 'chat', members: [PLAYER, 'npc'] }, people: [{ id: PLAYER, name: 'Player' }, { id: 'npc', name: 'NPC' }], prefs: {}, rows: [first], rpTime: '', chat: [] };
+    const render = s => { phone.state = s; const root = phone.chatView(s); if (phone.content.firstElementChild !== root) { phone.content.firstElementChild?.remove(); phone.content.append(root); } return root; };
+    const root = render(state), input = root.chatComposer.input, scroller = root.firstElementChild, bubble = scroller.querySelector('.bubble');
+    input.value = '草稿'; input.oninput();
+    const refreshed = render({ ...state, rows: [next, { ...first }] });
+    assert.equal(refreshed, root); assert.equal(root.firstElementChild, scroller);
+    assert.equal(root.chatComposer.input, input); assert.equal(scroller.querySelector('.bubble'), bubble);
+    assert.equal(input.value, '草稿');
+    input.events.compositionstart(); input.value = '输入中'; phone.draft = '旧草稿';
+    render({ ...state, rows: [next, first] }); assert.equal(input.value, '输入中');
+    input.onkeydown({ key: 'Enter', isComposing: false, preventDefault: () => assert.fail('IME Enter must not send') });
+    input.events.compositionend(); assert.equal(phone.draft, '输入中');
+    phone.clearDraft(); render({ ...state, rows: [next, first] }); assert.equal(input.value, ''); assert.ok(root.chatComposer.sendButton.hidden);
+    const edited = { ...first, text: 'edited', revision: 2 };
+    render({ ...state, rows: [next, edited] }); assert.notEqual(scroller.querySelector('.bubble'), bubble);
+    assert.equal(scroller.querySelector('.bubble').messageRow, edited);
+    const other = render({ ...state, scope: 'different' }); assert.notEqual(other, root); assert.notEqual(other.chatComposer.input, input);
 });

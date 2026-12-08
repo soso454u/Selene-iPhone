@@ -13,6 +13,7 @@ const { MusicApp } = require('./music-app.cjs');
 const { CharacterPhone } = require('./character-phone.cjs');
 const { wallpaperSource } = require('./wallpapers.cjs');
 const { chatTimeline } = require('./chat-time.cjs');
+const { patchChildren } = require('./dom-patch.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { version } = require('./bundled.cjs');
 const { SYSTEM_CLOCK, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
@@ -237,7 +238,7 @@ class Phone {
         this.visible = false; this.panel.hidden = true; this.launch.hidden = this.settings.showLauncher === false;
         this.musicIsland.visibility();
         this.boundLauncher();
-        this.content.replaceChildren(); this.state = null; this.onMinimize?.();
+        this.content.replaceChildren(); this.state = null; this.navChatKey = null; this.chatMenu = null; this.onMinimize?.();
         if (!this.launch.hidden) this.launch.focus();
     }
 
@@ -253,6 +254,7 @@ class Phone {
             this.expandedVoices.clear();
             this.newVoices.clear(); this.voiceSeenThrough = 0;
         }
+        this.chatMenu = null;
         this.view = view; this.thread = thread;
         if (view === 'music') { this.render(this.state); return; }
         this.content.replaceChildren(this.el('p', 'empty', view === 'lock' ? '' : '正在读取…'));
@@ -294,7 +296,6 @@ class Phone {
         this.musicIsland?.setEnabled(settings.musicIsland !== false);
         this.launch.hidden = this.visible || !settings.showLauncher;
         this.launchPosition = settings.launcherPosition ? { ...settings.launcherPosition } : null;
-        this.boundLauncher();
         this.panel.dataset.theme = settings.theme;
         this.panel.dataset.wallpaper = settings.wallpaper;
         const source = wallpaperSource(settings);
@@ -313,13 +314,14 @@ class Phone {
         }
         this.paintWallpaper();
         this.windowScale = Number(settings.scale) / 100 || 1;
-        this.bound();
+        this.scheduleBound();
     }
 
     paintWallpaper() {
         const image = this.wallpaperResolved || '';
         const shade = Math.min(85, Math.max(0, Number(this.settings.wallpaperShade) || 0)) / 100;
-        this.panel.style.setProperty('--custom-wall', image ? `linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(image)}),var(--wall)` : 'var(--wall)');
+        const css = image ? `linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(image)}),var(--wall)` : 'var(--wall)';
+        if (this.panel.style.getPropertyValue('--custom-wall') !== css) this.panel.style.setProperty('--custom-wall', css);
     }
 
     wallpaperStatus(text, error = false) {
@@ -483,6 +485,7 @@ class Phone {
         this.flushAutosaves();
         if (!this.visible) return;
         this.state = state;
+        if (this.view !== 'chat' || !state?.thread) this.chatMenu = null;
         const activeNode = this.shadow.activeElement;
         const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
         const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
@@ -490,7 +493,7 @@ class Phone {
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const sameView = this.content.dataset.view === `${this.view}:${this.thread || ''}`;
-        const homeConfig = JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage, !!this.homeEditing]);
+        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage, !!this.homeEditing]) : null;
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
         this.homeConfig = homeConfig;
         this.content.dataset.view = `${this.view}:${this.thread || ''}`;
@@ -504,11 +507,20 @@ class Phone {
         this.clock.textContent = this.settings.clockMode === 'device' ? new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : this.rpTime.match(/\d{1,2}:\d{2}/)?.[0] || 'RP';
         const inApp = !['home', 'lock'].includes(this.view);
         const header = this.view === 'characterPhone' ? this.characterPhone.title : this.view === 'chat' ? (state?.thread ? `${state.thread.name}${state.thread.id.startsWith('group:') ? `（${state.thread.members.length}）` : ''}` : '会话') : APPS[this.view]?.[0] || '';
-        const back = inApp ? this.iconButton('back', '返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home')) : this.iconButton('lock', this.view === 'lock' ? '解锁' : '锁屏', () => this.navigate(this.view === 'lock' ? 'home' : 'lock'));
+        const navChatKey = this.view === 'chat' && state?.thread ? JSON.stringify([state.scope, state.thread.id]) : null;
+        const reuseNav = navChatKey && navChatKey === this.navChatKey && this.nav.childElementCount === 3;
+        this.navChatKey = navChatKey;
+        if (reuseNav) {
+            const title = this.nav.querySelector('.nav-title');
+            if (title.textContent !== header) title.textContent = header;
+        }
+        if (!reuseHome && !reuseNav) {
+            const back = inApp ? this.iconButton('back', '返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home')) : this.iconButton('lock', this.view === 'lock' ? '解锁' : '锁屏', () => this.navigate(this.view === 'lock' ? 'home' : 'lock'));
 
-        if (!reuseHome) this.nav.replaceChildren(back, this.el('span', 'nav-title', inApp ? header : ''), this.view === 'chat'
-            ? this.el('div', 'nav-actions', this.iconButton('spark', '请求角色回复', () => this.action('reply', { actor: this.actors.get(this.thread) || '' })), this.iconButton('more', '更多会话操作', () => this.chatMenu?.()))
-            : this.el('div', 'nav-actions', inApp ? this.iconButton('palette', '更换本页背景', () => this.backgroundEditor(state, { type: 'page', page: this.view })) : null, this.iconButton('close', '最小化手机', () => this.minimize())));
+            this.nav.replaceChildren(back, this.el('span', 'nav-title', inApp ? header : ''), this.view === 'chat'
+                ? this.el('div', 'nav-actions', this.iconButton('spark', '请求角色回复', () => this.action('reply', { actor: this.actors.get(this.thread) || '' })), this.iconButton('more', '更多会话操作', () => this.chatMenu?.()))
+                : this.el('div', 'nav-actions', inApp ? this.iconButton('palette', '更换本页背景', () => this.backgroundEditor(state, { type: 'page', page: this.view })) : null, this.iconButton('close', '最小化手机', () => this.minimize())));
+        }
         let node;
         if (this.view === 'home') node = reuseHome ? this.updateHomeView(this.content.firstElementChild, state) : this.homeView(state);
         else if (this.view === 'music') { node = this.musicApp.root; this.musicApp.setActive(true); }
@@ -530,7 +542,8 @@ class Phone {
         else this.restoreHomePage = null;
         if (this.view === 'chat') {
             const scroll = this.content.querySelector('.bubbles') || this.content;
-            scroll.scrollTop = this.rememberScroll && sameView ? prevTop + scroll.scrollHeight - prevHeight : scroll.scrollHeight;
+            const target = this.rememberScroll && sameView ? prevTop + scroll.scrollHeight - prevHeight : scroll.scrollHeight;
+            if (scroll.scrollTop !== Math.max(0, Math.min(target, scroll.scrollHeight - scroll.clientHeight))) scroll.scrollTop = target;
             this.rememberScroll = false;
         } else if (this.view === 'characterPhone' && this.characterPhone.thread) {
             const scroll = this.content.querySelector('.character-phone-bubbles');
@@ -541,8 +554,10 @@ class Phone {
         if (['x', 'douyin'].includes(this.view) && sameView) { const timeline = this.content.querySelector('.x-timeline, .douyin-reels'); if (timeline) timeline.scrollTop = prevXTop; }
         if (sameView && oldInput) {
             const input = [...this.content.querySelectorAll('[data-keep]')].find(item => item.dataset.keep === oldInput.key);
-            input?.focus({ preventScroll: true });
-            if (oldInput.start != null) input?.setSelectionRange?.(oldInput.start, oldInput.end);
+            if (input && input !== activeNode) {
+                input.focus({ preventScroll: true });
+                if (oldInput.start != null) input.setSelectionRange?.(oldInput.start, oldInput.end);
+            }
         }
     }
 
@@ -1297,37 +1312,25 @@ class Phone {
 
     chatView(state) {
         const thread = state.thread;
-        if (!thread) return this.el('div', 'empty', this.el('p', '', '此会话在当前分支不可用。'), this.button('返回消息', () => this.navigate('messages'), 'outline'), this.button('添加联系人', () => this.contactEditor(), 'outline'));
-        const actors = state.people.filter(person => thread.members.includes(person.id) && person.id !== PLAYER);
-        const speaker = this.select([['', '依次选人 / @点名'], ...actors.map(person => [person.id, person.name])], this.actors.get(thread.id) || '');
-        speaker.setAttribute('aria-label', '选择回复人物'); speaker.onchange = () => this.actors.set(thread.id, speaker.value);
-        const input = this.el('textarea', 'composer-input');
-        const voiceMode = !!this.voiceMode;
-        const draftKey = voiceMode ? 'voiceDraft' : 'draft';
-        input.placeholder = voiceMode ? '输入语音内容' : '发消息';
-        input.setAttribute('aria-label', voiceMode ? '语音消息文字' : '手机消息');
-        input.rows = 1; input.maxLength = voiceMode ? 1800 : 2000; input.value = this[draftKey] || ''; input.dataset.keep = 'composer';
-        const send = (name, options = {}) => this.action(name, { actor: speaker.value, text: this.draft, quote: this.quote, ...options });
-        const sendMessage = () => {
-            const content = input.value.trim();
-            if (!content) return;
-            if (!voiceMode) return send('send', { text: input.value });
-            const sec = Math.min(60, Math.max(1, Math.ceil([...content].length / 4)));
-            return send('send', { text: `语音：${content}`, payload: { components: [{ type: 'voice', text: content, fields: { sec: String(sec), estimated: 'true' } }] } });
+        if (!thread) { this.chatMenu = null; return this.el('div', 'empty', this.el('p', '', '此会话在当前分支不可用。'), this.button('返回消息', () => this.navigate('messages'), 'outline'), this.button('添加联系人', () => this.contactEditor(), 'outline')); }
+        const existing = this.content.firstElementChild;
+        const reuse = existing?.chatScope === state.scope && existing?.chatThread === thread.id;
+        const messages = reuse ? existing.firstElementChild : this.el('div', 'bubbles');
+        const oldLines = new Map([...messages.children].filter(node => node.messageKey).map(node => [node.messageKey, node]));
+        const desired = [];
+        const keyed = (key, make) => {
+            const node = oldLines.get(key) || make();
+            node.messageKey = key;
+            desired.push(node);
+            return node;
         };
-        input.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendMessage(); } };
-        const messages = this.el('div', 'bubbles');
-        if (state.next) messages.append(this.button('载入更早的消息', () => { this.rememberScroll = true; this.action('more'); }, 'link load'));
+        if (state.next) keyed('load-earlier', () => this.button('载入更早的消息', () => { this.rememberScroll = true; this.action('more'); }, 'link load'));
         const ordered = [...state.rows].reverse();
         const timeline = chatTimeline(ordered, state.rpTime, state.chat);
         const seenThrough = Math.max(this.voiceSeenThrough, state.prefs.seen?.[thread.id] || 0);
         this.voiceSeenThrough = Math.max(seenThrough, ordered.at(-1)?.stamp || 0);
         const priorQuotes = new Map();
         const peopleById = new Map([...state.people].reverse().map(person => [person.id, person]));
-        const oldMessages = this.content.querySelector('.bubbles');
-        const reuse = oldMessages?.chatScope === state.scope && oldMessages?.chatThread === thread.id;
-        const oldLines = reuse ? new Map([...oldMessages.children].filter(node => node.messageKey).map(node => [node.messageKey, node])) : new Map();
-        messages.chatScope = state.scope; messages.chatThread = thread.id;
         for (const [index, row] of ordered.entries()) {
             const payload = row.payload;
             const reply = payload?.components?.find(part => part.type === 'reply');
@@ -1336,8 +1339,15 @@ class Phone {
             priorQuotes.set(row.text, row);
             for (const part of payload?.components || []) priorQuotes.set(part.text, row);
             if (timeline[index].text) {
-                const time = this.el('small', 'im-timestamp', timeline[index].text);
-                time.title = timeline[index].raw; messages.append(time);
+                keyed(JSON.stringify(['timestamp', row.id, timeline[index].text, timeline[index].raw]), () => {
+                    const time = this.el('small', 'im-timestamp', timeline[index].text);
+                    time.title = timeline[index].raw;
+                    return time;
+                });
+            }
+            if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
+                keyed(JSON.stringify(['system', row.id, row.text]), () => this.el('div', 'chat-system-message', row.text));
+                continue;
             }
             const own = row.speakerId === PLAYER;
             const from = reply?.fields?.from;
@@ -1351,16 +1361,12 @@ class Phone {
             const { editHistory, ...visibleRow } = row;
             const messageKey = canReuse ? JSON.stringify([visibleRow, quoteAuthor, avatar, person.name, thread.members.length > 2, ordered[index + 1]?.speakerId === row.speakerId]) : '';
             const oldLine = messageKey && oldLines.get(messageKey);
-            if (oldLine) { messages.append(oldLine); continue; }
+            if (oldLine) { oldLine.querySelector('.bubble').messageRow = row; desired.push(oldLine); continue; }
             const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
-            bubble.dataset.messageId = row.id;
-            this.bindMessagePress(bubble, state, row);
+            bubble.dataset.messageId = row.id; bubble.messageRow = row;
+            this.bindMessagePress(bubble);
             const transcript = this.bindVoiceTranscript(row, bubble, this.expandedVoices);
-            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, row); };
-            if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
-                messages.append(this.el('div', 'chat-system-message', row.text));
-                continue;
-            }
+            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, bubble.messageRow); };
             const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
             if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
@@ -1388,21 +1394,63 @@ class Phone {
             const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript, quote);
             const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(person), content);
             if (messageKey) line.messageKey = messageKey;
-            messages.append(line);
+            desired.push(line);
         }
-        if (thread.createdNotice && !state.next && !state.prefs.hiddenBefore?.[thread.id]) messages.prepend(this.el('p', 'group-system-notice', thread.createdNotice));
-        if (!ordered.length && !thread.createdNotice) messages.append(this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '还没有消息'), this.el('p', '', '发一句话，开始这段对话')));
+        if (thread.createdNotice && !state.next && !state.prefs.hiddenBefore?.[thread.id]) {
+            const key = JSON.stringify(['created', thread.createdNotice]);
+            const notice = oldLines.get(key) || this.el('p', 'group-system-notice', thread.createdNotice);
+            notice.messageKey = key;
+            desired.unshift(notice);
+        }
+        if (!ordered.length && !thread.createdNotice) keyed('empty-chat', () => this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '还没有消息'), this.el('p', '', '发一句话，开始这段对话')));
+        patchChildren(messages, desired);
+        const screen = reuse ? existing : this.el('div', 'chat-screen wechat-chat', messages);
+        screen.chatScope = state.scope; screen.chatThread = thread.id;
+        this.chatComposer(state, screen);
+        return screen;
+    }
+
+    chatComposer(state, screen) {
+        const thread = state.thread;
+        const actors = state.people.filter(person => thread.members.includes(person.id) && person.id !== PLAYER);
+        const key = JSON.stringify([thread.members, actors.map(person => [person.id, person.name]), !!this.voiceMode, this.quote || '', !!this.chatExtras, !!this.chatStickers,
+            this.chatStickers ? this.settings.customStickers : null, this.chatStickers ? this.actors.get(thread.id) : null]);
+        const previous = screen.chatComposer;
+        if (previous?.key === key) {
+            const draft = this[this.voiceMode ? 'voiceDraft' : 'draft'] || '';
+            if (!previous.input.composing && previous.input.value !== draft) previous.input.value = draft;
+            const hidden = !previous.input.value.trim();
+            if (previous.sendButton.hidden !== hidden) previous.sendButton.hidden = hidden;
+            return;
+        }
+        const speaker = this.select([['', '依次选人 / @点名'], ...actors.map(person => [person.id, person.name])], this.actors.get(thread.id) || '');
+        speaker.setAttribute('aria-label', '选择回复人物'); speaker.onchange = () => this.actors.set(thread.id, speaker.value);
+        const input = this.el('textarea', 'composer-input');
+        const voiceMode = !!this.voiceMode;
+        const draftKey = voiceMode ? 'voiceDraft' : 'draft';
+        input.placeholder = voiceMode ? '输入语音内容' : '发消息';
+        input.setAttribute('aria-label', voiceMode ? '语音消息文字' : '手机消息');
+        input.rows = 1; input.maxLength = voiceMode ? 1800 : 2000; input.value = this[draftKey] || ''; input.dataset.keep = 'composer';
+        const send = (name, options = {}) => this.action(name, { actor: speaker.value, text: this.draft, quote: this.quote, ...options });
+        const sendMessage = () => {
+            const content = input.value.trim();
+            if (!content) return;
+            if (!voiceMode) return send('send', { text: input.value });
+            const sec = Math.min(60, Math.max(1, Math.ceil([...content].length / 4)));
+            return send('send', { text: `语音：${content}`, payload: { components: [{ type: 'voice', text: content, fields: { sec: String(sec), estimated: 'true' } }] } });
+        };
+        input.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !input.composing && event.keyCode !== 229) { event.preventDefault(); sendMessage(); } };
         const controls = this.el('div', 'chat-tools', thread.members.length > 2 ? speaker : null,
-            this.button('表情', () => { this.closeDialog(); this.chatStickers = true; this.chatExtras = false; this.render(state); }, 'link'),
+            this.button('表情', () => { this.closeDialog(); this.chatStickers = true; this.chatExtras = false; this.render(this.state); }, 'link'),
             this.button('待回复', () => send('reply'), 'link'), this.button('角色主动', () => send('initiative'), 'link'), this.button('···', () => this.dialog('会话操作', this.el('div', 'form',
                 this.button('记录实际通话', () => { this.closeDialog(); send('call'); }, 'outline'),
                 this.button('预览上下文（不请求）', () => { this.closeDialog(); send('preview').then(ok => { if (ok) this.navigate('debug'); }); }, 'outline'),
                 this.button('检索旧原文并回复', () => { this.closeDialog(); send('reply', { recall: true }); }, 'outline'),
-                this.button('更换此会话背景', () => this.backgroundEditor(state, { type: 'chat', thread: thread.id, scope: state.scope }), 'outline'),
+                this.button('更换此会话背景', () => this.backgroundEditor(this.state, { type: 'chat', thread: this.state.thread.id, scope: this.state.scope }), 'outline'),
                 this.button('最小化手机', () => this.minimize(), 'outline'),
-                this.button(state.prefs.pins?.includes(thread.id) ? '取消置顶' : '置顶会话', () => { this.closeDialog(); this.action('pin'); }, 'outline')
+                this.button(this.state.prefs.pins?.includes(thread.id) ? '取消置顶' : '置顶会话', () => { this.closeDialog(); this.action('pin'); }, 'outline')
             )), 'link', '更多会话操作'));
-        const quote = this.quote ? this.el('div', 'quote-draft', this.el('span', '', this.quote), this.button('×', () => { this.quote = ''; this.render(state); }, 'link')) : null;
+        const quote = this.quote ? this.el('div', 'quote-draft', this.el('span', '', this.quote), this.button('×', () => { this.quote = ''; this.render(this.state); }, 'link')) : null;
         this.chatMenu = () => this.chatDetails(this.state, controls, speaker);
         const sticker = () => { this.chatStickers = !this.chatStickers; this.chatExtras = false; this.render(this.state); };
         const setVoiceMode = enabled => {
@@ -1420,7 +1468,7 @@ class Phone {
             ['gift', '礼物', () => this.attachmentEditor('file', speaker.value, '礼物')],
             ['transfer', '转账', () => this.moneyEditor('pay', speaker.value)],
             ['star', '收藏', () => {
-                const saved = state.rows.filter(row => row.memory);
+                const saved = this.state.rows.filter(row => row.memory);
                 this.dialog('会话收藏', this.el('div', 'form', saved.length ? null : this.small('在消息详情中选择“保留为长期记忆”，即可在这里查看。'), ...saved.map(row => this.small(`${row.speaker}：${row.memory}`))));
             }],
             ['voice', '语音', () => setVoiceMode(true)],
@@ -1438,7 +1486,11 @@ class Phone {
             this.iconButton(this.chatStickers ? 'keyboard' : 'smile', '表情', sticker, 'compose-emoji'), toggle, sendButton), extras,
             this.chatStickers ? this.stickerTray(speaker.value) : null);
         input.oninput = () => { this[draftKey] = input.value; sendButton.hidden = !input.value.trim(); };
-        return this.el('div', 'chat-screen wechat-chat', messages, composer);
+        input.addEventListener('compositionstart', () => { input.composing = true; });
+        input.addEventListener('compositionend', () => { input.composing = false; input.oninput(); });
+        if (previous) previous.node.replaceWith(composer);
+        else screen.append(composer);
+        screen.chatComposer = { key, node: composer, input, sendButton, controls, speaker };
     }
 
     chatDetails(state, controls, speaker) {
@@ -1848,17 +1900,17 @@ class Phone {
             this.el('small', '', Object.entries(fields).filter(([key]) => !['src', 'url', 'name', 'title'].includes(key)).map(([key, value]) => `${key}：${value}`).join(' · ')));
     }
 
-    bindMessagePress(bubble, state, row) {
+    bindMessagePress(bubble) {
         let timer; let origin;
         const cancel = () => { this.host.clearTimeout(timer); timer = null; };
         bubble.addEventListener('pointerdown', event => {
             if (event.button !== 0) return;
             origin = [event.clientX, event.clientY]; cancel();
-            timer = this.host.setTimeout(() => { if (!bubble.isConnected) return; bubble.suppressClickUntil = Date.now() + 800; this.messageMenu(this.state, row, bubble); }, 450);
+            timer = this.host.setTimeout(() => { if (!bubble.isConnected) return; bubble.suppressClickUntil = Date.now() + 800; this.messageMenu(this.state, bubble.messageRow, bubble); }, 450);
         });
         bubble.addEventListener('pointermove', event => { if (origin && Math.hypot(event.clientX - origin[0], event.clientY - origin[1]) > 9) cancel(); });
         for (const event of ['pointerup', 'pointercancel', 'pointerleave']) bubble.addEventListener(event, cancel);
-        bubble.addEventListener('contextmenu', event => { event.preventDefault(); cancel(); bubble.suppressClickUntil = Date.now() + 800; this.messageMenu(this.state, row, bubble); });
+        bubble.addEventListener('contextmenu', event => { event.preventDefault(); cancel(); bubble.suppressClickUntil = Date.now() + 800; this.messageMenu(this.state, bubble.messageRow, bubble); });
     }
 
     messageMenu(state, row, anchor) {

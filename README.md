@@ -14,15 +14,15 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 
 跟随 `main` 分支。新版推送到 GitHub 后，等待 jsDelivr CDN 缓存刷新，再重新启用脚本或刷新酒馆即可；不需要填写版本号。CDN 缓存可能造成更新延迟。也可以直接复制[自动更新入口文件](dist/import-auto.js)。
 
-### 固定版本（手动指定）
+### 固定版本（手动升级）
 
+<!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v版本号/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.33/dist/index.js';
 ```
 
-当前 main 版本为 **v0.1.32**（性能优化更新），固定入口暂保留已存在的 **v0.1.31** 发布标签。
-
-把 `v版本号` 替换为想使用的发布标签，例如 `v0.1.31`。固定版本不会跟随后续更新；升级时再修改版本号。也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.33**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+<!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
 

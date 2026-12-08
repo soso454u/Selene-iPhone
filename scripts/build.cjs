@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const root = join(__dirname, '..');
 const { version, fixedVersion = version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 if (require('../src/about.cjs').RELEASES[0]?.version !== version) throw new Error('请先在 src/about.cjs 更新作者说明中的本次版本日志，再构建发布。');
-const modules = ['image-preferences', 'image-upload', 'domain', 'event-merge', 'conversations', 'event-index', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'home-board', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'music-app', 'about', 'ui', 'main'];
+const modules = ['image-preferences', 'image-upload', 'domain', 'event-merge', 'conversations', 'event-index', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'dom-patch', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'home-board', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'music-app', 'about', 'ui', 'main'];
 const definitions = modules.map(name => `${JSON.stringify(`./${name}.cjs`)}: function(module,exports,require){\n${readFileSync(join(root, 'src', `${name}.cjs`), 'utf8')}\n}`);
 definitions.push(`"./bundled.cjs":function(module){module.exports=${JSON.stringify({ version, worldbook: JSON.parse(readFileSync(join(root, 'iMessage世界书.json'), 'utf8')), regexes: JSON.parse(readFileSync(join(root, 'regex-imessage-native.json'), 'utf8')), socialRegexes: JSON.parse(readFileSync(join(root, 'regex-social-story-weibo.json'), 'utf8')) })}}`);
 definitions.push(`"./style.cjs":function(module){module.exports=${JSON.stringify(readFileSync(join(root, 'src', 'phone.css'), 'utf8'))}}`);
@@ -17,6 +17,14 @@ const output = `// Selene build: ${buildId}\n${script}`;
 // exactly the same implementation and persistent storage as the pasted script.
 const outputs = ['Selene手机.js', '外置小手机.js', 'index.js'].map(name => ({ path: join(root, 'dist', name), content: output }));
 const fixedRemoteUrl = `https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v${fixedVersion}/dist/index.js`;
+// Keep the copyable README code block identical to the generated fixed entry.
+const readmePath = join(root, 'README.md');
+const readme = readFileSync(readmePath, 'utf8');
+const marker = /<!-- selene-fixed-start -->[\s\S]*?<!-- selene-fixed-end -->/;
+if (!marker.test(readme)) throw new Error('README 缺少固定版本入口标记');
+const fixedBlock = `<!-- selene-fixed-start -->\n\`\`\`js\nimport '${fixedRemoteUrl}';\n\`\`\`\n\n当前版本：**v${version}**。${fixedVersion === version ? '直接点击代码块右上角复制即可，无需手动填写版本号。' : '固定入口版本为 v' + fixedVersion + '。'}固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。\n<!-- selene-fixed-end -->`;
+const updatedReadme = readme.replace(marker, fixedBlock);
+if (updatedReadme !== readme) outputs.push({ path: readmePath, content: updatedReadme });
 const latestRemoteUrl = 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js';
 outputs.push({ path: join(root, 'dist', 'import.js'), content: `// Selene手机 v${fixedVersion} · 固定版本入口\n// 固定使用 v${fixedVersion}；升级时换成新的发布版本号。\nimport '${fixedRemoteUrl}';\n` });
 outputs.push({ path: join(root, 'dist', 'import-auto.js'), content: `// Selene手机 · 自动更新入口（跟随 main）\n// 新版推送到 main 后，等待 CDN 缓存刷新，再重新启用脚本或刷新酒馆。\nimport '${latestRemoteUrl}';\n` });
