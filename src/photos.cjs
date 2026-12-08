@@ -86,7 +86,9 @@ class Photos {
     }
     display(asset, blob) {
         if (!this.objects.has(asset)) this.objects.set(asset, { blob, url: this.host.URL.createObjectURL(blob) });
-        return this.objects.get(asset).url;
+        const entry = this.objects.get(asset);
+        this.objects.delete(asset); this.objects.set(asset, entry);
+        return entry.url;
     }
     // Keep old URLs alive while a dialog or the previous render may still
     // reference them. Only new resolutions use the replacement content.
@@ -107,7 +109,16 @@ class Photos {
         if (!ids.length) return rows;
         const lifecycle = this.lifecycle;
         const revision = await this.ledger.readMeta('photo-cache-revision');
-        if (this.revision !== revision) { this.invalidateAll(); this.revision = revision; }
+        if (this.revision !== revision) {
+            const change = await this.ledger.readMeta('photo-cache-changes');
+            if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
+            // A missing or discontinuous journal means another tab or an
+            // older build may have written assets: invalidate conservatively.
+            if (change && change.revision === revision && change.previous === this.revision && Array.isArray(change.assets)) {
+                this.invalidateAssets(change.assets.map(id => ({ key: `photo:${id}` })));
+            } else this.invalidateAll();
+            this.revision = revision;
+        }
         const epoch = this.epoch;
         const missing = ids.filter(id => !this.objects.has(id));
         const keys = missing.map(id => `photo:${id}`);
@@ -119,7 +130,12 @@ class Photos {
             const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
             if (validImageBlob(blob)) this.display(id, blob);
         });
-        return rows.map(row => row.asset ? { ...row, url: this.objects.get(row.asset)?.url || '' } : row);
+        return rows.map(row => {
+            if (!row.asset) return row;
+            const entry = this.objects.get(row.asset);
+            if (entry) { this.objects.delete(row.asset); this.objects.set(row.asset, entry); }
+            return { ...row, url: entry?.url || '' };
+        });
     }
     async save(scope, input) {
         let rows = await this.list(scope);
@@ -167,6 +183,19 @@ class Photos {
         if (row?.asset && !next.some(item => item.asset === row.asset)) {
             const cached = this.objects.get(row.asset); if (cached) this.host.URL.revokeObjectURL(cached.url); this.objects.delete(row.asset);
             await this.ledger.saveMeta(`photo:${row.asset}`, null);
+        }
+    }
+    prune(keep = new Set(), limit = 32 * 1024 * 1024) {
+        // The caller guarantees no pending preview/operation references
+        // discarded URLs. Visible assets are pinned, even above the budget.
+        for (const url of this.retired) if (!keep.has(url)) {
+            this.host.URL.revokeObjectURL(url); this.retired.delete(url);
+        }
+        let bytes = [...this.objects.values()].reduce((sum, row) => sum + row.blob.size, 0);
+        for (const [id, row] of this.objects) {
+            if (bytes <= limit) break;
+            if (keep.has(row.url)) continue;
+            this.host.URL.revokeObjectURL(row.url); this.objects.delete(id); bytes -= row.blob.size;
         }
     }
     releaseRetired() { for (const url of this.retired) this.host.URL.revokeObjectURL(url); this.retired.clear(); }

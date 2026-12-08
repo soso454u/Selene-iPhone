@@ -219,3 +219,31 @@ test('changes made while a cloud snapshot is saving are kept for the next sync',
     assert.equal(applied, 0); assert.equal(retried, 1);
     assert.match(cloud.status, /新的修改/); assert.equal(cloud.busy, false);
 });
+
+test('unchanged cloud sync verifies the remote snapshot without uploading or restoring unchanged data', async () => {
+    const chat = [{ name: '角色', is_user: false, mes: '当前剧情' }];
+    let remote = [{ chat_metadata: {} }, ...chat], saves = 0, reads = 0, restores = 0;
+    const context = { characters: [{ avatar: 'actor.png' }], characterId: 0, chatMetadata: {}, getCurrentChatId: () => 'test', getRequestHeaders: () => ({}), saveChat: async function() { saves++; remote = JSON.parse(JSON.stringify([{ chat_metadata: this.chatMetadata }, ...chat])); } };
+    const { lineage } = require('../src/domain.cjs');
+    const { Ledger } = require('../src/storage.cjs');
+    const scope = JSON.stringify(['account', 'card:actor.png', 'test']);
+    const ledger = new Ledger({});
+    const meta = new Map();
+    ledger.readMeta = async key => meta.get(key);
+    ledger.saveMeta = async (key, value) => meta.set(key, value);
+    ledger.query = async () => ({ rows: [] });
+    ledger.restore = async () => { restores++; };
+    const cloud = new Cloud({ document: { baseURI: 'https://tavern.test/' }, fetch: async () => { reads++; return Response.json(remote); } }, ledger);
+    const session = { context, chat, scope, trail: lineage(chat), manual: [], groups: [], valid: () => true };
+    const first = await cloud.sync(session);
+    assert.equal(first.uploaded, true);
+    assert.equal(first.changedLocal, false);
+    assert.equal(restores, 0);
+    assert.equal(saves, 1); assert.equal(reads, 2);
+    const next = await cloud.sync(session);
+    assert.equal(next.uploaded, false); assert.equal(next.changedLocal, false);
+    assert.equal(saves, 1); assert.equal(reads, 3); assert.equal(restores, 0);
+    // The remote can still change on another device; never skip its verification.
+    remote[1].mes = '新正文';
+    await assert.rejects(cloud.sync(session), /未覆盖远端聊天/);
+});

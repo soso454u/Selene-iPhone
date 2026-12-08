@@ -1,4 +1,4 @@
-// Selene build: 92e54b633df4
+// Selene build: 99f8922c1263
 ;(function(){
 'use strict';
 const modules={"./image-preferences.cjs": function(module,exports,require){
@@ -701,7 +701,7 @@ const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey, newId } = requi
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
-const { PREF_KEYS, pick, portablePhone } = require('./portable.cjs');
+const { PREF_KEYS, pick, portablePhone, sameData } = require('./portable.cjs');
 const { appearanceImages } = require('./wallpapers.cjs');
 const { xSideStory } = require('./media.cjs');
 
@@ -788,10 +788,20 @@ class Ledger {
             } else eventStore.put(row);
         }
         const metaStore = transaction.objectStore('meta');
-        for (const row of meta) metaStore.put(row);
-        if (meta.some(row => row.key.startsWith('photo:'))) metaStore.put({ key: 'photo-cache-revision', value: newId() });
+        const photoChanges = meta.filter(row => row.key.startsWith('photo:'));
+        const photoRevision = photoChanges.length ? newId() : null;
+        for (const row of meta) metaStore.put(row.key.startsWith('photo:') && row.value
+            ? { ...row, value: { ...row.value, cacheToken: photoRevision } } : row);
+        if (photoRevision) {
+            const previous = metaStore.get('photo-cache-revision');
+            previous.onsuccess = () => {
+                metaStore.put({ key: 'photo-cache-changes', value: { previous: previous.result?.value, revision: photoRevision, assets: photoChanges.map(row => row.key.slice(6)) } });
+                metaStore.put({ key: 'photo-cache-revision', value: photoRevision });
+            };
+        }
         for (const scope of new Set(events.map(row => row.scope))) metaStore.put({ key: `${scope}:event-revision`, value: newId() });
         await done;
+        for (const row of photoChanges) this.encodedPhotos?.delete(row.key.slice(6));
         this.onWrite?.(events, meta);
     }
 
@@ -822,6 +832,7 @@ class Ledger {
             }
         };
         await done;
+        this.encodedPhotos?.clear();
     }
 
     async query(scope, { thread, origin, limit = 40, cursor, newest = true, accept = () => true } = {}) {
@@ -863,6 +874,37 @@ class Ledger {
         }));
     }
 
+    // Only new-format photo values carry a write token; old builds may
+    // overwrite an asset without one. Never reuse an encoding without it.
+    async photoData(id) {
+        const asset = await this.readMeta(`photo:${id}`);
+        this.encodedPhotos ??= new Map();
+        const cached = this.encodedPhotos.get(id);
+        if (asset?.cacheToken && cached?.token === asset.cacheToken) {
+            this.encodedPhotos.delete(id); this.encodedPhotos.set(id, cached);
+            return cached.data;
+        }
+        this.encodedPhotos.delete(id);
+        let data;
+        if (asset?.data && validImageBlob(dataImageBlob(asset.data))) data = asset.data;
+        else if (validImageBlob(asset?.blob)) {
+            const bytes = new Uint8Array(await asset.blob.arrayBuffer()); const chunks = [];
+            for (let start = 0; start < bytes.length; start += 32768) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)));
+            data = `data:${asset.blob.type};base64,${btoa(chunks.join(''))}`;
+        } else throw new Error('相册中有图片内容无法读取，未生成不完整备份。');
+        // Bound extra encoding storage to 8 MiB (conservatively 2 bytes/char).
+        const limit = 8 * 1024 * 1024;
+        if (asset.cacheToken && data.length * 2 <= limit) {
+            this.encodedPhotos.set(id, { token: asset.cacheToken, data });
+            let bytes = [...this.encodedPhotos.values()].reduce((sum, row) => sum + row.data.length * 2, 0);
+            for (const [key, row] of this.encodedPhotos) {
+                if (bytes <= limit) break;
+                this.encodedPhotos.delete(key); bytes -= row.data.length * 2;
+            }
+        }
+        return data;
+    }
+
     async backup(scope, trail, people, threads, phone = {}) {
         const { rows } = await this.query(scope, { limit: Infinity });
         const prefs = pick(await this.readMeta(`${scope}:prefs`), PREF_KEYS);
@@ -879,13 +921,7 @@ class Ledger {
         const photoAssets = {};
         for (const row of photos) {
             if (!row.asset || photoAssets[row.asset]) continue;
-            const asset = await this.readMeta(`photo:${row.asset}`);
-            if (asset?.data && validImageBlob(dataImageBlob(asset.data))) photoAssets[row.asset] = { data: asset.data };
-            else if (validImageBlob(asset?.blob)) {
-                const bytes = new Uint8Array(await asset.blob.arrayBuffer()); const chunks = [];
-                for (let start = 0; start < bytes.length; start += 32768) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)));
-                photoAssets[row.asset] = { data: `data:${asset.blob.type};base64,${btoa(chunks.join(''))}` };
-            } else throw new Error('相册中有图片内容无法读取，未生成不完整备份。');
+            photoAssets[row.asset] = { data: await this.photoData(row.asset) };
         }
         return { format: 'tavern-pocket', version: VERSION, chat: JSON.parse(scope).slice(1), tail: trail.tail, people, threads, events: this.cleanEvents(rows, scope),
             phone, prefs, photoPrompts: await this.readMeta(`${scope}:photo-prompts`) || {}, clearedStory: await this.readMeta(`${scope}:clearedStory`),
@@ -910,32 +946,54 @@ class Ledger {
             const asset = backup.backgroundAssets?.[id];
             if (id && asset?.data?.length < 3 * 1024 * 1024 && /^data:image\//.test(imageSource(asset.data))) assets.push({ key: `background:${id}`, value: { data: asset.data } });
         }
+        const localPhotos = await this.readMeta(`photos:${scope}`) || [];
+        const localById = new Map(localPhotos.map(row => [row.id, row]));
         const importedPhotos = Array.isArray(backup.photos) ? backup.photos.filter(row => typeof row?.id === 'string' && typeof row.ownerId === 'string' && Number.isFinite(row.stamp)).map(row => ({ ...pick(row, ['id', 'ownerId', 'stamp', 'generated', 'inAlbum', 'asset', 'sourceId', 'index', 'warning']), title: clip(row.title, 100), description: clip(row.description), prompt: clip(row.prompt, 6000), ...(photoSource(row.url) && !row.url.startsWith('blob:') ? { url: photoSource(row.url) } : {}) })) : [];
         for (const row of importedPhotos) {
             if (!row.asset) continue;
             const data = backup.photoAssets?.[row.asset]?.data;
+            const local = localById.get(row.id);
+            if (data && local?.asset) {
+                let localData;
+                try { localData = await this.photoData(local.asset); } catch {}
+                if (localData === data) { row.asset = local.asset; continue; }
+            }
             const existing = data ? null : await this.readMeta(`photo:${row.asset}`);
             const blob = data ? dataImageBlob(data) : existing?.blob || (existing?.data ? dataImageBlob(existing.data) : null);
             if (!validImageBlob(blob)) throw new Error('备份缺少相册图片内容，未恢复不完整数据。');
             // Stable, receiving-scope IDs keep another account's album independent.
-            row.asset = `sync:${digest(scope)}:${row.id}`;
+            const target = `sync:${digest(scope)}:${row.id}`;
+            // Older local attachments may share the receiving asset. A
+            // changed image must not overwrite bytes retained by another row.
+            row.asset = localPhotos.some(other => other.id !== row.id && other.asset === target)
+                ? `${target}:${newId()}` : target;
             assets.push({ key: `photo:${row.asset}`, value: { blob } });
         }
         const deletedPhotos = [...new Set([...(await this.readMeta(`${scope}:deletedPhotos`) || []), ...(Array.isArray(backup.deletedPhotos) ? backup.deletedPhotos.filter(id => typeof id === 'string') : [])])];
         const prompts = await this.readMeta(`${scope}:photo-prompts`) || {};
         const importedPrompts = Object.fromEntries(Object.entries(backup.photoPrompts || {}).filter(([key, value]) => key.length < 300 && value && typeof value.prompt === 'string').map(([key, value]) => [key, { description: clip(value.description), sourcePrompt: clip(value.sourcePrompt, 6000), prompt: clip(value.prompt, 6000), replacePrompt: value.replacePrompt === true }]));
         const combinedPrefs = preferBackup ? { ...prefs, ...importedPrefs } : { ...importedPrefs, ...prefs };
-        await this.write(records, [{ key: `${scope}:contacts`, value: merge(people, importedPeople) }, { key: `${scope}:groups`, value: merge(threads, importedThreads) },
+        const meta = [{ key: `${scope}:contacts`, value: merge(people, importedPeople) }, { key: `${scope}:groups`, value: merge(threads, importedThreads) },
             { key: `${scope}:prefs`, value: { ...combinedPrefs, chatBackgrounds: preferBackup ? { ...prefs.chatBackgrounds, ...importedBackgrounds } : { ...importedBackgrounds, ...prefs.chatBackgrounds } } },
-            { key: `photos:${scope}`, value: merge(await this.readMeta(`photos:${scope}`) || [], importedPhotos).filter(row => !deletedPhotos.includes(row.id)) },
+            { key: `photos:${scope}`, value: merge(localPhotos, importedPhotos).filter(row => !deletedPhotos.includes(row.id)) },
             { key: `${scope}:deletedPhotos`, value: deletedPhotos },
             { key: `${scope}:photo-prompts`, value: preferBackup ? { ...prompts, ...importedPrompts } : { ...importedPrompts, ...prompts } },
-            ...(Array.isArray(backup.clearedStory) ? [{ key: `${scope}:clearedStory`, value: backup.clearedStory }] : []), ...assets], !preferBackup);
+            ...(Array.isArray(backup.clearedStory) ? [{ key: `${scope}:clearedStory`, value: backup.clearedStory }] : []), ...assets];
+        // Compare exact non-binary metadata before writing. Photo data was
+        // checked above, so unchanged assets retain their original references.
+        const changedMeta = [];
+        for (const row of meta) {
+            if (row.key.startsWith('photo:') || !sameData(await this.readMeta(row.key), row.value)) changedMeta.push(row);
+        }
+        const localRows = new Map((await this.query(scope, { limit: Infinity })).rows.map(row => [row.id, row]));
+        const changedRecords = records.filter(row => preferBackup ? !sameData(localRows.get(row.id), row) : !localRows.has(row.id));
+        await this.write(changedRecords, changedMeta, !preferBackup);
         return records.length;
     }
 
     close() {
         this.closed = true;
+        this.encodedPhotos?.clear();
         this.database?.close();
     }
 }
@@ -1049,7 +1107,27 @@ function mergeBackupData(local, remote = {}, base = {}, restore = false) {
         clearedStory: restore ? remote.clearedStory || local.clearedStory : local.clearedStory || remote.clearedStory };
 }
 
-module.exports = { SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };
+
+// Exact JSON-value comparison, ignoring only object key order and absent
+// undefined properties (which are omitted on the wire). No hash collision
+// can turn a different record into an unchanged one.
+function sameData(left, right) {
+    if (left === right) return true;
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+    if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+        && left.every((value, index) => sameData(value, right[index]));
+    const a = Object.keys(left).filter(key => left[key] !== undefined), b = Object.keys(right).filter(key => right[key] !== undefined);
+    return a.length === b.length && a.every(key => Object.hasOwn(right, key) && sameData(left[key], right[key]));
+}
+
+function sameBackup(left, right) {
+    if (!left || !right || !Array.isArray(left.events) || !Array.isArray(right.events) || left.events.length !== right.events.length) return false;
+    const { events: a, ...restA } = left, { events: b, ...restB } = right;
+    const byId = new Map(b.map(row => [row.id, row]));
+    return byId.size === b.length && new Set(a.map(row => row.id)).size === a.length && a.every(row => sameData(row, byId.get(row.id))) && sameData(restA, restB);
+}
+
+module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };
 
 },
 "./story-sources.cjs": function(module,exports,require){
@@ -3849,7 +3927,7 @@ module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl
 "./cloud.cjs": function(module,exports,require){
 const { digest } = require('./domain.cjs');
 const { fingerprint } = require('./resources.cjs');
-const { backupState, stateHashes, mergeBackupData } = require('./portable.cjs');
+const { backupState, stateHashes, mergeBackupData, sameData, sameBackup } = require('./portable.cjs');
 const { fetchTavern, isHtmlResponse } = require('./host.cjs');
 const { mergeEvents } = require('./event-merge.cjs');
 
@@ -3860,12 +3938,12 @@ class Cloud {
         const phone = await this.portable.capture?.(session) || {};
         return this.ledger.backup(session.scope, session.trail, session.manual, session.manualGroups || session.groups, phone);
     }
-    async restore(backup, session, preferBackup = false) {
+    async restore(backup, session, preferBackup = false, applyPortable = true) {
         if (!session.valid()) throw new Error('聊天已切换，未恢复。');
         this.applying = true;
         try {
             const count = await this.ledger.restore(backup, session.scope, session.manual, session.manualGroups || session.groups, preferBackup);
-            if (session.valid()) await this.portable.apply?.(backup.phone, session);
+            if (applyPortable && session.valid()) await this.portable.apply?.(backup.phone, session);
             return count;
         } finally { this.applying = false; }
     }
@@ -3926,26 +4004,40 @@ class Cloud {
                 await this.ledger.saveMeta?.(`${session.scope}:cloud-state`, stateHashes(backupState(backup)));
                 this.status = '已恢复聊天、各平台、相册、设置与提示词（API 保持本机）'; return;
             }
-            const bytes = new TextEncoder().encode(JSON.stringify(backup)).length;
+            // Retain the full backup format and server verification. Only skip
+            // the upload if the actual server envelope is already identical.
+            const serialized = JSON.stringify(backup);
+            const signature = digest(serialized);
+            const unchangedRemote = !!remote?.signature && sameBackup(backup, remote.backup)
+                && digest(JSON.stringify(remote.backup)) === remote.signature;
+            const bytes = new TextEncoder().encode(serialized).length;
             if (bytes > 64 * 1024 * 1024) throw new Error('完整手机备份超过 64 MiB，请先导出归档或减少相册体积；未截断数据、未覆盖云端。');
             if (typeof session.context.saveChat !== 'function') throw new Error('当前酒馆未提供聊天保存能力。');
-            const envelope = { backup, updated: new Date().toISOString(), signature: digest(JSON.stringify(backup)) };
+            const envelope = unchangedRemote ? remote : { backup, updated: new Date().toISOString(), signature };
             if (!session.valid()) throw new Error('聊天已切换，未保存。');
             const previous = session.context.chatMetadata[FIELD];
             session.context.chatMetadata[FIELD] = envelope;
-            try {
-                await session.context.saveChat();
-                const saved = await this.read(session);
-                if (saved?.signature !== envelope.signature) throw new Error('手机数据未通过服务器回读验证。');
-            } catch (error) { session.context.chatMetadata[FIELD] = previous; throw error; }
+            if (!unchangedRemote) {
+                try {
+                    await session.context.saveChat();
+                    const saved = await this.read(session);
+                    if (saved?.signature !== envelope.signature) throw new Error('手机数据未通过服务器回读验证。');
+                } catch (error) { session.context.chatMetadata[FIELD] = previous; throw error; }
+            }
             if (revision !== this.portable.revision?.()) {
                 this.status = '已保存本轮快照，新的修改等待下一次同步';
                 this.portable.retry?.(session); return;
             }
-            if (this.ledger.restore) await this.restore(backup, session, true);
-            else await this.ledger.write(backup.events.map(row => ({ ...row, scope: session.scope })));
-            await this.ledger.saveMeta?.(`${session.scope}:cloud-state`, stateHashes(backupState(backup)));
-            this.status = `已保存并同步 ${backup.events.length} 条记录 / ${backup.photos.length} 张图片 · ${Math.ceil(bytes / 1024)} KiB`;
+            if (!session.valid()) throw new Error('聊天已切换，未恢复。');
+            const changedLocal = !sameBackup(local, backup);
+            if (changedLocal) {
+                if (this.ledger.restore) await this.restore(backup, session, true, !sameData(local.phone, backup.phone));
+                else await this.ledger.write(backup.events.map(row => ({ ...row, scope: session.scope })));
+            }
+            const nextBase = stateHashes(backupState(backup));
+            if (!sameData(base, nextBase)) await this.ledger.saveMeta?.(`${session.scope}:cloud-state`, nextBase);
+            this.status = `${unchangedRemote ? '云端已是最新' : '已保存并同步'} ${backup.events.length} 条记录 / ${backup.photos.length} 张图片 · ${Math.ceil(bytes / 1024)} KiB`;
+            return { changedLocal, uploaded: !unchangedRemote };
         } finally { this.busy = false; }
     }
 }
@@ -4192,7 +4284,9 @@ class Photos {
     }
     display(asset, blob) {
         if (!this.objects.has(asset)) this.objects.set(asset, { blob, url: this.host.URL.createObjectURL(blob) });
-        return this.objects.get(asset).url;
+        const entry = this.objects.get(asset);
+        this.objects.delete(asset); this.objects.set(asset, entry);
+        return entry.url;
     }
     // Keep old URLs alive while a dialog or the previous render may still
     // reference them. Only new resolutions use the replacement content.
@@ -4213,7 +4307,16 @@ class Photos {
         if (!ids.length) return rows;
         const lifecycle = this.lifecycle;
         const revision = await this.ledger.readMeta('photo-cache-revision');
-        if (this.revision !== revision) { this.invalidateAll(); this.revision = revision; }
+        if (this.revision !== revision) {
+            const change = await this.ledger.readMeta('photo-cache-changes');
+            if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
+            // A missing or discontinuous journal means another tab or an
+            // older build may have written assets: invalidate conservatively.
+            if (change && change.revision === revision && change.previous === this.revision && Array.isArray(change.assets)) {
+                this.invalidateAssets(change.assets.map(id => ({ key: `photo:${id}` })));
+            } else this.invalidateAll();
+            this.revision = revision;
+        }
         const epoch = this.epoch;
         const missing = ids.filter(id => !this.objects.has(id));
         const keys = missing.map(id => `photo:${id}`);
@@ -4225,7 +4328,12 @@ class Photos {
             const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
             if (validImageBlob(blob)) this.display(id, blob);
         });
-        return rows.map(row => row.asset ? { ...row, url: this.objects.get(row.asset)?.url || '' } : row);
+        return rows.map(row => {
+            if (!row.asset) return row;
+            const entry = this.objects.get(row.asset);
+            if (entry) { this.objects.delete(row.asset); this.objects.set(row.asset, entry); }
+            return { ...row, url: entry?.url || '' };
+        });
     }
     async save(scope, input) {
         let rows = await this.list(scope);
@@ -4273,6 +4381,19 @@ class Photos {
         if (row?.asset && !next.some(item => item.asset === row.asset)) {
             const cached = this.objects.get(row.asset); if (cached) this.host.URL.revokeObjectURL(cached.url); this.objects.delete(row.asset);
             await this.ledger.saveMeta(`photo:${row.asset}`, null);
+        }
+    }
+    prune(keep = new Set(), limit = 32 * 1024 * 1024) {
+        // The caller guarantees no pending preview/operation references
+        // discarded URLs. Visible assets are pinned, even above the budget.
+        for (const url of this.retired) if (!keep.has(url)) {
+            this.host.URL.revokeObjectURL(url); this.retired.delete(url);
+        }
+        let bytes = [...this.objects.values()].reduce((sum, row) => sum + row.blob.size, 0);
+        for (const [id, row] of this.objects) {
+            if (bytes <= limit) break;
+            if (keep.has(row.url)) continue;
+            this.host.URL.revokeObjectURL(row.url); this.objects.delete(id); bytes -= row.blob.size;
         }
     }
     releaseRetired() { for (const url of this.retired) this.host.URL.revokeObjectURL(url); this.retired.clear(); }
@@ -8923,7 +9044,7 @@ class Phone {
         pop.querySelector('input:not([type="checkbox"]), textarea, select, button')?.focus({ preventScroll: true });
     }
 
-    closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; }
+    closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }
 
     close() {
         this.host.clearTimeout(this.keyboardTimer);
@@ -9078,8 +9199,8 @@ function mountPhone(frame, host, context, getContext) {
             try {
                 const fresh = await loadSession();
                 if (fresh?.scope === session.scope && fresh.valid()) {
-                    await cloud.sync(fresh); phone.updateCloudStatus(cloud.status);
-                    if (phone.view !== 'settings' && !phone.pop && !phone.textInput(phone.shadow.activeElement)) await refresh();
+                    const result = await cloud.sync(fresh); phone.updateCloudStatus(cloud.status);
+                    if (result?.changedLocal && phone.view !== 'settings' && !phone.pop && !phone.textInput(phone.shadow.activeElement)) await refresh();
                 }
             } catch (error) {
                 cloud.status = `自动云端保存失败：${error.message}`;
@@ -9118,6 +9239,19 @@ function mountPhone(frame, host, context, getContext) {
     const requests = new RequestQueue(count => { if (!disposed) phone.activity(running, count); });
     let refreshNumber = 0;
     let localActions = 0;
+    let refreshes = 0;
+    let photoReaders = 0;
+    let photoTrimTimer;
+    function schedulePhotoTrim() {
+        if (disposed || photoTrimTimer != null) return;
+        photoTrimTimer = host.setTimeout(() => {
+            photoTrimTimer = null;
+            if (disposed || localActions || refreshes || photoReaders || generation || images.job || transport.job || requests.busy || phone.pop) return;
+            if (!phone.visible) { photos.close(); return; }
+            const keep = new Set([current, phone.state].flatMap(state => [...(state?.albumRows || []), ...(state?.photoSources || [])].map(row => row.url).filter(Boolean)));
+            photos.prune(keep);
+        }, 0);
+    }
     let clearing = false;
     let dataRevision = 0;
     let wallpaperRevision = 0;
@@ -9230,7 +9364,13 @@ function mountPhone(frame, host, context, getContext) {
 
     const resolveThreads = (session, rows) => conversationThreads(session, rows, settings);
 
-    async function refresh({ older = false, rescan = false } = {}) {
+    async function refresh(options = {}) {
+        refreshes++;
+        try { return await refreshPage(options); }
+        finally { refreshes--; schedulePhotoTrim(); }
+    }
+
+    async function refreshPage({ older = false, rescan = false } = {}) {
         const sequence = ++refreshNumber;
         if (!phone.visible || disposed || clearing) return;
         const session = await loadSession(rescan);
@@ -9503,7 +9643,7 @@ function mountPhone(frame, host, context, getContext) {
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
-            return performAction(name, data).finally(() => { localActions--; });
+            return performAction(name, data).finally(() => { localActions--; schedulePhotoTrim(); });
         }
         const state = getState();
         if (!state || disposed || clearing) return Promise.reject(new Error('请打开一个有效酒馆聊天，再提交请求'));
@@ -9521,7 +9661,7 @@ function mountPhone(frame, host, context, getContext) {
             finally { if (!generation && !transport.job && !images.job) { running = ''; if (!disposed) phone.activity(''); } }
         }, {
             valid, key: name === 'generateCharacterPhone' ? `${state.scope}:character-phone:${input.actor}` : name === 'generateImage' && input.taskId ? `${state.scope}:image:${input.taskId}` : undefined,
-        });
+        }).finally(schedulePhotoTrim);
     }
 
     async function requestSession(request) {
@@ -10133,13 +10273,17 @@ function mountPhone(frame, host, context, getContext) {
 
     const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     phone.resolveAlbum = async (scope, sourceIds) => {
-        const rows = await photos.list(scope);
-        return photos.resolve(rows.filter(row => row.inAlbum !== false && (!row.sourceId || row.ownerId === PLAYER || sourceIds.includes(row.sourceId))));
+        photoReaders++;
+        try {
+            const rows = await photos.list(scope);
+            return await photos.resolve(rows.filter(row => row.inAlbum !== false && (!row.sourceId || row.ownerId === PLAYER || sourceIds.includes(row.sourceId))));
+        } finally { photoReaders--; schedulePhotoTrim(); }
     };
+    phone.onDialogClosed = schedulePhotoTrim;
     phone.onMinimize = () => {
         // Dialogs and visible image nodes have been removed. Active jobs may
         // still return a preview, so leave their URLs intact until next close.
-        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0) {
+        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {
             photos.close();
             refreshNumber++;
         }
@@ -10158,6 +10302,7 @@ function mountPhone(frame, host, context, getContext) {
         storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
+        host.clearTimeout(photoTrimTimer);
         host.removeEventListener('focus', invalidateReadCaches);
         host.document.removeEventListener('visibilitychange', visibilityChanged);
         eventCaches.clear(); cacheEpoch++;

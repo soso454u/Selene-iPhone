@@ -64,4 +64,24 @@ function mergeBackupData(local, remote = {}, base = {}, restore = false) {
         clearedStory: restore ? remote.clearedStory || local.clearedStory : local.clearedStory || remote.clearedStory };
 }
 
-module.exports = { SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };
+
+// Exact JSON-value comparison, ignoring only object key order and absent
+// undefined properties (which are omitted on the wire). No hash collision
+// can turn a different record into an unchanged one.
+function sameData(left, right) {
+    if (left === right) return true;
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+    if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+        && left.every((value, index) => sameData(value, right[index]));
+    const a = Object.keys(left).filter(key => left[key] !== undefined), b = Object.keys(right).filter(key => right[key] !== undefined);
+    return a.length === b.length && a.every(key => Object.hasOwn(right, key) && sameData(left[key], right[key]));
+}
+
+function sameBackup(left, right) {
+    if (!left || !right || !Array.isArray(left.events) || !Array.isArray(right.events) || left.events.length !== right.events.length) return false;
+    const { events: a, ...restA } = left, { events: b, ...restB } = right;
+    const byId = new Map(b.map(row => [row.id, row]));
+    return byId.size === b.length && new Set(a.map(row => row.id)).size === a.length && a.every(row => sameData(row, byId.get(row.id))) && sameData(restA, restB);
+}
+
+module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };

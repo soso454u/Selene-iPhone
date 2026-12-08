@@ -3261,7 +3261,7 @@ class Phone {
         pop.querySelector('input:not([type="checkbox"]), textarea, select, button')?.focus({ preventScroll: true });
     }
 
-    closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; }
+    closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }
 
     close() {
         this.host.clearTimeout(this.keyboardTimer);

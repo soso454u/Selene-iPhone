@@ -1,6 +1,6 @@
 const { digest } = require('./domain.cjs');
 const { fingerprint } = require('./resources.cjs');
-const { backupState, stateHashes, mergeBackupData } = require('./portable.cjs');
+const { backupState, stateHashes, mergeBackupData, sameData, sameBackup } = require('./portable.cjs');
 const { fetchTavern, isHtmlResponse } = require('./host.cjs');
 const { mergeEvents } = require('./event-merge.cjs');
 
@@ -11,12 +11,12 @@ class Cloud {
         const phone = await this.portable.capture?.(session) || {};
         return this.ledger.backup(session.scope, session.trail, session.manual, session.manualGroups || session.groups, phone);
     }
-    async restore(backup, session, preferBackup = false) {
+    async restore(backup, session, preferBackup = false, applyPortable = true) {
         if (!session.valid()) throw new Error('聊天已切换，未恢复。');
         this.applying = true;
         try {
             const count = await this.ledger.restore(backup, session.scope, session.manual, session.manualGroups || session.groups, preferBackup);
-            if (session.valid()) await this.portable.apply?.(backup.phone, session);
+            if (applyPortable && session.valid()) await this.portable.apply?.(backup.phone, session);
             return count;
         } finally { this.applying = false; }
     }
@@ -77,26 +77,40 @@ class Cloud {
                 await this.ledger.saveMeta?.(`${session.scope}:cloud-state`, stateHashes(backupState(backup)));
                 this.status = '已恢复聊天、各平台、相册、设置与提示词（API 保持本机）'; return;
             }
-            const bytes = new TextEncoder().encode(JSON.stringify(backup)).length;
+            // Retain the full backup format and server verification. Only skip
+            // the upload if the actual server envelope is already identical.
+            const serialized = JSON.stringify(backup);
+            const signature = digest(serialized);
+            const unchangedRemote = !!remote?.signature && sameBackup(backup, remote.backup)
+                && digest(JSON.stringify(remote.backup)) === remote.signature;
+            const bytes = new TextEncoder().encode(serialized).length;
             if (bytes > 64 * 1024 * 1024) throw new Error('完整手机备份超过 64 MiB，请先导出归档或减少相册体积；未截断数据、未覆盖云端。');
             if (typeof session.context.saveChat !== 'function') throw new Error('当前酒馆未提供聊天保存能力。');
-            const envelope = { backup, updated: new Date().toISOString(), signature: digest(JSON.stringify(backup)) };
+            const envelope = unchangedRemote ? remote : { backup, updated: new Date().toISOString(), signature };
             if (!session.valid()) throw new Error('聊天已切换，未保存。');
             const previous = session.context.chatMetadata[FIELD];
             session.context.chatMetadata[FIELD] = envelope;
-            try {
-                await session.context.saveChat();
-                const saved = await this.read(session);
-                if (saved?.signature !== envelope.signature) throw new Error('手机数据未通过服务器回读验证。');
-            } catch (error) { session.context.chatMetadata[FIELD] = previous; throw error; }
+            if (!unchangedRemote) {
+                try {
+                    await session.context.saveChat();
+                    const saved = await this.read(session);
+                    if (saved?.signature !== envelope.signature) throw new Error('手机数据未通过服务器回读验证。');
+                } catch (error) { session.context.chatMetadata[FIELD] = previous; throw error; }
+            }
             if (revision !== this.portable.revision?.()) {
                 this.status = '已保存本轮快照，新的修改等待下一次同步';
                 this.portable.retry?.(session); return;
             }
-            if (this.ledger.restore) await this.restore(backup, session, true);
-            else await this.ledger.write(backup.events.map(row => ({ ...row, scope: session.scope })));
-            await this.ledger.saveMeta?.(`${session.scope}:cloud-state`, stateHashes(backupState(backup)));
-            this.status = `已保存并同步 ${backup.events.length} 条记录 / ${backup.photos.length} 张图片 · ${Math.ceil(bytes / 1024)} KiB`;
+            if (!session.valid()) throw new Error('聊天已切换，未恢复。');
+            const changedLocal = !sameBackup(local, backup);
+            if (changedLocal) {
+                if (this.ledger.restore) await this.restore(backup, session, true, !sameData(local.phone, backup.phone));
+                else await this.ledger.write(backup.events.map(row => ({ ...row, scope: session.scope })));
+            }
+            const nextBase = stateHashes(backupState(backup));
+            if (!sameData(base, nextBase)) await this.ledger.saveMeta?.(`${session.scope}:cloud-state`, nextBase);
+            this.status = `${unchangedRemote ? '云端已是最新' : '已保存并同步'} ${backup.events.length} 条记录 / ${backup.photos.length} 张图片 · ${Math.ceil(bytes / 1024)} KiB`;
+            return { changedLocal, uploaded: !unchangedRemote };
         } finally { this.busy = false; }
     }
 }

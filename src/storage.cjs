@@ -2,7 +2,7 @@ const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey, newId } = requi
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
-const { PREF_KEYS, pick, portablePhone } = require('./portable.cjs');
+const { PREF_KEYS, pick, portablePhone, sameData } = require('./portable.cjs');
 const { appearanceImages } = require('./wallpapers.cjs');
 const { xSideStory } = require('./media.cjs');
 
@@ -89,10 +89,20 @@ class Ledger {
             } else eventStore.put(row);
         }
         const metaStore = transaction.objectStore('meta');
-        for (const row of meta) metaStore.put(row);
-        if (meta.some(row => row.key.startsWith('photo:'))) metaStore.put({ key: 'photo-cache-revision', value: newId() });
+        const photoChanges = meta.filter(row => row.key.startsWith('photo:'));
+        const photoRevision = photoChanges.length ? newId() : null;
+        for (const row of meta) metaStore.put(row.key.startsWith('photo:') && row.value
+            ? { ...row, value: { ...row.value, cacheToken: photoRevision } } : row);
+        if (photoRevision) {
+            const previous = metaStore.get('photo-cache-revision');
+            previous.onsuccess = () => {
+                metaStore.put({ key: 'photo-cache-changes', value: { previous: previous.result?.value, revision: photoRevision, assets: photoChanges.map(row => row.key.slice(6)) } });
+                metaStore.put({ key: 'photo-cache-revision', value: photoRevision });
+            };
+        }
         for (const scope of new Set(events.map(row => row.scope))) metaStore.put({ key: `${scope}:event-revision`, value: newId() });
         await done;
+        for (const row of photoChanges) this.encodedPhotos?.delete(row.key.slice(6));
         this.onWrite?.(events, meta);
     }
 
@@ -123,6 +133,7 @@ class Ledger {
             }
         };
         await done;
+        this.encodedPhotos?.clear();
     }
 
     async query(scope, { thread, origin, limit = 40, cursor, newest = true, accept = () => true } = {}) {
@@ -164,6 +175,37 @@ class Ledger {
         }));
     }
 
+    // Only new-format photo values carry a write token; old builds may
+    // overwrite an asset without one. Never reuse an encoding without it.
+    async photoData(id) {
+        const asset = await this.readMeta(`photo:${id}`);
+        this.encodedPhotos ??= new Map();
+        const cached = this.encodedPhotos.get(id);
+        if (asset?.cacheToken && cached?.token === asset.cacheToken) {
+            this.encodedPhotos.delete(id); this.encodedPhotos.set(id, cached);
+            return cached.data;
+        }
+        this.encodedPhotos.delete(id);
+        let data;
+        if (asset?.data && validImageBlob(dataImageBlob(asset.data))) data = asset.data;
+        else if (validImageBlob(asset?.blob)) {
+            const bytes = new Uint8Array(await asset.blob.arrayBuffer()); const chunks = [];
+            for (let start = 0; start < bytes.length; start += 32768) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)));
+            data = `data:${asset.blob.type};base64,${btoa(chunks.join(''))}`;
+        } else throw new Error('相册中有图片内容无法读取，未生成不完整备份。');
+        // Bound extra encoding storage to 8 MiB (conservatively 2 bytes/char).
+        const limit = 8 * 1024 * 1024;
+        if (asset.cacheToken && data.length * 2 <= limit) {
+            this.encodedPhotos.set(id, { token: asset.cacheToken, data });
+            let bytes = [...this.encodedPhotos.values()].reduce((sum, row) => sum + row.data.length * 2, 0);
+            for (const [key, row] of this.encodedPhotos) {
+                if (bytes <= limit) break;
+                this.encodedPhotos.delete(key); bytes -= row.data.length * 2;
+            }
+        }
+        return data;
+    }
+
     async backup(scope, trail, people, threads, phone = {}) {
         const { rows } = await this.query(scope, { limit: Infinity });
         const prefs = pick(await this.readMeta(`${scope}:prefs`), PREF_KEYS);
@@ -180,13 +222,7 @@ class Ledger {
         const photoAssets = {};
         for (const row of photos) {
             if (!row.asset || photoAssets[row.asset]) continue;
-            const asset = await this.readMeta(`photo:${row.asset}`);
-            if (asset?.data && validImageBlob(dataImageBlob(asset.data))) photoAssets[row.asset] = { data: asset.data };
-            else if (validImageBlob(asset?.blob)) {
-                const bytes = new Uint8Array(await asset.blob.arrayBuffer()); const chunks = [];
-                for (let start = 0; start < bytes.length; start += 32768) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)));
-                photoAssets[row.asset] = { data: `data:${asset.blob.type};base64,${btoa(chunks.join(''))}` };
-            } else throw new Error('相册中有图片内容无法读取，未生成不完整备份。');
+            photoAssets[row.asset] = { data: await this.photoData(row.asset) };
         }
         return { format: 'tavern-pocket', version: VERSION, chat: JSON.parse(scope).slice(1), tail: trail.tail, people, threads, events: this.cleanEvents(rows, scope),
             phone, prefs, photoPrompts: await this.readMeta(`${scope}:photo-prompts`) || {}, clearedStory: await this.readMeta(`${scope}:clearedStory`),
@@ -211,32 +247,54 @@ class Ledger {
             const asset = backup.backgroundAssets?.[id];
             if (id && asset?.data?.length < 3 * 1024 * 1024 && /^data:image\//.test(imageSource(asset.data))) assets.push({ key: `background:${id}`, value: { data: asset.data } });
         }
+        const localPhotos = await this.readMeta(`photos:${scope}`) || [];
+        const localById = new Map(localPhotos.map(row => [row.id, row]));
         const importedPhotos = Array.isArray(backup.photos) ? backup.photos.filter(row => typeof row?.id === 'string' && typeof row.ownerId === 'string' && Number.isFinite(row.stamp)).map(row => ({ ...pick(row, ['id', 'ownerId', 'stamp', 'generated', 'inAlbum', 'asset', 'sourceId', 'index', 'warning']), title: clip(row.title, 100), description: clip(row.description), prompt: clip(row.prompt, 6000), ...(photoSource(row.url) && !row.url.startsWith('blob:') ? { url: photoSource(row.url) } : {}) })) : [];
         for (const row of importedPhotos) {
             if (!row.asset) continue;
             const data = backup.photoAssets?.[row.asset]?.data;
+            const local = localById.get(row.id);
+            if (data && local?.asset) {
+                let localData;
+                try { localData = await this.photoData(local.asset); } catch {}
+                if (localData === data) { row.asset = local.asset; continue; }
+            }
             const existing = data ? null : await this.readMeta(`photo:${row.asset}`);
             const blob = data ? dataImageBlob(data) : existing?.blob || (existing?.data ? dataImageBlob(existing.data) : null);
             if (!validImageBlob(blob)) throw new Error('备份缺少相册图片内容，未恢复不完整数据。');
             // Stable, receiving-scope IDs keep another account's album independent.
-            row.asset = `sync:${digest(scope)}:${row.id}`;
+            const target = `sync:${digest(scope)}:${row.id}`;
+            // Older local attachments may share the receiving asset. A
+            // changed image must not overwrite bytes retained by another row.
+            row.asset = localPhotos.some(other => other.id !== row.id && other.asset === target)
+                ? `${target}:${newId()}` : target;
             assets.push({ key: `photo:${row.asset}`, value: { blob } });
         }
         const deletedPhotos = [...new Set([...(await this.readMeta(`${scope}:deletedPhotos`) || []), ...(Array.isArray(backup.deletedPhotos) ? backup.deletedPhotos.filter(id => typeof id === 'string') : [])])];
         const prompts = await this.readMeta(`${scope}:photo-prompts`) || {};
         const importedPrompts = Object.fromEntries(Object.entries(backup.photoPrompts || {}).filter(([key, value]) => key.length < 300 && value && typeof value.prompt === 'string').map(([key, value]) => [key, { description: clip(value.description), sourcePrompt: clip(value.sourcePrompt, 6000), prompt: clip(value.prompt, 6000), replacePrompt: value.replacePrompt === true }]));
         const combinedPrefs = preferBackup ? { ...prefs, ...importedPrefs } : { ...importedPrefs, ...prefs };
-        await this.write(records, [{ key: `${scope}:contacts`, value: merge(people, importedPeople) }, { key: `${scope}:groups`, value: merge(threads, importedThreads) },
+        const meta = [{ key: `${scope}:contacts`, value: merge(people, importedPeople) }, { key: `${scope}:groups`, value: merge(threads, importedThreads) },
             { key: `${scope}:prefs`, value: { ...combinedPrefs, chatBackgrounds: preferBackup ? { ...prefs.chatBackgrounds, ...importedBackgrounds } : { ...importedBackgrounds, ...prefs.chatBackgrounds } } },
-            { key: `photos:${scope}`, value: merge(await this.readMeta(`photos:${scope}`) || [], importedPhotos).filter(row => !deletedPhotos.includes(row.id)) },
+            { key: `photos:${scope}`, value: merge(localPhotos, importedPhotos).filter(row => !deletedPhotos.includes(row.id)) },
             { key: `${scope}:deletedPhotos`, value: deletedPhotos },
             { key: `${scope}:photo-prompts`, value: preferBackup ? { ...prompts, ...importedPrompts } : { ...importedPrompts, ...prompts } },
-            ...(Array.isArray(backup.clearedStory) ? [{ key: `${scope}:clearedStory`, value: backup.clearedStory }] : []), ...assets], !preferBackup);
+            ...(Array.isArray(backup.clearedStory) ? [{ key: `${scope}:clearedStory`, value: backup.clearedStory }] : []), ...assets];
+        // Compare exact non-binary metadata before writing. Photo data was
+        // checked above, so unchanged assets retain their original references.
+        const changedMeta = [];
+        for (const row of meta) {
+            if (row.key.startsWith('photo:') || !sameData(await this.readMeta(row.key), row.value)) changedMeta.push(row);
+        }
+        const localRows = new Map((await this.query(scope, { limit: Infinity })).rows.map(row => [row.id, row]));
+        const changedRecords = records.filter(row => preferBackup ? !sameData(localRows.get(row.id), row) : !localRows.has(row.id));
+        await this.write(changedRecords, changedMeta, !preferBackup);
         return records.length;
     }
 
     close() {
         this.closed = true;
+        this.encodedPhotos?.clear();
         this.database?.close();
     }
 }

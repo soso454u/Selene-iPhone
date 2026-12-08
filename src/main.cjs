@@ -130,8 +130,8 @@ function mountPhone(frame, host, context, getContext) {
             try {
                 const fresh = await loadSession();
                 if (fresh?.scope === session.scope && fresh.valid()) {
-                    await cloud.sync(fresh); phone.updateCloudStatus(cloud.status);
-                    if (phone.view !== 'settings' && !phone.pop && !phone.textInput(phone.shadow.activeElement)) await refresh();
+                    const result = await cloud.sync(fresh); phone.updateCloudStatus(cloud.status);
+                    if (result?.changedLocal && phone.view !== 'settings' && !phone.pop && !phone.textInput(phone.shadow.activeElement)) await refresh();
                 }
             } catch (error) {
                 cloud.status = `自动云端保存失败：${error.message}`;
@@ -170,6 +170,19 @@ function mountPhone(frame, host, context, getContext) {
     const requests = new RequestQueue(count => { if (!disposed) phone.activity(running, count); });
     let refreshNumber = 0;
     let localActions = 0;
+    let refreshes = 0;
+    let photoReaders = 0;
+    let photoTrimTimer;
+    function schedulePhotoTrim() {
+        if (disposed || photoTrimTimer != null) return;
+        photoTrimTimer = host.setTimeout(() => {
+            photoTrimTimer = null;
+            if (disposed || localActions || refreshes || photoReaders || generation || images.job || transport.job || requests.busy || phone.pop) return;
+            if (!phone.visible) { photos.close(); return; }
+            const keep = new Set([current, phone.state].flatMap(state => [...(state?.albumRows || []), ...(state?.photoSources || [])].map(row => row.url).filter(Boolean)));
+            photos.prune(keep);
+        }, 0);
+    }
     let clearing = false;
     let dataRevision = 0;
     let wallpaperRevision = 0;
@@ -282,7 +295,13 @@ function mountPhone(frame, host, context, getContext) {
 
     const resolveThreads = (session, rows) => conversationThreads(session, rows, settings);
 
-    async function refresh({ older = false, rescan = false } = {}) {
+    async function refresh(options = {}) {
+        refreshes++;
+        try { return await refreshPage(options); }
+        finally { refreshes--; schedulePhotoTrim(); }
+    }
+
+    async function refreshPage({ older = false, rescan = false } = {}) {
         const sequence = ++refreshNumber;
         if (!phone.visible || disposed || clearing) return;
         const session = await loadSession(rescan);
@@ -555,7 +574,7 @@ function mountPhone(frame, host, context, getContext) {
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
-            return performAction(name, data).finally(() => { localActions--; });
+            return performAction(name, data).finally(() => { localActions--; schedulePhotoTrim(); });
         }
         const state = getState();
         if (!state || disposed || clearing) return Promise.reject(new Error('请打开一个有效酒馆聊天，再提交请求'));
@@ -573,7 +592,7 @@ function mountPhone(frame, host, context, getContext) {
             finally { if (!generation && !transport.job && !images.job) { running = ''; if (!disposed) phone.activity(''); } }
         }, {
             valid, key: name === 'generateCharacterPhone' ? `${state.scope}:character-phone:${input.actor}` : name === 'generateImage' && input.taskId ? `${state.scope}:image:${input.taskId}` : undefined,
-        });
+        }).finally(schedulePhotoTrim);
     }
 
     async function requestSession(request) {
@@ -1185,13 +1204,17 @@ function mountPhone(frame, host, context, getContext) {
 
     const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     phone.resolveAlbum = async (scope, sourceIds) => {
-        const rows = await photos.list(scope);
-        return photos.resolve(rows.filter(row => row.inAlbum !== false && (!row.sourceId || row.ownerId === PLAYER || sourceIds.includes(row.sourceId))));
+        photoReaders++;
+        try {
+            const rows = await photos.list(scope);
+            return await photos.resolve(rows.filter(row => row.inAlbum !== false && (!row.sourceId || row.ownerId === PLAYER || sourceIds.includes(row.sourceId))));
+        } finally { photoReaders--; schedulePhotoTrim(); }
     };
+    phone.onDialogClosed = schedulePhotoTrim;
     phone.onMinimize = () => {
         // Dialogs and visible image nodes have been removed. Active jobs may
         // still return a preview, so leave their URLs intact until next close.
-        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0) {
+        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {
             photos.close();
             refreshNumber++;
         }
@@ -1210,6 +1233,7 @@ function mountPhone(frame, host, context, getContext) {
         storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
+        host.clearTimeout(photoTrimTimer);
         host.removeEventListener('focus', invalidateReadCaches);
         host.document.removeEventListener('visibilitychange', visibilityChanged);
         eventCaches.clear(); cacheEpoch++;
