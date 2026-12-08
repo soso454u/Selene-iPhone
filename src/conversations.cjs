@@ -42,6 +42,39 @@ function conversationThreads(session, rows, settings) {
     return [...threads.values()].sort((left, right) => Number(!!prefs.pins?.includes(right.id)) - Number(!!prefs.pins?.includes(left.id)) || (right.latest?.stamp || 0) - (left.latest?.stamp || 0));
 }
 
+// Rows have the same descending time/id order as the ledger cursor.
+// Seen/mute/pin changes are applied at render time, without rescanning rows.
+function summarizeThread(session, rows) {
+    const { people, prefs } = session;
+    const visible = rows.filter(row => row.participants.includes(PLAYER) && row.audience.includes(PLAYER)
+        && !conversationDeleted(row, prefs) && !privateThreadDeleted(row.participants, people, prefs));
+    if (!visible.length) return null;
+    const first = visible[0];
+    const { id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text } = first;
+    return { first, latest: { id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text },
+        incoming: visible.filter(row => row.speakerId !== PLAYER).map(row => row.stamp) };
+}
+
+function indexedConversationThreads(session, summaries, settings) {
+    const { prefs } = session;
+    const threads = new Map(conversationThreads(session, [], settings).map(thread => [thread.id, thread]));
+    for (const { first, latest, incoming } of summaries) {
+        if (!threads.has(first.thread)) threads.set(first.thread, { id: first.thread, name: first.names.filter(name => name !== session.context.name1).join('、') || first.speaker, members: first.participants, source: '正文同步' });
+        const thread = threads.get(first.thread);
+        thread.muted = prefs.muted?.includes(thread.id) === true;
+        thread.latest = latest;
+        let lo = 0, hi = incoming.length;
+        const seen = prefs.seen?.[thread.id];
+        while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (seen >= incoming[mid]) hi = mid;
+            else lo = mid + 1;
+        }
+        thread.unread = thread.muted ? 0 : lo;
+    }
+    return [...threads.values()].sort((left, right) => Number(!!prefs.pins?.includes(right.id)) - Number(!!prefs.pins?.includes(left.id)) || (right.latest?.stamp || 0) - (left.latest?.stamp || 0));
+}
+
 function characterConversation(people, prefs, ownerId, peerId) {
     const owner = people.find(person => person.id === ownerId && person.id !== PLAYER);
     const peer = people.find(person => person.id === peerId && person.id !== PLAYER);
@@ -62,4 +95,4 @@ function characterGroupConversation(people, prefs, groups, ownerId, groupId) {
     return { owner, group, thread: { ...group, members: [...group.members], viewer: owner.id } };
 }
 
-module.exports = { contactDeleted, conversationDeleted, conversationGroups, privateThreadDeleted, conversationThreads, characterConversation, characterGroupMembers, characterGroupConversation };
+module.exports = { contactDeleted, conversationDeleted, conversationGroups, privateThreadDeleted, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation };

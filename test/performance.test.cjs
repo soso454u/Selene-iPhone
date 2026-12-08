@@ -189,3 +189,79 @@ test('restoring a replacement image never overwrites an asset shared by another 
     assert.equal(await values.get('photo:' + asset).blob.text(), 'old');
     assert.equal(await values.get('photo:' + newAsset).blob.text(), 'new');
 });
+
+test('event projection incrementally handles edits, moved threads, tombstones, and remote revision gaps', async () => {
+    const { EventIndex, projectEvent, compareRows } = require('../src/event-index.cjs');
+    const { summarizeThread, indexedConversationThreads, conversationThreads } = require('../src/conversations.cjs');
+    const { PLAYER, threadKey, active } = require('../src/domain.cjs');
+    const a = threadKey([PLAYER, 'a']), b = threadKey([PLAYER, 'b']);
+    const base = { scope: 's', origin: 'phone', kind: 'message', anchor: { length: 0, key: 'root' }, participants: [PLAYER, 'a'], audience: [PLAYER, 'a'], names: ['Player', 'A'], speakerId: 'a', speaker: 'A', thread: a, stamp: 10, text: 'hello', payload: { components: [{ text: 'large attachment' }] }, editHistory: [{ text: 'very long old text' }] };
+    const one = { ...base, id: 'one' }, two = { ...base, id: 'two', stamp: 20 };
+    const records = new Map([[one.id, one], [two.id, two]]);
+    let revision = 'r1', scans = 0;
+    const manager = new EventIndex({
+        eventRevision: async () => revision,
+        query: async (scope, options) => { scans++; assert.ok(options.withRevision); return { rows: [...records.values()].sort(compareRows).map(options.project), revision }; },
+    });
+    const prefs = { seen: { [a]: 10 } };
+    const session = { context: { name1: 'Player' }, people: [{ id: PLAYER, name: 'Player' }, { id: 'a', name: 'A' }, { id: 'b', name: 'B' }], groups: [], prefs };
+    const accept = row => active(row, { hashes: ['root'] });
+    const overviewRow = ({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text }) => ({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text });
+    const check = index => {
+        const summaries = index.overview('same-filter', accept, rows => summarizeThread(session, rows));
+        const expected = conversationThreads(session, [...records.values()].sort(compareRows).filter(accept).map(overviewRow), {});
+        assert.deepEqual(indexedConversationThreads(session, summaries, {}), expected);
+    };
+    let index = await manager.load('s');
+    assert.equal(scans, 1); check(index);
+    assert.equal(index.rows.get('one').editHistory, undefined);
+    assert.equal(index.rows.get('one').payload, undefined);
+    prefs.seen[a] = 20; check(index);
+    const edit = { ...two, text: 'edited', thread: b, participants: [PLAYER, 'b'], names: ['Player', 'B'], audience: [PLAYER, 'b'], speakerId: 'b' };
+    records.set('two', edit); revision = 'r2';
+    manager.apply([edit], [{ scope: 's', previous: 'r1', revision }]);
+    assert.equal(await manager.load('s'), index); check(index);
+    const deleted = { ...one, deleted: true };
+    records.set('one', deleted); revision = 'r3';
+    manager.apply([deleted], [{ scope: 's', previous: 'r2', revision }]); check(index);
+    assert.equal(scans, 1);
+    const relation = { ...base, id: 'comment', kind: 'comment', target: 'post' };
+    const echo = { ...base, id: 'echo', origin: 'tavern', echoOf: 'two' };
+    records.set(relation.id, relation); records.set(echo.id, echo); revision = 'r4';
+    index = await manager.load('s');
+    assert.equal(scans, 2);
+    assert.deepEqual(index.related('target', ['post'], () => true), ['comment']);
+    assert.deepEqual(index.related('echo', ['two'], () => true), ['echo']);
+    assert.equal(projectEvent({ ...base, participants: [PLAYER, 'a', 'b'], payload: { group: { name: 'Group' }, components: ['large'] } }).payload.group.name, 'Group');
+    revision = 'r6'; manager.apply([], [{ scope: 's', previous: 'r5', revision }]);
+    assert.notEqual(await manager.load('s'), index); assert.equal(scans, 3);
+});
+
+test('lineage reuses unchanged prefixes, invalidates edits, truncation and dialogue eligibility', () => {
+    const { lineage } = require('../src/domain.cjs');
+    const chat = [{ is_user: true, mes: 'hello', name: 'User' }, { mes: 'world', name: 'NPC' }];
+    const first = lineage(chat);
+    assert.equal(lineage(chat), first);
+    chat.push({ mes: 'third' });
+    const extended = lineage(chat);
+    assert.deepEqual(extended.hashes.slice(0, 3), first.hashes);
+    chat[1].mes = 'edited';
+    const edited = lineage(chat);
+    assert.equal(edited.hashes[1], first.hashes[1]);
+    assert.notEqual(edited.tail, extended.tail);
+    assert.deepEqual(edited.hashes, lineage(chat.map(row => ({ ...row }))).hashes);
+    chat.pop();
+    assert.deepEqual(lineage(chat).hashes, edited.hashes.slice(0, 3));
+    chat[0].extra = { isSmallSys: true };
+    assert.notEqual(lineage(chat), edited);
+});
+
+test('package, in-app changelog, and built version are synchronized', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.join(__dirname, '..');
+    const { version, fixedVersion } = require('../package.json');
+    assert.equal(require('../src/about.cjs').RELEASES[0].version, version);
+    assert.ok(fs.readFileSync(path.join(root, 'dist/index.js'), 'utf8').includes('"version":"' + version + '"'));
+    assert.ok(fs.readFileSync(path.join(root, 'dist/import.js'), 'utf8').includes('@v' + (fixedVersion || version) + '/dist/index.js'));
+});

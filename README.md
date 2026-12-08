@@ -20,6 +20,8 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v版本号/dist/index.js';
 ```
 
+当前 main 版本为 **v0.1.32**（性能优化更新），固定入口暂保留已存在的 **v0.1.31** 发布标签。
+
 把 `v版本号` 替换为想使用的发布标签，例如 `v0.1.31`。固定版本不会跟随后续更新；升级时再修改版本号。也可以直接复制[当前固定版本入口文件](dist/import.js)。
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。

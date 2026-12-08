@@ -92,24 +92,43 @@ function handoffs(text) {
     });
 }
 
+const lineageCache = new WeakMap();
+
 function lineage(chat) {
-    const hashes = ['root'];
-    const byEvent = new Map();
+    const previous = lineageCache.get(chat);
+    const entries = [];
+    let first = previous ? Math.min(previous.entries.length, chat.length) : 0;
     for (const [floor, row] of chat.entries()) {
+        const eligible = !!(row?.is_user && dialogue(row));
         const fields = [row?.is_user, row?.is_system, row?.name, row?.send_date, row?.swipe_id ?? 0, row?.mes];
         let cached = row && rowDigests.get(row);
-        if (!cached || !fields.every((field, index) => field === cached.fields[index])) {
+        if (!cached || eligible !== cached.eligible || !fields.every((field, index) => field === cached.fields[index])) {
             const body = JSON.stringify([...fields.slice(0, -1), stripHandoff(row?.mes).trimEnd()]);
-            cached = { fields, key: digest(body), blocks: row?.is_user && dialogue(row) ? handoffs(row.mes) : [] };
+            cached = { fields, eligible, key: digest(body), blocks: eligible ? handoffs(row.mes) : [] };
             if (row) rowDigests.set(row, cached);
         }
-        hashes.push(digest(`${hashes.at(-1)}\n${cached.key}`));
-        if (!row?.is_user || !dialogue(row)) continue;
-        for (const block of cached.blocks) for (const event of block.events) {
-            if (typeof event?.id === 'string') byEvent.set(event.id, { floor, batch: block.batch, raw: block.raw, prefix: hashes.at(-1) });
-        }
+        entries.push(cached);
+        if (previous?.entries[floor] !== cached) first = Math.min(first, floor);
     }
-    return { hashes, byEvent, tail: hashes.at(-1) };
+    if (previous && first === chat.length && previous.entries.length === chat.length) return previous.trail;
+    const hashes = previous ? previous.trail.hashes.slice(0, first + 1) : ['root'];
+    // Rebuild handoff lookup on branch edits/truncation (a later duplicate may
+    // have shadowed an earlier entry); on append copy the unchanged prefix.
+    const append = previous && first === previous.entries.length;
+    const byEvent = append ? new Map(previous.trail.byEvent) : new Map();
+    const addHandoffs = (entry, floor) => {
+        for (const block of entry.blocks) for (const event of block.events) {
+            if (typeof event?.id === 'string') byEvent.set(event.id, { floor, batch: block.batch, raw: block.raw, prefix: hashes[floor + 1] });
+        }
+    };
+    if (!append) for (let floor = 0; floor < first; floor++) addHandoffs(entries[floor], floor);
+    for (let floor = first; floor < entries.length; floor++) {
+        hashes.push(digest(`${hashes.at(-1)}\n${entries[floor].key}`));
+        addHandoffs(entries[floor], floor);
+    }
+    const trail = { hashes, byEvent, tail: hashes.at(-1) };
+    lineageCache.set(chat, { entries, trail });
+    return trail;
 }
 
 const active = (row, trail) => row && trail.hashes[row.anchor?.length] === row.anchor?.key && !row.deleted;
@@ -208,6 +227,49 @@ function socialNickname(person, settings) {
     return saved || legacy?.[0] || person.name || '';
 }
 
+const screenEvidenceCache = new WeakMap();
+function screenEvidence(row, settings, key, currentName) {
+    const cached = screenEvidenceCache.get(row);
+    if (cached?.key === key && cached.text === row.mes && cached.name === row.name) return cached;
+    const names = [], links = [];
+    const collect = value => names.push(value);
+    const source = phoneSource(row.mes, settings);
+    if (settings.imessage) for (const [, type, attributes] of source.matchAll(/<(chat|group_chat|im)\b([^>]*?)>/gi)) {
+        const fields = attrs(attributes);
+        if (type.toLowerCase() !== 'im') {
+            collect(fields['owner-name'] || fields.owner);
+            if (fields.members) String(fields.members).split(/[,，、]/).forEach(collect);
+            else if (type.toLowerCase() === 'chat' && !['user', 'char', 'group'].includes(fields.peer) && fields.type !== 'group') collect(fields['peer-name'] || fields.name || fields.peer);
+        } else if (fields.sender === 'npc' || fields.sender === 'char' && (settings.multiCharacterCard || row.name !== currentName)) collect(fields.name);
+    }
+    const tag = /^[a-z][a-z\d_:-]{0,40}$/i.test(settings.eventTag || '') ? settings.eventTag : 'phone_event';
+    for (const [, attributes] of source.matchAll(new RegExp(`<${tag}\\b([^>]*?)>`, 'gi'))) {
+        const fields = attrs(attributes);
+        if (['message', 'call'].includes(fields.type || fields.kind || 'message')) { collect(fields.from || fields.sender); String(fields.to || '').split(/[,，、]/).forEach(collect); }
+    }
+    const jsonTag = /^[a-z][a-z\d_:-]{0,40}$/i.test(settings.jsonTag || '') ? settings.jsonTag : 'phone_log';
+    for (const [, body] of source.matchAll(new RegExp(`<${jsonTag}\\s*>([\\s\\S]*?)<\\/${jsonTag}>`, 'gi'))) {
+        try { for (const item of [JSON.parse(body)].flat().slice(0, 50)) if (item && ['message', 'call'].includes(item.type || item.kind || 'message')) { collect(item.from || item.sender); (Array.isArray(item.to) ? item.to : String(item.to || '').split(/[,，、]/)).forEach(collect); } } catch {}
+    }
+    if (settings.imessage) {
+        for (const [, attributes, body] of source.matchAll(/<chat\b([^>]*?)>([\s\S]*?)<\/chat>/gi)) {
+            const fields = attrs(attributes);
+            if (fields.members || fields.type === 'group' || fields.peer === 'group') continue;
+            const messages = [...body.matchAll(/<im\b([^>]*?)>/gi)].map(([, attributes]) => attrs(attributes));
+            const added = [...body.matchAll(/你已添加\s*[“「"]([^”」"]+)[”」"]\s*为联系人/g)].map(([, name]) => name);
+            for (const role of ['user', 'char', 'npc']) {
+                const names = messages.filter(message => message.sender === role).map(message => message.name);
+                if (role === fields.peer) names.push(fields['peer-name'], fields.name, ...added);
+                if (role === fields.owner) names.push(fields['owner-name']);
+                links.push(names);
+            }
+        }
+    }
+    const evidence = { key, text: row.mes, name: row.name, names, links };
+    screenEvidenceCache.set(row, evidence);
+    return evidence;
+}
+
 // Only explicit phone participants become screen contacts; prose mentions do not.
 function screenPeople(chat, people, settings) {
     if (!settings.reverse) return people;
@@ -221,27 +283,10 @@ function screenPeople(chat, people, settings) {
         if (result.some(person => person.id === name || person.name === name)) return;
         result.push({ id: `screen:${digest(name)}`, name, source: '正文手机' });
     };
-    for (const row of chat) {
-        if (!dialogue(row)) continue;
-        const source = phoneSource(row.mes, settings);
-        if (settings.imessage) for (const [, type, attributes] of source.matchAll(/<(chat|group_chat|im)\b([^>]*?)>/gi)) {
-            const fields = attrs(attributes);
-            if (type.toLowerCase() !== 'im') {
-                add(fields['owner-name'] || fields.owner);
-                if (fields.members) String(fields.members).split(/[,，、]/).forEach(add);
-                else if (type.toLowerCase() === 'chat' && !['user', 'char', 'group'].includes(fields.peer) && fields.type !== 'group') add(fields['peer-name'] || fields.name || fields.peer);
-            } else if (fields.sender === 'npc' || fields.sender === 'char' && (settings.multiCharacterCard || row.name !== people.find(person => person.current)?.name)) add(fields.name);
-        }
-        const tag = /^[a-z][a-z\d_:-]{0,40}$/i.test(settings.eventTag || '') ? settings.eventTag : 'phone_event';
-        for (const [, attributes] of source.matchAll(new RegExp(`<${tag}\\b([^>]*?)>`, 'gi'))) {
-            const fields = attrs(attributes);
-            if (['message', 'call'].includes(fields.type || fields.kind || 'message')) { add(fields.from || fields.sender); String(fields.to || '').split(/[,，、]/).forEach(add); }
-        }
-        const jsonTag = /^[a-z][a-z\d_:-]{0,40}$/i.test(settings.jsonTag || '') ? settings.jsonTag : 'phone_log';
-        for (const [, body] of source.matchAll(new RegExp(`<${jsonTag}\\s*>([\\s\\S]*?)<\\/${jsonTag}>`, 'gi'))) {
-            try { for (const item of [JSON.parse(body)].flat().slice(0, 50)) if (item && ['message', 'call'].includes(item.type || item.kind || 'message')) { add(item.from || item.sender); (Array.isArray(item.to) ? item.to : String(item.to || '').split(/[,，、]/)).forEach(add); } } catch {}
-        }
-    }
+    const currentName = people.find(person => person.current)?.name;
+    const key = JSON.stringify([settings.excludeTags, settings.storyTags, settings.imessage, settings.multiCharacterCard, settings.eventTag, settings.jsonTag, currentName]);
+    const evidence = chat.filter(dialogue).map(row => screenEvidence(row, settings, key, currentName));
+    for (const item of evidence) item.names.forEach(add);
     // Only structured private chats provide evidence that two labels are one person.
     const links = new Map();
     const connect = names => {
@@ -249,20 +294,7 @@ function screenPeople(chat, people, settings) {
         for (const name of values) links.set(name, new Set([...(links.get(name) || []), ...values]));
     };
     for (const [alias, target] of aliases) connect([alias, target]);
-    if (settings.imessage) for (const row of chat.filter(dialogue)) {
-        for (const [, attributes, body] of phoneSource(row.mes, settings).matchAll(/<chat\b([^>]*?)>([\s\S]*?)<\/chat>/gi)) {
-            const fields = attrs(attributes);
-            if (fields.members || fields.type === 'group' || fields.peer === 'group') continue;
-            const messages = [...body.matchAll(/<im\b([^>]*?)>/gi)].map(([, attributes]) => attrs(attributes));
-            const added = [...body.matchAll(/你已添加\s*[“「"]([^”」"]+)[”」"]\s*为联系人/g)].map(([, name]) => name);
-            for (const role of ['user', 'char', 'npc']) {
-                const names = messages.filter(message => message.sender === role).map(message => message.name);
-                if (role === fields.peer) names.push(fields['peer-name'], fields.name, ...added);
-                if (role === fields.owner) names.push(fields['owner-name']);
-                connect(names);
-            }
-        }
-    }
+    for (const item of evidence) item.links.forEach(connect);
     const resolved = new Map(aliases);
     const visited = new Set();
     const targets = new Set(aliases.values());
@@ -279,8 +311,7 @@ function screenPeople(chat, people, settings) {
         .map(person => ({ ...person, aliases: [...resolved].filter(([, target]) => [person.id, person.name].includes(target)).map(([alias]) => alias) }));
 }
 
-function canonicalPhoneEvent(row, people, settings) {
-    if (!['message', 'call'].includes(row.kind) || row.origin !== 'phone' || row.participants?.length !== 2) return row;
+function phoneEventMapper(people, settings) {
     const mappings = new Map();
     const aliases = new Map([...people.flatMap(person => (person.aliases || []).map(alias => [alias, person.id])), ...socialAliases(settings)]);
     for (const [alias, target] of aliases) {
@@ -290,13 +321,17 @@ function canonicalPhoneEvent(row, people, settings) {
         for (const old of people.filter(item => item.name === alias && item.id !== person.id)) mappings.set(old.id, person.id);
     }
     const id = value => mappings.get(value) || value;
-    const participants = unique(row.participants.map(id));
-    const audience = unique(row.audience.map(id));
-    const speakerId = id(row.speakerId);
-    if (speakerId === row.speakerId && row.participants.every(item => id(item) === item) && row.audience.every(item => id(item) === item)) return row;
-    return { ...row, speakerId, participants, audience,
-        thread: row.thread.startsWith('group:') ? row.thread : threadKey(participants), revision: (Number(row.revision) || 0) + 1 };
+    return row => {
+        if (!['message', 'call'].includes(row.kind) || row.origin !== 'phone' || row.participants?.length !== 2) return row;
+        const participants = unique(row.participants.map(id));
+        const audience = unique(row.audience.map(id));
+        const speakerId = id(row.speakerId);
+        if (speakerId === row.speakerId && row.participants.every(item => id(item) === item) && row.audience.every(item => id(item) === item)) return row;
+        return { ...row, speakerId, participants, audience,
+            thread: row.thread.startsWith('group:') ? row.thread : threadKey(participants), revision: (Number(row.revision) || 0) + 1 };
+    };
 }
+function canonicalPhoneEvent(row, people, settings) { return phoneEventMapper(people, settings)(row); }
 
 function parseStory(row, people, settings) {
     const source = phoneSource(row.mes, settings);
@@ -424,4 +459,4 @@ function parseStory(row, people, settings) {
     return rows.slice(0, 75);
 }
 
-module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent };
+module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };

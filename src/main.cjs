@@ -1,7 +1,7 @@
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
 const { uploadImage, uploadSummary } = require('./image-upload.cjs');
 const { RequestQueue } = require('./request-queue.cjs');
-const { PLAYER, active, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, canonicalPhoneEvent } = require('./domain.cjs');
+const { PLAYER, active, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, phoneEventMapper } = require('./domain.cjs');
 const { PHONE_SECTIONS, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, disclosureEvents } = require('./character-phone.cjs');
 const { DEFAULTS, phoneSettings, normalizeOutput, basePeople, scanPeople, buildContext, loadModule } = require('./context.cjs');
 const { DEFAULT_PRESET, PRESET_LIMIT, validatePreset, postCounts, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts } = require('./phone-preset.cjs');
@@ -20,7 +20,9 @@ const { profileValues, saveProfile, cleanCredentials, generationConnection } = r
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
 const { resolveRpTime } = require('./story-time.cjs');
-const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
+const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
+
+const { EventIndex, compareRows } = require('./event-index.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -74,6 +76,7 @@ function mountPhone(frame, host, context, getContext) {
     let accountSettings = settings;
     const helper = host.TavernHelper || frame.TavernHelper;
     const ledger = new Ledger(host);
+    const eventIndex = new EventIndex(ledger);
     const wallpapers = new Wallpapers(host, ledger);
     const styles = new CardStyles(ledger, account);
     const photos = new Photos(ledger, host);
@@ -110,9 +113,9 @@ function mountPhone(frame, host, context, getContext) {
             getState(); phone.appearance(settings); prepared = null; scan = null;
         },
     });
-    ledger.onWrite = (events, meta) => {
+    ledger.onWrite = (events, meta, changes) => {
         photos.invalidateAssets(meta);
-        if (events.length) { cacheEpoch++; eventCaches.clear(); }
+        eventIndex.apply(events, changes);
         if (cloud.applying || disposed || clearing) return;
         mutationSerial++;
         const state = getState();
@@ -187,21 +190,9 @@ function mountPhone(frame, host, context, getContext) {
     let dataRevision = 0;
     let wallpaperRevision = 0;
     const downloads = new Set();
-    // One entry per expensive derived query, never an unbounded per-chat cache.
-    const eventCaches = new Map();
-    let cacheEpoch = 0;
     function invalidateReadCaches() {
-        cacheEpoch++;
-        eventCaches.clear();
+        eventIndex.clear();
         photos.invalidateAll();
-    }
-    async function cachedRead(name, key, read) {
-        const cached = eventCaches.get(name);
-        if (cached?.key === key) return cached.value;
-        const epoch = cacheEpoch;
-        const value = await read();
-        if (epoch === cacheEpoch) eventCaches.set(name, { key, value });
-        return value;
     }
     // Older builds do not write the revision marker: discard caches on
     // returning to this tab or explicitly reopening the phone.
@@ -233,7 +224,7 @@ function mountPhone(frame, host, context, getContext) {
     const schedule = (changed = false, floor = null) => {
         if (changed) {
             storyAvatars.textContent = '';
-            eventCaches.clear(); cacheEpoch++;
+            eventIndex.clear();
             scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
             requests.clear('酒馆聊天已切换，已撤销待执行请求'); generation?.cancel(); transport.cancel(); images.cancel(); phone.reset();
         }
@@ -269,22 +260,22 @@ function mountPhone(frame, host, context, getContext) {
         people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id)) : []), ...(manual || [])];
         people = screenPeople(chat, people, state.settings);
         const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), [...socialAliases(state.settings)]]);
-        const eventRevision = await ledger.eventRevision(scope);
-        const remapped = await cachedRead('remap', JSON.stringify([identityKey, eventRevision]), async () => {
-            const phoneEvents = await ledger.query(scope, { origin: 'phone', limit: Infinity });
-            return phoneEvents.rows.map(row => canonicalPhoneEvent(row, people, state.settings)).filter((row, index) => row !== phoneEvents.rows[index]);
-        });
+        const index = await eventIndex.load(scope);
+        const mapper = phoneEventMapper(people, state.settings);
+        const revisionBeforeRemap = index.revision;
+        const candidates = index.remapCandidates(identityKey, mapper);
         if (!valid()) return null;
-        if (remapped.length) await ledger.write(remapped);
+        if (candidates.length) {
+            const original = await ledger.getMany(scope, candidates);
+            const remapped = original.map(mapper).filter((row, i) => row !== original[i]);
+            if (!valid()) return null;
+            if (remapped.length && await ledger.eventRevision(scope) === revisionBeforeRemap && valid()) await ledger.write(remapped);
+        }
 
         if (!valid()) return null;
         const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings: state.settings, valid });
         if (!valid()) return null;
-        const groupRevision = await ledger.eventRevision(scope);
-        const knownGroups = await cachedRead('groups', JSON.stringify([scope, trail.tail, parser, groupRevision, groups]), async () => {
-            const groupEvents = await ledger.query(scope, { limit: Infinity, accept: row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser) && row.participants?.length >= 3 });
-            return conversationGroups(groups || [], groupEvents.rows, trail);
-        });
+        const knownGroups = conversationGroups(groups || [], (await eventIndex.load(scope)).groupRows().filter(row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser)), trail);
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
@@ -315,15 +306,10 @@ function mountPhone(frame, host, context, getContext) {
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
         const rowsQuery = ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
-        const summaryQuery = ['chat', 'messages'].includes(tab) ? ledger.eventRevision(scope).then(revision => {
-            // Read/seen mutations can change unread counts, not which rows
-            // qualify. Keep only the fields needed for the thread overview.
+        const summaryQuery = ['chat', 'messages'].includes(tab) ? eventIndex.load(scope).then(index => {
             const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
-            const key = JSON.stringify([scope, trail.tail, session.parser, session.settings.reverse, revision, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore]);
-            return cachedRead('overview', key, async () => {
-                const { rows } = await ledger.query(scope, { limit: Infinity, accept: row => accept(row) && ['message', 'call'].includes(row.kind) });
-                return { rows: rows.map(({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text }) => ({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text })) };
-            });
+            const key = JSON.stringify([trail.tail, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
+            return index.overview(key, accept, rows => summarizeThread(session, rows));
         }) : Promise.resolve(null);
         const characterQuery = tab === 'characterPhone' ? ledger.query(scope, { limit: Infinity, accept: row => active(row, trail) && accepts(session, row) && ['message', 'call', 'phoneSnapshot', 'phoneReveal'].includes(row.kind) }) : Promise.resolve(null);
         const pendingQuery = tab === 'debug' ? ledger.query(scope, { origin: 'phone', limit: 45, accept: row => active(row, trail) && !trail.byEvent.has(row.id) && row.sync !== false }) : Promise.resolve(null);
@@ -334,17 +320,18 @@ function mountPhone(frame, host, context, getContext) {
         let rows = previous ? [...previous.rows, ...page.rows] : page.rows;
         if (PLATFORMS[tab]) {
             const targets = new Set(rows.filter(row => row.kind === 'post').flatMap(row => [row.id, row.reference].filter(Boolean)));
-            const related = await ledger.query(scope, { thread: tab, limit: Infinity, accept: row => row.kind !== 'post' && targets.has(row.target) && accept(row) });
-            rows = [...new Map([...rows, ...related.rows].map(row => [row.id, row])).values()].sort((a, b) => b.stamp - a.stamp);
+            const ids = (await eventIndex.load(scope)).related('target', targets, row => row.thread === tab && row.kind !== 'post' && accept(row));
+            const related = (await ledger.getMany(scope, ids)).filter(row => row.thread === tab && row.kind !== 'post' && targets.has(row.target) && accept(row)).sort(compareRows);
+            rows = [...new Map([...rows, ...related].map(row => [row.id, row])).values()].sort((a, b) => b.stamp - a.stamp);
         }
         rows = await photos.withPrompts(scope, rows);
-        rows = await photos.withDescriptions(scope, rows, trail, session.parser);
+        rows = await photos.withDescriptions(scope, rows, trail, session.parser, eventIndex);
         let characterRows = characterRecords?.rows;
         if (characterRows) {
             characterRows = await photos.withPrompts(scope, characterRows);
-            characterRows = await photos.withDescriptions(scope, characterRows, trail, session.parser);
+            characterRows = await photos.withDescriptions(scope, characterRows, trail, session.parser, eventIndex);
         }
-        const threads = resolveThreads(session, overview?.rows ?? rows);
+        const threads = overview ? indexedConversationThreads(session, overview, settings) : resolveThreads(session, rows);
         const thread = threads.find(item => item.id === exact) || (exact && rows.length ? { id: exact, name: rows[0].names.join('、'), members: rows[0].participants } : null);
         const background = selectBackground(settings, session.prefs, tab, exact);
         const asset = background.image?.startsWith('asset:') ? await ledger.readMeta(`background:${background.image.slice(6)}`) : null;
@@ -1236,7 +1223,7 @@ function mountPhone(frame, host, context, getContext) {
         host.clearTimeout(photoTrimTimer);
         host.removeEventListener('focus', invalidateReadCaches);
         host.document.removeEventListener('visibilitychange', visibilityChanged);
-        eventCaches.clear(); cacheEpoch++;
+        eventIndex.clear();
         frame.removeEventListener('pagehide', dispose);
         if (host !== frame) host.removeEventListener('pagehide', dispose);
         requests.close(); generation?.cancel(); transport.close(); images.cancel(); wallpapers.close(); photos.close(); sync.close(); ledger.close(); phone.close();

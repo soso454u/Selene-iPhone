@@ -44,15 +44,18 @@ class Photos {
             return { ...row, payload: { ...row.payload, [key]: parts } };
         });
     }
-    async withDescriptions(scope, rows, trail, parser) {
+    async withDescriptions(scope, rows, trail, parser, eventIndex) {
         const sources = new Map(rows.filter(row => row.origin === 'phone' && row.payload?.components?.some(part => part.type === 'photo')).map(row => [row.id, row]));
         if (!sources.size || !parser) return rows;
         const members = ids => JSON.stringify([...ids].sort());
-        const { rows: references } = await this.ledger.query(scope, { origin: 'tavern', limit: Infinity, accept: row => {
+        const accept = row => {
             const source = sources.get(row.echoOf);
-            return source && row.parser === parser && active(row, trail) && active(source, trail) && row.speakerId === source.speakerId && row.thread === source.thread
+            return row.origin === 'tavern' && source && row.parser === parser && active(row, trail) && active(source, trail) && row.speakerId === source.speakerId && row.thread === source.thread
                 && members(row.participants) === members(source.participants) && members(row.audience) === members(source.audience);
-        } });
+        };
+        const references = eventIndex
+            ? (await this.ledger.getMany(scope, (await eventIndex.load(scope)).related('echo', sources.keys(), accept))).filter(accept)
+            : (await this.ledger.query(scope, { origin: 'tavern', limit: Infinity, accept })).rows;
         const details = new Map();
         for (const row of references.sort((a, b) => a.floor - b.floor || a.stamp - b.stamp)) {
             const original = sources.get(row.echoOf).payload.components, parts = row.payload?.components;

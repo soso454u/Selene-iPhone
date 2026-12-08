@@ -1,6 +1,13 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.32', date: '2026-12-08', changes: [
+        '优化长剧情、聊天列表与消息刷新：减少重复读取账本、正文识别和未读统计，保留原有同步和剧情分支规则。',
+        '优化普通聊天气泡复用，减少刷新时的界面重建；调整拖动、键盘适配的高频布局更新。',
+        '优化相册图片按需读取与缓存回收，减少不必要的图片加载和内存占用。',
+        '动态评论与聊天图片描述按关联记录查找，不再为每次刷新扫描整个账本。',
+        '优化云端保存：内容无变化时跳过重复上传和本地恢复，减少图片编码与存储操作。',
+    ] },
     { version: '0.1.31', date: '2026-12-05', changes: [
         '长按主屏幕进入编辑，可拖动应用、时钟和小组件，靠近左右边缘可翻页；拖进已满的底栏可换位。',
         '主屏幕改为横向分页，放不下的内容进入下一页。',

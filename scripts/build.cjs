@@ -3,9 +3,9 @@ const { createHash } = require('node:crypto');
 const { join } = require('node:path');
 
 const root = join(__dirname, '..');
-const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const { version, fixedVersion = version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 if (require('../src/about.cjs').RELEASES[0]?.version !== version) throw new Error('请先在 src/about.cjs 更新作者说明中的本次版本日志，再构建发布。');
-const modules = ['image-preferences', 'image-upload', 'domain', 'event-merge', 'conversations', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'home-board', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'music-app', 'about', 'ui', 'main'];
+const modules = ['image-preferences', 'image-upload', 'domain', 'event-merge', 'conversations', 'event-index', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'home-board', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'music-app', 'about', 'ui', 'main'];
 const definitions = modules.map(name => `${JSON.stringify(`./${name}.cjs`)}: function(module,exports,require){\n${readFileSync(join(root, 'src', `${name}.cjs`), 'utf8')}\n}`);
 definitions.push(`"./bundled.cjs":function(module){module.exports=${JSON.stringify({ version, worldbook: JSON.parse(readFileSync(join(root, 'iMessage世界书.json'), 'utf8')), regexes: JSON.parse(readFileSync(join(root, 'regex-imessage-native.json'), 'utf8')), socialRegexes: JSON.parse(readFileSync(join(root, 'regex-social-story-weibo.json'), 'utf8')) })}}`);
 definitions.push(`"./style.cjs":function(module){module.exports=${JSON.stringify(readFileSync(join(root, 'src', 'phone.css'), 'utf8'))}}`);
@@ -16,9 +16,9 @@ const output = `// Selene build: ${buildId}\n${script}`;
 // A side-effect-only bundle also runs as an ES module, so remote imports use
 // exactly the same implementation and persistent storage as the pasted script.
 const outputs = ['Selene手机.js', '外置小手机.js', 'index.js'].map(name => ({ path: join(root, 'dist', name), content: output }));
-const fixedRemoteUrl = `https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v${version}/dist/index.js`;
+const fixedRemoteUrl = `https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v${fixedVersion}/dist/index.js`;
 const latestRemoteUrl = 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js';
-outputs.push({ path: join(root, 'dist', 'import.js'), content: `// Selene手机 v${version} · 固定版本入口\n// 固定使用 v${version}；升级时换成新的发布版本号。\nimport '${fixedRemoteUrl}';\n` });
+outputs.push({ path: join(root, 'dist', 'import.js'), content: `// Selene手机 v${fixedVersion} · 固定版本入口\n// 固定使用 v${fixedVersion}；升级时换成新的发布版本号。\nimport '${fixedRemoteUrl}';\n` });
 outputs.push({ path: join(root, 'dist', 'import-auto.js'), content: `// Selene手机 · 自动更新入口（跟随 main）\n// 新版推送到 main 后，等待 CDN 缓存刷新，再重新启用脚本或刷新酒馆。\nimport '${latestRemoteUrl}';\n` });
 for (const { path, content } of outputs) writeFileSync(`${path}.tmp`, content);
 for (const { path } of outputs) renameSync(`${path}.tmp`, path);

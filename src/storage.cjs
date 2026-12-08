@@ -82,11 +82,12 @@ class Ledger {
         const transaction = database.transaction(['events', 'meta'], 'readwrite');
         const done = transactionDone(transaction);
         const eventStore = transaction.objectStore('events');
+        const committed = [];
         for (const row of events) {
             if (insertOnly) {
                 const request = eventStore.getKey([row.scope, row.id]);
-                request.onsuccess = () => { if (request.result === undefined) eventStore.add(row); };
-            } else eventStore.put(row);
+                request.onsuccess = () => { if (request.result === undefined) { eventStore.add(row); committed.push(row); } };
+            } else { eventStore.put(row); committed.push(row); }
         }
         const metaStore = transaction.objectStore('meta');
         const photoChanges = meta.filter(row => row.key.startsWith('photo:'));
@@ -100,15 +101,31 @@ class Ledger {
                 metaStore.put({ key: 'photo-cache-revision', value: photoRevision });
             };
         }
-        for (const scope of new Set(events.map(row => row.scope))) metaStore.put({ key: `${scope}:event-revision`, value: newId() });
+        const changes = [];
+        for (const scope of new Set(events.map(row => row.scope))) {
+            const key = `${scope}:event-revision`;
+            const revision = newId();
+            const previous = metaStore.get(key);
+            previous.onsuccess = () => {
+                changes.push({ scope, previous: previous.result?.value, revision });
+                metaStore.put({ key, value: revision });
+            };
+        }
         await done;
         for (const row of photoChanges) this.encodedPhotos?.delete(row.key.slice(6));
-        this.onWrite?.(events, meta);
+        this.onWrite?.(committed, meta, changes);
     }
 
     async get(scope, id) {
         const database = await this.open();
         return resultOf(database.transaction('events').objectStore('events').get([scope, id]));
+    }
+
+    async getMany(scope, ids) {
+        if (!ids.length) return [];
+        const database = await this.open();
+        const store = database.transaction('events').objectStore('events');
+        return (await Promise.all(ids.map(id => resultOf(store.get([scope, id]))))).filter(Boolean);
     }
 
     async clearScope(scope, trail) {
@@ -136,30 +153,34 @@ class Ledger {
         this.encodedPhotos?.clear();
     }
 
-    async query(scope, { thread, origin, limit = 40, cursor, newest = true, accept = () => true } = {}) {
+    async query(scope, { thread, origin, limit = 40, cursor, newest = true, accept = () => true, project = row => row, withRevision = false } = {}) {
         const database = await this.open();
         const indexName = thread ? 'thread' : origin ? 'origin' : 'time';
         const prefix = thread ? [scope, thread] : origin ? [scope, origin] : [scope];
         const lower = [...prefix, -Number.MAX_VALUE, ''];
         const upper = [...prefix, Number.MAX_VALUE, '\uffff'];
         const range = this.host.IDBKeyRange.bound(!newest && cursor ? cursor : lower, newest && cursor ? cursor : upper, !!(!newest && cursor), !!(newest && cursor));
-        const index = database.transaction('events').objectStore('events').index(indexName);
+        const transaction = database.transaction(withRevision ? ['events', 'meta'] : 'events');
+        const marker = withRevision ? resultOf(transaction.objectStore('meta').get(`${scope}:event-revision`)) : null;
+        const index = transaction.objectStore('events').index(indexName);
         const request = index.openCursor(range, newest ? 'prev' : 'next');
-        return new Promise((resolve, reject) => {
+        const page = new Promise((resolve, reject) => {
             const rows = [];
             let next;
             request.onerror = () => reject(request.error);
             request.onsuccess = () => {
                 const item = request.result;
                 if (!item) { resolve({ rows, next: null }); return; }
-                if (accept(item.value)) {
+                const value = item.value;
+                if (accept(value)) {
                     if (rows.length === limit) { resolve({ rows, next }); return; }
-                    rows.push(item.value);
+                    rows.push(project(value));
                     next = item.key;
                 }
                 item.continue();
             };
         });
+        return withRevision ? Promise.all([page, marker]).then(([result, record]) => ({ ...result, revision: record?.value })) : page;
     }
 
     cleanEvents(rows, scope) {
