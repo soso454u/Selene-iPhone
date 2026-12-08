@@ -19,7 +19,7 @@ function photoSources(rows) {
     return rows.flatMap(row => (row.payload?.components || row.payload?.media || []).flatMap((part, index) => ['photo', 's-image'].includes(part.type) ? [{ id: `source:${row.id}:${index}`, sourceId: row.id, index, ownerId: row.speakerId, title: row.payload?.title || '聊天与动态中的图片', description: clip(part.displayText || part.text), prompt: clip(part.fields?.prompt, 6000), photoId: clip(part.fields?.photoId, 120), url: photoSource(part.fields?.src || part.fields?.url), stamp: row.stamp, source: true }] : []));
 }
 class Photos {
-    constructor(ledger, host = globalThis) { Object.assign(this, { ledger, host, objects: new Map() }); }
+    constructor(ledger, host = globalThis) { Object.assign(this, { ledger, host, objects: new Map(), retired: new Set(), epoch: 0, lifecycle: 0 }); }
     async list(scope) { return await this.ledger.readMeta(`photos:${scope}`) || []; }
     async savePrompt(scope, input) {
         if (input.sourceId) {
@@ -88,13 +88,38 @@ class Photos {
         if (!this.objects.has(asset)) this.objects.set(asset, { blob, url: this.host.URL.createObjectURL(blob) });
         return this.objects.get(asset).url;
     }
+    // Keep old URLs alive while a dialog or the previous render may still
+    // reference them. Only new resolutions use the replacement content.
+    invalidateAssets(meta) {
+        for (const { key } of meta) {
+            if (!key.startsWith('photo:')) continue;
+            const id = key.slice(6), cached = this.objects.get(id);
+            if (cached) { this.retired.add(cached.url); this.objects.delete(id); }
+            this.epoch++;
+        }
+    }
+    invalidateAll() {
+        for (const { url } of this.objects.values()) this.retired.add(url);
+        this.objects.clear(); this.epoch++;
+    }
     async resolve(rows) {
-        return Promise.all(rows.map(async row => {
-            if (!row.asset) return row;
-            const asset = await this.ledger.readMeta(`photo:${row.asset}`);
+        const ids = [...new Set(rows.map(row => row.asset).filter(Boolean))];
+        if (!ids.length) return rows;
+        const lifecycle = this.lifecycle;
+        const revision = await this.ledger.readMeta('photo-cache-revision');
+        if (this.revision !== revision) { this.invalidateAll(); this.revision = revision; }
+        const epoch = this.epoch;
+        const missing = ids.filter(id => !this.objects.has(id));
+        const keys = missing.map(id => `photo:${id}`);
+        const assets = this.ledger.readMetaMany ? await this.ledger.readMetaMany(keys) : await Promise.all(keys.map(key => this.ledger.readMeta(key)));
+        if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
+        if (epoch !== this.epoch) return this.resolve(rows);
+        missing.forEach((id, index) => {
+            const asset = assets[index];
             const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
-            return { ...row, url: validImageBlob(blob) ? this.display(row.asset, blob) : '' };
-        }));
+            if (validImageBlob(blob)) this.display(id, blob);
+        });
+        return rows.map(row => row.asset ? { ...row, url: this.objects.get(row.asset)?.url || '' } : row);
     }
     async save(scope, input) {
         let rows = await this.list(scope);
@@ -144,6 +169,7 @@ class Photos {
             await this.ledger.saveMeta(`photo:${row.asset}`, null);
         }
     }
-    close() { for (const { url } of this.objects.values()) this.host.URL.revokeObjectURL(url); this.objects.clear(); }
+    releaseRetired() { for (const url of this.retired) this.host.URL.revokeObjectURL(url); this.retired.clear(); }
+    close() { this.lifecycle++; this.invalidateAll(); this.releaseRetired(); }
 }
 module.exports = { Photos, photoSource, photoSources, dataImageBlob, validImageBlob };

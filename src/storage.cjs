@@ -1,4 +1,4 @@
-const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey } = require('./domain.cjs');
+const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey, newId } = require('./domain.cjs');
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
@@ -61,6 +61,17 @@ class Ledger {
         return (await resultOf(database.transaction('meta').objectStore('meta').get(key)))?.value;
     }
 
+    async readMetaMany(keys) {
+        if (!keys.length) return [];
+        const database = await this.open();
+        const store = database.transaction('meta').objectStore('meta');
+        return Promise.all(keys.map(key => resultOf(store.get(key)).then(row => row?.value)));
+    }
+
+    // Keep a per-scope revision in the same transaction as event changes.
+    // It covers edits, tombstones, imports and other tabs running this build.
+    eventRevision(scope) { return this.readMeta(`${scope}:event-revision`); }
+
     async saveMeta(key, value) {
         return this.write([], [{ key, value }]);
     }
@@ -77,7 +88,10 @@ class Ledger {
                 request.onsuccess = () => { if (request.result === undefined) eventStore.add(row); };
             } else eventStore.put(row);
         }
-        for (const row of meta) transaction.objectStore('meta').put(row);
+        const metaStore = transaction.objectStore('meta');
+        for (const row of meta) metaStore.put(row);
+        if (meta.some(row => row.key.startsWith('photo:'))) metaStore.put({ key: 'photo-cache-revision', value: newId() });
+        for (const scope of new Set(events.map(row => row.scope))) metaStore.put({ key: `${scope}:event-revision`, value: newId() });
         await done;
         this.onWrite?.(events, meta);
     }
@@ -93,6 +107,7 @@ class Ledger {
         const done = transactionDone(transaction);
         transaction.objectStore('events').delete(this.host.IDBKeyRange.bound([scope, ''], [scope, '\uffff']));
         const meta = transaction.objectStore('meta');
+        meta.put({ key: 'photo-cache-revision', value: newId() });
         const photos = meta.get(`photos:${scope}`);
         photos.onsuccess = () => {
             for (const row of photos.result?.value || []) if (row.asset) meta.delete(`photo:${row.asset}`);
@@ -102,7 +117,10 @@ class Ledger {
         request.onsuccess = () => {
             const cursor = request.result;
             if (cursor) { cursor.delete(); cursor.continue(); }
-            else meta.put({ key: `${scope}:clearedStory`, value: trail.hashes });
+            else {
+                meta.put({ key: `${scope}:clearedStory`, value: trail.hashes });
+                meta.put({ key: `${scope}:event-revision`, value: newId() });
+            }
         };
         await done;
     }

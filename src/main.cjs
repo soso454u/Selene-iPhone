@@ -111,6 +111,8 @@ function mountPhone(frame, host, context, getContext) {
         },
     });
     ledger.onWrite = (events, meta) => {
+        photos.invalidateAssets(meta);
+        if (events.length) { cacheEpoch++; eventCaches.clear(); }
         if (cloud.applying || disposed || clearing) return;
         mutationSerial++;
         const state = getState();
@@ -167,10 +169,32 @@ function mountPhone(frame, host, context, getContext) {
     let running = '';
     const requests = new RequestQueue(count => { if (!disposed) phone.activity(running, count); });
     let refreshNumber = 0;
+    let localActions = 0;
     let clearing = false;
     let dataRevision = 0;
     let wallpaperRevision = 0;
     const downloads = new Set();
+    // One entry per expensive derived query, never an unbounded per-chat cache.
+    const eventCaches = new Map();
+    let cacheEpoch = 0;
+    function invalidateReadCaches() {
+        cacheEpoch++;
+        eventCaches.clear();
+        photos.invalidateAll();
+    }
+    async function cachedRead(name, key, read) {
+        const cached = eventCaches.get(name);
+        if (cached?.key === key) return cached.value;
+        const epoch = cacheEpoch;
+        const value = await read();
+        if (epoch === cacheEpoch) eventCaches.set(name, { key, value });
+        return value;
+    }
+    // Older builds do not write the revision marker: discard caches on
+    // returning to this tab or explicitly reopening the phone.
+    host.addEventListener('focus', invalidateReadCaches);
+    const visibilityChanged = () => { if (!host.document.hidden) invalidateReadCaches(); };
+    host.document.addEventListener('visibilitychange', visibilityChanged);
 
     const getState = () => {
         if (disposed) return null;
@@ -196,6 +220,7 @@ function mountPhone(frame, host, context, getContext) {
     const schedule = (changed = false, floor = null) => {
         if (changed) {
             storyAvatars.textContent = '';
+            eventCaches.clear(); cacheEpoch++;
             scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
             requests.clear('酒馆聊天已切换，已撤销待执行请求'); generation?.cancel(); transport.cancel(); images.cancel(); phone.reset();
         }
@@ -206,7 +231,7 @@ function mountPhone(frame, host, context, getContext) {
         timer = host.setTimeout(() => refresh().then(maybeInitiate).catch(fail), 110);
     };
     const sync = new Sync({ ledger, getState: () => clearing ? null : getState(), onError: fail, onChange: schedule, onSourcesChanged: () => { scan = null; prepared = null; } });
-    const accepts = (session, event) => !event.echoOf && !conversationDeleted(event, session.prefs) && (event.origin === 'phone' || (settings.reverse && !!session.parser && event.parser === session.parser));
+    const accepts = (session, event) => !event.echoOf && !conversationDeleted(event, session.prefs) && (event.origin === 'phone' || (session.settings.reverse && !!session.parser && event.parser === session.parser));
 
     async function loadSession(forceScan = false) {
         const fresh = getContext();
@@ -223,23 +248,30 @@ function mountPhone(frame, host, context, getContext) {
         };
         const [manual, groups, prefs] = await Promise.all(['contacts', 'groups', 'prefs'].map(key => ledger.readMeta(`${scope}:${key}`)));
         const avatar = await loadModule(host, 'scripts/personas.js').then(module => module.user_avatar, () => undefined);
-        let people = basePeople(st, avatar, settings.userAvatar);
+        let people = basePeople(st, avatar, state.settings.userAvatar);
         if (forceScan || scan?.scope !== scope) {
             try { scan = { scope, people: await scanPeople(host, st, people) }; }
             catch { scan = { scope, people, failed: true }; }
         }
         people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id)) : []), ...(manual || [])];
-        people = screenPeople(chat, people, settings);
-        const phoneEvents = await ledger.query(scope, { origin: 'phone', limit: Infinity });
-        const remapped = phoneEvents.rows.map(row => canonicalPhoneEvent(row, people, settings)).filter((row, index) => row !== phoneEvents.rows[index]);
+        people = screenPeople(chat, people, state.settings);
+        const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), [...socialAliases(state.settings)]]);
+        const eventRevision = await ledger.eventRevision(scope);
+        const remapped = await cachedRead('remap', JSON.stringify([identityKey, eventRevision]), async () => {
+            const phoneEvents = await ledger.query(scope, { origin: 'phone', limit: Infinity });
+            return phoneEvents.rows.map(row => canonicalPhoneEvent(row, people, state.settings)).filter((row, index) => row !== phoneEvents.rows[index]);
+        });
         if (!valid()) return null;
         if (remapped.length) await ledger.write(remapped);
 
         if (!valid()) return null;
-        const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings, valid });
+        const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings: state.settings, valid });
         if (!valid()) return null;
-        const groupEvents = await ledger.query(scope, { limit: Infinity, accept: row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser) && row.participants?.length >= 3 });
-        const knownGroups = conversationGroups(groups || [], groupEvents.rows, trail);
+        const groupRevision = await ledger.eventRevision(scope);
+        const knownGroups = await cachedRead('groups', JSON.stringify([scope, trail.tail, parser, groupRevision, groups]), async () => {
+            const groupEvents = await ledger.query(scope, { limit: Infinity, accept: row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser) && row.participants?.length >= 3 });
+            return conversationGroups(groups || [], groupEvents.rows, trail);
+        });
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
@@ -264,7 +296,16 @@ function mountPhone(frame, host, context, getContext) {
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
         const rowsQuery = ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
-        const summaryQuery = ['chat', 'messages'].includes(tab) ? ledger.query(scope, { limit: Infinity, accept: row => accept(row) && ['message', 'call'].includes(row.kind) }) : Promise.resolve(null);
+        const summaryQuery = ['chat', 'messages'].includes(tab) ? ledger.eventRevision(scope).then(revision => {
+            // Read/seen mutations can change unread counts, not which rows
+            // qualify. Keep only the fields needed for the thread overview.
+            const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
+            const key = JSON.stringify([scope, trail.tail, session.parser, session.settings.reverse, revision, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore]);
+            return cachedRead('overview', key, async () => {
+                const { rows } = await ledger.query(scope, { limit: Infinity, accept: row => accept(row) && ['message', 'call'].includes(row.kind) });
+                return { rows: rows.map(({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text }) => ({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text })) };
+            });
+        }) : Promise.resolve(null);
         const characterQuery = tab === 'characterPhone' ? ledger.query(scope, { limit: Infinity, accept: row => active(row, trail) && accepts(session, row) && ['message', 'call', 'phoneSnapshot', 'phoneReveal'].includes(row.kind) }) : Promise.resolve(null);
         const pendingQuery = tab === 'debug' ? ledger.query(scope, { origin: 'phone', limit: 45, accept: row => active(row, trail) && !trail.byEvent.has(row.id) && row.sync !== false }) : Promise.resolve(null);
         const [page, overview, pending, characterRecords] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery]);
@@ -288,14 +329,18 @@ function mountPhone(frame, host, context, getContext) {
         const thread = threads.find(item => item.id === exact) || (exact && rows.length ? { id: exact, name: rows[0].names.join('、'), members: rows[0].participants } : null);
         const background = selectBackground(settings, session.prefs, tab, exact);
         const asset = background.image?.startsWith('asset:') ? await ledger.readMeta(`background:${background.image.slice(6)}`) : null;
-        if (sequence !== refreshNumber || !session.valid() || phone.view !== tab) return;
+        if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const photoRecords = await photos.list(scope);
         const sourceIds = new Set([...rows, ...(characterRows || [])].map(row => row.id));
-        const albumRows = await photos.resolve(photoRecords.filter(row => !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER));
+        const sources = photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]);
+        const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
+        const albumRows = await photos.resolve(photoRecords.filter(row => tab === 'album'
+            ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
+            : referenced.has(row.id) || sourceIds.has(row.sourceId)));
         const imageConfig = await images.publicConfig();
-        if (sequence !== refreshNumber || !session.valid() || phone.view !== tab) return;
+        if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
-        current = { ...session, rows, threads, thread, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]).map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
+        current = { ...session, rows, threads, thread, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
         if (thread && rows.length && (session.prefs.seen?.[thread.id] || 0) < rows[0].stamp) {
@@ -508,7 +553,10 @@ function mountPhone(frame, host, context, getContext) {
 
     const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
-        if (!queuedActions.has(name)) return performAction(name, data);
+        if (!queuedActions.has(name)) {
+            localActions++;
+            return performAction(name, data).finally(() => { localActions--; });
+        }
         const state = getState();
         if (!state || disposed || clearing) return Promise.reject(new Error('请打开一个有效酒馆聊天，再提交请求'));
         const revision = dataRevision;
@@ -539,7 +587,8 @@ function mountPhone(frame, host, context, getContext) {
     async function performAction(name, data = {}, request = null) {
         if (disposed) return;
         if (clearing) throw new Error('正在清空数据，请稍候。');
-        if (name === 'open' || name === 'refresh') return refresh();
+        if (name === 'open') { invalidateReadCaches(); return refresh(); }
+        if (name === 'refresh') return refresh();
         if (name === 'more') return refresh({ older: true });
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
         if (name === 'clearRequestQueue') { requests.clear(); setNotice('已清空待执行请求。'); return; }
@@ -878,7 +927,7 @@ function mountPhone(frame, host, context, getContext) {
                 await cloud.clear(clearSession);
                 if (!clearSession.valid()) throw new Error('聊天已切换，未清空本机数据。');
                 await ledger.clearScope(scope, trail);
-                photos.close(); prepared = null; lastRequest = null; scan = null;
+                invalidateReadCaches(); photos.close(); prepared = null; lastRequest = null; scan = null;
                 phone.clearDraft(); phone.search = '';
                 setNotice('已清空当前聊天的手机数据；酒馆正文和手机设置保留。');
             } finally { clearing = false; current = null; await refresh(); }
@@ -1135,6 +1184,18 @@ function mountPhone(frame, host, context, getContext) {
     }
 
     const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    phone.resolveAlbum = async (scope, sourceIds) => {
+        const rows = await photos.list(scope);
+        return photos.resolve(rows.filter(row => row.inAlbum !== false && (!row.sourceId || row.ownerId === PLAYER || sourceIds.includes(row.sourceId))));
+    };
+    phone.onMinimize = () => {
+        // Dialogs and visible image nodes have been removed. Active jobs may
+        // still return a preview, so leave their URLs intact until next close.
+        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0) {
+            photos.close();
+            refreshNumber++;
+        }
+    };
     phone.hasApiKey = Boolean(transport.token);
     resources.options = () => ({ settings, people: current?.people || [] });
     phone.resourceManager = resources;
@@ -1149,6 +1210,9 @@ function mountPhone(frame, host, context, getContext) {
         storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
+        host.removeEventListener('focus', invalidateReadCaches);
+        host.document.removeEventListener('visibilitychange', visibilityChanged);
+        eventCaches.clear(); cacheEpoch++;
         frame.removeEventListener('pagehide', dispose);
         if (host !== frame) host.removeEventListener('pagehide', dispose);
         requests.close(); generation?.cancel(); transport.close(); images.cancel(); wallpapers.close(); photos.close(); sync.close(); ledger.close(); phone.close();

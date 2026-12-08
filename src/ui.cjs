@@ -158,7 +158,7 @@ class Phone {
             this.host.clearTimeout(this.keyboardTimer);
             this.keyboardTimer = this.host.setTimeout(() => this.bound(), 0);
         });
-        this.resize = () => { this.bound(); this.boundLauncher(); };
+        this.resize = () => this.scheduleBound();
         host.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('scroll', this.resize);
@@ -237,7 +237,7 @@ class Phone {
         this.visible = false; this.panel.hidden = true; this.launch.hidden = this.settings.showLauncher === false;
         this.musicIsland.visibility();
         this.boundLauncher();
-        this.content.replaceChildren(); this.state = null;
+        this.content.replaceChildren(); this.state = null; this.onMinimize?.();
         if (!this.launch.hidden) this.launch.focus();
     }
 
@@ -357,7 +357,10 @@ class Phone {
             const list = this.doc.getElementById('extensionsMenuList') || menu?.querySelector(':scope > .list-group') || menu;
             if (list && this.wandEntry.parentNode !== list) list.append(this.wandEntry);
         };
-        this.wandObserver = new this.host.MutationObserver(mount);
+        this.wandObserver = new this.host.MutationObserver(() => {
+            if (this.wandFrame != null) return;
+            this.wandFrame = this.host.requestAnimationFrame(() => { this.wandFrame = null; mount(); });
+        });
         this.wandObserver.observe(this.doc.body, { childList: true, subtree: true });
         mount();
     }
@@ -409,7 +412,7 @@ class Phone {
         });
         this.statusBar.addEventListener('pointermove', event => {
             if (drag?.id === event.pointerId) {
-                this.position = [event.clientX - drag.dx, event.clientY - drag.dy]; this.bound();
+                this.position = [event.clientX - drag.dx, event.clientY - drag.dy]; this.scheduleBound();
             }
         });
         const end = event => {
@@ -434,6 +437,13 @@ class Phone {
 
     textInput(node) {
         return node?.isContentEditable || node?.matches?.('textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=button]):not([type=submit])');
+    }
+
+    scheduleBound() {
+        if (this.boundFrame != null) return;
+        this.boundFrame = this.host.requestAnimationFrame(() => {
+            this.boundFrame = null; this.bound(); this.boundLauncher();
+        });
     }
 
     bound() {
@@ -1312,28 +1322,45 @@ class Phone {
         const timeline = chatTimeline(ordered, state.rpTime, state.chat);
         const seenThrough = Math.max(this.voiceSeenThrough, state.prefs.seen?.[thread.id] || 0);
         this.voiceSeenThrough = Math.max(seenThrough, ordered.at(-1)?.stamp || 0);
+        const priorQuotes = new Map();
+        const peopleById = new Map([...state.people].reverse().map(person => [person.id, person]));
+        const oldMessages = this.content.querySelector('.bubbles');
+        const reuse = oldMessages?.chatScope === state.scope && oldMessages?.chatThread === thread.id;
+        const oldLines = reuse ? new Map([...oldMessages.children].filter(node => node.messageKey).map(node => [node.messageKey, node])) : new Map();
+        messages.chatScope = state.scope; messages.chatThread = thread.id;
         for (const [index, row] of ordered.entries()) {
+            const payload = row.payload;
+            const reply = payload?.components?.find(part => part.type === 'reply');
+            const quoteText = row.quote || reply?.fields?.quote;
+            const quotedRow = quoteText ? priorQuotes.get(quoteText) : null;
+            priorQuotes.set(row.text, row);
+            for (const part of payload?.components || []) priorQuotes.set(part.text, row);
             if (timeline[index].text) {
                 const time = this.el('small', 'im-timestamp', timeline[index].text);
                 time.title = timeline[index].raw; messages.append(time);
             }
             const own = row.speakerId === PLAYER;
+            const from = reply?.fields?.from;
+            const quoteAuthor = quotedRow?.speaker || state.people.find(person => person.id === from || person.name === from)?.name
+                || (from === 'user' ? peopleById.get(PLAYER)?.name : from === 'char' ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id))?.name : from && from !== 'npc' ? from : '');
+            const person = peopleById.get(row.speakerId) || { name: row.speaker };
+            const avatar = this.settings.characterAvatars?.[person.id] || this.settings.characterAvatars?.[person.name] || person.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean) || person.avatar;
+            // Stateful voice controls and image/sticker cards follow the
+            // existing render path. Reuse unchanged ordinary message rows.
+            const canReuse = !payload?.components?.some(part => ['voice', 'photo', 's-image', 'sticker'].includes(part.type));
+            const { editHistory, ...visibleRow } = row;
+            const messageKey = canReuse ? JSON.stringify([visibleRow, quoteAuthor, avatar, person.name, thread.members.length > 2, ordered[index + 1]?.speakerId === row.speakerId]) : '';
+            const oldLine = messageKey && oldLines.get(messageKey);
+            if (oldLine) { messages.append(oldLine); continue; }
             const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
             bubble.dataset.messageId = row.id;
             this.bindMessagePress(bubble, state, row);
             const transcript = this.bindVoiceTranscript(row, bubble, this.expandedVoices);
-            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(state, row); };
-            const payload = row.payload;
+            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, row); };
             if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
                 messages.append(this.el('div', 'chat-system-message', row.text));
                 continue;
             }
-            const reply = payload?.components?.find(part => part.type === 'reply');
-            const quoteText = row.quote || reply?.fields?.quote;
-            const quotedRow = quoteText ? ordered.slice(0, index).reverse().find(item => item.text === quoteText || item.payload?.components?.some(part => part.text === quoteText)) : null;
-            const from = reply?.fields?.from;
-            const quoteAuthor = quotedRow?.speaker || state.people.find(person => person.id === from || person.name === from)?.name
-                || (from === 'user' ? state.people.find(person => person.id === PLAYER)?.name : from === 'char' ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id))?.name : from && from !== 'npc' ? from : '');
             const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
             if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
@@ -1359,7 +1386,8 @@ class Phone {
                 }
             }
             const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript, quote);
-            const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(state.people.find(person => person.id === row.speakerId) || { name: row.speaker }), content);
+            const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(person), content);
+            if (messageKey) line.messageKey = messageKey;
             messages.append(line);
         }
         if (thread.createdNotice && !state.next && !state.prefs.hiddenBefore?.[thread.id]) messages.prepend(this.el('p', 'group-system-notice', thread.createdNotice));
@@ -1665,8 +1693,18 @@ class Phone {
         this.dialog('分享音乐', this.el('div', 'form', this.messageComponent(part), this.small('只分享这首歌的名称、歌手和封面，不重新搜索。'), send));
     }
 
-    photoAlbumPicker(actor) {
-        const rows = (this.state?.albumRows || []).filter(photo => photo.inAlbum !== false && photo.url);
+    async photoAlbumPicker(actor) {
+        const state = this.state;
+        if (!state) return;
+        const oldPop = this.pop;
+        let rows;
+        try {
+            rows = (this.resolveAlbum ? await this.resolveAlbum(state.scope, state.rows.map(row => row.id)) : state.albumRows || []).filter(photo => photo.inAlbum !== false && photo.url);
+        } catch (error) {
+            if (this.visible && this.state?.scope === state.scope) this.notice(error.message, true);
+            return;
+        }
+        if (!this.visible || this.view !== 'chat' || this.state?.scope !== state.scope || this.thread !== state.thread?.id || this.state?.thread?.id !== state.thread?.id || this.pop !== oldPop) return;
         const selected = new Map();
         const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert'); error.hidden = true;
         const send = this.button('发送', async () => {
@@ -3227,6 +3265,8 @@ class Phone {
 
     close() {
         this.host.clearTimeout(this.keyboardTimer);
+        if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);
+        if (this.wandFrame != null) this.host.cancelAnimationFrame(this.wandFrame);
         this.musicApp?.dispose();
         this.restoreHomePage = null;
         this.musicIsland?.dispose();

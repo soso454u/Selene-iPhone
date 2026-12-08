@@ -1,4 +1,4 @@
-// Selene build: 98e44d7f7011
+// Selene build: 92e54b633df4
 ;(function(){
 'use strict';
 const modules={"./image-preferences.cjs": function(module,exports,require){
@@ -697,7 +697,7 @@ module.exports = { RequestQueue };
 
 },
 "./storage.cjs": function(module,exports,require){
-const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey } = require('./domain.cjs');
+const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey, newId } = require('./domain.cjs');
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
@@ -760,6 +760,17 @@ class Ledger {
         return (await resultOf(database.transaction('meta').objectStore('meta').get(key)))?.value;
     }
 
+    async readMetaMany(keys) {
+        if (!keys.length) return [];
+        const database = await this.open();
+        const store = database.transaction('meta').objectStore('meta');
+        return Promise.all(keys.map(key => resultOf(store.get(key)).then(row => row?.value)));
+    }
+
+    // Keep a per-scope revision in the same transaction as event changes.
+    // It covers edits, tombstones, imports and other tabs running this build.
+    eventRevision(scope) { return this.readMeta(`${scope}:event-revision`); }
+
     async saveMeta(key, value) {
         return this.write([], [{ key, value }]);
     }
@@ -776,7 +787,10 @@ class Ledger {
                 request.onsuccess = () => { if (request.result === undefined) eventStore.add(row); };
             } else eventStore.put(row);
         }
-        for (const row of meta) transaction.objectStore('meta').put(row);
+        const metaStore = transaction.objectStore('meta');
+        for (const row of meta) metaStore.put(row);
+        if (meta.some(row => row.key.startsWith('photo:'))) metaStore.put({ key: 'photo-cache-revision', value: newId() });
+        for (const scope of new Set(events.map(row => row.scope))) metaStore.put({ key: `${scope}:event-revision`, value: newId() });
         await done;
         this.onWrite?.(events, meta);
     }
@@ -792,6 +806,7 @@ class Ledger {
         const done = transactionDone(transaction);
         transaction.objectStore('events').delete(this.host.IDBKeyRange.bound([scope, ''], [scope, '\uffff']));
         const meta = transaction.objectStore('meta');
+        meta.put({ key: 'photo-cache-revision', value: newId() });
         const photos = meta.get(`photos:${scope}`);
         photos.onsuccess = () => {
             for (const row of photos.result?.value || []) if (row.asset) meta.delete(`photo:${row.asset}`);
@@ -801,7 +816,10 @@ class Ledger {
         request.onsuccess = () => {
             const cursor = request.result;
             if (cursor) { cursor.delete(); cursor.continue(); }
-            else meta.put({ key: `${scope}:clearedStory`, value: trail.hashes });
+            else {
+                meta.put({ key: `${scope}:clearedStory`, value: trail.hashes });
+                meta.put({ key: `${scope}:event-revision`, value: newId() });
+            }
         };
         await done;
     }
@@ -4107,7 +4125,7 @@ function photoSources(rows) {
     return rows.flatMap(row => (row.payload?.components || row.payload?.media || []).flatMap((part, index) => ['photo', 's-image'].includes(part.type) ? [{ id: `source:${row.id}:${index}`, sourceId: row.id, index, ownerId: row.speakerId, title: row.payload?.title || '聊天与动态中的图片', description: clip(part.displayText || part.text), prompt: clip(part.fields?.prompt, 6000), photoId: clip(part.fields?.photoId, 120), url: photoSource(part.fields?.src || part.fields?.url), stamp: row.stamp, source: true }] : []));
 }
 class Photos {
-    constructor(ledger, host = globalThis) { Object.assign(this, { ledger, host, objects: new Map() }); }
+    constructor(ledger, host = globalThis) { Object.assign(this, { ledger, host, objects: new Map(), retired: new Set(), epoch: 0, lifecycle: 0 }); }
     async list(scope) { return await this.ledger.readMeta(`photos:${scope}`) || []; }
     async savePrompt(scope, input) {
         if (input.sourceId) {
@@ -4176,13 +4194,38 @@ class Photos {
         if (!this.objects.has(asset)) this.objects.set(asset, { blob, url: this.host.URL.createObjectURL(blob) });
         return this.objects.get(asset).url;
     }
+    // Keep old URLs alive while a dialog or the previous render may still
+    // reference them. Only new resolutions use the replacement content.
+    invalidateAssets(meta) {
+        for (const { key } of meta) {
+            if (!key.startsWith('photo:')) continue;
+            const id = key.slice(6), cached = this.objects.get(id);
+            if (cached) { this.retired.add(cached.url); this.objects.delete(id); }
+            this.epoch++;
+        }
+    }
+    invalidateAll() {
+        for (const { url } of this.objects.values()) this.retired.add(url);
+        this.objects.clear(); this.epoch++;
+    }
     async resolve(rows) {
-        return Promise.all(rows.map(async row => {
-            if (!row.asset) return row;
-            const asset = await this.ledger.readMeta(`photo:${row.asset}`);
+        const ids = [...new Set(rows.map(row => row.asset).filter(Boolean))];
+        if (!ids.length) return rows;
+        const lifecycle = this.lifecycle;
+        const revision = await this.ledger.readMeta('photo-cache-revision');
+        if (this.revision !== revision) { this.invalidateAll(); this.revision = revision; }
+        const epoch = this.epoch;
+        const missing = ids.filter(id => !this.objects.has(id));
+        const keys = missing.map(id => `photo:${id}`);
+        const assets = this.ledger.readMetaMany ? await this.ledger.readMetaMany(keys) : await Promise.all(keys.map(key => this.ledger.readMeta(key)));
+        if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
+        if (epoch !== this.epoch) return this.resolve(rows);
+        missing.forEach((id, index) => {
+            const asset = assets[index];
             const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
-            return { ...row, url: validImageBlob(blob) ? this.display(row.asset, blob) : '' };
-        }));
+            if (validImageBlob(blob)) this.display(id, blob);
+        });
+        return rows.map(row => row.asset ? { ...row, url: this.objects.get(row.asset)?.url || '' } : row);
     }
     async save(scope, input) {
         let rows = await this.list(scope);
@@ -4232,7 +4275,8 @@ class Photos {
             await this.ledger.saveMeta(`photo:${row.asset}`, null);
         }
     }
-    close() { for (const { url } of this.objects.values()) this.host.URL.revokeObjectURL(url); this.objects.clear(); }
+    releaseRetired() { for (const url of this.retired) this.host.URL.revokeObjectURL(url); this.retired.clear(); }
+    close() { this.lifecycle++; this.invalidateAll(); this.releaseRetired(); }
 }
 module.exports = { Photos, photoSource, photoSources, dataImageBlob, validImageBlob };
 
@@ -5776,7 +5820,7 @@ class Phone {
             this.host.clearTimeout(this.keyboardTimer);
             this.keyboardTimer = this.host.setTimeout(() => this.bound(), 0);
         });
-        this.resize = () => { this.bound(); this.boundLauncher(); };
+        this.resize = () => this.scheduleBound();
         host.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('scroll', this.resize);
@@ -5855,7 +5899,7 @@ class Phone {
         this.visible = false; this.panel.hidden = true; this.launch.hidden = this.settings.showLauncher === false;
         this.musicIsland.visibility();
         this.boundLauncher();
-        this.content.replaceChildren(); this.state = null;
+        this.content.replaceChildren(); this.state = null; this.onMinimize?.();
         if (!this.launch.hidden) this.launch.focus();
     }
 
@@ -5975,7 +6019,10 @@ class Phone {
             const list = this.doc.getElementById('extensionsMenuList') || menu?.querySelector(':scope > .list-group') || menu;
             if (list && this.wandEntry.parentNode !== list) list.append(this.wandEntry);
         };
-        this.wandObserver = new this.host.MutationObserver(mount);
+        this.wandObserver = new this.host.MutationObserver(() => {
+            if (this.wandFrame != null) return;
+            this.wandFrame = this.host.requestAnimationFrame(() => { this.wandFrame = null; mount(); });
+        });
         this.wandObserver.observe(this.doc.body, { childList: true, subtree: true });
         mount();
     }
@@ -6027,7 +6074,7 @@ class Phone {
         });
         this.statusBar.addEventListener('pointermove', event => {
             if (drag?.id === event.pointerId) {
-                this.position = [event.clientX - drag.dx, event.clientY - drag.dy]; this.bound();
+                this.position = [event.clientX - drag.dx, event.clientY - drag.dy]; this.scheduleBound();
             }
         });
         const end = event => {
@@ -6052,6 +6099,13 @@ class Phone {
 
     textInput(node) {
         return node?.isContentEditable || node?.matches?.('textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=button]):not([type=submit])');
+    }
+
+    scheduleBound() {
+        if (this.boundFrame != null) return;
+        this.boundFrame = this.host.requestAnimationFrame(() => {
+            this.boundFrame = null; this.bound(); this.boundLauncher();
+        });
     }
 
     bound() {
@@ -6930,28 +6984,45 @@ class Phone {
         const timeline = chatTimeline(ordered, state.rpTime, state.chat);
         const seenThrough = Math.max(this.voiceSeenThrough, state.prefs.seen?.[thread.id] || 0);
         this.voiceSeenThrough = Math.max(seenThrough, ordered.at(-1)?.stamp || 0);
+        const priorQuotes = new Map();
+        const peopleById = new Map([...state.people].reverse().map(person => [person.id, person]));
+        const oldMessages = this.content.querySelector('.bubbles');
+        const reuse = oldMessages?.chatScope === state.scope && oldMessages?.chatThread === thread.id;
+        const oldLines = reuse ? new Map([...oldMessages.children].filter(node => node.messageKey).map(node => [node.messageKey, node])) : new Map();
+        messages.chatScope = state.scope; messages.chatThread = thread.id;
         for (const [index, row] of ordered.entries()) {
+            const payload = row.payload;
+            const reply = payload?.components?.find(part => part.type === 'reply');
+            const quoteText = row.quote || reply?.fields?.quote;
+            const quotedRow = quoteText ? priorQuotes.get(quoteText) : null;
+            priorQuotes.set(row.text, row);
+            for (const part of payload?.components || []) priorQuotes.set(part.text, row);
             if (timeline[index].text) {
                 const time = this.el('small', 'im-timestamp', timeline[index].text);
                 time.title = timeline[index].raw; messages.append(time);
             }
             const own = row.speakerId === PLAYER;
+            const from = reply?.fields?.from;
+            const quoteAuthor = quotedRow?.speaker || state.people.find(person => person.id === from || person.name === from)?.name
+                || (from === 'user' ? peopleById.get(PLAYER)?.name : from === 'char' ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id))?.name : from && from !== 'npc' ? from : '');
+            const person = peopleById.get(row.speakerId) || { name: row.speaker };
+            const avatar = this.settings.characterAvatars?.[person.id] || this.settings.characterAvatars?.[person.name] || person.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean) || person.avatar;
+            // Stateful voice controls and image/sticker cards follow the
+            // existing render path. Reuse unchanged ordinary message rows.
+            const canReuse = !payload?.components?.some(part => ['voice', 'photo', 's-image', 'sticker'].includes(part.type));
+            const { editHistory, ...visibleRow } = row;
+            const messageKey = canReuse ? JSON.stringify([visibleRow, quoteAuthor, avatar, person.name, thread.members.length > 2, ordered[index + 1]?.speakerId === row.speakerId]) : '';
+            const oldLine = messageKey && oldLines.get(messageKey);
+            if (oldLine) { messages.append(oldLine); continue; }
             const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
             bubble.dataset.messageId = row.id;
             this.bindMessagePress(bubble, state, row);
             const transcript = this.bindVoiceTranscript(row, bubble, this.expandedVoices);
-            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(state, row); };
-            const payload = row.payload;
+            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, row); };
             if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
                 messages.append(this.el('div', 'chat-system-message', row.text));
                 continue;
             }
-            const reply = payload?.components?.find(part => part.type === 'reply');
-            const quoteText = row.quote || reply?.fields?.quote;
-            const quotedRow = quoteText ? ordered.slice(0, index).reverse().find(item => item.text === quoteText || item.payload?.components?.some(part => part.text === quoteText)) : null;
-            const from = reply?.fields?.from;
-            const quoteAuthor = quotedRow?.speaker || state.people.find(person => person.id === from || person.name === from)?.name
-                || (from === 'user' ? state.people.find(person => person.id === PLAYER)?.name : from === 'char' ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id))?.name : from && from !== 'npc' ? from : '');
             const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
             if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
@@ -6977,7 +7048,8 @@ class Phone {
                 }
             }
             const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript, quote);
-            const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(state.people.find(person => person.id === row.speakerId) || { name: row.speaker }), content);
+            const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(person), content);
+            if (messageKey) line.messageKey = messageKey;
             messages.append(line);
         }
         if (thread.createdNotice && !state.next && !state.prefs.hiddenBefore?.[thread.id]) messages.prepend(this.el('p', 'group-system-notice', thread.createdNotice));
@@ -7283,8 +7355,18 @@ class Phone {
         this.dialog('分享音乐', this.el('div', 'form', this.messageComponent(part), this.small('只分享这首歌的名称、歌手和封面，不重新搜索。'), send));
     }
 
-    photoAlbumPicker(actor) {
-        const rows = (this.state?.albumRows || []).filter(photo => photo.inAlbum !== false && photo.url);
+    async photoAlbumPicker(actor) {
+        const state = this.state;
+        if (!state) return;
+        const oldPop = this.pop;
+        let rows;
+        try {
+            rows = (this.resolveAlbum ? await this.resolveAlbum(state.scope, state.rows.map(row => row.id)) : state.albumRows || []).filter(photo => photo.inAlbum !== false && photo.url);
+        } catch (error) {
+            if (this.visible && this.state?.scope === state.scope) this.notice(error.message, true);
+            return;
+        }
+        if (!this.visible || this.view !== 'chat' || this.state?.scope !== state.scope || this.thread !== state.thread?.id || this.state?.thread?.id !== state.thread?.id || this.pop !== oldPop) return;
         const selected = new Map();
         const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert'); error.hidden = true;
         const send = this.button('发送', async () => {
@@ -8845,6 +8927,8 @@ class Phone {
 
     close() {
         this.host.clearTimeout(this.keyboardTimer);
+        if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);
+        if (this.wandFrame != null) this.host.cancelAnimationFrame(this.wandFrame);
         this.musicApp?.dispose();
         this.restoreHomePage = null;
         this.musicIsland?.dispose();
@@ -8975,6 +9059,8 @@ function mountPhone(frame, host, context, getContext) {
         },
     });
     ledger.onWrite = (events, meta) => {
+        photos.invalidateAssets(meta);
+        if (events.length) { cacheEpoch++; eventCaches.clear(); }
         if (cloud.applying || disposed || clearing) return;
         mutationSerial++;
         const state = getState();
@@ -9031,10 +9117,32 @@ function mountPhone(frame, host, context, getContext) {
     let running = '';
     const requests = new RequestQueue(count => { if (!disposed) phone.activity(running, count); });
     let refreshNumber = 0;
+    let localActions = 0;
     let clearing = false;
     let dataRevision = 0;
     let wallpaperRevision = 0;
     const downloads = new Set();
+    // One entry per expensive derived query, never an unbounded per-chat cache.
+    const eventCaches = new Map();
+    let cacheEpoch = 0;
+    function invalidateReadCaches() {
+        cacheEpoch++;
+        eventCaches.clear();
+        photos.invalidateAll();
+    }
+    async function cachedRead(name, key, read) {
+        const cached = eventCaches.get(name);
+        if (cached?.key === key) return cached.value;
+        const epoch = cacheEpoch;
+        const value = await read();
+        if (epoch === cacheEpoch) eventCaches.set(name, { key, value });
+        return value;
+    }
+    // Older builds do not write the revision marker: discard caches on
+    // returning to this tab or explicitly reopening the phone.
+    host.addEventListener('focus', invalidateReadCaches);
+    const visibilityChanged = () => { if (!host.document.hidden) invalidateReadCaches(); };
+    host.document.addEventListener('visibilitychange', visibilityChanged);
 
     const getState = () => {
         if (disposed) return null;
@@ -9060,6 +9168,7 @@ function mountPhone(frame, host, context, getContext) {
     const schedule = (changed = false, floor = null) => {
         if (changed) {
             storyAvatars.textContent = '';
+            eventCaches.clear(); cacheEpoch++;
             scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
             requests.clear('酒馆聊天已切换，已撤销待执行请求'); generation?.cancel(); transport.cancel(); images.cancel(); phone.reset();
         }
@@ -9070,7 +9179,7 @@ function mountPhone(frame, host, context, getContext) {
         timer = host.setTimeout(() => refresh().then(maybeInitiate).catch(fail), 110);
     };
     const sync = new Sync({ ledger, getState: () => clearing ? null : getState(), onError: fail, onChange: schedule, onSourcesChanged: () => { scan = null; prepared = null; } });
-    const accepts = (session, event) => !event.echoOf && !conversationDeleted(event, session.prefs) && (event.origin === 'phone' || (settings.reverse && !!session.parser && event.parser === session.parser));
+    const accepts = (session, event) => !event.echoOf && !conversationDeleted(event, session.prefs) && (event.origin === 'phone' || (session.settings.reverse && !!session.parser && event.parser === session.parser));
 
     async function loadSession(forceScan = false) {
         const fresh = getContext();
@@ -9087,23 +9196,30 @@ function mountPhone(frame, host, context, getContext) {
         };
         const [manual, groups, prefs] = await Promise.all(['contacts', 'groups', 'prefs'].map(key => ledger.readMeta(`${scope}:${key}`)));
         const avatar = await loadModule(host, 'scripts/personas.js').then(module => module.user_avatar, () => undefined);
-        let people = basePeople(st, avatar, settings.userAvatar);
+        let people = basePeople(st, avatar, state.settings.userAvatar);
         if (forceScan || scan?.scope !== scope) {
             try { scan = { scope, people: await scanPeople(host, st, people) }; }
             catch { scan = { scope, people, failed: true }; }
         }
         people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id)) : []), ...(manual || [])];
-        people = screenPeople(chat, people, settings);
-        const phoneEvents = await ledger.query(scope, { origin: 'phone', limit: Infinity });
-        const remapped = phoneEvents.rows.map(row => canonicalPhoneEvent(row, people, settings)).filter((row, index) => row !== phoneEvents.rows[index]);
+        people = screenPeople(chat, people, state.settings);
+        const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), [...socialAliases(state.settings)]]);
+        const eventRevision = await ledger.eventRevision(scope);
+        const remapped = await cachedRead('remap', JSON.stringify([identityKey, eventRevision]), async () => {
+            const phoneEvents = await ledger.query(scope, { origin: 'phone', limit: Infinity });
+            return phoneEvents.rows.map(row => canonicalPhoneEvent(row, people, state.settings)).filter((row, index) => row !== phoneEvents.rows[index]);
+        });
         if (!valid()) return null;
         if (remapped.length) await ledger.write(remapped);
 
         if (!valid()) return null;
-        const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings, valid });
+        const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings: state.settings, valid });
         if (!valid()) return null;
-        const groupEvents = await ledger.query(scope, { limit: Infinity, accept: row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser) && row.participants?.length >= 3 });
-        const knownGroups = conversationGroups(groups || [], groupEvents.rows, trail);
+        const groupRevision = await ledger.eventRevision(scope);
+        const knownGroups = await cachedRead('groups', JSON.stringify([scope, trail.tail, parser, groupRevision, groups]), async () => {
+            const groupEvents = await ledger.query(scope, { limit: Infinity, accept: row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser) && row.participants?.length >= 3 });
+            return conversationGroups(groups || [], groupEvents.rows, trail);
+        });
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
@@ -9128,7 +9244,16 @@ function mountPhone(frame, host, context, getContext) {
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
         const rowsQuery = ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
-        const summaryQuery = ['chat', 'messages'].includes(tab) ? ledger.query(scope, { limit: Infinity, accept: row => accept(row) && ['message', 'call'].includes(row.kind) }) : Promise.resolve(null);
+        const summaryQuery = ['chat', 'messages'].includes(tab) ? ledger.eventRevision(scope).then(revision => {
+            // Read/seen mutations can change unread counts, not which rows
+            // qualify. Keep only the fields needed for the thread overview.
+            const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
+            const key = JSON.stringify([scope, trail.tail, session.parser, session.settings.reverse, revision, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore]);
+            return cachedRead('overview', key, async () => {
+                const { rows } = await ledger.query(scope, { limit: Infinity, accept: row => accept(row) && ['message', 'call'].includes(row.kind) });
+                return { rows: rows.map(({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text }) => ({ id, stamp, kind, thread, speakerId, speaker, participants, audience, names, text })) };
+            });
+        }) : Promise.resolve(null);
         const characterQuery = tab === 'characterPhone' ? ledger.query(scope, { limit: Infinity, accept: row => active(row, trail) && accepts(session, row) && ['message', 'call', 'phoneSnapshot', 'phoneReveal'].includes(row.kind) }) : Promise.resolve(null);
         const pendingQuery = tab === 'debug' ? ledger.query(scope, { origin: 'phone', limit: 45, accept: row => active(row, trail) && !trail.byEvent.has(row.id) && row.sync !== false }) : Promise.resolve(null);
         const [page, overview, pending, characterRecords] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery]);
@@ -9152,14 +9277,18 @@ function mountPhone(frame, host, context, getContext) {
         const thread = threads.find(item => item.id === exact) || (exact && rows.length ? { id: exact, name: rows[0].names.join('、'), members: rows[0].participants } : null);
         const background = selectBackground(settings, session.prefs, tab, exact);
         const asset = background.image?.startsWith('asset:') ? await ledger.readMeta(`background:${background.image.slice(6)}`) : null;
-        if (sequence !== refreshNumber || !session.valid() || phone.view !== tab) return;
+        if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const photoRecords = await photos.list(scope);
         const sourceIds = new Set([...rows, ...(characterRows || [])].map(row => row.id));
-        const albumRows = await photos.resolve(photoRecords.filter(row => !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER));
+        const sources = photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]);
+        const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
+        const albumRows = await photos.resolve(photoRecords.filter(row => tab === 'album'
+            ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
+            : referenced.has(row.id) || sourceIds.has(row.sourceId)));
         const imageConfig = await images.publicConfig();
-        if (sequence !== refreshNumber || !session.valid() || phone.view !== tab) return;
+        if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
-        current = { ...session, rows, threads, thread, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]).map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
+        current = { ...session, rows, threads, thread, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
         if (thread && rows.length && (session.prefs.seen?.[thread.id] || 0) < rows[0].stamp) {
@@ -9372,7 +9501,10 @@ function mountPhone(frame, host, context, getContext) {
 
     const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
-        if (!queuedActions.has(name)) return performAction(name, data);
+        if (!queuedActions.has(name)) {
+            localActions++;
+            return performAction(name, data).finally(() => { localActions--; });
+        }
         const state = getState();
         if (!state || disposed || clearing) return Promise.reject(new Error('请打开一个有效酒馆聊天，再提交请求'));
         const revision = dataRevision;
@@ -9403,7 +9535,8 @@ function mountPhone(frame, host, context, getContext) {
     async function performAction(name, data = {}, request = null) {
         if (disposed) return;
         if (clearing) throw new Error('正在清空数据，请稍候。');
-        if (name === 'open' || name === 'refresh') return refresh();
+        if (name === 'open') { invalidateReadCaches(); return refresh(); }
+        if (name === 'refresh') return refresh();
         if (name === 'more') return refresh({ older: true });
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
         if (name === 'clearRequestQueue') { requests.clear(); setNotice('已清空待执行请求。'); return; }
@@ -9742,7 +9875,7 @@ function mountPhone(frame, host, context, getContext) {
                 await cloud.clear(clearSession);
                 if (!clearSession.valid()) throw new Error('聊天已切换，未清空本机数据。');
                 await ledger.clearScope(scope, trail);
-                photos.close(); prepared = null; lastRequest = null; scan = null;
+                invalidateReadCaches(); photos.close(); prepared = null; lastRequest = null; scan = null;
                 phone.clearDraft(); phone.search = '';
                 setNotice('已清空当前聊天的手机数据；酒馆正文和手机设置保留。');
             } finally { clearing = false; current = null; await refresh(); }
@@ -9999,6 +10132,18 @@ function mountPhone(frame, host, context, getContext) {
     }
 
     const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    phone.resolveAlbum = async (scope, sourceIds) => {
+        const rows = await photos.list(scope);
+        return photos.resolve(rows.filter(row => row.inAlbum !== false && (!row.sourceId || row.ownerId === PLAYER || sourceIds.includes(row.sourceId))));
+    };
+    phone.onMinimize = () => {
+        // Dialogs and visible image nodes have been removed. Active jobs may
+        // still return a preview, so leave their URLs intact until next close.
+        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0) {
+            photos.close();
+            refreshNumber++;
+        }
+    };
     phone.hasApiKey = Boolean(transport.token);
     resources.options = () => ({ settings, people: current?.people || [] });
     phone.resourceManager = resources;
@@ -10013,6 +10158,9 @@ function mountPhone(frame, host, context, getContext) {
         storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
+        host.removeEventListener('focus', invalidateReadCaches);
+        host.document.removeEventListener('visibilitychange', visibilityChanged);
+        eventCaches.clear(); cacheEpoch++;
         frame.removeEventListener('pagehide', dispose);
         if (host !== frame) host.removeEventListener('pagehide', dispose);
         requests.close(); generation?.cancel(); transport.close(); images.cancel(); wallpapers.close(); photos.close(); sync.close(); ledger.close(); phone.close();
