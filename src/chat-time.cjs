@@ -56,21 +56,41 @@ function label(value, current) {
     } else if (date.year) day = `${date.year}年${day}`;
     return [day, value.clock].filter(Boolean).join(' ');
 }
-function sourceDate(row, chat) {
-    if (row.origin !== 'tavern' || !Number.isInteger(row.floor)) return null;
-    const source = String(chat?.[row.floor]?.mes || '');
+// Multiple bubbles from one source share the same date-tag index. Cache by
+// host message object AND exact current text, never by floor alone.
+const sourceDates = new WeakMap();
+function dateIndex(sourceRow) {
+    const source = String(sourceRow?.mes || '');
+    const cached = sourceRow && sourceDates.get(sourceRow);
+    if (cached?.source === source) return cached;
+    const raw = new Map(), text = new Map();
+    const add = (map, key, date) => {
+        if (!map.has(key)) map.set(key, new Set());
+        map.get(key).add(date);
+    };
     let date = '';
-    const candidates = [];
     for (const match of source.matchAll(/<(date|im|sys)\b([^>]*?)>([\s\S]*?)<\/\1>/gi)) {
         if (match[1].toLowerCase() === 'date') { date = match[3].trim(); continue; }
-        const body = row.payload?.raw;
-        const text = match[3].replace(/<[^>]*>/g, '').trim();
-        if (body != null ? match[3].trim() === body.trim() : text === row.text?.trim()) candidates.push(date);
+        add(raw, match[3].trim(), date);
+        add(text, match[3].replace(/<[^>]*>/g, '').trim(), date);
     }
-    const unique = [...new Set(candidates)];
-    if (unique.length === 1) return unique[0] ? stamp(unique[0], row.timeBase) : { date: null, period: '' };
-    if (unique.length > 1) return { date: null, period: '' };
-    const dates = [...source.matchAll(/<date\b[^>]*>([^<]+)<\/date>/gi)].map(match => stamp(match[1], row.timeBase)).filter(value => value.date || value.period);
+    const dates = [...source.matchAll(/<date\b[^>]*>([^<]+)<\/date>/gi)].map(match => match[1]);
+    const index = { source, raw, text, dates };
+    if (sourceRow && typeof sourceRow === 'object') sourceDates.set(sourceRow, index);
+    return index;
+}
+
+function sourceDate(row, chat) {
+    if (row.origin !== 'tavern' || !Number.isInteger(row.floor)) return null;
+    const index = dateIndex(chat?.[row.floor]);
+    const body = row.payload?.raw;
+    const candidates = body != null ? index.raw.get(body.trim()) : index.text.get(row.text?.trim());
+    if (candidates?.size === 1) {
+        const date = candidates.values().next().value;
+        return date ? stamp(date, row.timeBase) : { date: null, period: '' };
+    }
+    if (candidates?.size > 1) return { date: null, period: '' };
+    const dates = index.dates.map(date => stamp(date, row.timeBase)).filter(value => value.date || value.period);
     return dates.length && new Set(dates.map(value => value.raw)).size === 1 ? dates[0] : null;
 }
 function chatTimeline(rows, current = '', chat = []) {

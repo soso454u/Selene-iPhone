@@ -6,7 +6,7 @@ const { uploadImage } = require('./image-upload.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname, contactName } = require('./domain.cjs');
 const { photoSource } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
-const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, reactions, notificationRows, xHandle, xSideStory } = require('./media.cjs');
+const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, SocialIndex, notificationRows, xHandle, xSideStory } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
@@ -2139,13 +2139,20 @@ class Phone {
             !contacts.length && !groups.length ? this.small('暂无已删除的联系人或群聊。') : null));
     }
 
+    socialIndex(state) {
+        // Refresh publishes a new rows array; local tab changes reuse it.
+        if (!this.socialIndexes) this.socialIndexes = new WeakMap();
+        if (!this.socialIndexes.has(state.rows)) this.socialIndexes.set(state.rows, new SocialIndex(state.rows));
+        return this.socialIndexes.get(state.rows);
+    }
+
     socialCount(state, post, kind) {
         const label = { like: '点赞', comment: '评论', collect: '收藏', share: '分享', repost: '转发' }[kind];
         const known = post.payload?.counts?.find(item => item.kind === label)?.text;
         if (known != null) return known;
         if (kind === 'comment' && /^\d+$/.test(post.payload?.commentCount ?? '')) return post.payload.commentCount;
         if (post.origin === 'tavern' && post.payload?.raw != null) return undefined;
-        return kind === 'comment' ? this.socialInfo(state, post).replies.length : reactions(state.rows, post, kind).length;
+        return kind === 'comment' ? this.socialInfo(state, post).replies.length : this.socialIndex(state).reactions(post, kind).length;
     }
 
     socialScreenDetails(post) {
@@ -2161,11 +2168,11 @@ class Phone {
     }
 
     socialInfo(state, post) {
-        const replies = state.rows.filter(row => row.kind === 'comment' && (row.target === post.id || post.reference && row.target === post.reference)).reverse();
+        const replies = this.socialIndex(state).related(post, 'comment').reverse();
         return { replies, person: { ...(state.people.find(person => person.id === post.speakerId) || { name: post.speaker }), ...(post.payload?.avatar ? { avatar: post.payload.avatar } : {}) },
             title: post.payload?.title || post.text.split('\n')[0].slice(0, 60), time: post.rpTime || post.payload?.postedAt || '时间未注明',
             topic: String(post.payload?.community || post.payload?.tags || '综合讨论').split(/[,，#\s]+/).find(Boolean) || '综合讨论',
-            likes: this.socialCount(state, post, 'like'), has: kind => reactions(state.rows, post, kind).some(row => row.speakerId === PLAYER) };
+            likes: this.socialCount(state, post, 'like'), has: kind => this.socialIndex(state).reactions(post, kind).some(row => row.speakerId === PLAYER) };
     }
 
     socialMedia(state, post) {
@@ -2379,7 +2386,7 @@ class Phone {
     xFeed(state) {
         const tab = this.feedTabs.get('x') || 'all';
         const people = new Map(state.people.map(person => [person.id, person]));
-        const has = (post, kind) => reactions(state.rows, post, kind).some(row => row.speakerId === PLAYER);
+        const has = (post, kind) => this.socialIndex(state).reactions(post, kind).some(row => row.speakerId === PLAYER);
         const handle = post => xHandle(post.payload?.handle) || `@user_${digest(post.speakerId).replace(/[^A-Za-z0-9_]/g, '').slice(0, 8)}`;
         const changeTab = value => {
             this.feedTabs.set('x', value); this.render(this.state);
@@ -2399,7 +2406,7 @@ class Phone {
                 const value = counts.find(entry => entry?.kind === kind)?.text;
                 return typeof value === 'string' && /^\d{1,7}$/.test(value) ? Number(value) : 0;
             };
-            const replies = state.rows.filter(row => row.kind === 'comment' && (row.target === post.id || post.reference && row.target === post.reference)).reverse();
+            const replies = this.socialIndex(state).related(post, 'comment').reverse();
             const card = this.el('article', 'x-post'); card.dataset.search = `${post.speaker} ${handle(post)} ${post.text} ${post.payload?.title || ''}`;
             const avatar = this.button('', () => authorProfile(post), 'x-avatar', `${post.speaker}的主页`); avatar.append(this.avatar(people.get(post.speakerId) || { name: post.speaker }));
             const time = post.rpTime || post.payload?.postedAt || (post.origin === 'tavern' ? `正文 #${post.floor}` : '时间未注明');
@@ -2432,9 +2439,9 @@ class Phone {
             };
             content.append(this.el('div', 'x-post-actions',
                 metric('messages', '评论 X 帖子', () => this.commentEditor(post), replies.length),
-                sideStory ? metric('sync', '在 X 内转发', () => this.action('repost', { id: post.id }), simulatedCount('转发') + reactions(state.rows, post, 'repost').length)
+                sideStory ? metric('sync', '在 X 内转发', () => this.action('repost', { id: post.id }), simulatedCount('转发') + this.socialIndex(state).reactions(post, 'repost').length)
                     : metric('sync', '转发给联系人', () => this.forwardEditor(this.state, post)),
-                metric('heart', '点赞 X 帖子', () => this.action('like', { id: post.id }), simulatedCount('点赞') + reactions(state.rows, post, 'like').length, has(post, 'like'), 'x-like'),
+                metric('heart', '点赞 X 帖子', () => this.action('like', { id: post.id }), simulatedCount('点赞') + this.socialIndex(state).reactions(post, 'like').length, has(post, 'like'), 'x-like'),
                 metric('bookmark', '收藏 X 帖子', () => this.action('collect', { id: post.id }), undefined, has(post, 'collect'), 'x-bookmark'),
                 sideStory ? null : metric('share', '分享 X 动态', () => this.forwardEditor(this.state, post))));
             if (replies.length) {
@@ -2497,7 +2504,7 @@ class Phone {
         const image = wallpaperSource(this.settings);
         if (image) { const photo = this.wallpaperPreview(image, 'moments-hero-image'); photo.alt = ''; photo.onerror = () => photo.remove(); cover.prepend(photo); }
         const list = this.el('div', 'moments-timeline');
-        const posts = state.rows.filter(row => row.kind === 'post' && (tab === 'all' || (tab === 'mine' ? row.speakerId === PLAYER : reactions(state.rows, row, 'collect').some(item => item.speakerId === PLAYER))));
+        const posts = state.rows.filter(row => row.kind === 'post' && (tab === 'all' || (tab === 'mine' ? row.speakerId === PLAYER : this.socialIndex(state).reactions(row, 'collect').some(item => item.speakerId === PLAYER))));
         for (const post of posts) {
             const info = this.socialInfo(state, post);
             const replies = info.replies;
@@ -2513,7 +2520,7 @@ class Phone {
             if (post.payload?.counts?.length) body.append(this.el('p', 'moments-known-counts', post.payload.counts.map(item => `${item.kind} ${item.text}`).join(' · ')));
             body.append(footer);
             const reactionsBox = this.el('div', 'moments-reactions');
-            const likes = [...new Set([...(post.payload?.likes ? [post.payload.likes] : []), ...reactions(state.rows, post, 'like').map(row => row.speaker)])];
+            const likes = [...new Set([...(post.payload?.likes ? [post.payload.likes] : []), ...this.socialIndex(state).reactions(post, 'like').map(row => row.speaker)])];
             if (likes.length) reactionsBox.append(this.el('div', 'moments-likes', this.icon('heart'), this.el('span', '', likes.join('、'))));
             for (const row of replies) {
                 const reply = this.button('', () => this.commentEditor(post, row.text), 'moments-reply');
@@ -2541,11 +2548,11 @@ class Phone {
         const people = new Map(state.people.map(person => [person.id, person]));
         const tab = this.feedTabs.get(platform) || 'all';
         const posts = state.rows.filter(row => row.kind === 'post');
-        const selected = posts.filter(post => tab === 'all' || (tab === 'mine' ? post.speakerId === PLAYER : reactions(state.rows, post, 'collect').some(row => row.speakerId === PLAYER)));
+        const selected = posts.filter(post => tab === 'all' || (tab === 'mine' ? post.speakerId === PLAYER : this.socialIndex(state).reactions(post, 'collect').some(row => row.speakerId === PLAYER)));
         for (const post of selected) {
-            const interactions = state.rows.filter(row => row.target === post.id || (post.reference && row.target === post.reference));
+            const interactions = this.socialIndex(state).related(post);
             const replies = interactions.filter(row => row.kind === 'comment').reverse();
-            const likes = reactions(state.rows, post, 'like').map(row => row.speaker);
+            const likes = this.socialIndex(state).reactions(post, 'like').map(row => row.speaker);
             const reply = quote => this.commentEditor(post, quote);
             const author = this.button(post.speaker, () => this.dialog(`${post.speaker} · ${PLATFORMS[platform]}`, this.el('div', 'form', this.avatar(people.get(post.speakerId), 'large'),
                 ...state.rows.filter(row => row.kind === 'post' && row.speakerId === post.speakerId).map(row => this.small(row.text)), this.button('关注作者', () => this.action('follow', { id: post.id }), 'outline'))), 'link');
@@ -2553,8 +2560,8 @@ class Phone {
                 post.payload?.title ? this.el('h3', '', post.payload.title) : null,
                 ...((post.payload?.media || []).map((part, index) => this.messageComponent(part, { sourceId: post.id, index, ownerId: post.speakerId }))),
                 this.el('p', 'post-text', post.text), post.payload?.tags ? this.small(post.payload.tags) : null, this.postSyncPanel(state, post, enabled => this.action('toggleSync', { id: post.id, enabled })),
-                this.el('div', 'chat-tools', this.button(`${reactions(state.rows, post, 'like').some(row => row.speakerId === PLAYER) ? '♥ 已赞' : '♡ 赞'}`, () => this.action('like', { id: post.id }), 'link'), this.button('评论', () => reply(''), 'link'),
-                    this.button(reactions(state.rows, post, 'collect').some(row => row.speakerId === PLAYER) ? '取消收藏' : '收藏', () => this.action('collect', { id: post.id }), 'link'), this.iconButton('share', `分享${PLATFORMS[platform]}动态`, () => this.forwardEditor(this.state, post), 'social-share'), this.button('删除', () => this.deleteSocial(post), 'link')),
+                this.el('div', 'chat-tools', this.button(`${this.socialIndex(state).reactions(post, 'like').some(row => row.speakerId === PLAYER) ? '♥ 已赞' : '♡ 赞'}`, () => this.action('like', { id: post.id }), 'link'), this.button('评论', () => reply(''), 'link'),
+                    this.button(this.socialIndex(state).reactions(post, 'collect').some(row => row.speakerId === PLAYER) ? '取消收藏' : '收藏', () => this.action('collect', { id: post.id }), 'link'), this.iconButton('share', `分享${PLATFORMS[platform]}动态`, () => this.forwardEditor(this.state, post), 'social-share'), this.button('删除', () => this.deleteSocial(post), 'link')),
                 likes.length ? this.el('div', 'moment-response', `♡ ${likes.join('、')}`) : null,
                 ...replies.map(row => this.button(`${row.speaker}：${row.text}`, () => reply(row.text), 'moment-response'))));
             const card = items.lastElementChild;
@@ -2565,7 +2572,7 @@ class Phone {
                 const compact = this.el('article', 'note-tile'); compact.dataset.search = card.dataset.search;
                 const open = this.button('', () => this.noteDetail(state, post), 'note-open');
                 open.append(this.socialCover(post, platform), this.el('strong', 'note-title', post.payload?.title || post.text));
-                compact.append(open, this.el('div', 'note-author', this.avatar(people.get(post.speakerId)), this.el('span', '', post.speaker), this.button(reactions(state.rows, post, 'like').some(row => row.speakerId === PLAYER) ? '♥' : '♡', () => this.action('like', { id: post.id }), 'link', '点赞或取消点赞')));
+                compact.append(open, this.el('div', 'note-author', this.avatar(people.get(post.speakerId)), this.el('span', '', post.speaker), this.button(this.socialIndex(state).reactions(post, 'like').some(row => row.speakerId === PLAYER) ? '♥' : '♡', () => this.action('like', { id: post.id }), 'link', '点赞或取消点赞')));
                 card.replaceWith(compact);
             } else if (platform === 'douyin') card.prepend(this.socialCover(post, platform));
         }
@@ -2580,9 +2587,9 @@ class Phone {
     }
 
     noteDetail(state, post, mediaIndex = 0) {
-        const interactions = state.rows.filter(row => row.target === post.id || (post.reference && row.target === post.reference));
+        const interactions = this.socialIndex(state).related(post);
         const count = kind => this.socialCount(state, post, kind);
-        const own = kind => kind !== 'comment' && reactions(state.rows, post, kind).some(row => row.speakerId === PLAYER);
+        const own = kind => kind !== 'comment' && this.socialIndex(state).reactions(post, kind).some(row => row.speakerId === PLAYER);
         const update = async (kind, enabled) => {
             const opened = this.pop;
             if (await this.action(kind, { id: post.id, ...(typeof enabled === 'boolean' ? { enabled } : {}) }) && this.pop === opened && this.view === 'redbook') this.noteDetail(this.state, this.state.rows.find(row => row.id === post.id) || post, mediaIndex);

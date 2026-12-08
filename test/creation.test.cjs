@@ -622,3 +622,28 @@ test('delivered bundles match current sources and generate directly without the 
         assert.equal(calls[0].args.negative, '模糊'); assert.match(calls[0].prompt, /沈令仪: brown curly hair/);
     }
 });
+
+test('social page index preserves target/reference order, equal-stamp toggles and follow participants', () => {
+    const { SocialIndex } = require('../src/media.cjs');
+    const post = { id: 'p', reference: 'r', speakerId: 'author' };
+    const rows = [
+        { id: 'a', kind: 'like', target: 'r', speakerId: 'one', stamp: 5 },
+        { id: 'c1', kind: 'comment', target: 'p', stamp: 6 },
+        { id: 'b', kind: 'like', target: 'p', speakerId: 'one', stamp: 5, payload: { reactionActive: false } },
+        { id: 'c2', kind: 'comment', target: 'r', stamp: 4 },
+        { id: 'c', kind: 'like', target: 'r', speakerId: 'two', stamp: 3 },
+        { id: 'd', kind: 'like', target: 'p', speakerId: 'two', stamp: 7, deleted: true },
+        { id: 'f', kind: 'follow', target: 'another', speakerId: 'three', participants: ['author', 'author', 'three'], stamp: 1 },
+        { id: 'outside', kind: 'like', target: 'another', speakerId: 'one', stamp: 10 },
+    ];
+    const index = new SocialIndex(rows);
+    assert.deepEqual(index.reactions(post, 'like').map(row => row.id), ['c']);
+    assert.equal(index.reactions(post, 'like'), index.reactions(post, 'like'), 'count and active status share the same result');
+    assert.deepEqual(index.reactions(post, 'follow').map(row => row.id), ['f']);
+    assert.deepEqual(index.related(post, 'comment').reverse().map(row => row.id), ['c2', 'c1']);
+    assert.deepEqual(index.related(post, 'comment').map(row => row.id), ['c1', 'c2']);
+    assert.deepEqual(index.related({ ...post, reference: 'p' }, 'comment').map(row => row.id), ['c1']);
+    assert.deepEqual(index.reactions({ id: 'another', speakerId: 'else' }, 'like').map(row => row.id), ['outside']);
+    const changed = new SocialIndex(rows.filter(row => row.id !== 'b'));
+    assert.deepEqual(changed.reactions(post, 'like').map(row => row.id), ['c', 'a']);
+});

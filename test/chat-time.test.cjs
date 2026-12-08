@@ -30,3 +30,15 @@ test('historical messages use their own date block and preserve vague years', ()
     const differentFloors = [{ rpTime: '2026年12月4日 17:00', origin: 'tavern', floor: 0 }, { rpTime: '17:06', origin: 'tavern', floor: 1 }];
     assert.equal(chatTimeline(differentFloors, '2026年12月4日')[1].text, '17:06');
 });
+
+test('source date index distinguishes raw attachments, ambiguous text, edits and replacement branches', () => {
+    const source = { mes: '<date>2025-11-21</date><im><sticker/>相同</im><date>2025-11-22</date><im>相同</im>' };
+    const row = { rpTime: '13:53', origin: 'tavern', floor: 0, text: '相同' };
+    const date = (item, chat = [source]) => chatTimeline([item], '2025-11-23', chat)[0].text;
+    assert.equal(date(row), '13:53');
+    assert.equal(date({ ...row, payload: { raw: '<sticker/>相同' } }), '星期五 13:53');
+    assert.equal(date({ ...row, payload: { raw: '相同' } }), '昨天 13:53');
+    source.mes = '<date>2025-11-23</date><im>相同</im>';
+    assert.equal(date(row), '13:53');
+    assert.equal(date(row, [{ mes: '<date>2025-11-22</date><im>相同</im>' }]), '昨天 13:53');
+});

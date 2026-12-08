@@ -42,13 +42,54 @@ function socialData(body, attrs, entities) {
         comments: [...body.matchAll(/<s-comment\b([^>]*)>([\s\S]*?)<\/s-comment>/gi)].map(match => ({ ...attrs(match[1]), text: strip(match[2]) })), raw: body };
 }
 
-function reactions(rows, post, kind) {
-    const latest = new Map();
-    for (const row of [...rows].sort((a, b) => a.stamp - b.stamp)) {
-        if (row.deleted || row.kind !== kind || (kind === 'follow' ? !row.participants?.includes(post.speakerId) : row.target !== post.id && (!post.reference || row.target !== post.reference))) continue;
-        latest.set(row.speakerId, row);
+// Page rows are immutable snapshots. Index once for all cards in that page,
+// retaining input order for comments and equal-stamp reaction toggles.
+class SocialIndex {
+    constructor(rows) {
+        this.targets = new Map();
+        this.follows = new Map();
+        this.cache = new WeakMap();
+        const add = (map, key, entry) => {
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(entry);
+        };
+        rows.forEach((row, index) => {
+            const entry = { row, index };
+            add(this.targets, row.target, entry);
+            if (row.kind === 'follow') for (const id of new Set(row.participants || [])) add(this.follows, id, entry);
+        });
     }
-    return [...latest.values()].filter(row => row.payload?.reactionActive !== false);
+    relatedEntries(post) {
+        const primary = this.targets.get(post.id) || [];
+        const secondary = post.reference && post.reference !== post.id ? this.targets.get(post.reference) || [] : [];
+        if (!secondary.length) return primary;
+        if (!primary.length) return secondary;
+        const merged = [];
+        let i = 0, j = 0;
+        while (i < primary.length || j < secondary.length) {
+            merged.push(j >= secondary.length || i < primary.length && primary[i].index < secondary[j].index ? primary[i++] : secondary[j++]);
+        }
+        return merged;
+    }
+    related(post, kind) {
+        return this.relatedEntries(post).filter(({ row }) => !kind || row.kind === kind).map(({ row }) => row);
+    }
+    reactions(post, kind) {
+        let cached = this.cache.get(post);
+        if (!cached) { cached = new Map(); this.cache.set(post, cached); }
+        if (!cached.has(kind)) {
+            const entries = kind === 'follow' ? this.follows.get(post.speakerId) || [] : this.relatedEntries(post);
+            const latest = new Map();
+            const ordered = entries.filter(({ row }) => !row.deleted && row.kind === kind).sort((a, b) => a.row.stamp - b.row.stamp || a.index - b.index);
+            for (const { row } of ordered) latest.set(row.speakerId, row);
+            cached.set(kind, [...latest.values()].filter(row => row.payload?.reactionActive !== false));
+        }
+        return cached.get(kind);
+    }
+}
+
+function reactions(rows, post, kind) {
+    return new SocialIndex(rows).reactions(post, kind);
 }
 
 function notificationRows(rows, prefs, player) {
@@ -56,4 +97,4 @@ function notificationRows(rows, prefs, player) {
     return rows.filter(row => row.speakerId !== player && row.stamp > cleared && !prefs?.muted?.includes(row.thread));
 }
 
-module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, uniqueStickerName, mediaData, socialData, reactions, notificationRows };
+module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl, stickerSource, stickerUrl, uniqueStickerName, mediaData, socialData, SocialIndex, reactions, notificationRows };

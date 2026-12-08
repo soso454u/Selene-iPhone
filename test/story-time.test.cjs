@@ -90,3 +90,18 @@ test('scene recognition keeps exclusions and only extends the selected body to a
     ]) assert.equal(storyTime([assistant(hidden + '\n<content>时间：09:00</content>')], settings), '09:00', hidden);
     assert.equal(storyTime([assistant('<content>他说：“2003/08/10 周日 15:06。”</content>')], settings), '');
 });
+
+test('clock cache invalidates misses and exact parser settings, while respecting row eligibility', () => {
+    const chat = [assistant('<content>时间：09:00</content>'), assistant('<private_notes>时间：11:00</private_notes>')];
+    assert.equal(storyTime(chat, { storyTags: 'content' }), '09:00');
+    assert.equal(storyTime(chat, { storyTags: 'content' }), '09:00');
+    assert.equal(storyTime(chat, { storyTags: 'private_notes' }), '11:00');
+    assert.equal(storyTime(chat, { storyTags: 'private_notes', excludeTags: 'private_notes' }), '');
+    chat[1].mes = '<content>时间：12:00</content>';
+    assert.equal(storyTime(chat, { storyTags: 'content' }), '12:00');
+    chat[1].is_user = true;
+    assert.equal(storyTime(chat, { storyTags: 'content' }), '09:00');
+    chat[1].is_user = false;
+    chat[1].is_system = true;
+    assert.equal(storyTime(chat, { storyTags: 'content' }), '09:00');
+});

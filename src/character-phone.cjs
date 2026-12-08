@@ -64,11 +64,11 @@ function parsePhoneContents(raw, sections = 'all', { owner, playerNames = [] } =
     }));
 }
 
-function phoneContents(rows, owner, trail) {
+function phoneContents(rows, owner, trail, sections = Object.keys(PHONE_SECTIONS)) {
     const result = {};
-    for (const row of [...rows].sort((a, b) => b.stamp - a.stamp || b.id.localeCompare(a.id))) {
+    for (const row of rows.filter(row => row.kind === 'phoneSnapshot' && row.speakerId === owner && sections.includes(row.payload?.section) && active(row, trail)).sort((a, b) => b.stamp - a.stamp || b.id.localeCompare(a.id))) {
         const section = row.payload?.section;
-        if (row.kind !== 'phoneSnapshot' || row.speakerId !== owner || !active(row, trail) || !Object.hasOwn(PHONE_SECTIONS, section) || Object.hasOwn(result, section)) continue;
+        if (!Object.hasOwn(PHONE_SECTIONS, section) || Object.hasOwn(result, section)) continue;
         try { result[section] = { items: parsePhoneContents(JSON.stringify({ [section]: row.payload.items }), section)[section], rpTime: row.rpTime, sourceId: row.id }; } catch {}
     }
     return result;
@@ -78,11 +78,17 @@ function characterMessages(rows, owner, trail, people, settings = {}) {
     const existing = rows.filter(row => active(row, trail) && ['message', 'call'].includes(row.kind) && row.participants.includes(owner) && row.audience.includes(owner));
     const generated = [];
     const aliases = socialAliases(settings);
-    const owners = unique(rows.filter(row => row.kind === 'phoneSnapshot' && row.payload?.section === 'messages').map(row => row.speakerId));
-    for (const id of owners) {
-        const saved = phoneContents(rows, id, trail).messages;
+    const snapshots = new Map(), sources = new Map();
+    for (const row of rows) {
+        if (!sources.has(row.id)) sources.set(row.id, row);
+        if (row.kind !== 'phoneSnapshot' || row.payload?.section !== 'messages') continue;
+        if (!snapshots.has(row.speakerId)) snapshots.set(row.speakerId, []);
+        snapshots.get(row.speakerId).push(row);
+    }
+    for (const [id, bucket] of snapshots) {
+        const saved = phoneContents(bucket, id, trail, ['messages']).messages;
         if (!saved) continue;
-        const source = rows.find(row => row.id === saved.sourceId);
+        const source = sources.get(saved.sourceId);
         for (const [index, conversation] of saved.items.entries()) {
             const target = aliases.get(conversation.peer) || conversation.peer;
             const peer = people.find(person => person.id === target || person.name === target) || people.find(person => person.name === conversation.peer) || { id: `screen:${digest(conversation.peer)}`, name: conversation.peer };
@@ -103,9 +109,11 @@ function characterMessages(rows, owner, trail, people, settings = {}) {
 }
 
 function phoneDisclosure(rows, owner, trail, people, settings, sections, thread = '') {
-    const contents = phoneContents(rows, owner.id, trail);
-    const chats = characterMessages(rows, owner.id, trail, people, settings);
-    return phoneSections(sections).map(section => {
+    const selected = phoneSections(sections);
+    const contentSections = selected.filter(section => section !== 'messages');
+    const contents = contentSections.length ? phoneContents(rows, owner.id, trail, contentSections) : {};
+    const chats = selected.includes('messages') ? characterMessages(rows, owner.id, trail, people, settings) : [];
+    return selected.map(section => {
         const items = section === 'messages' ? [...chats].reverse().filter(row => !thread || row.thread === thread).map(row => ({ from: row.speaker, participants: row.names, text: row.text, time: row.rpTime || '', ...(row.quote ? { quote: row.quote } : {}),
             ...(row.participants.length >= 3 ? { group: { id: row.thread, name: row.payload?.group?.name || '群聊', members: row.names } } : {}),
             ...(row.payload?.components?.length ? { attachments: row.payload.components.map(part => ({ type: part.type, text: part.text, fields: Object.fromEntries(Object.entries(part.fields || {}).filter(([key]) => !['src', 'url'].includes(key))) })) } : {}) })) : (contents[section]?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents[section].rpTime) }));
@@ -142,9 +150,9 @@ class CharacterPhone {
         const owner = people.find(person => person.id === this.owner);
         if (!owner) return el('p', 'empty', '当前聊天还没有可查看的角色。');
         const records = state.characterPhoneRows || [];
-        const rows = characterMessages(records, owner.id, state.trail, state.people, state.settings);
-        const contents = phoneContents(records, owner.id, state.trail);
-        const staged = records.filter(row => row.kind === 'phoneReveal' && row.speakerId === owner.id && active(row, state.trail) && row.sync !== false && !state.trail.byEvent.has(row.id));
+        const rows = this.app === 'home' || this.app === 'messages' ? characterMessages(records, owner.id, state.trail, state.people, state.settings) : [];
+        const contents = this.app === 'messages' ? {} : phoneContents(records, owner.id, state.trail, this.app === 'home' ? Object.keys(PHONE_SECTIONS).filter(key => key !== 'messages') : [this.app]);
+        const staged = this.app === 'home' ? records.filter(row => row.kind === 'phoneReveal' && row.speakerId === owner.id && active(row, state.trail) && row.sync !== false && !state.trail.byEvent.has(row.id)) : [];
         const choose = p.select(people.map(person => [person.id, `${person.name}的手机`]), owner.id);
         choose.setAttribute('aria-label', '选择要查看的角色手机');
         choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };

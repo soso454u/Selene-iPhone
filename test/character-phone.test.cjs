@@ -185,3 +185,21 @@ test('larger historical generation plans validate counts, preserve old dates and
     ]}};
     assert.deepEqual(characterMessages([sessions], actor.id, trail, people, settings).reverse().map(r=>r.text), ['早年第一句','早年第二句','近期第一句','近期第二句']);
 });
+
+test('snapshot lookup skips invalid newer records, respects deleted records and only reads requested sections', () => {
+    const trail = lineage([row('当前剧情。')]), people = [player, actor];
+    const snapshot = (id, stamp, section, items, extra = {}) => ({
+        ...makeEvent('scope', trail, { kind: 'phoneSnapshot', speakerId: actor.id, participants: [actor.id], audience: [actor.id], thread: 'character-phone:test', text: section, payload: { section, items } }, people, { id, stamp, sync: false }),
+        ...extra,
+    });
+    const rows = [
+        snapshot('valid', 1, 'messages', [{ peer: '周晚晚', messages: [{ from: 'owner', text: '保留历史' }] }]),
+        snapshot('invalid', 2, 'messages', [{ peer: 'user', messages: [] }]),
+        snapshot('deleted', 3, 'messages', [], { deleted: true }),
+        snapshot('note', 4, 'notes', [{ title: '标题', content: '便签' }]),
+    ];
+    assert.deepEqual(Object.keys(phoneContents(rows, actor.id, trail, ['notes'])), ['notes']);
+    assert.equal(phoneContents(rows, actor.id, trail).messages.sourceId, 'valid');
+    assert.deepEqual(characterMessages(rows, actor.id, trail, people, settings).map(row => row.text), ['保留历史']);
+    assert.equal(phoneDisclosure(rows, actor, trail, people, settings, ['notes'])[0].items[0].content, '便签');
+});

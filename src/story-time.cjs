@@ -80,11 +80,21 @@ function messageTime(source, settings) {
         time: fields.findLast(item => item.time)?.time || candidates.findLast(item => item.time)?.time || '' };
 }
 
+// Retain only the last interpretation of each host row. Text edits, tag
+// settings and branch changes still use the current source, including misses.
+const clockCache = new WeakMap();
 function storyTime(chat, settings = {}) {
+    const parser = JSON.stringify([settings.storyTags, settings.excludeTags, settings.eventTag, settings.jsonTag]);
     for (let floor = (chat?.length || 0) - 1; floor >= 0; floor--) {
         const row = chat[floor];
         if (!dialogue(row) || row.is_user) continue;
-        const found = messageTime(row.mes, settings);
+        const source = row.mes;
+        let cached = clockCache.get(row);
+        if (!cached || cached.source !== source || cached.parser !== parser) {
+            cached = { source, parser, found: messageTime(source, settings) };
+            clockCache.set(row, cached);
+        }
+        const { found } = cached;
         if (!found) continue;
         return [found.date, found.time].filter(Boolean).join(' ');
     }
