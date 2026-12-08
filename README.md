@@ -18,10 +18,10 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 
 <!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.34/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.35/dist/index.js';
 ```
 
-当前版本：**v0.1.34**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.35**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
 <!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
@@ -39,7 +39,7 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.34/dist/index.
 - **社交动态** · 在剧情里模拟朋友圈、小红书、抖音、微博、论坛和 X，生成动态与评论。
 - **角色手机** · 查看或生成角色的聊天、备忘录、浏览记录和购物车。
 - **相册与生图** · 自配生图服务，生成并保存剧情配图。
-- **个性化** · 更换桌面图标、名称与大小，长按拖动桌面图标、组件和底栏顺序，换壁纸、头像和聊天背景，让手机时钟跟随剧情时间。
+- **个性化** · 更换桌面图标、名称与大小，长按拖动桌面图标、组件和底栏顺序，换壁纸、头像和聊天背景，让手机时钟跟随剧情时间。设置 → 外观 → 手机皮肤可选择默认、曜石拟物、手账拍立得、千禧果冻、复古掌机；皮肤独立于颜色模式及自定义壁纸。
 
 ## 页面导览
 

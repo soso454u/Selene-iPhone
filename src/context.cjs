@@ -11,6 +11,8 @@ const { safeUrl, stickerSource } = require('./media.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { WALLPAPERS, wallpaperImage, cleanWallpaperLibrary } = require('./wallpapers.cjs');
 
+const { normalizeSkin } = require('./skins.cjs');
+
 const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone'], ['messages', 'contacts', 'moments', 'settings']];
 
 const DEFAULTS = Object.freeze({
@@ -19,7 +21,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', skin: 'default', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -72,6 +74,7 @@ function phoneSettings(input) {
     settings.conversationBackgrounds = cleanBackgroundMap(settings.conversationBackgrounds);
     settings.pageBackgrounds = cleanBackgroundMap(settings.pageBackgrounds, true);
     settings.wallpaperLibrary = cleanWallpaperLibrary(settings.wallpaperLibrary);
+    settings.skin = normalizeSkin(settings.skin);
     settings.wallpaperImage = wallpaperImage(settings.wallpaperImage);
     if (!Object.hasOwn(WALLPAPERS, settings.wallpaper) && !settings.wallpaperLibrary.some(item => `saved:${item.id}` === settings.wallpaper)) settings.wallpaper = 'dusk';
     settings.wallpaperShade = Math.min(85, Math.max(0, Number(settings.wallpaperShade) || 0));

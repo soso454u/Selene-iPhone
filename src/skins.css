@@ -1,0 +1,142 @@
+/* Optional Selene skins. No rule changes the default phone or the host page.
+   Geometry is set by skinGeometry() and shared with homeBoard(). */
+.phone[data-skin]:not([data-skin="default"]) {
+    --skin-paper: var(--skin-paper-light);
+    --skin-card: var(--skin-card-light);
+    --skin-ink: var(--skin-ink-light);
+    --skin-muted: var(--skin-muted-light);
+    --skin-surface: var(--skin-surface-light);
+    --skin-line: var(--skin-line-light);
+    --skin-accent: var(--skin-accent-light);
+    --skin-chat: var(--skin-chat-light);
+    --skin-wall: var(--skin-wall-light);
+    --skin-own: var(--skin-own-light);
+    --skin-own-ink: var(--skin-own-ink-light);
+    --skin-home-ink: var(--skin-ink);
+    --skin-home-card: var(--skin-card);
+    border-color: var(--skin-frame,var(--skin-line));
+}
+.phone[data-skin]:not([data-skin="default"])[data-theme=dark] {
+    --skin-paper: var(--skin-paper-dark); --skin-card: var(--skin-card-dark);
+    --skin-ink: var(--skin-ink-dark); --skin-muted: var(--skin-muted-dark);
+    --skin-surface: var(--skin-surface-dark); --skin-line: var(--skin-line-dark);
+    --skin-accent: var(--skin-accent-dark); --skin-chat: var(--skin-chat-dark);
+    --skin-wall: var(--skin-wall-dark); --skin-own: var(--skin-own-dark);
+    --skin-own-ink: var(--skin-own-ink-dark);
+}
+@media (prefers-color-scheme:dark) {
+    .phone[data-skin]:not([data-skin="default"])[data-theme=auto] {
+        --skin-paper: var(--skin-paper-dark); --skin-card: var(--skin-card-dark);
+        --skin-ink: var(--skin-ink-dark); --skin-muted: var(--skin-muted-dark);
+        --skin-surface: var(--skin-surface-dark); --skin-line: var(--skin-line-dark);
+        --skin-accent: var(--skin-accent-dark); --skin-chat: var(--skin-chat-dark);
+        --skin-wall: var(--skin-wall-dark); --skin-own: var(--skin-own-dark);
+        --skin-own-ink: var(--skin-own-ink-dark);
+    }
+}
+.phone[data-skin]:not([data-skin="default"]):not(.custom-surface) {
+    --paper: var(--skin-paper); --card: var(--skin-card); --ink: var(--skin-ink);
+    --muted: var(--skin-muted); --surface: var(--skin-surface); --line: var(--skin-line);
+    --accent: var(--skin-accent); --blue: var(--skin-accent); --bubble: var(--skin-card); --chat: var(--skin-chat);
+}
+.phone[data-skin]:not([data-skin="default"])[data-page=chat]:not(.custom-surface) {
+    --paper: var(--skin-chat); --chat: var(--skin-chat); --accent: var(--skin-accent);
+}
+.phone[data-skin]:not([data-skin="default"])[data-skin-wallpaper=skin].wall:not(.custom-surface) {
+    --wall: var(--skin-wall); color: var(--skin-home-ink);
+}
+.phone[data-skin]:not([data-skin="default"])[data-skin-wallpaper=custom].wall:not(.custom-surface) {
+    --skin-home-ink: #fff;
+}
+.phone[data-skin]:not([data-skin="default"]).wall.custom-surface {
+    --skin-home-ink: var(--ink); color: var(--ink);
+}
+.phone[data-skin]:not([data-skin="default"]).wall :is(.nav .icon-button,.home-indicator,.app-label,.home-search-empty) { color: var(--skin-home-ink); }
+.phone[data-skin]:not([data-skin="default"]).wall .home-search { color: var(--skin-ink); background: var(--skin-home-card); border-color: var(--skin-line); }
+.phone[data-skin]:not([data-skin="default"]).wall .home-search input, .phone[data-skin]:not([data-skin="default"]).wall .home-search input::placeholder { color: var(--skin-ink); }
+.phone[data-skin]:not([data-skin="default"]) .home-page {
+    grid-template-columns: repeat(var(--home-columns,4), minmax(0,1fr));
+    grid-template-rows: repeat(var(--home-rows,4), minmax(0,1fr));
+}
+.phone[data-skin]:not([data-skin="default"]) .home-page :is(.home-widget,.custom-home-widget.wide) { grid-column: span var(--home-columns,4); }
+.phone[data-skin]:not([data-skin="default"]) .home-page .custom-home-widget:not(.wide) { grid-column: span var(--home-small-span,2); }
+.phone[data-skin]:not([data-skin="default"]) :is(.home-widget,.custom-home-widget,.dock,.home-search) {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.phone[data-skin]:not([data-skin="default"]) :is(.home-widget,.custom-home-widget) {
+    color: var(--skin-ink); background: var(--skin-card); border: 1px solid var(--skin-line); border-radius: var(--skin-radius);
+}
+.phone[data-skin]:not([data-skin="default"]) .dock {
+    background: var(--skin-surface); border-color: var(--skin-line); box-shadow: none;
+}
+.phone[data-skin]:not([data-skin="default"]) .home-page-dot { flex: 0 1 23px; min-width: 0; }
+.phone[data-skin]:not([data-skin="default"]) .home-page-dot::before { background: var(--skin-home-ink); opacity: .35; }
+.phone[data-skin]:not([data-skin="default"]) .home-page-dot[aria-current=page]::before { opacity: 1; }
+.phone[data-skin]:not([data-skin="default"])[data-skin-wallpaper=skin] .app-label { text-shadow: none; }
+.phone[data-skin]:not([data-skin="default"])[data-skin-wallpaper=custom] .app-label { text-shadow: 0 1px 4px #000c; }
+/* Style ordinary chat bubble shells only: keep original attachment/voice cards. */
+.phone[data-skin]:not([data-skin="default"]) .wechat-chat .bubble:not(.wechat-voice-bubble,.wechat-sticker-bubble,.wechat-photo-bubble,.wechat-photo-description-bubble,.wechat-red-bubble,.wechat-pay-bubble,.wechat-loc-bubble) {
+    border: 1px solid var(--line); border-radius: var(--skin-radius);
+}
+.phone[data-skin]:not([data-skin="default"]) .wechat-chat .bubble.own:not(.wechat-voice-bubble,.wechat-sticker-bubble,.wechat-photo-bubble,.wechat-photo-description-bubble,.wechat-red-bubble,.wechat-pay-bubble,.wechat-loc-bubble) {
+    --im-bg: var(--skin-own); color: var(--skin-own-ink); border-color: transparent;
+}
+.phone[data-skin]:not([data-skin="default"]) .wechat-chat .bubble:not(.wechat-voice-bubble,.wechat-red-bubble,.wechat-pay-bubble,.wechat-loc-bubble)::before { display: none; }
+.phone[data-skin]:not([data-skin="default"]) .wechat-chat .bubble-quote { color: var(--muted); background: var(--surface); }
+.phone[data-skin]:not([data-skin="default"])[data-page=chat] .send { background: var(--skin-own); color: var(--skin-own-ink); }
+.phone[data-skin]:is([data-skin=obsidian],[data-skin=handheld]) .home-page .app {
+    flex-direction: row; justify-content: flex-start; gap: 8px; padding: 4px 9px; border: 1px solid var(--skin-line);
+    border-radius: var(--skin-radius); background: var(--skin-surface); color: var(--skin-ink); overflow: hidden;
+}
+.phone[data-skin]:is([data-skin=obsidian],[data-skin=handheld]) .home-page .app-label { text-align: left; color: var(--skin-ink); text-shadow: none; font-weight: 650; }
+.phone[data-skin]:is([data-skin=obsidian],[data-skin=handheld]) .home-page .app-icon { width: min(calc(var(--home-icon-size,56px) * .7),100%,max(16px,calc(25cqh - 16px))); }
+.phone[data-skin="obsidian"] {
+    --skin-paper-light: #e5e9ef; --skin-card-light: #f6f8fb; --skin-ink-light: #253247; --skin-muted-light: #51627a; --skin-surface-light: #d9e1ec; --skin-line-light: #b5c1d0; --skin-accent-light: #215ba8; --skin-chat-light: #e0e6ef; --skin-wall-light: linear-gradient(145deg,#b8c6d8,#e2e9f3); --skin-own-light: #215ba8; --skin-own-ink-light: #fff;
+    --skin-paper-dark: #0e1117; --skin-card-dark: #191f2b; --skin-ink-dark: #eef2f8; --skin-muted-dark: #a6b2c6; --skin-surface-dark: #232b3b; --skin-line-dark: #39465b; --skin-accent-dark: #91c2ff; --skin-chat-dark: #0c0f15; --skin-wall-dark: linear-gradient(145deg,#273247,#10141d); --skin-own-dark: #2563b8; --skin-own-ink-dark: #fff;
+    --skin-radius: 12px; --skin-frame: #526075; border-width: 2px; border-radius: 38px; box-shadow: 0 18px 36px #10172655, inset 0 1px 0 #fff2;
+}
+.phone[data-skin="obsidian"] .home-page .app-icon { border-radius: 10px; }
+.phone[data-skin="journal"] {
+    --skin-paper-light: #f6f1e7; --skin-card-light: #fffdf8; --skin-ink-light: #3b332b; --skin-muted-light: #746757; --skin-surface-light: #ece4d5; --skin-line-light: #d6c8b2; --skin-accent-light: #43674d; --skin-chat-light: #f4eee2; --skin-wall-light: radial-gradient(#82664612 1px,transparent 1px) 0 0 / 12px 12px, #f6f1e7; --skin-own-light: #dce8db; --skin-own-ink-light: #263628;
+    --skin-paper-dark: #28241f; --skin-card-dark: #38322a; --skin-ink-dark: #f1e8da; --skin-muted-dark: #c4b7a3; --skin-surface-dark: #453d32; --skin-line-dark: #635646; --skin-accent-dark: #b3d0af; --skin-chat-dark: #25211c; --skin-wall-dark: linear-gradient(145deg,#3d342b,#23201c); --skin-own-dark: #4e6950; --skin-own-ink-dark: #f6fff3;
+    --skin-radius: 7px; border-width: 4px; border-radius: 24px; box-shadow: 0 16px 28px #4a3a3829;
+}
+.phone[data-skin="journal"] .camera:not(.music-active) { width: 78px; height: 18px; border-radius: 4px; background: var(--skin-surface); border: 1px dashed var(--skin-accent); box-shadow: none; }
+.phone[data-skin="journal"] .camera:not(.music-active)::after { display: none; }
+.phone[data-skin="journal"] .springboard .app-icon { border-radius: 50%; border: 1.5px dashed var(--skin-line); box-shadow: 0 2px 4px #0001; }
+.phone[data-skin="journal"] .dock { border-radius: 14px; }
+.phone[data-skin="jelly"] {
+    --skin-paper-light: #f3efff; --skin-card-light: #fff; --skin-ink-light: #2b2342; --skin-muted-light: #655780; --skin-surface-light: #eae3ff; --skin-line-light: #cab9e9; --skin-accent-light: #6731c4; --skin-chat-light: #f6f2ff; --skin-wall-light: linear-gradient(135deg,#d4f6fa,#f5d9ed 60%,#e4dcff); --skin-own-light: #783cc7; --skin-own-ink-light: #fff;
+    --skin-paper-dark: #251e38; --skin-card-dark: #362b4a; --skin-ink-dark: #f4ebff; --skin-muted-dark: #d3c0ea; --skin-surface-dark: #48365f; --skin-line-dark: #675184; --skin-accent-dark: #dfb6ff; --skin-chat-dark: #211a33; --skin-wall-dark: linear-gradient(135deg,#2b4057,#4a2e53 60%,#352650); --skin-own-dark: #8451be; --skin-own-ink-dark: #fff;
+    --skin-radius: 20px; border-width: 4px; border-radius: 44px; box-shadow: 0 18px 32px #6d4cbd38, inset 0 1px 3px #fff5;
+}
+.phone[data-skin="jelly"] .camera:not(.music-active) { background: var(--skin-surface); border: 1px solid var(--skin-line); box-shadow: none; }
+.phone[data-skin="jelly"] .springboard .app-icon { border-radius: 22px; border: 1.5px solid #ffffffb0; box-shadow: 0 3px 6px #7c5cd224, inset 0 1px 3px #fff5; }
+.phone[data-skin="jelly"] .dock .app-icon { border-radius: 50%; }
+.phone[data-skin="jelly"][data-page=chat] .send { border-radius: 99px; }
+.phone[data-skin="handheld"] {
+    --skin-paper-light: #c8d2b2; --skin-card-light: #dce5c8; --skin-ink-light: #1c281c; --skin-muted-light: #43553e; --skin-surface-light: #bac6a4; --skin-line-light: #7c8c6a; --skin-accent-light: #253e25; --skin-chat-light: #c6d0b0; --skin-wall-light: #b9c5a2; --skin-own-light: #2c3f2b; --skin-own-ink-light: #e4ead5;
+    --skin-paper-dark: #253023; --skin-card-dark: #384735; --skin-ink-dark: #e3ecd3; --skin-muted-dark: #becfa8; --skin-surface-dark: #31402d; --skin-line-dark: #708264; --skin-accent-dark: #c6dea9; --skin-chat-dark: #212d20; --skin-wall-dark: #273625; --skin-own-dark: #c2d3a7; --skin-own-ink-dark: #23301f;
+    --skin-radius: 4px; --skin-frame: #7d8471; border-width: 3px; border-radius: 22px 22px 38px 22px; padding: 8px 8px 6px; box-shadow: 0 16px 32px #141a1845; font-family: ui-monospace,SFMono-Regular,Menlo,'PingFang SC',monospace;
+}
+.phone[data-skin="handheld"] .status { background: #333b30; color: #d5e4bd; border-radius: 9px 9px 0 0; min-height: 32px; padding: 6px 14px 4px; }
+.phone[data-skin="handheld"] .camera:not(.music-active) { width: 56px; height: 12px; background: #1e241c; box-shadow: none; }
+.phone[data-skin="handheld"] .camera:not(.music-active)::after { display: none; }
+.phone[data-skin="handheld"] .nav { background: var(--skin-surface); border-bottom: 1px solid var(--skin-line); }
+.phone[data-skin="handheld"].wall .nav .icon-button { color: var(--skin-ink); background: transparent; }
+.phone[data-skin="handheld"] .content { border: 2px solid #333b30; border-radius: 0 0 8px 8px; }
+.phone[data-skin="handheld"] .home-page .app-icon { width: min(calc(var(--home-icon-size,56px) * .54),100%,max(16px,calc(25cqh - 16px))); border-radius: 4px; box-shadow: none; }
+.phone[data-skin="handheld"] .dock { border-radius: 4px; padding: 6px; }
+.phone[data-skin="handheld"] .dock .app-icon { width: min(calc(var(--home-icon-size,56px) * .68),100%); height: auto; aspect-ratio: 1; border-radius: 4px; }
+.phone[data-skin="handheld"] .home-indicator { display: none; }
+.phone[data-skin="handheld"] .handheld-controls { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 2px; flex: none; color: var(--skin-ink); }
+.phone[data-skin="handheld"].keyboard-open .handheld-controls { display: none; }
+.phone[data-skin="handheld"] .handheld-dpad { position: relative; width: 44px; height: 44px; display: block; }
+.phone[data-skin="handheld"] .handheld-dpad i { position: absolute; background: #343a33; border-radius: 3px; }
+.phone[data-skin="handheld"] .handheld-dpad i:first-child { width: 14px; height: 44px; left: 15px; top: 0; }
+.phone[data-skin="handheld"] .handheld-dpad i:last-child { width: 44px; height: 14px; left: 0; top: 15px; }
+.phone[data-skin="handheld"] .handheld-speaker { display: flex; gap: 4px; transform: rotate(-24deg); }
+.phone[data-skin="handheld"] .handheld-speaker i { width: 3.5px; height: 16px; border-radius: 4px; background: var(--skin-muted); }
+.phone[data-skin="handheld"] .handheld-ab { display: flex; gap: 8px; }
+.phone[data-skin="handheld"] .handheld-btn { width: 36px; height: 36px; border-radius: 50%; background: #7c2d48; color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 2px 0 #4a192a; }
+.phone[data-skin="handheld"] .handheld-btn:active { transform: translateY(1px); }

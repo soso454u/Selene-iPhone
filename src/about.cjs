@@ -1,6 +1,12 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.35', date: '2026-12-08', changes: [
+        '新增曜石拟物、手账拍立得、千禧果冻、复古掌机四套可选手机皮肤；默认外观保持原样。',
+        '皮肤兼容浅色、深色和跟随系统模式，保留自定义壁纸及页面背景；曜石双列、掌机单列桌面使用统一分页规则。',
+        '长按拖动、底栏和小组件排列适配皮肤；掌机返回与主页按键可用，键盘弹出时让出空间。',
+        '新增皮肤样式独立管理，减少高开销模糊效果，保留原有消息气泡附件与前五轮性能优化。',
+    ] },
     { version: '0.1.34', date: '2026-12-08', changes: [
         '优化朋友圈、小红书、抖音、微博、论坛和 X 的评论、点赞、收藏及关注查询，同一页复用互动索引，减少重复遍历与排序。',
         '优化角色手机的历史记录与剧情同步预览，按人物和所选栏目读取快照，减少无关聊天及记录解析。',

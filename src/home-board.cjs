@@ -1,8 +1,11 @@
+const { skinGeometry } = require('./skins.cjs');
 const SYSTEM_CLOCK = 'clock:system';
+const MAX_HOME_PAGES = 25;
 const isWidget = key => key === SYSTEM_CLOCK || key.startsWith('widget:');
 
 // The legacy settings store the Dock at index 2. Additional desktop pages follow it.
 function homeBoard(settings) {
+    const { columns, rows, small } = skinGeometry(settings.skin);
     const widgets = new Map(settings.homeWidgets.map(item => ['widget:' + item.id, item]));
     const rank = new Map(settings.homeTileOrder.map((key, index) => [key, index]));
     const groups = settings.homeLayout.filter((_, index) => index !== 2);
@@ -14,13 +17,20 @@ function homeBoard(settings) {
         let page = [], cursor = 0;
         for (const key of tiles) {
             const widget = widgets.get(key);
-            const width = key === SYSTEM_CLOCK || widget?.size === 'wide' ? 4 : widget ? 2 : 1;
-            if (cursor % 4 + width > 4) cursor += 4 - cursor % 4;
-            if (cursor + width > 16) { pages.push(page); page = []; cursor = 0; }
+            const width = key === SYSTEM_CLOCK || widget?.size === 'wide' ? columns : widget ? small : 1;
+            if (cursor % columns + width > columns) cursor += columns - cursor % columns;
+            if (cursor + width > columns * rows) { pages.push(page); page = []; cursor = 0; }
             page.push(key);
             cursor += width;
         }
         pages.push(page);
+    }
+    // Switching to a narrower skin can split a stored page. Only remove
+    // empty gaps if the projected board would exceed the persisted page limit.
+    while (pages.length > MAX_HOME_PAGES) {
+        const empty = pages.findLastIndex(page => !page.length);
+        if (empty < 0) break;
+        pages.splice(empty, 1);
     }
     return { pages, dock: [...settings.homeLayout[2]] };
 }
@@ -59,4 +69,4 @@ function boardPatch(board, widgets) {
     };
 }
 
-module.exports = { SYSTEM_CLOCK, isWidget, homeBoard, moveTile, boardPatch };
+module.exports = { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, moveTile, boardPatch };

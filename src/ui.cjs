@@ -16,7 +16,8 @@ const { chatTimeline } = require('./chat-time.cjs');
 const { patchChildren } = require('./dom-patch.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { version } = require('./bundled.cjs');
-const { SYSTEM_CLOCK, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
+const { SKINS, normalizeSkin, skinGeometry } = require('./skins.cjs');
+const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS } = require('./about.cjs');
 
 const ICONS = {
@@ -297,8 +298,29 @@ class Phone {
         this.launch.hidden = this.visible || !settings.showLauncher;
         this.launchPosition = settings.launcherPosition ? { ...settings.launcherPosition } : null;
         this.panel.dataset.theme = settings.theme;
+        const skin = normalizeSkin(settings.skin);
+        if (this.panel.dataset.skin !== skin) {
+            this.panel.dataset.skin = skin;
+            const geometry = skinGeometry(skin);
+            this.panel.style.setProperty('--home-columns', String(geometry.columns));
+            this.panel.style.setProperty('--home-rows', String(geometry.rows));
+            this.panel.style.setProperty('--home-small-span', String(geometry.small));
+            if (skin === 'handheld') {
+                this.handheldControls = this.el('div', 'handheld-controls',
+                    this.el('span', 'handheld-dpad', this.el('i'), this.el('i')),
+                    this.el('span', 'handheld-speaker', this.el('i'), this.el('i'), this.el('i'), this.el('i')),
+                    this.el('span', 'handheld-ab',
+                        this.button('B', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.navigate(this.view === 'chat' ? 'messages' : 'home'), 'handheld-btn', '返回'),
+                        this.button('A', () => this.view === 'characterPhone' && this.characterPhone.app !== 'home' ? this.characterPhone.home() : this.navigate('home'), 'handheld-btn', '主屏幕')));
+                this.panel.append(this.handheldControls);
+            } else {
+                this.handheldControls?.remove();
+                this.handheldControls = null;
+            }
+        }
         this.panel.dataset.wallpaper = settings.wallpaper;
         const source = wallpaperSource(settings);
+        this.panel.dataset.skinWallpaper = source || settings.wallpaper !== 'dusk' ? 'custom' : 'skin';
         if (this.wallpaperSourceKey !== source) {
             this.wallpaperSourceKey = source; this.wallpaperResolved = '';
             this.wallpaperStatus(source ? '正在检查壁纸图片…' : '使用内置壁纸');
@@ -493,7 +515,7 @@ class Phone {
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const sameView = this.content.dataset.view === `${this.view}:${this.thread || ''}`;
-        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage, !!this.homeEditing]) : null;
+        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage, !!this.homeEditing]) : null;
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && this.content.firstElementChild?.classList.contains('springboard');
         this.homeConfig = homeConfig;
         this.content.dataset.view = `${this.view}:${this.thread || ''}`;
@@ -585,12 +607,14 @@ class Phone {
     homeSettings(selected = 'messages') {
         const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), selected);
         const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
-        const locations = this.settings.homeLayout.map((_, index) => [String(index), index === 2 ? '底部常用栏（最多四个）' : `桌面第 ${index < 2 ? index + 1 : index} 页`]);
-        const location = this.select(locations, '0');
+        const layoutGroups = () => { const board = homeBoard(this.settings); return [...board.pages, board.dock]; };
+        let groups = layoutGroups();
+        const locations = () => groups.map((_, index) => [String(index), index === groups.length - 1 ? '底部常用栏（最多四个）' : `桌面第 ${index + 1} 页`]);
+        const location = this.select(locations(), '0');
         const position = this.select([], '0');
         const size = this.select([['46', '小图标'], ['56', '默认大小'], ['62', '大图标']], String(this.settings.homeIconSize));
         const updatePositions = (index = 0) => {
-            const keys = this.settings.homeLayout[Number(location.value)].filter(key => key !== app.value);
+            const keys = groups[Number(location.value)].filter(key => key !== app.value);
             position.replaceChildren(...Array.from({ length: keys.length + 1 }, (_, order) => { const option = this.el('option', '', `第 ${order + 1} 位`); option.value = String(order); return option; }));
             position.value = String(Math.min(index, keys.length));
         };
@@ -602,8 +626,10 @@ class Phone {
         const update = () => {
             const saved = this.settings.homeIcons[app.value];
             name.value = this.settings.homeNames[app.value] || APPS[app.value][0];
-            location.value = String(this.settings.homeLayout.findIndex(keys => keys.includes(app.value)));
-            updatePositions(this.settings.homeLayout[Number(location.value)].indexOf(app.value));
+            groups = layoutGroups();
+            location.replaceChildren(...locations().map(([value, label]) => { const option = this.el('option', '', label); option.value = value; return option; }));
+            location.value = String(groups.findIndex(keys => keys.includes(app.value)));
+            updatePositions(groups[Number(location.value)].indexOf(app.value));
             preview.replaceChildren(this.appIcon(app.value));
             if (saved) { const img = this.el('img'); img.src = saved; img.alt = '当前图标'; preview.replaceChildren(img); }
         };
@@ -631,20 +657,17 @@ class Phone {
             this.el('label', 'widget-option-row', '顺序', position),
             this.el('label', 'widget-option-row', '全局大小', size),
             this.button('保存名称与排列', async () => {
-                const current = this.settings.homeLayout;
+                const board = homeBoard(this.settings);
+                const current = [...board.pages, board.dock];
                 const layout = current.map(keys => keys.filter(key => key !== app.value));
                 const target = layout[Number(location.value)];
-                if (location.value === '2' && target.length >= 4) { error.textContent = '底栏已有四个应用，请先将其中一个移到桌面。'; return; }
+                if (!target || JSON.stringify(current) !== JSON.stringify(groups)) { error.textContent = '桌面布局已变化，请重新选择位置。'; update(); return; }
+                if (Number(location.value) === layout.length - 1 && target.length >= 4) { error.textContent = '底栏已有四个应用，请先将其中一个移到桌面。'; return; }
                 target.splice(Number(position.value), 0, app.value);
                 const names = { ...this.settings.homeNames }; delete names[app.value];
                 if (name.value.trim() && name.value.trim() !== APPS[app.value][0]) names[app.value] = name.value.trim();
-                const changed = layout.some((group, index) => group.some((key, order) => key !== current[index][order]));
-                const patch = { homeNames: names, homeIconSize: Number(size.value) };
-                if (changed) {
-                    patch.homeLayout = layout;
-                    const affected = new Set(layout.flatMap((group, index) => group.some((key, order) => key !== current[index][order]) || group.length !== current[index].length ? group : []));
-                    patch.homeTileOrder = this.settings.homeTileOrder.filter(key => !affected.has(key));
-                }
+                const changed = layout.some((group, index) => group.length !== current[index].length || group.some((key, order) => key !== current[index][order]));
+                const patch = { homeNames: names, homeIconSize: Number(size.value), ...(changed ? boardPatch({ pages: layout.slice(0, -1), dock: layout.at(-1) }, this.settings.homeWidgets) : {}) };
                 if (await this.action('settings', patch)) { error.textContent = ''; update(); }
             }, 'primary'),
             this.button('恢复默认名称、排列与大小', async () => {
@@ -666,7 +689,7 @@ class Phone {
         const text = this.el('textarea'); text.value = widget?.text || ''; text.placeholder = '便签内容'; text.maxLength = 500;
         const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
         const board = homeBoard(this.settings);
-        if (this.homeEditing && board.pages.at(-1).length) board.pages.push([]);
+        if (this.homeEditing && board.pages.length < MAX_HOME_PAGES && board.pages.at(-1).length) board.pages.push([]);
         const widgetKey = widget ? 'widget:' + widget.id : '';
         const currentPage = widget ? board.pages.findIndex(keys => keys.includes(widgetKey)) : (this.homePage || 0);
         const pageOptions = board.pages.map((_, index) => [String(index), `第 ${index + 1} 页`]);
@@ -907,7 +930,7 @@ class Phone {
             this.el('span', 'home-widget-context', this.el('span', '', '当前聊天'), this.el('strong')));
         const board = homeBoard(this.settings);
         const widgets = new Map(this.settings.homeWidgets.map(item => ['widget:' + item.id, item]));
-        if (this.homeEditing && board.pages.at(-1).length) board.pages.push([]);
+        if (this.homeEditing && board.pages.length < MAX_HOME_PAGES && board.pages.at(-1).length) board.pages.push([]);
         for (const [index, keys] of board.pages.entries()) {
             const page = this.el('section', 'home-page', ...keys.map(key => key === SYSTEM_CLOCK ? clock : widgets.has(key) ? this.homeWidget(widgets.get(key)) : appButton(key)));
             page.dataset.boardPage = String(index);
@@ -3180,7 +3203,7 @@ class Phone {
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
             this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, this.small('适用于头像、表情、壁纸、聊天背景和相册。上传时优先以高画质适量压缩并按用途缩小尺寸；小图保留原文件，动图保留动画。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),
                 field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息仅用于此界面，不进入剧情。'),
-                this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
+                this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'), field('skin', '手机皮肤', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])), field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]), field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
                 this.backgroundPages(state),
                 field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'),
                 this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
