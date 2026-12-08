@@ -2,7 +2,8 @@ const { VERSION, PLAYER, KINDS, active, clip, digest, threadKey, newId } = requi
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
-const { PREF_KEYS, pick, portablePhone, sameData } = require('./portable.cjs');
+const { pick, portablePrefs, portablePhone, sameData } = require('./portable.cjs');
+const { mergeLife } = require('./life-data.cjs');
 const { appearanceImages } = require('./wallpapers.cjs');
 const { xSideStory } = require('./media.cjs');
 
@@ -74,6 +75,26 @@ class Ledger {
 
     async saveMeta(key, value) {
         return this.write([], [{ key, value }]);
+    }
+
+    // Atomic read-modify-write of a metadata value, including concurrent
+    // updates from another tab. undefined means no change.
+    async updateMeta(key, update) {
+        const database = await this.open();
+        const transaction = database.transaction('meta', 'readwrite');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('meta');
+        let changed, failure;
+        const request = store.get(key);
+        request.onsuccess = () => {
+            try {
+                const value = update(request.result?.value);
+                if (value !== undefined) { changed = { key, value }; store.put(changed); }
+            } catch (error) { failure = error; transaction.abort(); }
+        };
+        try { await done; } catch (error) { throw failure || error; }
+        if (changed) this.onWrite?.([], [changed], []);
+        return !!changed;
     }
 
     async write(events, meta = [], insertOnly = false) {
@@ -229,7 +250,7 @@ class Ledger {
 
     async backup(scope, trail, people, threads, phone = {}) {
         const { rows } = await this.query(scope, { limit: Infinity });
-        const prefs = pick(await this.readMeta(`${scope}:prefs`), PREF_KEYS);
+        const prefs = portablePrefs(await this.readMeta(`${scope}:prefs`));
         const chatBackgrounds = cleanBackgroundMap(prefs.chatBackgrounds);
         phone = portablePhone(phone);
         const assets = {};
@@ -259,7 +280,7 @@ class Ledger {
         const records = this.cleanEvents(backup.events, scope);
         const merge = (local, imported) => [...new Map((preferBackup ? [...local, ...imported] : [...imported, ...local]).map(item => [item.id, item])).values()];
         const prefs = await this.readMeta(`${scope}:prefs`) || {};
-        const importedPrefs = pick(backup.prefs, PREF_KEYS);
+        const importedPrefs = portablePrefs(backup.prefs);
         const importedBackgrounds = cleanBackgroundMap(importedPrefs.chatBackgrounds || backup.chatBackgrounds);
         const phone = portablePhone(backup.phone);
         const assets = [];
@@ -295,6 +316,7 @@ class Ledger {
         const prompts = await this.readMeta(`${scope}:photo-prompts`) || {};
         const importedPrompts = Object.fromEntries(Object.entries(backup.photoPrompts || {}).filter(([key, value]) => key.length < 300 && value && typeof value.prompt === 'string').map(([key, value]) => [key, { description: clip(value.description), sourcePrompt: clip(value.sourcePrompt, 6000), prompt: clip(value.prompt, 6000), replacePrompt: value.replacePrompt === true }]));
         const combinedPrefs = preferBackup ? { ...prefs, ...importedPrefs } : { ...importedPrefs, ...prefs };
+        if (Object.hasOwn(prefs, 'life') || Object.hasOwn(importedPrefs, 'life')) combinedPrefs.life = mergeLife(prefs.life, importedPrefs.life, preferBackup);
         const meta = [{ key: `${scope}:contacts`, value: merge(people, importedPeople) }, { key: `${scope}:groups`, value: merge(threads, importedThreads) },
             { key: `${scope}:prefs`, value: { ...combinedPrefs, chatBackgrounds: preferBackup ? { ...prefs.chatBackgrounds, ...importedBackgrounds } : { ...importedBackgrounds, ...prefs.chatBackgrounds } } },
             { key: `photos:${scope}`, value: merge(localPhotos, importedPhotos).filter(row => !deletedPhotos.includes(row.id)) },

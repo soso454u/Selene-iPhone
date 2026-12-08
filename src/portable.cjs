@@ -1,14 +1,21 @@
 const { DEFAULTS, phoneSettings } = require('./context.cjs');
 const { configuration, IMAGE_DEFAULTS } = require('./image-service.cjs');
 const { fingerprint } = require('./resources.cjs');
+const { cleanLife } = require('./life-data.cjs');
 
 // Connection settings and credentials stay on the receiving device.
 const CONNECTION_KEYS = new Set(['apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
 const SETTINGS_KEYS = Object.keys(DEFAULTS).filter(key => !CONNECTION_KEYS.has(key));
 const IMAGE_KEYS = Object.keys(IMAGE_DEFAULTS).filter(key => !['provider', 'format', 'endpoint', 'upstreamEndpoint', 'modelsEndpoint', 'model', 'token', 'upstreamKey'].includes(key));
-const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads'];
+const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life'];
 const safeKeys = value => Object.keys(value || {}).filter(key => !['__proto__', 'constructor', 'prototype'].includes(key));
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value || {}, key)).map(key => [key, value[key]]));
+
+function portablePrefs(input) {
+    const prefs = pick(input, PREF_KEYS);
+    if (Object.hasOwn(prefs, 'life')) prefs.life = cleanLife(prefs.life);
+    return prefs;
+}
 
 function portableSettings(input) {
     return pick(phoneSettings(input), SETTINGS_KEYS.filter(key => Object.hasOwn(input || {}, key)));
@@ -45,7 +52,7 @@ function stateHashes(value, path = '', result = {}) {
 }
 function backupState(backup) {
     const keyed = rows => Object.fromEntries((rows || []).map(row => [row.id, row]));
-    return { phone: portablePhone(backup.phone), prefs: pick(backup.prefs, PREF_KEYS), photoPrompts: backup.photoPrompts || {},
+    return { phone: portablePhone(backup.phone), prefs: portablePrefs(backup.prefs), photoPrompts: backup.photoPrompts || {},
         people: keyed(backup.people), threads: keyed(backup.threads),
         photoInfo: keyed((backup.photos || []).map(({ asset, ...row }) => row)) };
 }
@@ -55,6 +62,7 @@ function mergeBackupData(local, remote = {}, base = {}, restore = false) {
     const deletedPhotos = [...new Set([...(local.deletedPhotos || []), ...(remote.deletedPhotos || [])])];
     const photos = byId(restore ? remote.photos : local.photos, restore ? local.photos : remote.photos).filter(row => !deletedPhotos.includes(row.id)).map(row => ({ ...row, ...state.photoInfo[row.id] }));
     const photoAssets = { ...remote.photoAssets, ...local.photoAssets };
+    state.prefs = portablePrefs(state.prefs);
     const { photoInfo, people, threads, ...mergedState } = state;
     return { ...local, ...mergedState, people: Object.values(people), threads: Object.values(threads),
         photos, deletedPhotos,
@@ -84,4 +92,4 @@ function sameBackup(left, right) {
     return byId.size === b.length && new Set(a.map(row => row.id)).size === a.length && a.every(row => sameData(row, byId.get(row.id))) && sameData(restA, restB);
 }
 
-module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };
+module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portablePrefs, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };

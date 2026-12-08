@@ -19,8 +19,16 @@ const { version } = require('./bundled.cjs');
 const { SKINS, normalizeSkin, skinGeometry } = require('./skins.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS } = require('./about.cjs');
+const { LIFE_VIEWS } = require('./life-apps.cjs');
+const { normalizeDate, countdownSummary } = require('./countdown.cjs');
 
 const ICONS = {
+    wallet: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-5a2 2 0 0 0 0 4h5"/><circle cx="16.5" cy="12" r=".5" fill="currentColor"/>',
+    wishlist: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m7 9 2 2 4-4m1 3h3M7 15h2m3 0h5M7 18h10"/>',
+    orders: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8m-8 4h5"/>',
+    weather: '<path d="M5 9a4 4 0 1 1 7-4M7 3V1M2 7H0m3-4L1 1M9 19a4 4 0 1 1 0-8 6 6 0 0 1 11 2 3 3 0 0 1-1 6Z"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 3h2m4 0h2"/>',
+
     characterPhone: '<rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="9" r="2"/><path d="M8 16a4 4 0 0 1 8 0m-6 3h4"/>',
     cart: '<path d="M2 3h3l3 12h11l3-8H6M9 19h.01M18 19h.01"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
     music: '<path d="M9 17V6l12-3v12M9 10l12-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="18" cy="16" rx="3" ry="2.5" fill="currentColor"/>',
@@ -104,6 +112,11 @@ const APP_ART = {
     forum: '<rect x="3" y="3" width="18" height="16" rx="5" fill="white" stroke="none"/><path d="m7 18-2 4 7-4" fill="white" stroke="none"/><path d="M7 8h10M7 12h7" stroke="#2b76de" stroke-width="1.8"/>',
 };
 const APPS = {
+    wallet: ['钱包', 'green', '剧情红包与转账账单'],
+    wishlist: ['共同清单', 'rose', '愿望与约定待办'],
+    orders: ['生活订单', 'sunset', '外卖、快递与票根'],
+    weather: ['剧情天气', 'blue', '当前剧情地点与天气'],
+
     characterPhone: ['角色手机', 'violet', '查看角色的聊天、备忘录、浏览记录和购物车'],
     music: ['音乐', 'rose', 'Selene 音乐播放器'],
     messages: ['消息', 'green', '私聊与群聊'], contacts: ['通讯录', 'blue', '角色与联系人'], moments: ['朋友圈', 'sunset', '角色动态'],
@@ -550,6 +563,7 @@ class Phone {
         else if (this.view === 'lock') node = this.lockView();
         else if (this.view === 'settings') node = this.settingsView(state);
         else if (!state) node = this.el('div', 'empty', '先在酒馆选择角色和聊天。');
+        else if (Object.hasOwn(LIFE_VIEWS, this.view)) node = LIFE_VIEWS[this.view](this,state);
         else if (this.view === 'characterPhone') node = this.characterPhone.render(state);
         else if (this.view === 'messages') node = this.inbox(state);
         else if (this.view === 'chat') node = this.chatView(state);
@@ -591,7 +605,8 @@ class Phone {
         const unread = state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
         const deviceClock = this.settings.clockMode === 'device';
         const date = deviceClock ? new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || 'SELENE';
-        for (const [selector, value] of [['.home-widget-date', date], ['.home-widget-clock > strong', this.clock.textContent === 'RP' ? 'Selene' : this.clock.textContent], ['.home-widget-context > strong', scope]]) {
+        const weatherLine = [state?.weather?.location,state?.weather?.condition,state?.weather?.temp].filter(Boolean).join(' · ');
+        for (const [selector, value] of [['.home-widget-context > span', weatherLine || '当前聊天'], ['.home-widget-date', date], ['.home-widget-clock > strong', this.clock.textContent === 'RP' ? 'Selene' : this.clock.textContent], ['.home-widget-context > strong', scope]]) {
             const node = root.querySelector(selector); if (node && node.textContent !== value) node.textContent = value;
         }
         for (const icon of root.querySelectorAll('[data-app="messages"] .app-icon')) {
@@ -602,6 +617,14 @@ class Phone {
             if (badge.textContent !== label) badge.textContent = label;
         }
         for (const clock of root.querySelectorAll('.custom-widget-clock')) clock.textContent = this.clock.textContent;
+        const countdowns = new Map(this.settings.homeWidgets.filter(item => item.type === 'countdown').map(item => ['widget:' + item.id,item]));
+        for (const tile of root.querySelectorAll('.custom-home-widget[data-tile]')) {
+            const item = countdowns.get(tile.dataset.tile); if (!item) continue;
+            const info = countdownSummary(item.targetDate,item.dateMode,this.rpTime);
+            for (const [selector,value] of [['.custom-widget-countdown',info.main],['.custom-widget-countdown-sub',info.sub]]) {
+                const node = tile.querySelector(selector); if (node && node.textContent !== value) node.textContent = value;
+            }
+        }
         return root;
     }
 
@@ -685,7 +708,10 @@ class Phone {
     }
 
     widgetEditor(widget = null) {
-        const type = this.select([['clock', '时钟'], ['note', '便签'], ['photo', '照片'], ['shortcut', '快捷入口']], widget?.type || 'clock');
+        const type = this.select([['clock', '时钟'], ['note', '便签'], ['photo', '照片'], ['shortcut', '快捷入口'], ['countdown','纪念日']], widget?.type || 'clock');
+        const targetDate = this.input('date',widget?.targetDate || '');
+        targetDate.min = '0001-01-01'; targetDate.max = '9999-12-31';
+        const dateMode = this.select([['story','剧情日期'],['device','设备日期']],widget?.dateMode || 'story');
         const title = this.input('text', widget?.title || '', '标题'); title.maxLength = 40;
         const text = this.el('textarea'); text.value = widget?.text || ''; text.placeholder = '便签内容'; text.maxLength = 500;
         const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
@@ -705,9 +731,10 @@ class Phone {
         let localPreview = '';
         const update = () => {
             text.hidden = type.value !== 'note';
+            countdownGroup.hidden = type.value !== 'countdown';
             photoGroup.hidden = type.value !== 'photo';
             shortcutGroup.hidden = type.value !== 'shortcut';
-            const item = { type: type.value, title: title.value, text: text.value, app: app.value, size: size.value,
+            const item = { type: type.value, title: title.value, text: text.value, app: app.value, size: size.value, targetDate:targetDate.value,dateMode:dateMode.value,
                 image: localPreview || safeUrl(url.value.trim()) || widget?.image || '' };
             const card = this.homeWidget(item);
             card.querySelector('.widget-edit').remove();
@@ -728,9 +755,13 @@ class Phone {
             }
             group.setAttribute('role', 'group'); refresh(); return group;
         };
-        const types = choices(type, [['clock', '时钟', 'clock'], ['note', '便签', 'edit'], ['photo', '照片', 'photo'], ['shortcut', '快捷', 'add']], 'widget-type-choices');
+        const types = choices(type, [['clock', '时钟', 'clock'], ['note', '便签', 'edit'], ['photo', '照片', 'photo'], ['shortcut', '快捷', 'add'], ['countdown','纪念日','calendar']], 'widget-type-choices');
         const pages = choices(page, pageOptions, 'home-widget-page-choices');
         const sizes = choices(size, [['small', '小尺寸'], ['wide', '宽尺寸']]);
+        const countdownGroup = this.el('div','widget-form-group',
+            this.el('label','field','目标 / 纪念日期',targetDate),this.el('label','field','日期来源',dateMode),
+            this.small('剧情日期须明确年份、月份、日期；设备模式按本地日历。打开或刷新手机时更新。'));
+        targetDate.onchange = dateMode.onchange = update;
         const photoGroup = this.el('div', 'widget-form-group', this.el('label', 'widget-upload', this.icon('photo'), '从相册选择照片', file), url);
         const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
         title.oninput = text.oninput = update;
@@ -749,10 +780,11 @@ class Phone {
                 let image = safeUrl(url.value.trim()) || (url.value.trim() ? '' : widget?.image || '');
                 if (type.value === 'photo' && url.value.trim() && !safeUrl(url.value.trim())) throw new Error('请填写有效的图片链接');
                 if (type.value === 'photo' && file.files[0]) image = (await uploadImage(this.host, file.files[0], { maxDimension: 1024, targetBytes: 512 * 1024 })).data;
+                if (type.value === 'countdown' && !normalizeDate(targetDate.value)) throw new Error('请选择有效的目标日期');
                 if (type.value === 'photo' && !image) throw new Error('请选择一张照片');
                 const widgets = this.settings.homeWidgets;
                 if (!widget && widgets.length >= 8) throw new Error('最多添加 8 个小组件');
-                const value = { id: widget?.id || this.host.crypto.randomUUID(), type: type.value, title: title.value, text: text.value, app: app.value, page: Number(page.value), size: size.value, image: type.value === 'photo' ? image : '' };
+                const value = { id: widget?.id || this.host.crypto.randomUUID(), type: type.value, title: title.value, text: text.value, app: app.value, page: Number(page.value), size: size.value, image: type.value === 'photo' ? image : '', ...(type.value==='countdown'?{targetDate:targetDate.value,dateMode:dateMode.value}:{}) };
                 const nextWidgets = widget ? widgets.map(item => item.id === widget.id ? value : item) : [...widgets, value];
                 const nextBoard = homeBoard(this.settings);
                 if (!nextBoard.pages[value.page]) nextBoard.pages.push([]);
@@ -774,7 +806,7 @@ class Phone {
         this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'wechat-page-body widget-editor',
             types, preview,
             this.el('div', 'widget-form-group', this.el('label', 'field', '组件标题', title), text),
-            photoGroup, shortcutGroup,
+            countdownGroup, photoGroup, shortcutGroup,
             this.el('div', 'widget-form-group', this.el('div', 'widget-option-row', this.el('strong', '', '位置'), pages), this.el('div', 'widget-option-row', this.el('strong', '', '尺寸'), sizes)),
             error, save,
             widget ? this.el('div', 'actions', this.button('前移', () => move(-1), 'outline'), this.button('后移', () => move(1), 'outline'),
@@ -795,6 +827,10 @@ class Phone {
         const body = this.button('', open, 'custom-widget-body', item.title || '打开小组件');
         if (item.type === 'photo') { const image = this.el('img'); image.src = item.image; image.alt = item.title || '照片'; body.append(image); }
         else if (item.type === 'clock') body.append(this.el('small', '', item.title || '时钟'), this.el('strong', 'custom-widget-clock', this.clock.textContent));
+        else if (item.type === 'countdown') {
+            const info = countdownSummary(item.targetDate,item.dateMode,this.rpTime);
+            body.append(this.el('small','custom-countdown-title',item.title || '纪念日'),this.el('strong','custom-widget-countdown',info.main),this.el('small','custom-widget-countdown-sub',info.sub));
+        }
         else if (item.type === 'note') body.append(this.el('strong', '', item.title || '便签'), this.el('p', '', item.text || '点此编辑便签'));
         else body.append(this.homeAppIcon(item.app), this.el('strong', '', item.title || APPS[item.app]?.[0] || '快捷入口'));
         node.append(body, this.button('···', () => this.widgetEditor(item), 'widget-edit', '编辑小组件'));
@@ -1045,7 +1081,7 @@ class Phone {
 
     backgroundPages(state) {
         const pages = this.el('div', 'background-page-list');
-        const colors = { home: 'blush', lock: 'dusk', messages: 'sage', chat: 'sage', contacts: 'mist', moments: 'sage', redbook: 'blush', douyin: 'dusk', weibo: 'blush', forum: 'mist', x: 'dusk', album: 'pearl', imagegen: 'mist', notifications: 'blush', settings: 'pearl', debug: 'mist' };
+        const colors = { home: 'blush', lock: 'dusk', messages: 'sage', chat: 'sage', contacts: 'mist', moments: 'sage', redbook: 'blush', douyin: 'dusk', weibo: 'blush', forum: 'mist', x: 'dusk', wallet:'sage', wishlist:'blush', orders:'pearl', weather:'mist', album: 'pearl', imagegen: 'mist', notifications: 'blush', settings: 'pearl', debug: 'mist' };
         const icons = { home: 'launcher', lock: 'lock', chat: 'messages' };
         let customized = 0;
         for (const [page, name] of Object.entries(PAGES)) {
@@ -3196,10 +3232,10 @@ class Phone {
             this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts', field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
             this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages', field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]), field('syncChars', '每轮交接字符上限', 'number'), field('reverse', '正文 → 手机', 'checkbox'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'), this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'), field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'), field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area'), field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'), this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。')),
             this.settingsGroup('酒馆联动', '世界书与角色局部正则', 'contacts', state?.resourceTarget && this.resourceManager ? this.resourcePanel(state.resourceTarget, this.resourceManager) : this.small(state?.resourceError || '选择角色后，可在此一键导入世界书和局部正则。')),
-            this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
+            this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、生活清单/订单/手动天气、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
                 this.button('立即同步', () => this.action('cloudSave'), 'outline'), this.button('从云端恢复', () => this.action('cloudRestore'), 'outline'),
                 this.button('清空数据', () => this.dialog('清空当前聊天的手机数据？', this.el('div', 'form',
-                    this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
+                    this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册、生活记录及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
                     this.small('保留其他聊天、API 与密钥、手机预设、外观和角色绑定，以及酒馆正文、世界书和正则。已有正文中的旧手机消息不会重新导入。此操作不可撤销，建议先在“本地账本”导出备份。')),
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
             this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments', scaleControl, this.small('适用于头像、表情、壁纸、聊天背景和相册。上传时优先以高画质适量压缩并按用途缩小尺寸；小图保留原文件，动图保留动画。'), field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后，可从酒馆魔法棒工具栏 → Selene手机打开。悬浮图标支持拖动，位置会自动保存。'),

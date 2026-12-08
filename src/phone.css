@@ -1699,3 +1699,51 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 
 .springboard :is(.dock,.home-results) .app[style] .app-icon { width: var(--home-icon-size); height: var(--home-icon-size); max-width: 100%; }
 .springboard .app[style] .app-icon svg { width: calc(var(--home-icon-size) * .625); height: calc(var(--home-icon-size) * .625); }
+
+/* Fictional life apps and the countdown widget; no external requests. */
+.app-wallet { color: #fff; background: linear-gradient(145deg,#38bd82,#178654); }
+.app-wishlist { color: #fff; background: linear-gradient(145deg,#ef8bad,#cf527f); }
+.app-orders { color: #fff; background: linear-gradient(145deg,#f2b16b,#ce7837); }
+.app-weather { color: #fff; background: linear-gradient(145deg,#75bde8,#317bc0); }
+.home-widget-context > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.widget-type-choices { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); }
+.widget-type-choices button { padding-inline: 2px; font-size: 11px; }
+.custom-countdown-title,.custom-widget-countdown-sub { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; }
+.custom-widget-countdown { font-size: 25px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.home-page .custom-widget-countdown { font-size: clamp(13px,5cqh,24px); }
+.home-page .custom-widget-countdown-sub { font-size: 9px; }
+.life-screen { gap: 12px; }
+.life-hero { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 19px 16px; color: var(--ink); border: 1px solid var(--line); border-radius: var(--skin-radius,18px); background: linear-gradient(145deg,var(--surface),var(--card)); }
+.life-kicker { color: var(--muted); font-size: 11px; font-weight: 550; }
+.life-hero-value { font-size: 29px; letter-spacing: -.04em; font-weight: 660; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.life-progress { width: 100%; height: 7px; border: 0; border-radius: 99px; overflow: hidden; appearance: none; -webkit-appearance: none; color: var(--accent); background: var(--surface); }
+.life-progress::-webkit-progress-bar { background: var(--surface); }
+.life-progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+.life-progress::-moz-progress-bar { background: var(--accent); border-radius: 99px; }
+.life-item-title { white-space: normal; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45; }
+.life-wish-row { gap: 8px; align-items: center; }
+.life-wish-row > input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+.life-wish-row > .icon-button { flex: none; }
+.life-item-copy { display: grid; gap: 4px; flex: 1; min-width: 0; padding: 0; text-align: left; }
+.life-item-copy > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.life-wish-row.is-done .life-item-title { text-decoration: line-through; color: var(--muted); }
+.life-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: var(--skin-control-radius,12px); background: var(--surface); }
+.life-tabs button { min-width: 0; min-height: 34px; border-radius: var(--skin-control-radius,9px); font-size: 12px; color: var(--muted); }
+.life-tabs .selected { background: var(--card); color: var(--ink); font-weight: 650; }
+.life-order-list { display: grid; gap: 10px; }
+.life-order-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.life-order-meta > .small { min-width: 0; overflow-wrap: anywhere; }
+.life-order-kind { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.life-order-kind svg { width: 17px; height: 17px; }
+.life-pill { align-self: flex-start; font-size: 10px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--skin-control-radius,8px); padding: 3px 8px; }
+.life-order-detail { font-size: 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.life-row-actions { display: flex; flex: none; gap: 3px; }
+.life-weather-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.weather-hero .life-hero-value { font-size: 42px; font-weight: 500; }
+.life-wallet-stats { display: flex; flex-wrap: wrap; gap: 7px 16px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.life-wallet-row { gap: 9px; min-height: 64px; }
+.life-money-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; background: var(--surface); color: var(--accent); border-radius: var(--skin-icon-radius,10px); }
+.life-money-icon svg { width: 18px; height: 18px; }
+.life-wallet-amount { display: grid; flex: none; gap: 3px; max-width: 42%; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.life-wallet-amount strong { overflow-wrap: anywhere; }
+.life-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

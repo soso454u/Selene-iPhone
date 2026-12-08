@@ -12,8 +12,10 @@ const { cleanBackgroundMap, imageSource } = require('./backgrounds.cjs');
 const { WALLPAPERS, wallpaperImage, cleanWallpaperLibrary } = require('./wallpapers.cjs');
 
 const { normalizeSkin } = require('./skins.cjs');
+const { LIFE_APPS } = require('./life-data.cjs');
+const { normalizeDate } = require('./countdown.cjs');
 
-const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone'], ['messages', 'contacts', 'moments', 'settings']];
+const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone', ...LIFE_APPS], ['messages', 'contacts', 'moments', 'settings']];
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
@@ -39,7 +41,7 @@ function phoneSettings(input) {
     settings.musicIsland = settings.musicIsland !== false;
     settings.rpTimeAuto = settings.rpTimeAuto !== false;
     settings.autoCompressImages = true;
-    const homeApps = new Set(['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications', 'imagegen', 'debug', 'characterPhone', 'messages', 'contacts', 'moments', 'settings']);
+    const homeApps = new Set(HOME_LAYOUT.flat());
     settings.homeIcons = Object.fromEntries(Object.entries(settings.homeIcons || {}).filter(([key, value]) => homeApps.has(key) && stickerSource(value)));
     settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
     settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
@@ -50,13 +52,16 @@ function phoneSettings(input) {
         return source.filter(key => { if (!homeApps.has(key) || placed.has(key)) return false; placed.add(key); return true; });
     });
     const overflow = settings.homeLayout[2].splice(4);
-    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key)));
+    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !LIFE_APPS.includes(key)));
+    // New life apps join page two; existing placements and Dock stay intact.
+    settings.homeLayout[1].push(...LIFE_APPS.filter(key => !placed.has(key)));
     const widgetIds = new Set();
     settings.homeWidgets = (Array.isArray(settings.homeWidgets) ? settings.homeWidgets : []).filter(item => {
-        if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut'].includes(item.type)) return false;
+        if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut', 'countdown'].includes(item.type)) return false;
         widgetIds.add(item.id); return true;
     }).slice(0, 8).map(item => ({
         id: item.id.slice(0, 80), type: item.type, title: clip(item.title, 40), text: clip(item.text, 500),
+        ...(item.type === 'countdown' ? { targetDate: normalizeDate(item.targetDate), dateMode: item.dateMode === 'device' ? 'device' : 'story' } : {}),
         image: stickerSource(item.image) || '', app: homeApps.has(item.app) ? item.app : 'messages',
         page: Number.isInteger(item.page) && item.page >= 0 && item.page < 25 ? item.page : 0, size: item.size === 'small' ? 'small' : 'wide',
     }));

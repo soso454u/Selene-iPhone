@@ -23,6 +23,9 @@ const { resolveRpTime } = require('./story-time.cjs');
 const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
 const { EventIndex, compareRows } = require('./event-index.cjs');
+const { LIFE_APPS, cleanLife, mutateLife } = require('./life-data.cjs');
+const { walletSummary } = require('./wallet.cjs');
+const { resolveWeather } = require('./story-weather.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -301,11 +304,12 @@ function mountPhone(frame, host, context, getContext) {
         const { scope, trail } = session;
         const accept = row => active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && !session.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
+        const lifePage = LIFE_APPS.includes(tab);
         const limit = tab === 'album' ? 180 : tab === 'chat' ? 35 : PLATFORMS[tab] ? 80 : 80;
         const previous = older && current?.scope === scope && current?.trail.tail === trail.tail && current?.view === tab ? current : null;
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
-        const rowsQuery = ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
+        const rowsQuery = lifePage ? Promise.resolve({ rows: [], next: null }) : ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
         const summaryQuery = ['chat', 'messages'].includes(tab) ? eventIndex.load(scope).then(index => {
             const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
             const key = JSON.stringify([trail.tail, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
@@ -313,7 +317,10 @@ function mountPhone(frame, host, context, getContext) {
         }) : Promise.resolve(null);
         const characterQuery = tab === 'characterPhone' ? ledger.query(scope, { limit: Infinity, accept: row => active(row, trail) && accepts(session, row) && ['message', 'call', 'phoneSnapshot', 'phoneReveal'].includes(row.kind) }) : Promise.resolve(null);
         const pendingQuery = tab === 'debug' ? ledger.query(scope, { origin: 'phone', limit: 45, accept: row => active(row, trail) && !trail.byEvent.has(row.id) && row.sync !== false }) : Promise.resolve(null);
-        const [page, overview, pending, characterRecords] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery]);
+        const walletQuery = tab === 'wallet' ? eventIndex.load(scope).then(index => walletSummary(index.walletRows(accept), session.people)) : Promise.resolve(null);
+        const [page, overview, pending, characterRecords, wallet] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery, walletQuery]);
+        const life = lifePage || tab === 'home' ? cleanLife(session.prefs.life) : null;
+        const weather = ['home','weather'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
         let resourceTarget; let resourceError;
         if (tab === 'settings') { try { resources.context = session.context; resourceTarget = await resources.inspect(); } catch (error) { resourceError = error.message; } }
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -324,8 +331,10 @@ function mountPhone(frame, host, context, getContext) {
             const related = (await ledger.getMany(scope, ids)).filter(row => row.thread === tab && row.kind !== 'post' && targets.has(row.target) && accept(row)).sort(compareRows);
             rows = [...new Map([...rows, ...related].map(row => [row.id, row])).values()].sort((a, b) => b.stamp - a.stamp);
         }
-        rows = await photos.withPrompts(scope, rows);
-        rows = await photos.withDescriptions(scope, rows, trail, session.parser, eventIndex);
+        if (!lifePage) {
+            rows = await photos.withPrompts(scope, rows);
+            rows = await photos.withDescriptions(scope, rows, trail, session.parser, eventIndex);
+        }
         let characterRows = characterRecords?.rows;
         if (characterRows) {
             characterRows = await photos.withPrompts(scope, characterRows);
@@ -336,17 +345,17 @@ function mountPhone(frame, host, context, getContext) {
         const background = selectBackground(settings, session.prefs, tab, exact);
         const asset = background.image?.startsWith('asset:') ? await ledger.readMeta(`background:${background.image.slice(6)}`) : null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
-        const photoRecords = await photos.list(scope);
+        const photoRecords = lifePage ? [] : await photos.list(scope);
         const sourceIds = new Set([...rows, ...(characterRows || [])].map(row => row.id));
         const sources = photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]);
         const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
-        const albumRows = await photos.resolve(photoRecords.filter(row => tab === 'album'
+        const albumRows = lifePage ? [] : await photos.resolve(photoRecords.filter(row => tab === 'album'
             ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
             : referenced.has(row.id) || sourceIds.has(row.sourceId)));
-        const imageConfig = await images.publicConfig();
+        const imageConfig = lifePage ? null : await images.publicConfig();
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
-        current = { ...session, rows, threads, thread, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
+        current = { ...session, rows, threads, thread, life, weather, wallet, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
         if (thread && rows.length && (session.prefs.seen?.[thread.id] || 0) < rows[0].stamp) {
@@ -356,8 +365,7 @@ function mountPhone(frame, host, context, getContext) {
 
     async function savePrefs(session, patch) {
         if (!session.valid()) return;
-        const prefs = await ledger.readMeta(`${session.scope}:prefs`) || {};
-        if (session.valid()) await ledger.saveMeta(`${session.scope}:prefs`, { ...prefs, ...patch });
+        await ledger.updateMeta(`${session.scope}:prefs`, prefs => session.valid() ? { ...prefs, ...patch } : undefined);
     }
 
     async function saveSettings(input, notice = '设置已保存，密钥会在刷新和更新脚本后保留。', quiet = false) {
@@ -789,6 +797,17 @@ function mountPhone(frame, host, context, getContext) {
         const session = request ? await requestSession(request) : ['syncCharacterPhone', 'cancelCharacterPhoneSync'].includes(name) ? await loadSession() : current;
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
+        if (name === 'lifeSave') {
+            if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新打开生活应用。');
+            if (cloud.applying) throw new Error('正在恢复云端数据，请稍后再保存。');
+            const saved = await ledger.updateMeta(`${scope}:prefs`, prefs => {
+                if (!session.valid() || cloud.applying) throw new Error('聊天已变化或正在恢复数据，未保存。');
+                return { ...prefs, life: mutateLife(prefs?.life, data, { id: newId(), stamp: Date.now(), rpTime: session.rpTime, anchor: before(trail) }) };
+            });
+            if (!saved) throw new Error('未保存，请重试。');
+            setNotice(data.kind === 'weather' && data.operation === 'reset' ? '已恢复自动读取剧情天气。' : '生活记录已保存。');
+            return refresh();
+        }
         if (name === 'createCharacterGroup') {
             if (data.scope !== scope) throw new Error('聊天已切换，请重新选择群成员。');
             const members = characterGroupMembers(session.people, session.prefs, data.owner, data.members);

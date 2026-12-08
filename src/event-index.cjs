@@ -1,3 +1,4 @@
+const { walletParts } = require('./wallet.cjs');
 // A compact, single-scope in-memory projection. Raw attachments and edit
 // history stay in IndexedDB; the revision marker and snapshot share a transaction.
 const isMessage = row => ['message', 'call'].includes(row.kind);
@@ -5,7 +6,9 @@ const isPrivate = row => isMessage(row) && row.origin === 'phone' && row.partici
 const compareRows = (a, b) => b.stamp - a.stamp || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 function projectEvent(row) {
     const { id, scope, stamp, thread, kind, origin, parser, deleted, anchor, echoOf, participants, audience, names, speakerId, speaker, text, reference, target, revision } = row;
+    const wallet = walletParts(row);
     return { id, scope, stamp, thread, kind, origin, parser, deleted, anchor, echoOf, participants, audience, names, speakerId, speaker, text: isMessage(row) ? text : undefined, reference, target, revision,
+        ...(wallet.length ? { wallet, rpTime: row.rpTime } : {}),
         ...(isMessage(row) && participants?.length >= 3 && row.payload?.group ? { payload: { group: { name: row.payload.group.name } } } : {}) };
 }
 function add(map, key, row) {
@@ -19,7 +22,7 @@ function remove(map, key, id) {
 }
 class ScopeIndex {
     constructor(scope, revision, rows) {
-        Object.assign(this, { scope, revision, rows: new Map(), threads: new Map(), targets: new Map(), echoes: new Map(), groups: new Map(), privateRows: new Map(), dirtyPrivate: new Set(), dirtyThreads: new Set(), summaries: new Map() });
+        Object.assign(this, { scope, revision, rows: new Map(), threads: new Map(), targets: new Map(), echoes: new Map(), groups: new Map(), privateRows: new Map(), moneyRows: new Map(), dirtyPrivate: new Set(), dirtyThreads: new Set(), summaries: new Map() });
         for (const row of rows) this.upsert(row);
     }
     upsert(row) {
@@ -30,10 +33,12 @@ class ScopeIndex {
             remove(this.echoes, old.echoOf, old.id);
             this.groups.delete(old.id);
             this.privateRows.delete(old.id);
+            this.moneyRows.delete(old.id);
             this.dirtyPrivate.delete(old.id);
             if (isMessage(old)) this.dirtyThreads.add(old.thread);
         }
         this.rows.set(row.id, row);
+        if (row.wallet?.length && !row.deleted && !row.echoOf) this.moneyRows.set(row.id, row);
         if (isMessage(row)) {
             add(this.threads, row.thread, row);
             this.dirtyThreads.add(row.thread);
@@ -43,6 +48,7 @@ class ScopeIndex {
         add(this.targets, row.target, row);
         add(this.echoes, row.echoOf, row);
     }
+    walletRows(accept) { return [...this.moneyRows.values()].filter(accept).sort(compareRows); }
     groupRows() { return [...this.groups.values()].sort(compareRows); }
     related(field, keys, accept) {
         const map = field === 'target' ? this.targets : this.echoes;
