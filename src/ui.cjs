@@ -23,6 +23,8 @@ const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { normalizeDate } = require('./countdown.cjs');
+const { SOCIAL: BATCH_SOCIAL, LABELS: BATCH_LABELS } = require('./batch-phone.cjs');
+const { newId: batchId } = require('./domain.cjs');
 
 const ICONS = {
     treehole: '<path d="M5 20c2-4 3-7 3-12a4 4 0 0 1 8 0c0 5 1 8 3 12H5Z"/><path d="M12 9c-3-3-5 2 0 5 5-3 3-8 0-5Z"/>',
@@ -574,7 +576,7 @@ class Phone {
 
             this.nav.replaceChildren(back, this.el('span', 'nav-title', inApp ? header : ''), this.view === 'chat'
                 ? this.el('div', 'nav-actions', this.iconButton('spark', '请求角色回复', () => this.action('reply', { actor: this.actors.get(this.thread) || '' })), this.iconButton('more', '更多会话操作', () => this.chatMenu?.()))
-                : this.el('div', 'nav-actions', inApp ? this.iconButton('palette', '更换本页背景', () => this.backgroundEditor(state, { type: 'page', page: this.view })) : null, this.iconButton('close', '最小化手机', () => this.minimize())));
+                : this.el('div', 'nav-actions', !inApp && this.view === 'home' ? this.iconButton('spark', '一键更新手机', () => this.batchPhoneEditor(this.state)) : null, inApp ? this.iconButton('palette', '更换本页背景', () => this.backgroundEditor(state, { type: 'page', page: this.view })) : null, this.iconButton('close', '最小化手机', () => this.minimize())));
         }
         let node;
         if (this.view === 'home') node = reuseHome ? this.updateHomeView(this.content.firstElementChild, state) : this.homeView(state);
@@ -1894,13 +1896,13 @@ class Phone {
         const items = this.el('div', 'attachment-items');
         const entries = [];
         const add = () => {
-            const text = this.el('textarea'); text.rows = 2; text.maxLength = 1800; text.placeholder = type === 'photo' ? '描述这张照片，也可让 AI 根据当前剧情拟定' : '名称与说明';
+            const text = this.el('textarea'); text.rows = 2; text.maxLength = 1800; text.placeholder = type === 'photo' ? '写下画面，或让 AI 拟定' : '名称与说明';
             const url = ['photo', 'link'].includes(type) ? this.input('url', '', '已有图片或网页地址（可选）') : null;
             const prompt = type === 'photo' ? this.el('textarea', 'attachment-photo-prompt') : null;
             if (prompt) { prompt.rows = 3; prompt.maxLength = 6000; prompt.placeholder = '英文生图提示词（可选，可只发送画面说明）'; prompt.setAttribute('aria-label', '照片英文提示词'); }
             const preview = this.el('div', 'attachment-photo-preview'); preview.hidden = true;
             const entry = { text, url, prompt, photo: null, busy: false };
-            const node = this.el('div', 'attachment-item', text, url);
+            const node = this.el('div', 'attachment-item', text, type === 'photo' ? null : url);
             const choose = photo => {
                 entry.photo = photo; text.value = photo.description || text.value; prompt.value = photo.prompt || ''; url.value = '';
                 const image = this.el('img'); image.src = photo.url; image.alt = photo.description || photo.title || '所选图片';
@@ -1909,14 +1911,14 @@ class Phone {
             };
             if (type === 'photo') {
                 const busy = value => { entry.busy = value; for (const control of node.querySelectorAll('button,input,textarea,select')) control.disabled = value; update(); };
-                const ai = this.button('AI 生成说明与提示词', async () => {
+                const ai = this.button('AI 拟定画面', async () => {
                     busy(true);
                     try {
                         const result = await this.action('draftImagePrompt', { actor, description: text.value, prompt: prompt.value });
                         if (result && node.isConnected) { text.value = result.description; prompt.value = result.prompt; error.textContent = ''; }
                     } finally { busy(false); }
                 }, 'outline');
-                const generate = this.button('生成图片（可选）', async () => {
+                const generate = this.button('生成图片', async () => {
                     if (!text.value.trim() && !prompt.value.trim()) { error.textContent = '请先填写画面说明，或让 AI 生成文字草稿。'; return; }
                     busy(true);
                     try {
@@ -1924,28 +1926,29 @@ class Phone {
                         if (result && node.isConnected) { choose(result); error.textContent = ''; }
                     } finally { busy(false); }
                 }, 'outline');
-                node.prepend(this.el('div', 'attachment-item-head', this.el('strong', '', `照片 ${entries.length + 1}`), this.button('移除', () => {
-                    entries.splice(entries.indexOf(entry), 1); node.remove(); update();
-                }, 'link')));
-                node.append(prompt, preview, this.el('div', 'attachment-photo-tools', ai, generate));
+                entry.heading = this.el('strong', '', '照片');
+                entry.remove = this.button('移除', () => { entries.splice(entries.indexOf(entry), 1); node.remove(); update(); }, 'link');
+                node.prepend(this.el('div', 'attachment-item-head', entry.heading, entry.remove));
+                entry.advanced = this.el('details','sheet-advanced',this.el('summary','','图片地址与英文提示词'),url,prompt);
+                node.append(preview, this.el('div', 'attachment-photo-tools', ai, generate),entry.advanced);
                 url.addEventListener('input', () => { entry.photo = null; preview.hidden = true; });
             }
             entries.push(entry); items.append(node); update();
         };
-        const more = this.button('＋ 再加一张照片', add, 'outline'); more.hidden = type !== 'photo';
+        const more = this.button('＋ 添加照片', add, 'link'); more.hidden = type !== 'photo';
         const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert');
         const send = this.button('发送', async () => {
             const parts = entries.map(({ text, url, prompt, photo }) => ({ type, text: text.value.trim() || (photo ? photo.description : '') || prompt?.value.trim() || '', fields: { ...(photo ? { photoId: photo.id } : safeUrl(url?.value) ? { src: safeUrl(url.value) } : {}), ...(prompt?.value.trim() ? { prompt: prompt.value.trim() } : {}) } }));
             if (!parts.length || entries.some(({ text, url, prompt, photo }) => !text.value.trim() && !url?.value.trim() && !photo && !prompt?.value.trim() || !photo && url?.value.trim() && !safeUrl(url.value))) {
-                error.textContent = '请填写说明、英文提示词或有效的图片地址。'; return;
+                error.textContent = '请填写画面说明或有效的图片信息。'; entries.forEach(entry=>{if(entry.advanced&&entry.url.value.trim()&&!safeUrl(entry.url.value))entry.advanced.open=true;}); return;
             }
             send.disabled = true;
             if (await this.action('send', { actor, text: parts.map(part => `${name}：${part.text || '图片'}`).join('\n'), payload: { components: parts } })) this.closeDialog();
             else send.disabled = false;
         }, 'wechat-primary');
-        const update = () => { more.disabled = entries.length >= 9; send.disabled = !entries.length || entries.some(entry => entry.busy); send.textContent = type === 'photo' ? `发送 ${entries.length} 张照片` : '发送'; };
+        const update = () => { more.disabled = entries.length >= 9; send.disabled = !entries.length || entries.some(entry => entry.busy); send.textContent = type === 'photo' ? `发送 ${entries.length} 张照片` : '发送'; entries.forEach((entry,i)=>{if(entry.heading){entry.heading.textContent=entries.length===1?'画面说明':`照片 ${i+1}`;entry.remove.hidden=entries.length===1;}}); };
         add();
-        this.dialog(name, this.el('div', 'form attachment-editor', items, more, type === 'photo' ? this.small('AI 先准备可编辑的文字草稿；是否生成图片由你选择。') : null, error, send));
+        this.dialog(name, this.el('div', 'form attachment-editor', items, more, type === 'photo' ? this.small('可以只发送画面说明。') : null, error, send));
     }
 
     messageComponent(part, photoContext = {}) {
@@ -3442,17 +3445,63 @@ class Phone {
             this.section('归档与错误', this.small('长会话按阈值建立本地阶段摘录；保留原文。模型建议不自动当作事实。'), this.small(state.notice || '暂无操作回执。')));
     }
 
+    batchPhoneEditor(state) {
+        if (!state) return;
+        const token = batchId();
+        const people = state.people.filter(p=>p.id!==PLAYER&&!contactDeleted(p,state.prefs));
+        const actor = this.select(people.map(p=>[p.id,p.name]),people.find(p=>p.current)?.id||people[0]?.id||'');
+        const api = this.select([['','默认小手机连接'],...this.settings.apiProfiles.map(p=>[p.id,p.name])],'');
+        const hint = this.el('textarea'); hint.rows=2; hint.maxLength=800; hint.placeholder='本次额外要求（可选）';
+        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='角色可以公开分享的事实（选择动态时填写）';
+        const groups=[['生活',['wishlist','orders']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
+        const checked=new Map(); const groupNodes=groups.map(([title,keys])=>this.el('div','batch-section',this.el('strong','',title),...keys.map(key=>{const field=this.input('checkbox',false);checked.set(key,field);return this.el('label','batch-check',this.el('span','',BATCH_LABELS[key]),field);}))); 
+        const updateFacts=()=>{facts.hidden=!BATCH_SOCIAL.some(k=>checked.get(k)?.checked);};
+        for(const field of checked.values())field.onchange=updateFacts;updateFacts();
+        const status=this.el('p','editor-error'); status.setAttribute('role','status');
+        const run=this.button('生成更新预览',async()=>{
+            const opened=this.pop;const sections=[...checked].filter(([,field])=>field.checked).map(([key])=>key);
+            if(!sections.length){status.textContent='至少选择一个栏目。';return;}
+            if(sections.some(k=>BATCH_SOCIAL.includes(k))&&!facts.value.trim()){status.textContent='请先填写角色可以公开分享的事实。';return;}
+            run.disabled=true; cancel.hidden=false; status.textContent='正在生成候选，不保存或注入正文…';
+            try {
+                const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
+                if(this.pop!==opened)return;
+                if(!result||!result.items?.length){status.textContent=result===false?'本次未生成，请查看提示。':'没有新的有效候选。';return;}
+                this.batchPhonePreview(state,result,token);
+            }finally{run.disabled=false;cancel.hidden=true;}
+        },'primary');
+        const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
+        const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
+        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),...groupNodes,facts,advanced,this.small('只生成候选；需要确认后保存。钱包、天气和真实聊天不由 AI 批量编造。'),status,run,cancel));
+        this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
+    }
+
+    batchPhonePreview(state,result,token) {
+        const checks=result.items.map(item=>({item,check:this.input('checkbox',false)}));
+        const submit=this.button('保存所选',async()=>{
+            const opened=this.pop;submit.disabled=true;
+            try{if(await this.action('batchPhoneSave',{scope:state.scope,tail:state.trail.tail,token,preview:result.id,ids:checks.filter(x=>x.check.checked).map(x=>x.item.id)})&&this.pop===opened)this.closeDialog();}
+            finally{submit.disabled=false;}
+        },'primary');
+        submit.disabled=true;
+        const rows=checks.map(({item,check})=>{check.onchange=()=>{submit.disabled=!checks.some(x=>x.check.checked);};return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
+        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small('只保存勾选的候选。动态仅玩家和指定角色可见，默认不注入正文；私人资料仅属于手机主人。'),...rows,submit));
+        this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
+    }
+
     dialog(title, body, done) {
         this.musicIsland?.closeCard();
         this.closeDialog();
         const pop = this.el('dialog', 'dialog');
         const heading = this.el('div', 'dialog-head', this.el('h2', '', title), this.button('×', () => this.closeDialog(), 'dismiss', '关闭对话框'));
+        if (title) pop.setAttribute('aria-label', title);
+        heading.firstElementChild.tabIndex = -1;
         pop.append(heading, body);
         if (done) pop.append(this.button('确认', () => { this.closeDialog(); done(); }, 'primary'));
         this.panel.append(pop); this.pop = pop;
         if (typeof pop.show === 'function') pop.show(); else pop.setAttribute('open', '');
         pop.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); this.closeDialog(); } });
-        pop.querySelector('input:not([type="checkbox"]), textarea, select, button')?.focus({ preventScroll: true });
+        heading.firstElementChild.focus({ preventScroll: true });
     }
 
     closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }

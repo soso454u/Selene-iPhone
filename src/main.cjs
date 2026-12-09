@@ -27,6 +27,7 @@ const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, LIF
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
+const { SOCIAL: BATCH_SOCIAL, batchPlan, batchMessages, parseBatch, mergePrivate } = require('./batch-phone.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -172,6 +173,7 @@ function mountPhone(frame, host, context, getContext) {
     let imageModels = [];
     let current;
     let lifePreview;
+    let batchPreview;
     let lastRequest;
     let resultMessage = '';
     let running = '';
@@ -302,9 +304,10 @@ function mountPhone(frame, host, context, getContext) {
         if (!phone.visible || disposed || clearing) return;
         const session = await loadSession(rescan);
         if (sequence !== refreshNumber || !phone.visible || disposed) return;
-        if (!session) { lifePreview=null; if (phone.pop?.dataset.lifeScope) phone.closeDialog(); current = null; phone.render(null); return; }
+        if (!session) { lifePreview=null; batchPreview=null; if (phone.pop?.dataset.lifeScope) phone.closeDialog(); current = null; phone.render(null); return; }
         const { scope, trail } = session;
         if (lifePreview && (lifePreview.scope !== scope || lifePreview.tail !== trail.tail || lifePreview.parser !== parserKey(session.settings))) lifePreview = null;
+        if(batchPreview&&(batchPreview.scope!==scope||batchPreview.tail!==trail.tail||batchPreview.parser!==parserKey(session.settings)))batchPreview=null;
         if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || phone.pop.dataset.lifeTail!==trail.tail)) phone.closeDialog();
         const accept = row => (row.thread !== 'treehole' || phone.view==='treehole') && active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && !session.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
@@ -575,7 +578,7 @@ function mountPhone(frame, host, context, getContext) {
         await requests.enqueue(() => generate({ session, actor, thread, mode: settings.auto === 'post' ? 'post' : 'initiative', hint: '仅判断是否确有必要另发一条新内容；不重发正文已有的消息。' }), { valid: session.valid });
     }
 
-    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
+    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
@@ -596,7 +599,7 @@ function mountPhone(frame, host, context, getContext) {
             try { return await performAction(name, input, { valid, threadId }); }
             finally { if (!generation && !transport.job && !images.job) { running = ''; if (!disposed) phone.activity(''); } }
         }, {
-            valid, key: name === 'lifeSuggest' ? `${state.scope}:life-suggest:${tail}:${input.section}` : name === 'generateCharacterPhone' ? `${state.scope}:character-phone:${input.actor}` : name === 'generateImage' && input.taskId ? `${state.scope}:image:${input.taskId}` : undefined,
+            valid, key: name === 'batchPhoneSuggest' ? `${state.scope}:batch-phone:${tail}` : name === 'lifeSuggest' ? `${state.scope}:life-suggest:${tail}:${input.section}` : name === 'generateCharacterPhone' ? `${state.scope}:character-phone:${input.actor}` : name === 'generateImage' && input.taskId ? `${state.scope}:image:${input.taskId}` : undefined,
         }).finally(schedulePhotoTrim);
     }
 
@@ -805,9 +808,73 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = request ? await requestSession(request, name !== 'lifeSuggest') : ['syncCharacterPhone', 'cancelCharacterPhoneSync'].includes(name) ? await loadSession() : current;
+        const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave'].includes(name) ? await loadSession() : current;
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
+        if (name === 'batchPhoneSuggest') {
+            if (data.scope!==scope||data.tail!==trail.tail||phone.pop?.dataset.batchToken!==data.token)throw new Error('更新面板或剧情已变化。');
+            if(generation||transport.job||images.job||cloud.applying)throw new Error('请先等待或取消当前请求。');
+            batchPreview=null;
+            const plan=batchPlan(data,session.people.filter(p=>!contactDeleted(p,session.prefs)));
+            if(plan.social.length&&!plan.publicFacts)throw new Error('请填写允许公开的事实。');
+            const profile=plan.profile&&session.settings.apiProfiles.find(p=>p.id===plan.profile);
+            if(plan.profile&&!profile)throw new Error('选择的 API 方案已不存在。');
+            const connection=profile?{settings:{...session.settings,...profile.values},token:credentials.profiles[profile.id]||''}:generationConnection(session.settings,credentials);
+            const sources=plan.life.length?lifeStorySources(session.chat,trail,session.settings):[];
+            const parser=parserKey(session.settings),revision=dataRevision;
+            const job={kind:'batch-phone',cancelled:false,cancel(){this.cancelled=true;transport.cancel();}};
+            const valid=()=>!disposed&&!cloud.applying&&!job.cancelled&&session.valid()&&phone.pop?.dataset.batchToken===data.token&&parserKey(settings)===parser;
+            generation=job;running='正在生成手机候选…';phone.activity(running);
+            try{
+                const eventRevision=await ledger.eventRevision(scope);
+                if(!valid())throw new Error('面板已关闭或剧情已变化。');
+                const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime),{token:connection.token});
+                if(!valid())throw new Error('已取消或剧情已变化，本次未保存。');
+                const identities=new Set([PLAYER,session.context.name1,...session.people.filter(p=>p.id===PLAYER).map(p=>p.name)]);
+                const aliases=[...socialAliases(settings)].filter(([,target])=>identities.has(target)).map(([name])=>name);
+                const items=parseBatch(raw,plan,sources,session.people,unique([...identities,...aliases]));
+                const latest=cleanLife((await ledger.readMeta(`${scope}:prefs`))?.life);
+                if(!valid()||eventRevision!==await ledger.eventRevision(scope)||!valid())throw new Error('记录已变化，请重新生成候选。');
+                const fresh=items.filter(i=>!i.life||!knownSuggestion(latest,i.life));
+                batchPreview={id:newId(),scope,tail:trail.tail,token:data.token,parser,revision,eventRevision,plan,items:fresh};
+                return {id:batchPreview.id,items:fresh.map(({id,section,title,description})=>({id,section,title,description}))};
+            }finally{if(generation===job)generation=null;running='';if(!disposed)phone.activity('');}
+        }
+        if (name === 'batchPhoneSave') {
+            const preview=batchPreview;
+            const valid=()=>!!preview&&batchPreview===preview&&!disposed&&!cloud.applying&&session.valid()&&preview.scope===scope&&preview.tail===trail.tail&&preview.revision===dataRevision&&preview.parser===parserKey(settings)&&phone.pop?.dataset.batchToken===data.token;
+            if(!valid()||data.scope!==scope||data.tail!==trail.tail||data.preview!==preview.id||data.token!==preview.token)throw new Error('候选已失效，请重新生成。');
+            const ids=new Set(Array.isArray(data.ids)?data.ids:[]),selected=preview.items.filter(i=>ids.has(i.id));
+            if(!selected.length)throw new Error('请选择要保存的候选。');
+            const actor=session.people.find(p=>p.id===preview.plan.actor?.id&&p.id!==PLAYER&&!contactDeleted(p,session.prefs));
+            if(selected.some(i=>!i.life)&&!actor)throw new Error('角色已变化。');
+            if(preview.eventRevision!==await ledger.eventRevision(scope)||!valid())throw new Error('手机记录已变化，请重新生成。');
+            const privateKeys=preview.plan.private.filter(key=>selected.some(i=>i.section==='private:'+key));
+            const known=privateKeys.length?(await Promise.all(privateKeys.map(key=>ledger.query(scope,{thread:`character-phone:${actor.id}`,limit:1,accept:r=>r.kind==='phoneSnapshot'&&r.payload?.section===key&&r.speakerId===actor.id&&active(r,trail)&&accepts(session,r)})))).flatMap(page=>page.rows):[];
+            const saved=actor?phoneContents(known,actor.id,trail):{};
+            if(known.some(row=>!saved[row.payload.section]))throw new Error('已有私人记录无法验证，本次不覆盖。');
+            const newest=await ledger.query(scope,{limit:1});const stamp=Math.max(Date.now(),(newest.rows[0]?.stamp||0)+1);
+            const records=[];
+            for(const key of preview.plan.private){
+                const add=selected.filter(i=>i.section==='private:'+key).map(i=>i.item);if(!add.length)continue;
+                const old=saved[key]?.items||[],items=mergePrivate(old,add,key);
+                if(items.length===old.length)continue;
+                records.push(makeEvent(scope,trail,{kind:'phoneSnapshot',speakerId:actor.id,participants:[actor.id],audience:[actor.id],thread:`character-phone:${actor.id}`,rpTime:session.rpTime,text:`${actor.name}的${PHONE_SECTIONS[key][0]}`,payload:{section:key,items}},session.people,{stamp:stamp+records.length,sync:false}));
+            }
+            for(const item of selected.filter(i=>BATCH_SOCIAL.includes(i.section))){
+                const id='batch:'+digest(JSON.stringify([scope,trail.tail,item.id]));
+                if(await ledger.get(scope,id))continue;
+                records.push(makeEvent(scope,trail,{kind:'post',speakerId:actor.id,speaker:socialNickname(actor,settings),participants:[actor.id],audience:[PLAYER,actor.id],thread:item.section,rpTime:session.rpTime,text:item.text},session.people,{id,stamp:stamp+records.length,sync:false}));
+            }
+            if(!valid())throw new Error('候选已失效。');
+            const life=selected.filter(i=>i.life).map(i=>i.life);let imported;
+            await ledger.writePhoneBatch(scope,records,preview.eventRevision,valid,prefs=>{
+                if(!life.length)return undefined;
+                imported=importLifeSuggestions(prefs?.life,life,{trail,stamp,rpTime:session.rpTime});
+                return imported.added?{...prefs,life:imported.life}:undefined;
+            });
+            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)} 组更新，默认不注入正文。`);return refresh();
+        }
         if (name === 'lifeSuggest') {
             if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新提取。');
             if (!['all','wishlist','orders'].includes(data.section)) throw new Error('未知提取范围。');
@@ -1321,7 +1388,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     phone.resolveAlbum = async (scope, sourceIds) => {
         photoReaders++;
         try {
@@ -1331,7 +1398,7 @@ function mountPhone(frame, host, context, getContext) {
     };
     phone.onDialogClosed = schedulePhotoTrim;
     phone.onMinimize = () => {
-        lifePreview=null;
+        lifePreview=null; batchPreview=null;
         // Dialogs and visible image nodes have been removed. Active jobs may
         // still return a preview, so leave their URLs intact until next close.
         if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {

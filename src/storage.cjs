@@ -137,6 +137,37 @@ class Ledger {
         this.onWrite?.(committed, meta, changes);
     }
 
+    // Batch-only atomic CAS: keep current prefs, never overwrite concurrent
+    // edits. Existing storage paths and schema are untouched.
+    async writePhoneBatch(scope,events,expectedRevision,valid,updatePrefs) {
+        const database=await this.open();
+        if(!valid())throw new Error('批量候选已失效。');
+        const transaction=database.transaction(['events','meta'],'readwrite');
+        const done=transactionDone(transaction),meta=transaction.objectStore('meta'),store=transaction.objectStore('events');
+        const key=`${scope}:event-revision`,prefsKey=`${scope}:prefs`,changes=[],writtenMeta=[];
+        let failure;
+        const revision=meta.get(key);
+        revision.onsuccess=()=>{
+            try{
+                if(revision.result?.value!==expectedRevision||!valid())throw new Error('记录或剧情已变化，未保存。');
+                const prefs=meta.get(prefsKey);
+                prefs.onsuccess=()=>{
+                    try{
+                        if(!valid())throw new Error('批量候选已取消。');
+                        const value=updatePrefs(prefs.result?.value);
+                        if(value!==undefined){const row={key:prefsKey,value};meta.put(row);writtenMeta.push(row);}
+                        if(events.length){
+                            for(const row of events){if(row.scope!==scope)throw new Error('会话不匹配。');store.add(row);}
+                            const next=newId();meta.put({key,value:next});changes.push({scope,previous:expectedRevision,revision:next});
+                        }
+                    }catch(error){failure=error;transaction.abort();}
+                };
+            }catch(error){failure=error;transaction.abort();}
+        };
+        try{await done;}catch(error){throw failure||error;}
+        if(events.length||writtenMeta.length)this.onWrite?.(events,writtenMeta,changes);
+    }
+
     async get(scope, id) {
         const database = await this.open();
         return resultOf(database.transaction('events').objectStore('events').get([scope, id]));

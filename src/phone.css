@@ -2038,3 +2038,37 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .settings-detail .settings-body .small { font-size:11px; }
 .settings-detail .settings-body .settings-subsection { padding:10px; border:1px solid var(--line); border-radius:var(--skin-control-radius,10px); }
 .settings-detail .settings-save-status { margin:0 3px; text-align:left; }
+
+/* Shared compact sheets. Keep specialized full-screen viewers, context menus
+   and the existing comment composer out of this generic form treatment. */
+.dialog[open]:not(.wechat-full-dialog,.message-context,.note-detail-dialog,.social-detail-dialog,.comment-compose-dialog) {
+    margin-inline: 10px; padding: 0 14px 14px; border-radius: 19px;
+    max-height: min(86%, calc(100% - 56px)); overscroll-behavior: contain;
+    box-shadow: 0 8px 32px #0002;
+}
+.dialog:not(.wechat-full-dialog,.message-context,.note-detail-dialog,.social-detail-dialog,.comment-compose-dialog) > .dialog-head {
+    position: sticky; top: 0; z-index: 2; margin: 0 -14px; padding: 14px;
+    background: var(--card); border-bottom: 1px solid var(--line);
+}
+.dialog-head h2 { margin: 0; font-size: 16px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+.dialog-head h2:focus { outline: none; }
+.dialog:not(.wechat-full-dialog,.message-context,.note-detail-dialog,.social-detail-dialog,.comment-compose-dialog) > .form { padding-top: 10px; gap: 10px; }
+.dialog:not(.wechat-full-dialog,.message-context,.note-detail-dialog,.social-detail-dialog,.comment-compose-dialog) .form > .small { margin: 0; font-size: 11px; line-height: 1.5; }
+.dialog .sheet-advanced { border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--card); }
+.dialog .sheet-advanced > summary { cursor: pointer; color: var(--ink); font-size: 12px; min-height: 38px; padding: 10px 0; box-sizing: border-box; }
+.dialog .sheet-advanced[open] > :not(summary) { margin-bottom: 8px; }
+.dialog .sheet-advanced textarea,.dialog .sheet-advanced input,.dialog .sheet-advanced select { width:100%; box-sizing:border-box; }
+.dialog .attachment-item { gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.dialog .attachment-item-head { min-height: 25px; }
+.dialog .attachment-item-head button[hidden] { display: none; }
+.dialog .attachment-item textarea { resize: vertical; min-height: 58px; }
+.dialog .attachment-photo-tools { display:flex; gap:8px; }
+.dialog .attachment-photo-tools .outline { background:var(--surface); border:0; border-radius:9px; min-height:36px; font-size:12px; }
+.dialog .attachment-editor > .wechat-primary,.dialog .batch-editor > .primary { position: sticky; bottom: 0; z-index:1; min-height: 42px; border-radius: 11px; box-shadow: 0 -5px 0 var(--card); }
+.dialog .batch-section { border-radius: 10px; border:1px solid var(--line); padding: 10px 12px; }
+.dialog .batch-section > strong { font-size:11px; color:var(--muted); display:block; padding-bottom:4px; }
+.dialog .batch-check { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:36px; border-top:1px solid var(--line); font-size:13px; }
+.dialog .batch-candidate { display:flex; align-items:flex-start; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+.dialog .batch-candidate > span { min-width:0; display:grid; gap:4px; }
+.dialog .batch-candidate p { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; font-size:12px; }
+.dialog .batch-candidate small { color:var(--muted); }
