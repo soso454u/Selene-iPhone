@@ -260,11 +260,13 @@ test('package, in-app changelog, and built version are synchronized', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const root = path.join(__dirname, '..');
-    const { version, fixedVersion } = require('../package.json');
+    const { version, fixedVersion = version, fixedCommit } = require('../package.json');
     assert.equal(require('../src/about.cjs').RELEASES[0].version, version);
     assert.ok(fs.readFileSync(path.join(root, 'dist/index.js'), 'utf8').includes('"version":"' + version + '"'));
     const fixed = fs.readFileSync(path.join(root, 'dist/import.js'), 'utf8');
-    assert.ok(fixed.includes('@v' + (fixedVersion || version) + '/dist/index.js'));
+    if (fixedCommit?.version === fixedVersion) assert.match(fixedCommit.sha, /^[0-9a-f]{40}$/);
+    const expectedRef = fixedCommit?.version === fixedVersion ? fixedCommit.sha : 'v' + fixedVersion;
+    assert.ok(fixed.includes('@' + expectedRef + '/dist/index.js'));
     assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes(fixed.split('\n').find(line => line.startsWith('import '))));
 });
 
