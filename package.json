@@ -1,7 +1,6 @@
 {
   "name": "tavern-pocket",
   "version": "0.1.41",
-  "fixedCommit": { "version": "0.1.41", "sha": "c866c2a6bf1f3856d9a6f59aa702dd7e44d6c6dd" },
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/soso454u/Selene-iPhone.git" },
   "scripts": { "build": "node scripts/build.cjs", "test": "node --test test/*.test.cjs" }
