@@ -22,20 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="v0.1.41"
-          existing="$(gh api "repos/${REPOSITORY}/git/ref/tags/${tag}" --jq '.object.sha' 2>/dev/null || true)"
-          if [ -n "${existing}" ]; then
-            if [ "${existing}" != "${TARGET}" ]; then
-              echo "Existing tag points to ${existing}, expected ${TARGET}; refusing to move it."
-              exit 1
-            fi
-          else
-            gh api --method POST "repos/${REPOSITORY}/git/refs" -f ref="refs/tags/${tag}" -f sha="${TARGET}"
-          fi
-
-          if gh release view "${tag}" --repo "${REPOSITORY}" >/dev/null 2>&1; then
-            echo "Release already exists; leaving it unchanged."
-          else
-            notes="$(cat <<'EOF'
+          notes="$(cat <<'EOF'
           ## 更新内容
 
           - 优化全手机通用弹窗与拍摄交互，收起低频选项，减少界面杂乱。
@@ -50,5 +37,4 @@ jobs:
           - 尚未进行 iPhone Safari 真机视觉验证。
           EOF
           )"
-            gh release create "${tag}" --repo "${REPOSITORY}" --target "${TARGET}" --title "v0.1.41 · 弹窗优化与一键 AI 更新" --notes "${notes}" --latest
-          fi
+          gh release create "${tag}" --repo "${REPOSITORY}" --target "${TARGET}" --title "v0.1.41 · 弹窗优化与一键 AI 更新" --notes "${notes}" --latest
