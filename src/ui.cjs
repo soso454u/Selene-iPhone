@@ -20,7 +20,7 @@ const { contactDeleted } = require('./conversations.cjs');
 const { version } = require('./bundled.cjs');
 const { SKINS, normalizeSkin, skinGeometry } = require('./skins.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
-const { RELEASES, QUICK_START, HELP_TOPICS } = require('./about.cjs');
+const { RELEASES, QUICK_START, HELP_TOPICS, PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./about.cjs');
 const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
 const { wishCountdown } = require('./life-data.cjs');
@@ -3275,9 +3275,12 @@ class Phone {
             this.el('div', 'author-info-hero', this.el('span', 'author-monogram', 'S'), this.el('h1', '', 'Selene手机'),
                 this.el('p', 'author-version', `当前版本 v${version}`),
                 this.el('p', 'author-credit', '作者：Selene海莉 | Discord: @beauty_co')),
-            paragraph('这是用来进行角色扮演的小手机。第一次使用先看下面四步；遇到其他问题，点开对应的问题查看。'),
-            this.section('第一次使用，照这四步做', ...QUICK_START.map(([title, text]) => this.el('div', 'author-step', this.el('h4', '', title), paragraph(text)))),
             this.section('更新日志', release(RELEASES[0]), topic('查看前几个版本的更新', ...RELEASES.slice(1, 4).map(release))),
+            paragraph('不用一次玩懂所有应用。先选下面一种玩法，再按应用名字查看操作。正文联动的步骤和限制也在这里。'),
+            this.section('先选一种玩法', ...PLAY_ROUTES.map(([title,text]) => topic(title,paragraph(text)))),
+            topic('全部应用怎么玩', ...APP_GUIDE.map(group => this.section(group.title, ...group.topics.map(([title,...texts]) => topic(title,...texts.map(paragraph)))))),
+            topic('能不能和正文联动', ...LINKAGE_GUIDE.map(([title,...texts]) => topic(title,...texts.map(paragraph)))),
+            this.section('第一次使用，照这四步做', ...QUICK_START.map(([title, text]) => this.el('div', 'author-step', this.el('h4', '', title), paragraph(text)))),
             ...HELP_TOPICS.map(([title, ...texts]) => topic(title, ...texts.map(paragraph))),
             topic('音乐在哪里安装？',
                 paragraph('音乐需要另外安装 Selene 音乐插件。已经装好并能播放时，小手机会自动连接同一个播放器。'),
@@ -3369,7 +3372,7 @@ class Phone {
             this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages',
                 field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]),
                 field('reverse', '正文 → 手机', 'checkbox'), field('lifeSync','精简生活摘要注入','checkbox'),
-                this.small('手动选择的生活摘要每轮最多 3 条、整个附加块最多 600 字符；暂停/关闭正文同步时保留队列。'),
+                this.small('手动选择的生活摘要生活与扩展共用每轮最多 3 条、整个附加块最多 600 字符；暂停/关闭正文同步时保留队列。'),
                 subsection('正文识别与交接范围',field('syncChars', '每轮交接字符上限', 'number'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'),
                     this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'),
                     field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'),

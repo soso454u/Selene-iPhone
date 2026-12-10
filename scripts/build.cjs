@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const root = join(__dirname, '..');
 const { version, fixedVersion = version, fixedCommit } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 if (require('../src/about.cjs').RELEASES[0]?.version !== version) throw new Error('请先在 src/about.cjs 更新作者说明中的本次版本日志，再构建发布。');
-const modules = ['extra-data', 'extra-apps', 'image-preferences', 'image-upload', 'domain', 'wallet', 'life-data', 'countdown', 'story-weather', 'life-story', 'batch-phone', 'life-apps', 'event-merge', 'conversations', 'event-index', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'dom-patch', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'skins', 'home-board', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'call-island', 'music-app', 'about', 'ui', 'main'];
+const modules = ['user-guide', 'extra-data', 'extra-apps', 'image-preferences', 'image-upload', 'domain', 'wallet', 'life-data', 'countdown', 'story-weather', 'life-story', 'batch-phone', 'life-apps', 'event-merge', 'conversations', 'event-index', 'request-queue', 'storage', 'portable', 'story-sources', 'story-time', 'chat-time', 'dom-patch', 'sync', 'image-rules', 'phone-preset', 'host', 'api-profiles', 'wallpapers', 'backgrounds', 'character-phone', 'context', 'skins', 'home-board', 'api', 'resources', 'media', 'cloud', 'card-style', 'photos', 'image-service', 'music-island', 'call-island', 'music-app', 'about', 'ui', 'main'];
 const definitions = modules.map(name => `${JSON.stringify(`./${name}.cjs`)}: function(module,exports,require){\n${readFileSync(join(root, 'src', `${name}.cjs`), 'utf8')}\n}`);
 definitions.push(`"./bundled.cjs":function(module){module.exports=${JSON.stringify({ version, worldbook: JSON.parse(readFileSync(join(root, 'iMessage世界书.json'), 'utf8')), regexes: JSON.parse(readFileSync(join(root, 'regex-imessage-native.json'), 'utf8')), socialRegexes: JSON.parse(readFileSync(join(root, 'regex-social-story-weibo.json'), 'utf8')) })}}`);
 definitions.push(`"./style.cjs":function(module){module.exports=${JSON.stringify(readFileSync(join(root, 'src', 'phone.css'), 'utf8') + '\n' + readFileSync(join(root, 'src', 'skins.css'), 'utf8'))}}`);
@@ -16,6 +16,7 @@ const output = `// Selene build: ${buildId}\n${script}`;
 // A side-effect-only bundle also runs as an ES module, so remote imports use
 // exactly the same implementation and persistent storage as the pasted script.
 const outputs = ['Selene手机.js', '外置小手机.js', 'index.js'].map(name => ({ path: join(root, 'dist', name), content: output }));
+outputs.push({ path: join(root, '使用说明书.md'), content: require('../src/user-guide.cjs').manualMarkdown(version) });
 const fixedRef = fixedCommit?.version === fixedVersion && /^[0-9a-f]{40}$/.test(fixedCommit.sha) ? fixedCommit.sha : `v${fixedVersion}`;
 const fixedRemoteUrl = `https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@${fixedRef}/dist/index.js`;
 // Keep the copyable README code block identical to the generated fixed entry.

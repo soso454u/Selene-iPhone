@@ -47,4 +47,17 @@ function mergeExtra(local, remote, restore=false) {
     return Object.fromEntries(EXTRA_KINDS.map(kind => [kind, Object.fromEntries([...new Set([...Object.keys(a[kind]),...Object.keys(b[kind])])].map(id => [id, a[kind][id]?.deleted ? a[kind][id] : b[kind][id]?.deleted ? b[kind][id] : restore ? b[kind][id] || a[kind][id] : a[kind][id] || b[kind][id]]))]));
 }
 const fortuneDate = (rpTime, now=new Date()) => storyDate(rpTime) || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-module.exports={EXTRA_APPS,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate};
+// Short references only: never serialize a whole app, comments, or gallery.
+function extraNoteText(value,kind,id,trail) {
+    const row=extraItems(value,kind,trail).find(item=>item.id===id);
+    if(!row)return '';
+    const short=(value,max)=>text(value,max*2).replace(/[<>&\\\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
+    let summary='';
+    if(kind==='notes')summary='冰箱贴：'+short(row.author,20)+' · '+short(row.text,66);
+    if(kind==='sleep')summary='作息记录：'+short(row.target,20)+' · '+({morning:'早安打卡',night:'晚安打卡',warning:'记下一笔熬夜警告'}[row.type]||'打卡')+' · '+short(row.time,24)+(row.note?' · '+short(row.note,28):'');
+    if(kind==='hotsearch')summary='热搜（剧情模拟）：'+short(row.title,42)+(row.summary?' · '+short(row.summary,38):'');
+    if(kind==='radar')summary='行程卡片（参考）：'+short(row.name,18)+' · '+short(row.location,22)+' · '+short(row.status,22)+' · 电量'+row.battery+'%';
+    if(kind==='highlights')summary='胶卷（收藏参考）：'+short(row.speaker,20)+' · '+short(row.text,60);
+    return short(summary,100);
+}
+module.exports={EXTRA_APPS,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};

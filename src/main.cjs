@@ -1,3 +1,4 @@
+const { EXTRA_KINDS } = require('./extra-data.cjs');
 const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
 const { uploadImage, uploadSummary } = require('./image-upload.cjs');
@@ -966,13 +967,14 @@ function mountPhone(frame, host, context, getContext) {
             return refresh();
         }
         if (name === 'lifeQueue') {
+            if(data.operation==='add'&&EXTRA_KINDS.includes(data.kind)&&!settings.extraApps)throw new Error('请先开启扩展应用。');
             if(data.scope!==scope||data.tail!==trail.tail||cloud.applying) throw new Error('聊天或剧情已变化，请重新打开。');
             const person=session.people.find(row=>row.id===data.audience&&row.id!==PLAYER&&!contactDeleted(row,session.prefs));
             if(data.audience&&data.audience!==PLAYER&&!person) throw new Error('请选择有效的知情角色。');
             const audience=[session.people.find(row=>row.id===PLAYER)?.name||'玩家',...(person?[person.name]:[])];
             const saved=await ledger.updateMeta(`${scope}:prefs`,prefs=>{
                 if(!session.valid()||cloud.applying) throw new Error('聊天已变化，未保存。');
-                return {...prefs,life:queueLifeNote(prefs?.life,data,{id:LIFE_NOTE_PREFIX+newId(),anchor:before(trail),trail,audience,now:Date.now()})};
+                return {...prefs,life:queueLifeNote(prefs?.life,data,{id:LIFE_NOTE_PREFIX+newId(),anchor:before(trail),trail,audience,now:Date.now(),extra:prefs?.extra})};
             });
             if(!saved)throw new Error('未保存，请重试。');
             setNotice(data.operation==='clear'||data.operation==='cancel'?'已撤销待注入摘要，历史正文不变。':'已安排精简摘要；下一条正常正文消息按预算加入。');

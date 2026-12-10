@@ -1,4 +1,4 @@
-const { lifeItems, ORDER_CATEGORIES, ORDER_STATES, wishRef, lifeNoteText, pendingLifeNotes, anonymousIdentity } = require('./life-data.cjs');
+const { cleanLife, lifeItems, ORDER_CATEGORIES, ORDER_STATES, wishRef, lifeNoteText, pendingLifeNotes, anonymousIdentity } = require('./life-data.cjs');
 const { PLAYER } = require('./domain.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { moneyText } = require('./wallet.cjs');
@@ -85,15 +85,15 @@ function storyPreview(p,state,result) {
 const contacts=(state)=> (state.people||[]).filter(person=>person.id!==PLAYER&&!contactDeleted(person,state.prefs));
 function queueAction(p,state,data){return p.action('lifeQueue',scoped(state,data));}
 function stageLife(p,state,kind,id){
-    const summary=lifeNoteText(state.life,kind,id,state.trail);
+    const summary=lifeNoteText(state.life||cleanLife(state.prefs?.life),kind,id,state.trail,state.prefs?.extra);
     if(!summary)return;
     const audience=p.select([[PLAYER,'仅玩家'],...contacts(state).map(person=>[person.id,'玩家与 '+person.name])],PLAYER);
-    lifeDialog(p,state,'精简正文摘要',p.el('div','form',p.small('仅下方摘要会加入下一条正常正文消息；不会带入整页、原文依据或完整私人记录。'),p.el('blockquote','life-note-preview',summary),field(p,'指定知情范围',audience),p.small('请确认所选角色确实已知情。私人记录不会自动公开；历史正文中的已注入摘要不会随着记录删除。'),saveButton(p,'加入待注入队列',()=>queueAction(p,state,{operation:'add',kind,id,summary,audience:audience.value}))));
+    lifeDialog(p,state,'精简正文摘要',p.el('div','form',p.small('仅下方摘要会加入下一条正常正文消息；每条最多100字符，不会带入整页、原文依据或完整私人记录。'),p.el('blockquote','life-note-preview',summary),field(p,'指定知情范围',audience),p.small('请确认所选角色确实已知情。私人记录不会自动公开；历史正文中的已注入摘要不会随着记录删除。'),saveButton(p,'加入待注入队列',()=>queueAction(p,state,{operation:'add',kind,id,summary,audience:audience.value}))));
 }
 function queueEntry(p,state){
-    const items=pendingLifeNotes(state.life,state.trail);
+    const items=pendingLifeNotes(state.life||cleanLife(state.prefs?.life),state.trail,state.prefs?.extra);
     const button=p.button('',()=>{
-        lifeDialog(p,state,'生活摘要队列',p.el('div','form',p.small('下一次正常正文发送：最多 3 条，整个额外块最多 600 字符。只有手动选中的记录才会加入；暂停、关闭或关闭精简注入时保留队列。'),...items.map(item=>p.el('div','life-card',p.el('p','',item.summary),p.small('知情：'+item.audience.join('、')),saveButton(p,'撤销这条',()=>queueAction(p,state,{operation:'cancel',id:item.id})))),items.length?saveButton(p,'清空待注入',()=>queueAction(p,state,{operation:'clear'})):p.small('暂无待注入摘要。')));
+        lifeDialog(p,state,'生活摘要队列',p.el('div','form',p.small('下一次正常正文发送：生活和扩展共用最多 3 条，整个额外块最多 600 字符。只有手动选中的记录才会加入；暂停、关闭或关闭精简注入时保留队列。'),...items.map(item=>p.el('div','life-card',p.el('p','',item.summary),p.small('知情：'+item.audience.join('、')),saveButton(p,'撤销这条',()=>queueAction(p,state,{operation:'cancel',id:item.id})))),items.length?saveButton(p,'清空待注入',()=>queueAction(p,state,{operation:'clear'})):p.small('暂无待注入摘要。')));
     },'life-summary-entry',`正文摘要 · ${items.length} 条待注入`);
     button.append(p.icon('sync'),p.el('span','','摘要'),p.el('strong','',String(items.length)));
     return button;
@@ -299,4 +299,4 @@ function callsView(p,state){
         })):empty(p,'phoneCalls','暂无通话','可手动创建剧情通话；已有明确通话记录也会显示。'),p.small('只显示当前分支中玩家可见的最近 80 条通话；轻点回到对应聊天。'));
 }
 const LIFE_VIEWS={wallet:walletView,wishlist:wishlistView,orders:ordersView,weather:weatherView,treehole:treeholeView,phoneCalls:callsView};
-module.exports={LIFE_VIEWS,weatherKind};
+module.exports={LIFE_VIEWS,weatherKind,stageButton,queueEntry};

@@ -54,3 +54,53 @@ test('daily fortune uses the civil RP date; generated extras keep reviewed batch
  const ordinary=batchPlan({actor:'actor',sections:['moments'],publicFacts:'公开内容'},people);
  assert.throws(()=>parseBatch(JSON.stringify({social:[],extra:{notes:[]}}),ordinary,[],people,['玩家']),/未选/);
 });
+
+test('five extra apps share short explicit story queue with life records and reject stale sources',()=>{
+ const {extraNoteText}=require('../src/extra-data.cjs');
+ const {mutateLife,lifeNoteText,queueLifeNote,pendingLifeNotes,serializeLifeNotes,mergeLife}=require('../src/life-data.cjs');
+ const {handoffs}=require('../src/domain.cjs');
+ const raws={notes:{author:'角色',text:'冰箱贴'.repeat(150)},sleep:{target:'角色',type:'warning',time:'02:00',note:'早点睡'},hotsearch:{title:'校园热搜',summary:'消息'.repeat(200),comments:[{nickname:'路人',text:'不应进入正文的热评'}]},radar:{name:'角色',location:'图书馆',status:'读书',battery:25},highlights:{speaker:'角色',text:'私密收藏'.repeat(150),kind:'manual'}};
+ let extra,life;
+ for(const [kind,row] of Object.entries(raws)){
+  extra=saveExtraList(extra,kind,[{id:kind+'1',...row}],options);
+  const summary=extraNoteText(extra,kind,kind+'1',trail);
+  assert(summary.length>0&&summary.length<=100);
+  life=queueLifeNote(life,{operation:'add',kind,id:kind+'1',summary},{...options,id:'life-summary:'+kind,audience:['玩家'],now:Object.keys(raws).indexOf(kind),extra});
+ }
+ life=mutateLife(life,{kind:'wishlist',operation:'add',item:{title:'一起看海'}},{...options,id:'wish1',stamp:110});
+ life=queueLifeNote(life,{operation:'add',kind:'wishlist',id:'wish1',summary:lifeNoteText(life,'wishlist','wish1',trail)},{...options,id:'life-summary:wish1',audience:['玩家'],now:10,extra});
+ assert.equal(pendingLifeNotes(life,trail,extra).length,6);
+ const sent=serializeLifeNotes(life,trail,'batch',extra);
+ assert(sent.block.length<=600&&sent.ids.length<=3&&sent.ids.length>0);
+ assert.doesNotMatch(sent.block,/不应进入正文的热评/);
+ assert(handoffs(sent.block)[0].events.every(e=>e.知情范围.length===1&&e.知情范围[0]==='玩家'));
+ const next=lineage([{mes:'今天是2030年1月2日。',name:'角色',is_user:false},{mes:'继续\n'+sent.block,name:'玩家',is_user:true}]);
+ assert.equal(pendingLifeNotes(life,next,extra).length,6-sent.ids.length);
+ const changed=saveExtraList(extra,'notes',[{id:'notes1',author:'角色',text:'已改内容'}],options);
+ assert.equal(pendingLifeNotes(life,trail,changed).length,5);
+ const deleted=saveExtraList(extra,'highlights',[],options);
+ assert.equal(pendingLifeNotes(life,trail,deleted).length,5);
+ assert.equal(pendingLifeNotes(life,lineage([{mes:'另一条剧情',name:'角色'}]),extra).length,0);
+ const cleared=queueLifeNote(life,{operation:'clear'},{trail,extra});
+ assert.equal(pendingLifeNotes(mergeLife(life,cleared),trail,extra).length,0);
+ assert.throws(()=>queueLifeNote(life,{operation:'add',kind:'notes',id:'notes1',summary:'过期摘要'},{...options,id:'life-summary:stale',audience:['玩家'],now:30,extra}),/重新预览/);
+});
+
+test('extra story handoff honors global pause, feature switch and sends once in manual mode',async()=>{
+ const {Sync}=require('../src/sync.cjs');
+ const {queueLifeNote}=require('../src/life-data.cjs');
+ const {extraNoteText}=require('../src/extra-data.cjs');
+ const {handoffs}=require('../src/domain.cjs');
+ const chat=[{mes:'今天是2030年1月2日。',name:'角色',is_user:false}];
+ const extra=saveExtraList(null,'notes',[{id:'n1',author:'角色',text:'牛奶在冰箱'}],options);
+ const life=queueLifeNote(null,{operation:'add',kind:'notes',id:'n1',summary:extraNoteText(extra,'notes','n1',trail)},{...options,id:'life-summary:extra',audience:['玩家'],now:1,extra});
+ const ledger={readMeta:async()=>({life,extra}),query:async()=>({rows:[]})};
+ const state={scope:'s',chat,context:{saveChat:async()=>{}},settings:{sync:'pause',lifeSync:true,extraApps:true,syncChars:5200}};
+ const sync=new Sync({ledger,getState:()=>state,onError:assert.fail,onChange(){}});
+ const send=async()=>{sync.begin('normal');chat.push({mes:'继续',name:'玩家',is_user:true});await sync.sent(chat.length-1);return handoffs(chat.at(-1).mes);};
+ assert.equal((await send()).length,0);state.settings.sync='off';assert.equal((await send()).length,0);
+ state.settings.sync='manual';state.settings.extraApps=false;assert.equal((await send()).length,0);
+ state.settings.extraApps=true;state.settings.lifeSync=false;assert.equal((await send()).length,0);
+ state.settings.lifeSync=true;const sent=await send();assert.equal(sent.length,1);assert.equal(sent[0].events[0].id,'life-summary:extra');
+ assert.equal((await send()).length,0);
+});

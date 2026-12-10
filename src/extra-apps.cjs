@@ -1,3 +1,4 @@
+const { stageButton, queueEntry } = require('./life-apps.cjs');
 const { PLAYER, threadKey } = require('./domain.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { EXTRA_APPS, extraItems, extraVersion, fortuneDate } = require('./extra-data.cjs');
@@ -46,6 +47,7 @@ class ExtraViews {
                 this.el('div', 'sticky-note-head', this.el('strong', '', item.author || meName), this.el('small', '', item.rpTime || '刚刚')),
                 this.el('p', 'sticky-note-body', item.text),
                 this.el('div', 'sticky-note-actions',
+                    stageButton(this,state,'notes',item.id),
                     this.button(item.pinned ? '已钉桌面' : '钉到桌面', async () => {
                         const next = items.map(entry => ({ ...entry, pinned: entry.id === item.id }));
                         if (await act('pinNoteWidget', { note: item })) await act('saveNotes', { items: next });
@@ -55,7 +57,7 @@ class ExtraViews {
         }
         if (!items.length) board.append(this.el('p', 'empty', '冰箱上还是空的。贴一张便利贴，或点击右上角一键同步让角色给你留一句话。'));
         const controls = this.button('一键同步', () => this.batchPhoneEditor(this.state), 'outline');
-        return this.el('div', 'screen notes-screen', this.heading('共享冰箱贴', 'FRIDGE NOTES', controls), composer, board);
+        return this.el('div', 'screen notes-screen', this.heading('共享冰箱贴', 'FRIDGE NOTES', controls), queueEntry(this,state), composer, board);
     }
 
     fortuneView(state) {
@@ -172,10 +174,11 @@ class ExtraViews {
             list.append(this.el('div', `sleep-row ${cls}`,
                 this.el('span', `sleep-badge ${cls}`, badge),
                 this.el('div', 'list-info', this.el('strong', '', `${item.target || '我'} · ${item.time || ''}`), this.el('small', '', item.note || (item.late ? '深夜熬夜中' : '作息良好'))),
+                stageButton(this,state,'sleep',item.id),
                 this.button('删', () => act('saveSleep', { sleep: { logs: logs.filter(entry => entry.id !== item.id) } }), 'link danger')));
         }
         if (!logs.length) list.append(this.el('p', 'empty', '还没有作息打卡记录。点上方“早安 / 晚安”开始记录，或给深夜不睡的角色发一张熬夜警告。'));
-        return this.el('div', 'screen sleep-screen', this.heading('作息打卡', 'SLEEP & NIGHT WATCH'), hero, quickBar, caughtBox, list);
+        return this.el('div', 'screen sleep-screen', this.heading('作息打卡', 'SLEEP & NIGHT WATCH'), queueEntry(this,state), hero, quickBar, caughtBox, list);
     }
 
     hotsearchView(state) {
@@ -207,12 +210,13 @@ class ExtraViews {
                     item.summary ? this.el('p', 'hotsearch-summary', item.summary) : null,
                     ...(item.comments || []).map(c => this.el('div', 'hotsearch-comment', this.el('strong', '', `${c.nickname}：`), this.el('span', '', c.text))),
                     this.el('div', 'hotsearch-foot', this.el('small', '', item.rpTime || '实时更新'),
+                        stageButton(this,state,'hotsearch',item.id),
                         this.button('移除', () => act('saveHotsearch', { items: items.filter(entry => entry.id !== item.id) }), 'link danger'))));
             list.append(detail);
         });
         if (!items.length) list.append(this.el('p', 'empty', '热搜榜暂时安静。点右上角“一键刷新”按当前世界观生成实时热搜，或手动新增词条。'));
         const controls = this.el('div', 'actions', this.button('一键刷新', () => this.batchPhoneEditor(this.state), 'outline'), this.button('新增', openAdd, 'primary'));
-        return this.el('div', 'screen hotsearch-screen', this.heading('实时热搜榜', 'TRENDING TOP 10', controls), list);
+        return this.el('div', 'screen hotsearch-screen', this.heading('实时热搜榜', 'TRENDING TOP 10', controls), queueEntry(this,state), list);
     }
 
     radarView(state) {
@@ -249,13 +253,14 @@ class ExtraViews {
                     this.el('span', `radar-battery${low ? ' low' : ''}`, `${item.battery ?? 72}%`)),
                 this.el('p', 'radar-status', item.status || '暂无状态说明'),
                 this.el('div', 'radar-card-foot',
+                    stageButton(this,state,'radar',item.id),
                     matched ? this.button('发消息查岗', () => this.navigate('chat', threadKey([PLAYER, matched.id])), 'outline') : null,
                     this.button('删除', () => act('saveRadar', { items: items.filter(entry => entry.id !== item.id) }), 'link danger')));
             list.append(card);
         }
         if (!items.length) list.append(this.el('p', 'empty', '还没有开启行程共享的好友。点右上角“一键刷新”获取角色此刻定位与电量，或手动添加。'));
         const controls = this.el('div', 'actions', this.button('一键刷新', () => this.batchPhoneEditor(this.state), 'outline'), this.button('添加', openAdd, 'primary'));
-        return this.el('div', 'screen radar-screen', this.heading('查岗雷达', 'LIVE LOCATION & BATTERY', controls), list);
+        return this.el('div', 'screen radar-screen', this.heading('查岗雷达', 'LIVE LOCATION & BATTERY', controls), queueEntry(this,state), list);
     }
 
     highlightsView(state) {
@@ -302,12 +307,13 @@ class ExtraViews {
                 this.el('blockquote', 'film-quote', item.text),
                 this.el('div', 'film-foot',
                     this.el('span', '', `— ${item.speaker || '未知'}${item.note ? ` · ${item.note}` : ''}`),
+                    stageButton(this,state,'highlights',item.id),
                     this.button('移出', () => act('saveHighlights', { items: items.filter(entry => entry.id !== item.id) }), 'link danger')));
             reel.append(frame);
         });
         if (!visible.length) reel.append(this.el('p', 'empty', '回忆胶卷还是空的。可以在聊天里长按消息点“存高光”，或点右上角从聊天/动态一键挑选（0 API 消耗）。'));
         const controls = this.el('div', 'actions', this.button('挑选收藏', openPicker, 'outline'), this.button('手记', openManual, 'primary'));
-        return this.el('div', 'screen highlights-screen', this.heading('高光胶卷', 'MEMORY REEL · 0 API', controls), filterBar, reel);
+        return this.el('div', 'screen highlights-screen', this.heading('高光胶卷', 'MEMORY REEL · 0 API', controls), queueEntry(this,state), filterBar, reel);
     }
 
 }

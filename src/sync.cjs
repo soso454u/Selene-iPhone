@@ -254,7 +254,8 @@ class Sync {
         const trail = lineage(chat);
         const automatic = settings.sync === 'auto' || settings.sync === 'manual' && this.armed.has(scope);
         let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic);
-        const life = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? (await this.ledger.readMeta(`${scope}:prefs`))?.life : null;
+        const summaryPrefs = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? await this.ledger.readMeta(`${scope}:prefs`) : null;
+        const life=summaryPrefs?.life;
         const current = this.getState();
         if (this.closed || this.round !== round || round.signal?.aborted || current?.scope !== scope || current.chat !== chat || chat[floor] !== row || row.mes !== original || lineage(chat).tail !== trail.tail) return;
         const stillAutomatic = current.settings.sync === 'auto' || current.settings.sync === 'manual' && this.armed.has(scope);
@@ -264,7 +265,7 @@ class Sync {
         const reveals = pending.filter(row => row.kind === 'phoneReveal');
         const extra = reveals.length ? serializeHandoff(reveals, Infinity).block.length : 0;
         const handoff = serializeHandoff(pending, current.settings.syncChars + extra);
-        const short = current.settings.lifeSync!==false && ['auto','manual'].includes(current.settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail)) : {block:''};
+        const short = current.settings.lifeSync!==false && ['auto','manual'].includes(current.settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail),current.settings.extraApps?summaryPrefs?.extra:undefined) : {block:''};
         if (!handoff.block && pending.length) this.onError(new Error('最早的待同步事件超过交接预算；请调高设置中的交接字数。'));
         if (!handoff.block && !short.block) return;
         const combined = [original,handoff.block,short.block].filter(Boolean).join('\n\n');
