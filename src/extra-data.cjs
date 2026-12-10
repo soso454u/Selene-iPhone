@@ -1,0 +1,50 @@
+const { digest } = require('./domain.cjs');
+const { storyDate } = require('./countdown.cjs');
+const EXTRA_APPS = Object.freeze(['notes', 'fortune', 'sleep', 'hotsearch', 'radar', 'highlights']);
+const EXTRA_KINDS = ['notes', 'sleep', 'hotsearch', 'radar', 'highlights'];
+const LIMITS = { notes: 40, sleep: 90, hotsearch: 30, radar: 24, highlights: 120 };
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+const safeId = id => typeof id === 'string' && /^[\w:-]{1,120}$/.test(id) && !['__proto__', 'prototype', 'constructor'].includes(id);
+const validAnchor = a => record(a) && Number.isSafeInteger(a.length) && a.length >= 0 && typeof a.key === 'string' && /^(root|[a-z0-9]+:[a-z0-9]+)$/.test(a.key);
+function cleanExtraItem(kind, row) {
+    if (!record(row)) return null;
+    if (kind === 'sleep') return ['morning','night','warning'].includes(row.type) ? { type: row.type, target: text(row.target,40), time: text(row.time,40), note: text(row.note,160), late: row.late === true } : null;
+    if (kind === 'notes') return text(row.text,360) ? { author: text(row.author,40) || '我', text: text(row.text,360), color: ['butter','peach','mint','sky','lavender'].includes(row.color) ? row.color : 'butter', pinned: row.pinned === true } : null;
+    if (kind === 'hotsearch') return text(row.title,80) ? { title: text(row.title,80), badge: ['爆','热','新','沸',''].includes(row.badge) ? row.badge : '热', heat: text(row.heat,24), summary: text(row.summary,320), comments: (Array.isArray(row.comments) ? row.comments : []).slice(0,6).map(c => ({ nickname: text(c?.nickname,32) || '路人', text: text(c?.text,240) })).filter(c => c.text) } : null;
+    if (kind === 'radar') return text(row.name,40) ? { name: text(row.name,40), location: text(row.location,80), status: text(row.status,120), battery: Math.max(0,Math.min(100,Math.round(Number(row.battery) || 0))), updated: text(row.updated,40) } : null;
+    if (kind === 'highlights') return text(row.text,600) ? { sourceId: text(row.sourceId,120), speaker: text(row.speaker,40) || '未知', text: text(row.text,600), kind: ['chat','post','transfer','manual'].includes(row.kind) ? row.kind : 'manual', tag: text(row.tag,24), note: text(row.note,160) } : null;
+    return null;
+}
+function cleanExtra(value) {
+    return Object.fromEntries(EXTRA_KINDS.map(kind => [kind, Object.fromEntries(Object.entries(record(value?.[kind]) ? value[kind] : {}).filter(([id]) => safeId(id)).flatMap(([id,row]) => {
+        if (!record(row) || !validAnchor(row.anchor)) return [];
+        const anchor = { length: row.anchor.length, key: row.anchor.key };
+        if (row.deleted === true) return [[id,{ deleted:true, anchor }]];
+        const item = cleanExtraItem(kind,row);
+        return item ? [[id,{ ...item, anchor, stamp: Number.isSafeInteger(row.stamp) && row.stamp>=0 ? row.stamp : 0, rpTime: text(row.rpTime,80) }]] : [];
+    }))]));
+}
+const extraItems = (value, kind, trail) => Object.entries(cleanExtra(value)[kind] || {}).filter(([,row]) => !row.deleted && trail?.hashes[row.anchor.length] === row.anchor.key).map(([id,row]) => ({id,...row})).sort((a,b) => b.stamp-a.stamp || a.id.localeCompare(b.id));
+const extraVersion = value => digest(JSON.stringify(cleanExtra(value)));
+function saveExtraList(value, kind, items, { trail, anchor, rpTime, now=Date.now() }) {
+    if (!EXTRA_KINDS.includes(kind) || !Array.isArray(items) || items.length>LIMITS[kind]) throw new Error('扩展记录已达上限，请先删除一条记录。');
+    const result = cleanExtra(value), visible = extraItems(result,kind,trail), ids = new Set();
+    for (const row of items) {
+        if (!safeId(row?.id) || ids.has(row.id)) throw new Error('记录编号无效或重复。');
+        const item = cleanExtraItem(kind,row);
+        if (!item) throw new Error('请填写有效内容。');
+        const old = result[kind][row.id];
+        if (old && !visible.some(r => r.id===row.id)) throw new Error('记录已删除或属于其他剧情分支，请重新打开应用。');
+        ids.add(row.id);
+        result[kind][row.id] = { ...item, anchor:old?.anchor || anchor, stamp:old?.stamp ?? now, rpTime:old?.rpTime ?? rpTime };
+    }
+    for (const row of visible) if (!ids.has(row.id)) result[kind][row.id] = {deleted:true,anchor:row.anchor};
+    return result;
+}
+function mergeExtra(local, remote, restore=false) {
+    const a=cleanExtra(local), b=cleanExtra(remote);
+    return Object.fromEntries(EXTRA_KINDS.map(kind => [kind, Object.fromEntries([...new Set([...Object.keys(a[kind]),...Object.keys(b[kind])])].map(id => [id, a[kind][id]?.deleted ? a[kind][id] : b[kind][id]?.deleted ? b[kind][id] : restore ? b[kind][id] || a[kind][id] : a[kind][id] || b[kind][id]]))]));
+}
+const fortuneDate = (rpTime, now=new Date()) => storyDate(rpTime) || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+module.exports={EXTRA_APPS,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate};

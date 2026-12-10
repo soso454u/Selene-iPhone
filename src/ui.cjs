@@ -1,3 +1,5 @@
+const { EXTRA_APPS, extraItems } = require('./extra-data.cjs');
+const { EXTRA_VIEWS, extraAction } = require('./extra-apps.cjs');
 const { postSyncEnabled } = require('./sync.cjs');
 const { characterReferenceRows, IMAGE_PROMPT_FIELDS } = require('./image-service.cjs');
 const { DEFAULT_IMAGE_RULES, IMAGE_RULES_LIMIT, isEnglishPrompt } = require('./image-rules.cjs');
@@ -27,6 +29,12 @@ const { SOCIAL: BATCH_SOCIAL, LABELS: BATCH_LABELS } = require('./batch-phone.cj
 const { newId: batchId } = require('./domain.cjs');
 
 const ICONS = {
+    notes: '<path d="M5 4h14v11l-5 5H5V4Z"/><path d="M14 15v5M8 9h8M8 13h5"/>',
+    fortune: '<path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2Z"/><path d="M12 18v4"/>',
+    sleep: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+    hotsearch: '<path d="M12 3c2 3 5 4.5 5 9a5 5 0 1 1-10 0c0-2.5 1.2-4.6 2.8-6 .2 1.8 1.2 2.7 2.2 2.7-.5-2 0-4.2 0-5.7Z"/>',
+    radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l5-5"/>',
+    highlights: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
     treehole: '<path d="M5 20c2-4 3-7 3-12a4 4 0 0 1 8 0c0 5 1 8 3 12H5Z"/><path d="M12 9c-3-3-5 2 0 5 5-3 3-8 0-5Z"/>',
     'call-incoming': '<path d="M6 3h3l2 5-3 2c1 3 3 5 6 6l2-3 5 2v3c0 2-2 3-4 3C9 20 4 15 3 7c0-2 1-4 3-4Z"/><path d="M20 3l-6 6m0-5v5h5"/>',
     'call-outgoing': '<path d="M6 3h3l2 5-3 2c1 3 3 5 6 6l2-3 5 2v3c0 2-2 3-4 3C9 20 4 15 3 7c0-2 1-4 3-4Z"/><path d="M14 9l6-6m-5 0h5v5"/>',
@@ -110,6 +118,12 @@ const ICONS = {
     palette: '<path d="M12 3a9 9 0 1 0 0 18c2 0 3-1 2-3s0-3 2-3h2c5 0 3-12-6-12Z"/><circle cx="8" cy="8" r="1"/><circle cx="13" cy="6" r="1"/><circle cx="17" cy="9" r="1"/>',
 };
 const APP_ART = {
+    notes: '<path d="M5 4h14v11.5L14.5 20H5V4Z" fill="#fff6c7" stroke="none"/><path d="M14.5 15.5H19L14.5 20v-4.5Z" fill="#e5c558" stroke="none"/><path d="M8 9h8M8 12.8h5.2" stroke="#9c7a1f" stroke-width="1.7"/>',
+    fortune: '<rect x="6" y="3.5" width="12" height="17" rx="3" fill="#fff5eb" stroke="none"/><path d="M12 6.5 13.6 10l3.4 1.5-3.4 1.5L12 16.5 10.4 13 7 11.5 10.4 10Z" fill="#d94b3d" stroke="none"/>',
+    sleep: '<path d="M18.8 14.4A7.3 7.3 0 1 1 9.6 5.2a5.8 5.8 0 0 0 9.2 9.2Z" fill="#ffe58f" stroke="none"/><circle cx="16.8" cy="7.2" r="1.2" fill="#fff" stroke="none"/><circle cx="19.2" cy="10.2" r=".8" fill="#fff" stroke="none"/>',
+    hotsearch: '<path d="M12.2 3.5c2.2 2.8 5 4.4 5 8.8a5.2 5.2 0 1 1-10.4 0c0-2.5 1.3-4.6 3-6 .3 1.7 1.3 2.6 2.3 2.6-.5-2 .1-4.1.1-5.4Z" fill="#fff" stroke="none"/><path d="M12 10.5c1.3 1.3 2.3 2.4 2.3 4a2.3 2.3 0 1 1-4.6 0c0-1.6 1-2.7 2.3-4Z" fill="#ff7a2f" stroke="none"/>',
+    radar: '<circle cx="12" cy="12" r="8.5" fill="#fff" fill-opacity=".22" stroke="#fff" stroke-width="1.4"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M12 12l5.2-5.2" stroke="#fff" stroke-width="1.8"/><circle cx="15.5" cy="8.5" r="1.8" fill="#ffe066" stroke="none"/>',
+    highlights: '<rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="#fff" stroke="none"/><rect x="7.5" y="7" width="9" height="10" rx="1.2" fill="#e88b68" stroke="none"/><circle cx="10.3" cy="10.5" r="1.3" fill="#fff" stroke="none"/><path d="M8.2 15.6 11 12.6l2 2 1.5-1.5 1.5 2.5H8.2Z" fill="#fff" stroke="none"/>',
     music: '<path d="M10 5.5 20 3v12.5c0 2.4-5.5 3.9-5.5 1 0-1.7 2.3-2.6 3.7-2.7V7L12 8.5v10c0 2.4-5.5 3.9-5.5 1 0-1.7 2.3-2.6 3.5-2.7Z" fill="#fff" stroke="none"/>',
     notifications: '<path d="M6.5 10c0-7.8 11-7.8 11 0v4l2 3H4.5l2-3Zm3.2 9h4.6a2.4 2.4 0 0 1-4.6 0" fill="#fff" stroke="none"/>',
     imagegen: '<path d="m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7Z" fill="#6e83d5" stroke="none"/><path d="m12 5 1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8Z" fill="#bea5e5" stroke="none"/><path d="M12 8v8m-4-4h8" stroke="#fff" stroke-width="1.5"/>',
@@ -126,6 +140,12 @@ const APP_ART = {
     forum: '<rect x="3" y="3" width="18" height="16" rx="5" fill="white" stroke="none"/><path d="m7 18-2 4 7-4" fill="white" stroke="none"/><path d="M7 8h10M7 12h7" stroke="#2b76de" stroke-width="1.8"/>',
 };
 const APPS = {
+    notes: ['冰箱贴', 'sunset', '共享备忘录与桌面便利贴'],
+    fortune: ['抽签馆', 'rose', '每日运势、宜忌与开场白'],
+    sleep: ['作息', 'violet', '早安晚安打卡与熬夜警告'],
+    hotsearch: ['热搜', 'sunset', '世界观实时热搜榜与热评'],
+    radar: ['查岗', 'green', '好友此刻定位、状态与电量'],
+    highlights: ['胶卷', 'pearl', '私密高光台词与回忆剪贴簿'],
     treehole: ['树洞日记','violet','私人日记与匿名心情'],
     phoneCalls: ['电话','green','剧情通话与来电记录'],
     wallet: ['钱包', 'green', '剧情红包与转账账单'],
@@ -178,7 +198,8 @@ class Phone {
         this.content = this.el('main', 'content');
         this.home = this.button('', () => this.view === 'characterPhone' && this.characterPhone.app !== 'home' ? this.characterPhone.home() : this.navigate('home'), 'home-indicator', '返回主屏幕');
         this.panel.append(this.statusBar, this.nav, notices, this.content, this.home);
-        this.shadow.append(this.launch, this.panel);
+        this.toastBanner=this.el('div','ios-toast-banner');this.toastBanner.hidden=true;
+        this.shadow.append(this.launch,this.toastBanner,this.panel);
         this.doc.body.append(this.root);
         this.shadow.addEventListener('focusin', event => {
             if (!this.visible || !this.textInput(event.target)) return;
@@ -258,6 +279,7 @@ class Phone {
     }
 
     open() {
+        this.hideIncomingBanner();
         if (this.view === 'settings') { this.settingsSection = ''; this.settingsSearch = ''; this.settingsDirectoryTop = 0; }
         this.visible = true; this.panel.hidden = false; this.launch.hidden = true;
         this.musicIsland.visibility();
@@ -278,6 +300,7 @@ class Phone {
     }
 
     navigate(view, thread = null, notify = true) {
+        if (EXTRA_APPS.includes(view) && !this.settings.extraApps) view='home';
         this.homeEditing = false;
         this.flushAutosaves();
         if (view !== 'music') this.musicApp.setActive(false);
@@ -298,6 +321,7 @@ class Phone {
     }
 
     reset() {
+        this.hideIncomingBanner();
         this.callIsland.cancel();
         this.closeDialog();
         this.characterPhone.reset();
@@ -317,6 +341,41 @@ class Phone {
         if (text && !error) this.noticeTimer = this.host.setTimeout(() => { this.banner.hidden = true; }, 3500);
     }
 
+    hideIncomingBanner() {
+        if(!this.toastBanner)return;
+        this.host.clearTimeout(this.toastTimer);this.host.clearTimeout(this.toastHideTimer);
+        if(this.toastBanner){this.toastBanner.hidden=true;this.toastBanner.classList.remove('show');}
+    }
+
+    showIncomingBanner({ title = '新消息', text = '', view = 'messages', thread = null, avatar = null } = {}) {
+        if (!this.toastBanner) return;
+        this.hideIncomingBanner();
+        this.host.clearTimeout(this.toastTimer);
+        const openTarget = () => {
+            this.toastBanner.hidden = true;
+            this.toastBanner.classList.remove('show');
+            if (!this.visible) this.open();
+            this.navigate(view, thread);
+        };
+        const body = this.button('', openTarget, 'ios-toast-body', '打开新消息');
+        body.append(
+            avatar ? this.avatar(avatar) : this.el('span', 'ios-toast-badge', this.icon('messages')),
+            this.el('span', 'ios-toast-copy',
+                this.el('span', 'ios-toast-head', this.el('strong', '', title), this.el('small', '', '现在')),
+                this.el('p', '', String(text || '').slice(0, 90)))
+        );
+        const closeBtn = this.button('×', event => { event.stopPropagation(); this.toastBanner.hidden = true; this.toastBanner.classList.remove('show'); }, 'ios-toast-close', '关闭通知横幅');
+        this.toastBanner.replaceChildren(body, closeBtn);
+        this.toastBanner.hidden = false;
+        this.toastBanner.classList.remove('show');
+        void this.toastBanner.offsetWidth;
+        this.toastBanner.classList.add('show');
+        this.toastTimer = this.host.setTimeout(() => {
+            this.toastBanner.classList.remove('show');
+            this.toastHideTimer = this.host.setTimeout(() => { if (!this.toastBanner.classList.contains('show')) this.toastBanner.hidden = true; }, 260);
+        }, 6200);
+    }
+
     activity(message, queued = this.queuedRequests || 0) {
         this.queuedRequests = queued;
         const hidden = !message && !queued;
@@ -332,6 +391,8 @@ class Phone {
         this.musicIsland?.setEnabled(settings.musicIsland !== false);
         this.launch.hidden = this.visible || !settings.showLauncher;
         this.launchPosition = settings.launcherPosition ? { ...settings.launcherPosition } : null;
+        if(!settings.notifyBanner)this.hideIncomingBanner();
+        this.panel.dataset.lockWallpaper=String(Boolean(settings.lockWallpaper));
         this.panel.dataset.theme = settings.theme;
         const skin = normalizeSkin(settings.skin);
         if (this.panel.dataset.skin !== skin) {
@@ -365,6 +426,15 @@ class Phone {
             });
             else if (source && !source.startsWith('asset:')) this.wallpaperResolved = source;
         }
+        const lockSource=settings.lockWallpaper || '';
+        if(this.lockWallpaperSourceKey!==lockSource){
+            this.lockWallpaperSourceKey=lockSource;this.lockWallpaperResolved='';
+            if(lockSource && this.resolveWallpaper)this.resolveWallpaper(lockSource).then(image=>{
+                if(!this.root.isConnected || this.lockWallpaperSourceKey!==lockSource)return;
+                this.lockWallpaperResolved=image;this.paintWallpaper();
+            }).catch(error=>this.notice(error.message,true));
+            else if(lockSource&&!lockSource.startsWith('asset:'))this.lockWallpaperResolved=lockSource;
+        }
         this.paintWallpaper();
         this.windowScale = Number(settings.scale) / 100 || 1;
         this.scheduleBound();
@@ -377,6 +447,8 @@ class Phone {
         const shade = Math.min(85, Math.max(0, Number(this.settings.wallpaperShade) || 0)) / 100;
         const css = image ? `linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(image)}),var(--wall)` : 'var(--wall)';
         if (this.panel.style.getPropertyValue('--custom-wall') !== css) this.panel.style.setProperty('--custom-wall', css);
+        const lock=this.lockWallpaperResolved;
+        this.panel.style.setProperty('--lock-wall',lock?`linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(lock)})`:'var(--custom-wall)');
     }
 
     wallpaperStatus(text, error = false) {
@@ -586,6 +658,7 @@ class Phone {
         else if (!state) node = this.el('div', 'empty', '先在酒馆选择角色和聊天。');
         else if (Object.hasOwn(LIFE_VIEWS, this.view)) node = LIFE_VIEWS[this.view](this,state);
         else if (this.view === 'characterPhone') node = this.characterPhone.render(state);
+        else if (EXTRA_VIEWS[this.view] && this.settings.extraApps) node = EXTRA_VIEWS[this.view](this,state);
         else if (this.view === 'messages') node = this.inbox(state);
         else if (this.view === 'chat') node = this.chatView(state);
         else if (this.view === 'contacts') node = this.contacts(state);
@@ -650,7 +723,7 @@ class Phone {
     }
 
     homeSettings(selected = 'messages') {
-        const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), selected);
+        const app = this.select(Object.entries(APPS).filter(([key])=>this.settings.extraApps || !EXTRA_APPS.includes(key)).map(([key, [name]]) => [key, name]), selected);
         const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
         const layoutGroups = () => { const board = homeBoard(this.settings); return [...board.pages, board.dock]; };
         let groups = layoutGroups();
@@ -712,7 +785,7 @@ class Phone {
                 const names = { ...this.settings.homeNames }; delete names[app.value];
                 if (name.value.trim() && name.value.trim() !== APPS[app.value][0]) names[app.value] = name.value.trim();
                 const changed = layout.some((group, index) => group.length !== current[index].length || group.some((key, order) => key !== current[index][order]));
-                const patch = { homeNames: names, homeIconSize: Number(size.value), ...(changed ? boardPatch({ pages: layout.slice(0, -1), dock: layout.at(-1) }, this.settings.homeWidgets) : {}) };
+                const patch = { homeNames: names, homeIconSize: Number(size.value), ...(changed ? boardPatch({ pages: layout.slice(0, -1), dock: layout.at(-1) }, this.settings.homeWidgets, this.settings) : {}) };
                 if (await this.action('settings', patch)) { error.textContent = ''; update(); }
             }, 'primary'),
             this.button('恢复默认名称、排列与大小', async () => {
@@ -736,7 +809,7 @@ class Phone {
         const dateMode = this.select([['story','剧情日期'],['device','设备日期']],widget?.dateMode || 'story');
         const title = this.input('text', widget?.title || '', '标题'); title.maxLength = 40;
         const text = this.el('textarea'); text.value = widget?.text || ''; text.placeholder = '便签内容'; text.maxLength = 500;
-        const app = this.select(Object.entries(APPS).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
+        const app = this.select(Object.entries(APPS).filter(([key])=>this.settings.extraApps || !EXTRA_APPS.includes(key)).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
         const board = homeBoard(this.settings);
         if (this.homeEditing && board.pages.length < MAX_HOME_PAGES && board.pages.at(-1).length) board.pages.push([]);
         const widgetKey = widget ? 'widget:' + widget.id : '';
@@ -785,7 +858,7 @@ class Phone {
             this.small('剧情日期须明确年份、月份、日期；设备模式按本地日历。打开或刷新手机时更新。'));
         targetDate.onchange = dateMode.onchange = update;
         const photoGroup = this.el('div', 'widget-form-group', this.el('label', 'widget-upload', this.icon('photo'), '从相册选择照片', file), url);
-        const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
+        const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).filter(([key])=>this.settings.extraApps || !EXTRA_APPS.includes(key)).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
         title.oninput = text.oninput = update;
         url.oninput = () => { file.value = ''; if (localPreview) this.host.URL.revokeObjectURL(localPreview); localPreview = ''; update(); };
         file.onchange = () => {
@@ -812,7 +885,7 @@ class Phone {
                 if (!nextBoard.pages[value.page]) nextBoard.pages.push([]);
                 if (!widget) nextBoard.pages[value.page].unshift('widget:' + value.id);
                 const arranged = widget && value.page !== currentPage ? moveTile(nextBoard, widgetKey, value.page) : nextBoard;
-                const result = await this.action('settings', boardPatch(arranged || nextBoard, nextWidgets));
+                const result = await this.action('settings', boardPatch(arranged || nextBoard, nextWidgets, this.settings));
                 if (result) this.closeDialog();
             } catch (failure) { error.textContent = failure.message; }
             finally { save.disabled = false; }
@@ -823,7 +896,7 @@ class Phone {
             const anchor = keys?.[keys.indexOf(widgetKey) + offset];
             if (!anchor) return;
             const arranged = moveTile(nextBoard, widgetKey, nextBoard.pages.indexOf(keys), anchor);
-            if (arranged && await this.action('settings', boardPatch(arranged, this.settings.homeWidgets))) this.closeDialog();
+            if (arranged && await this.action('settings', boardPatch(arranged, this.settings.homeWidgets, this.settings))) this.closeDialog();
         };
         this.fullPage(widget ? '编辑小组件' : '添加小组件', this.el('div', 'wechat-page-body widget-editor',
             linked ? this.small('已关联共同清单，标题、日期和完成状态直接跟随约定；可调整位置、尺寸，或移除组件。') : types, preview,
@@ -942,7 +1015,7 @@ class Phone {
                 const moved = moveTile(board, key, target.page, target.key);
                 if (moved) {
                     saving = true;
-                    try { await this.action('homeArrange', boardPatch(moved, this.settings.homeWidgets)); }
+                    try { await this.action('homeArrange', boardPatch(moved, this.settings.homeWidgets, this.settings)); }
                     finally { saving = false; }
                 }
             }
@@ -1050,7 +1123,7 @@ class Phone {
             this.homeSearch = search.value;
             const query = search.value.trim().toLocaleLowerCase();
             pages.hidden = pager.hidden = !!query; results.hidden = !query;
-            const matches = query ? Object.keys(APPS).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
+            const matches = query ? Object.keys(APPS).filter(key=>this.settings.extraApps || !EXTRA_APPS.includes(key)).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
             results.replaceChildren(...matches.map(key => appButton(key))); empty.hidden = !query || !!matches.length;
             if (!query && pages.isConnected) setPage(this.homePage || 0, 'auto');
         };
@@ -1086,7 +1159,18 @@ class Phone {
         const date = device ? now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || 'RP 时间尚未设定';
         const notifications = notificationRows(this.state?.rows || [], this.state?.prefs, PLAYER);
         const rows = notifications.slice(0, 3);
+        const widgets=this.el('div','lock-widgets');
+        if(this.settings.extraApps){
+            const weather=this.state?.weather;
+            if(weather)widgets.append(this.button([weather.location,weather.condition,weather.temp].filter(Boolean).join(' · '),()=>this.navigate('weather'),'lock-weather-pill'));
+            const note=extraItems(this.state?.prefs?.extra,'notes',this.state?.trail).find(n=>n.pinned);
+            if(note)widgets.append(this.button(`${note.author}：${note.text.slice(0,44)}`,()=>this.navigate('notes'),'lock-widget-card'));
+            const countdown=this.settings.homeWidgets.find(w=>w.type==='countdown');
+            if(countdown){const info=wishCountdown(countdown,this.state);widgets.append(this.button(`${info.title} · ${info.main}`,()=>this.navigate('home'),'lock-widget-card'));}
+            widgets.append(this.el('div','lock-quick-row',...['fortune','radar','hotsearch'].map(key=>this.button(APPS[key][0],()=>this.navigate(key),'lock-shortcut-pill'))));
+        }
         return this.el('div', 'lock-screen', this.el('div', 'lock-clock', this.el('p', '', date), this.el('h1', '', time), this.el('small', '', device ? '设备时钟' : '剧情时间')),
+            this.settings.extraApps?widgets:null,
             this.el('div', 'lock-notifications', this.el('div', 'lock-notifications-heading', this.el('h2', '', '通知中心'), this.clearNotificationsButton(notifications)), ...rows.map(row => {
                 const button = this.button('', () => this.navigate(['message', 'call'].includes(row.kind) ? 'chat' : row.thread, ['message', 'call'].includes(row.kind) ? row.thread : null), 'lock-notification');
                 button.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : row.kind === 'call' ? 'phoneCalls' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', row.speaker), this.el('small', '', row.text)));
@@ -2029,6 +2113,12 @@ class Phone {
             }],
             ['share', '转发', () => this.forwardEditor(state, row)],
             ['star', '收藏', () => this.action('remember', { id: row.id, text: row.memory || row.text.slice(0, 300) })],
+            ['highlights','存高光',()=>{
+                const items=extraItems(state.prefs.extra,'highlights',state.trail);
+                if(items.some(item=>item.sourceId===row.id)){this.notice('已在高光胶卷中');return;}
+                const transfer=row.payload?.components?.some(c=>['red','pay'].includes(c.type));
+                extraAction(this,state,'saveHighlights',{items:[{id:this.host.crypto.randomUUID(),sourceId:row.id,speaker:row.speaker,text:row.text,kind:transfer?'transfer':'chat',tag:'心动瞬间'},...items]});
+            },!this.settings.extraApps],
             ['edit', '编辑', () => this.editDialog(row, 'edit'), !editable || !!row.payload?.components?.length],
             ['trash', row.speakerId === PLAYER ? '撤回' : '删除', () => this.dialog('移除这条手机消息？', this.small('只移除未交接的手机消息。'), () => this.action('delete', { id: row.id })), !editable],
             ['quote', '引用', () => { this.quote = row.text; this.render(this.state); }],
@@ -3293,13 +3383,14 @@ class Phone {
                     this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册、生活记录及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
                     this.small('保留其他聊天、API 与密钥、手机预设、外观和角色绑定，以及酒馆正文、世界书和正则。已有正文中的旧手机消息不会重新导入。此操作不可撤销，建议先在“本地账本”导出备份。')),
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
+            this.settingsGroup('扩展应用','冰箱贴、抽签、作息、热搜、查岗和胶卷','add',field('extraApps','启用扩展应用与锁屏快捷组件','checkbox'),this.small('默认关闭；开启后追加桌面入口。关闭后保留记录，不改变已有应用与桌面排列。')),
             this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments',
                 field('skin', '手机主题', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])),
                 field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]),
                 field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
                 scaleControl,
                 subsection('壁纸与应用背景',this.backgroundPages(state),this.small('本地图片上传按用途适量压缩；小图保留原文件，动图保留动画。'),
-                    field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'),
+                    field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'), field('lockWallpaper','锁屏专属壁纸链接（留空跟随桌面）'), field('notifyBanner','收起手机时显示来消息横幅','checkbox'),this.button('预览来消息横幅',()=>this.showIncomingBanner({title:'Selene 小手机',text:'这是一条通知预览',view:'messages'}),'outline'),
                     this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
                     this.button('恢复内置壁纸', () => this.action('settings', { wallpaper: 'dusk', wallpaperImage: '', wallpaperShade: 30 }), 'outline')),
                 subsection('时钟与灵动岛',field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),
@@ -3347,7 +3438,7 @@ class Phone {
             about.append(this.el('span', 'settings-icon', this.icon('user')), this.el('span', 'settings-label', this.el('strong', '', '作者说明'), this.el('small', '', '版本与更新日志')), this.icon('right'));
             const byTitle = title => groups.find(group => group.dataset.title === title);
             const directory = [
-                ['个性化', [byTitle('外观'), homeSettings]],
+                ['个性化', [byTitle('外观'), homeSettings, byTitle('扩展应用')]],
                 ['连接与生成', ['连接与模型','生图设置','各平台 API','各平台提示词','手机专用预设'].map(byTitle)],
                 ['剧情与记忆', ['正文同步','上下文与记忆','酒馆联动'].map(byTitle)],
                 ['数据与分享', ['数据同步','本地账本','角色绑定与分享'].map(byTitle)],
@@ -3445,6 +3536,20 @@ class Phone {
             this.section('归档与错误', this.small('长会话按阈值建立本地阶段摘录；保留原文。模型建议不自动当作事实。'), this.small(state.notice || '暂无操作回执。')));
     }
 
+    batchSelection(fields, onChange, compact = false) {
+        const count=this.el('small','batch-selection-count');
+        const change=value=>{for(const field of fields)field.checked=value;refresh();onChange();};
+        const all=this.button('全选',()=>change(!compact || !fields.every(field=>field.checked)),'link');
+        const clear=compact?null:this.button('清空',()=>change(false),'link');
+        const refresh=()=>{
+            const selected=fields.filter(field=>field.checked).length;
+            count.textContent=`已选 ${selected}/${fields.length}`;
+            if(compact)all.textContent=selected===fields.length?'清空':'全选';
+            else {all.disabled=selected===fields.length;clear.disabled=selected===0;}
+        };
+        refresh();return {node:this.el('div','batch-selection',count,all,clear),refresh};
+    }
+
     batchPhoneEditor(state) {
         if (!state) return;
         const token = batchId();
@@ -3452,16 +3557,25 @@ class Phone {
         const actor = this.select(people.map(p=>[p.id,p.name]),people.find(p=>p.current)?.id||people[0]?.id||'');
         const api = this.select([['','默认小手机连接'],...this.settings.apiProfiles.map(p=>[p.id,p.name])],'');
         const hint = this.el('textarea'); hint.rows=2; hint.maxLength=800; hint.placeholder='本次额外要求（可选）';
-        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='角色可以公开分享的事实（选择动态时填写）';
-        const groups=[['生活',['wishlist','orders']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
-        const checked=new Map(); const groupNodes=groups.map(([title,keys])=>this.el('div','batch-section',this.el('strong','',title),...keys.map(key=>{const field=this.input('checkbox',false);checked.set(key,field);return this.el('label','batch-check',this.el('span','',BATCH_LABELS[key]),field);}))); 
-        const updateFacts=()=>{facts.hidden=!BATCH_SOCIAL.some(k=>checked.get(k)?.checked);};
+        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='本次可使用的剧情事实（动态仅使用可公开内容）';
+        const groups=[...(this.settings.extraApps?[['扩展应用',['notes','hotsearch','radar']]]:[]),['生活',['wishlist','orders']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
+        const checked=new Map(),groupTools=[];
+        const groupNodes=groups.map(([title,keys])=>{
+            const fields=keys.map(key=>{const field=this.input('checkbox',false);checked.set(key,field);return field;});
+            const tools=this.batchSelection(fields,()=>updateFacts(),true);groupTools.push(tools);
+            return this.el('div','batch-section',this.el('div','batch-section-head',this.el('strong','',title),tools.node),...keys.map((key,index)=>this.el('label','batch-check',this.el('span','',BATCH_LABELS[key]),fields[index])));
+        });
+        const selection=this.batchSelection([...checked.values()],()=>updateFacts());
+        const updateFacts=()=>{
+            facts.hidden=![...BATCH_SOCIAL,'notes','hotsearch','radar'].some(k=>checked.get(k)?.checked);
+            selection.refresh();for(const tools of groupTools)tools.refresh();
+        };
         for(const field of checked.values())field.onchange=updateFacts;updateFacts();
         const status=this.el('p','editor-error'); status.setAttribute('role','status');
         const run=this.button('生成更新预览',async()=>{
             const opened=this.pop;const sections=[...checked].filter(([,field])=>field.checked).map(([key])=>key);
             if(!sections.length){status.textContent='至少选择一个栏目。';return;}
-            if(sections.some(k=>BATCH_SOCIAL.includes(k))&&!facts.value.trim()){status.textContent='请先填写角色可以公开分享的事实。';return;}
+            if(sections.some(k=>BATCH_SOCIAL.includes(k)||['notes','hotsearch','radar'].includes(k))&&!facts.value.trim()){status.textContent='请先填写角色可以公开分享的事实。';return;}
             run.disabled=true; cancel.hidden=false; status.textContent='正在生成候选，不保存或注入正文…';
             try {
                 const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
@@ -3472,7 +3586,7 @@ class Phone {
         },'primary');
         const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
         const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
-        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),...groupNodes,facts,advanced,this.small('只生成候选；需要确认后保存。钱包、天气和真实聊天不由 AI 批量编造。'),status,run,cancel));
+        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),selection.node,...groupNodes,facts,advanced,this.small('只生成候选；需要确认后保存。钱包、天气和真实聊天不由 AI 批量编造。'),status,run,cancel));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
     }
 
@@ -3484,8 +3598,10 @@ class Phone {
             finally{submit.disabled=false;}
         },'primary');
         submit.disabled=true;
-        const rows=checks.map(({item,check})=>{check.onchange=()=>{submit.disabled=!checks.some(x=>x.check.checked);};return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
-        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small('只保存勾选的候选。动态仅玩家和指定角色可见，默认不注入正文；私人资料仅属于手机主人。'),...rows,submit));
+        const updateSelection=()=>{submit.disabled=!checks.some(x=>x.check.checked);selection.refresh();};
+        const selection=this.batchSelection(checks.map(x=>x.check),()=>updateSelection());
+        const rows=checks.map(({item,check})=>{check.onchange=updateSelection;return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
+        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small('只保存勾选的候选。动态仅玩家和指定角色可见，默认不注入正文；私人资料仅属于手机主人。'),selection.node,...rows,submit));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
     }
 
@@ -3507,6 +3623,7 @@ class Phone {
     closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }
 
     close() {
+        this.hideIncomingBanner();
         this.callIsland.dispose();
         this.host.clearTimeout(this.keyboardTimer);
         if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);

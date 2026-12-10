@@ -1,6 +1,12 @@
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.42', date: '2026-12-10', changes: [
+        '适配 Extra Apps Pack：新增可选冰箱贴、抽签馆、作息、剧情热搜、查岗与高光胶卷；设置开启后追加桌面入口，保留原有排列与功能。',
+        '冰箱贴、剧情热搜和行程卡片接入原有单次请求预览，核对勾选后保存；其余功能本地运行。扩展记录隔离聊天与剧情分支，支持现有备份同步。',
+        '更新手机支持全部栏目、单个分组和生成候选的一键全选与清空。',
+        '新增锁屏专属壁纸、可选锁屏快捷组件与来消息横幅；默认关闭扩展入口及横幅，不改变原聊天、皮肤、生活应用与通话流程。',
+    ] },
     { version: '0.1.41', date: '2026-12-09', changes: [
         '优化通用底部弹窗、拍摄画面与可选高级字段，减少重复按钮，保留图片生成和发送流程。',
         '新增一键更新手机预览：一次请求选择生活记录、角色私人栏目及普通社交文字候选，支持选择已有 API 方案与本次提示词；勾选确认后保存，默认不注入正文。',

@@ -1,3 +1,4 @@
+const { EXTRA_APPS } = require('./extra-data.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { imageRules: resolveImageRules, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
 const { PHONE_CONTENT_PROTOCOL } = require('./character-phone.cjs');
@@ -23,7 +24,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', skin: 'default', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -42,7 +43,10 @@ function phoneSettings(input) {
     settings.musicIsland = settings.musicIsland !== false;
     settings.rpTimeAuto = settings.rpTimeAuto !== false;
     settings.autoCompressImages = true;
-    const homeApps = new Set(HOME_LAYOUT.flat());
+    settings.extraApps = settings.extraApps === true;
+    settings.notifyBanner = settings.notifyBanner === true;
+    settings.lockWallpaper = wallpaperImage(settings.lockWallpaper);
+    const homeApps = new Set([...HOME_LAYOUT.flat(), ...EXTRA_APPS]);
     settings.homeIcons = Object.fromEntries(Object.entries(settings.homeIcons || {}).filter(([key, value]) => homeApps.has(key) && stickerSource(value)));
     settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
     settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
@@ -53,9 +57,11 @@ function phoneSettings(input) {
         return source.filter(key => { if (!homeApps.has(key) || placed.has(key)) return false; placed.add(key); return true; });
     });
     const overflow = settings.homeLayout[2].splice(4);
-    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !LIFE_APPS.includes(key)));
+    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !LIFE_APPS.includes(key) && !EXTRA_APPS.includes(key)));
     // New life apps join page two; existing placements and Dock stay intact.
     settings.homeLayout[1].push(...LIFE_APPS.filter(key => !placed.has(key)));
+    const missingExtra = EXTRA_APPS.filter(key => !placed.has(key));
+    if (settings.extraApps && missingExtra.length) settings.homeLayout.push(missingExtra);
     const widgetIds = new Set();
     settings.homeWidgets = (Array.isArray(settings.homeWidgets) ? settings.homeWidgets : []).filter(item => {
         if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut', 'countdown'].includes(item.type)) return false;

@@ -1,3 +1,4 @@
+const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
 const { uploadImage, uploadSummary } = require('./image-upload.cjs');
 const { RequestQueue } = require('./request-queue.cjs');
@@ -312,7 +313,7 @@ function mountPhone(frame, host, context, getContext) {
         const accept = row => (row.thread !== 'treehole' || phone.view==='treehole') && active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && !session.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
         const lifePage = LIFE_APPS.includes(tab);
-        const limit = tab === 'album' ? 180 : tab === 'chat' ? 35 : PLATFORMS[tab] ? 80 : 80;
+        const limit = ['sleep','highlights'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : PLATFORMS[tab] ? 80 : 80;
         const previous = older && current?.scope === scope && current?.trail.tail === trail.tail && current?.view === tab ? current : null;
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
@@ -332,8 +333,8 @@ function mountPhone(frame, host, context, getContext) {
         }):Promise.resolve(null);
         const callsQuery = tab === 'phoneCalls' ? eventIndex.load(scope).then(index=>index.callRows(accept).slice(0,80)) : Promise.resolve(null);
         const [page, overview, pending, characterRecords, wallet, calls, treeRows] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery, walletQuery, callsQuery, treeQuery]);
-        const life = lifePage || tab === 'home' ? cleanLife(session.prefs.life) : null;
-        const weather = ['home','weather'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
+        const life = lifePage || ['home','lock'].includes(tab) ? cleanLife(session.prefs.life) : null;
+        const weather = ['home','weather','lock'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
         let resourceTarget; let resourceError;
         if (tab === 'settings') { try { resources.context = session.context; resourceTarget = await resources.inspect(); } catch (error) { resourceError = error.message; } }
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -545,6 +546,7 @@ function mountPhone(frame, host, context, getContext) {
                 try { await checkpoint(ledger, session, thread.id, row => accepts(session, row)); }
                 catch { setNotice('回复已保存，本地阶段整理未完成。', true); return; }
             }
+            if(mode!=='post'&&!phone.visible&&settings.notifyBanner&&session.valid()&&outputs[0]?.text)phone.showIncomingBanner({title:actor.name,text:outputs[0].text,view:'chat',thread:thread.id,avatar:actor});
             setNotice(mode === 'post' ? `已发布 ${outputs.length} 条动态${outputs.length < count ? '，其余未生成可发布内容' : ''}` : '手机回复已保存');
         } finally {
             if (generation === job) generation = null;
@@ -816,6 +818,8 @@ function mountPhone(frame, host, context, getContext) {
             if(generation||transport.job||images.job||cloud.applying)throw new Error('请先等待或取消当前请求。');
             batchPreview=null;
             const plan=batchPlan(data,session.people.filter(p=>!contactDeleted(p,session.prefs)));
+            if(plan.extra.length&&!settings.extraApps)throw new Error('请先开启扩展应用。');
+            if(plan.extra.length&&!plan.publicFacts)throw new Error('请填写本次生成可用的剧情事实。');
             if(plan.social.length&&!plan.publicFacts)throw new Error('请填写允许公开的事实。');
             const profile=plan.profile&&session.settings.apiProfiles.find(p=>p.id===plan.profile);
             if(plan.profile&&!profile)throw new Error('选择的 API 方案已不存在。');
@@ -836,7 +840,7 @@ function mountPhone(frame, host, context, getContext) {
                 const latest=cleanLife((await ledger.readMeta(`${scope}:prefs`))?.life);
                 if(!valid()||eventRevision!==await ledger.eventRevision(scope)||!valid())throw new Error('记录已变化，请重新生成候选。');
                 const fresh=items.filter(i=>!i.life||!knownSuggestion(latest,i.life));
-                batchPreview={id:newId(),scope,tail:trail.tail,token:data.token,parser,revision,eventRevision,plan,items:fresh};
+                batchPreview={id:newId(),scope,tail:trail.tail,token:data.token,parser,revision,eventRevision,plan,items:fresh,extraVersion:extraVersion(session.prefs.extra)};
                 return {id:batchPreview.id,items:fresh.map(({id,section,title,description})=>({id,section,title,description}))};
             }finally{if(generation===job)generation=null;running='';if(!disposed)phone.activity('');}
         }
@@ -869,11 +873,20 @@ function mountPhone(frame, host, context, getContext) {
             if(!valid())throw new Error('候选已失效。');
             const life=selected.filter(i=>i.life).map(i=>i.life);let imported;
             await ledger.writePhoneBatch(scope,records,preview.eventRevision,valid,prefs=>{
-                if(!life.length)return undefined;
-                imported=importLifeSuggestions(prefs?.life,life,{trail,stamp,rpTime:session.rpTime});
-                return imported.added?{...prefs,life:imported.life}:undefined;
+                const additions=selected.filter(i=>i.extra);let extra=prefs?.extra;
+                if(additions.length){
+                    if(!settings.extraApps||extraVersion(extra)!==preview.extraVersion)throw new Error('扩展记录已变化，请重新生成预览。');
+                    for(const kind of preview.plan.extra){
+                        const added=additions.filter(i=>i.section===kind).map(i=>({id:'batch:'+digest(JSON.stringify([scope,trail.tail,i.id])),...i.extra}));
+                        if(!added.length)continue;
+                        const old=extraItems(extra,kind,trail),ids=new Set(old.map(i=>i.id));
+                        extra=saveExtraList(extra,kind,[...added.filter(i=>!ids.has(i.id)),...old],{trail,anchor:before(trail),rpTime:session.rpTime,now:stamp});
+                    }
+                }
+                if(life.length)imported=importLifeSuggestions(prefs?.life,life,{trail,stamp,rpTime:session.rpTime});
+                return additions.length||imported?.added?{...prefs,...(imported?.added?{life:imported.life}:{}),...(additions.length?{extra}:{})}:undefined;
             });
-            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)} 组更新，默认不注入正文。`);return refresh();
+            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)+selected.filter(i=>i.extra).length} 组更新，默认不注入正文。`);return refresh();
         }
         if (name === 'lifeSuggest') {
             if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新提取。');
@@ -976,6 +989,31 @@ function mountPhone(frame, host, context, getContext) {
             await insert(session,[{kind:'call',speakerId:data.direction==='incoming'?peer.id:PLAYER,participants:[PLAYER,peer.id],audience:[PLAYER,peer.id],text,payload:{...(data.status==='已接听'&&summary?{caption:summary}:{}),components:[{type:'call',text:'',fields:{state:data.status,type:data.direction,...(data.status==='已接听'&&sec?{sec:String(sec)}:{})}}]}}]);
             setNotice('已记录剧情通话；按现有消息同步规则交接。');
             return refresh();
+        }
+        if (['extraSave','pinNoteWidget','sendFortune'].includes(name)) {
+            if(!settings.extraApps || data.scope!==scope || data.tail!==trail.tail || cloud.applying || !session.valid()) throw new Error('聊天或扩展设置已变化，请重新打开应用。');
+            if(name==='pinNoteWidget') {
+                const notes=extraItems((await ledger.readMeta(`${scope}:prefs`))?.extra,'notes',trail);
+                const note=notes.find(row=>row.id===data.note?.id);
+                if(!session.valid() || !note)throw new Error('便利贴已变化，请重新打开。');
+                const widgets=settings.homeWidgets.filter(w=>w.id!=='fridge-note');
+                if(widgets.length>=8)throw new Error('已有 8 个桌面组件，请先移除一个；原组件未改动。');
+                return saveSettings({homeWidgets:[...widgets,{id:'fridge-note',type:'note',title:'冰箱贴 · '+note.author,text:note.text,app:'notes',size:'wide',page:0}]},'冰箱贴已固定；原有组件已保留。');
+            }
+            if(name==='sendFortune') {
+                const actor=session.people.find(p=>p.id===data.actorId&&p.id!==PLAYER&&!contactDeleted(p,session.prefs));
+                const text=clip(data.text,1200);
+                if(!actor||!text)throw new Error('请选择有效联系人。');
+                const thread=threadKey([PLAYER,actor.id]);
+                await insert(session,[{kind:'message',speakerId:PLAYER,participants:[PLAYER,actor.id],audience:[PLAYER,actor.id],thread,text}]);
+                if(session.valid())phone.navigate('chat',thread,false);
+                return refresh();
+            }
+            await ledger.updateMeta(`${scope}:prefs`,prefs=>{
+                if(!session.valid()||cloud.applying||extraVersion(prefs?.extra)!==data.version)throw new Error('记录已变化，请重新打开应用后保存。');
+                return {...prefs,extra:saveExtraList(prefs?.extra,data.kind,data.items,{trail,anchor:before(trail),rpTime:session.rpTime})};
+            });
+            queueCloud(session);return refresh();
         }
         if (name === 'lifeSave') {
             if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新打开生活应用。');

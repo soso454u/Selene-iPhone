@@ -18,10 +18,10 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 
 <!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.41/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.42/dist/index.js';
 ```
 
-当前版本：**v0.1.41**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.42**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
 <!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
@@ -67,3 +67,11 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.41/dist/index.
 更多用法见手机内「设置 → 作者说明」。[历史长版 README](https://github.com/soso454u/Selene-iPhone/blob/cb687fe8ee90f7226ad60975ef5a2d2e92503b84/README.md)
 
 作者：Selene海莉 · Discord @beauty_co
+
+## Extra Apps Pack
+
+在「设置 → 扩展应用」开启冰箱贴、抽签馆、作息、剧情热搜、查岗和高光胶卷，桌面追加入口并保留原有排列。关闭后保留扩展记录。聊天长按菜单可「存高光」，冰箱贴可固定到桌面；已有组件不会被挤掉。
+
+冰箱贴、热搜和行程卡片已接入原有「一键更新手机」：填写可用剧情事实，一次请求生成候选，勾选确认后保存。栏目、单个分组和候选均支持一键全选 / 清空。热搜、位置和电量都是剧情模拟信息；原有生活应用、皮肤、通话和角色私人栏目继续沿用现有实现。
+
+「设置 → 外观 → 壁纸与应用背景」可设置锁屏壁纸及通知横幅；横幅默认关闭。扩展数据随当前聊天备份同步，不会自动注入正文。
