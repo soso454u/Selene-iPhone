@@ -39,7 +39,7 @@ window.SillyTavern = { getContext: () => context };
 const NativeFunction = window.Function;
 window.Function = function(...args) {
     if (args[0] === 'url' && args[1] === 'return import(url);') return async url => {
-        if (url.endsWith('/scripts/slash-commands/SlashCommandParser.js')) return { SlashCommandParser: { commands: { sd: { namedArgumentList: [{ name: 'quiet' }], callback: async (args, prompt) => {
+        if (url.endsWith('/scripts/slash-commands/SlashCommandParser.js')) return { SlashCommandParser: { commands: { sd: { namedArgumentList: ['quiet','extend','width','height','steps','cfg','sampler','model'].map(name=>({name})), callback: async (args, prompt) => {
             const call = fixture.slashRequests.push({ args, prompt });
             if (fixture.imageDelay) await new Promise(resolve => setTimeout(resolve, fixture.imageDelay));
             if (call === fixture.imageFailAt) throw new Error('模拟生图失败');
@@ -76,7 +76,8 @@ window.fetch = async (url, options) => {
     const commentsOnly = body.messages?.some(message => message.content.includes('仅为指定原帖生成'));
     const characterPhone = body.messages?.some(message => message.content.includes('本轮只准备指定角色手机里的私人生活记录'));
     const lifeExtract = body.messages?.some(message => message.content.includes('你只负责从给出的剧情正文摘录中提取'));
-    const content = lifeExtract ? fixture.lifeResponse || { items: [] } : characterPhone ? { messages: [{ peer: '宋悦', messages: [{ from: 'owner', text: '下班顺路带一份点心。', time: '19:40' }, { from: 'peer', text: '好，那我等你。', time: '19:41' }] }], notes: [{ title: '周末待办', content: '给朋友带一份点心。' }], history: [{ title: '附近的点心店', site: '地图', summary: '查看营业时间。' }], cart: [{ name: '礼物包装', price: '¥29', quantity: 1, reason: '浅蓝色，小号。' }] } : commentsOnly ? { comments: comments(15) } : batch ? { posts: Array.from({ length: Number(count) }, (_, i) => ({ text: `今天的小记录 ${i + 1}`, payload: { title: `日常 ${i + 1}`, postedAt: fixture.postDates[i] || '今天', media: [{ type: 's-image', text: `街角的一束花 ${i + 1}` }], comments: comments(Math.ceil(15 / Number(count))) } })) } : social ? { messages: ['今天的小记录'], payload: { title: '单条笔记', postedAt: fixture.postDates[0], media: [{ type: 's-image', text: '街角的花' }], comments: comments(15) } } : { messages: ['晚点见。', '我带了蛋糕。'], memory: '' };
+    const imageDraft=body.messages?.some(message=>message.content.includes('只为用户准备一张图片的文字草稿'));
+    const content = imageDraft ? {description:'窗边一盆花',prompt:'flowers near a window, daylight'} : lifeExtract ? fixture.lifeResponse || { items: [] } : characterPhone ? { messages: [{ peer: '宋悦', messages: [{ from: 'owner', text: '下班顺路带一份点心。', time: '19:40' }, { from: 'peer', text: '好，那我等你。', time: '19:41' }] }], notes: [{ title: '周末待办', content: '给朋友带一份点心。' }], history: [{ title: '附近的点心店', site: '地图', summary: '查看营业时间。' }], cart: [{ name: '礼物包装', price: '¥29', quantity: 1, reason: '浅蓝色，小号。' }] } : commentsOnly ? { comments: comments(15) } : batch ? { posts: Array.from({ length: Number(count) }, (_, i) => ({ text: `今天的小记录 ${i + 1}`, payload: { title: `日常 ${i + 1}`, postedAt: fixture.postDates[i] || '今天', media: [{ type: 's-image', text: `街角的一束花 ${i + 1}` }], comments: comments(Math.ceil(15 / Number(count))) } })) } : social ? { messages: ['今天的小记录'], payload: { title: '单条笔记', postedAt: fixture.postDates[0], media: [{ type: 's-image', text: '街角的花' }], comments: comments(15) } } : { messages: ['晚点见。', '我带了蛋糕。'], memory: '' };
     return Response.json(path.endsWith('/status') ? { data: [{ id: 'fixture' }] } : { choices: [{ message: { content: JSON.stringify(content) } }] });
 };
 

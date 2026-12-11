@@ -32,7 +32,7 @@ test('multi-category preset contributes only matching picture sections while sav
  assert.equal(scenePreset('user custom style',{singleFrame:true}),'user custom style');
  assert.match(scenePreset(preset,{singleFrame:true,prompt:'a screenshot of a chat'}),/authentic chat screen/);
 });
-test('link and JSON requests keep frame exclusions exclusively in negative fields without extra text calls',async()=>{
+test('link and JSON requests preserve user negatives separately without hidden prompt additions',async()=>{
  for(const format of ['link','json']){
   const values=new Map(),requests=[];
   const ledger={readMeta:async key=>values.get(key),saveMeta:async(key,value)=>values.set(key,value)};
@@ -43,7 +43,7 @@ test('link and JSON requests keep frame exclusions exclusively in negative field
   const positive=format==='link'?request.url.searchParams.get('tag'):request.body.prompt;
   const negative=format==='link'?request.url.searchParams.get('negative'):request.body.negative_prompt;
   assert.doesNotMatch(positive,/collage|contact sheet|split screen|multi-panel|food|chat screen/i);
-  assert.match(negative,/blur/);assert.match(negative,/collage/);
+  assert.equal(negative,'blur');
   assert.equal(result.requestPrompt,positive);assert.equal(result.requestNegative,negative);
   assert.equal((await service.publicConfig()).extraPrompt,preset);
  }
@@ -61,4 +61,49 @@ test('batch diary keeps role identity, selected privacy modes and existing entri
  assert.throws(()=>parseBatch(JSON.stringify({diary:{...input.diary,actorId:PLAYER}}),plan,[],people,['玩家']));
  const privateOnly=batchPlan({actor:'a',sections:['diary:private']},people);
  assert.throws(()=>parseBatch(JSON.stringify(input),privateOnly,[],people,['玩家']));
+});
+test('NAI count tags and named-only subjects preserve base style; scenery keeps generic style without anatomy',()=>{
+ const {sceneHasPerson,pictureCharacters}=require('../src/image-prompt.cjs');
+ for(const prompt of ['1girl','1boy','2girls','couple','solo','lying on yoga mat, black sports bra, flushed face']){
+  assert(sceneHasPerson({prompt}));const text=scenePreset(preset,{singleFrame:true,prompt});assert.match(text,/2.5D anime/);assert.doesNotMatch(text,/photorealistic objects/);
+ }
+ const landscape=scenePreset(preset,{singleFrame:true,prompt:'forest landscape, no people'});assert.match(landscape,/2.5D anime/);assert.doesNotMatch(landscape,/perfect face|abdominal/);
+ assert.deepEqual(pictureCharacters({prompt:'Anna'},[{name:'Ann'},{name:'Anna'}],'Ann'),['Anna']);
+});
+test('default prompt plan is optional and native parameters pass as per-call overrides',async()=>{
+ const values=new Map(),calls=[];const ledger={readMeta:async k=>values.get(k),saveMeta:async(k,v)=>values.set(k,v)};
+ const service=new ImageService({setTimeout,clearTimeout},ledger,'native',()=>({}),async()=>({SlashCommandParser:{commands:{sd:{namedArgumentList:['quiet','extend','width','height','steps','cfg','sampler','model'].map(name=>({name})),callback:async(args,prompt)=>{calls.push({args,prompt});return '/image.png';}}}}}));
+ assert.equal((await service.publicConfig()).extraPrompt,'');
+ await service.applyPromptPreset('builtin:default');assert.match((await service.publicConfig()).extraPrompt,/masterpiece/);
+ await service.save({niniSize:'1216x832',niniSteps:'32',niniScale:'6',niniSampler:'custom_sampler',model:'chosen-model'});
+ await service.generate({singleFrame:true,prompt:'1girl, standing',description:'人物站立'});
+ assert.equal(calls[0].args.width,'1216');assert.equal(calls[0].args.height,'832');assert.equal(calls[0].args.cfg,'6');assert.equal(calls[0].args.model,'chosen-model');
+ assert.doesNotMatch(calls[0].prompt,/Character appearance references:|Keep each named appearance/);
+ await service.applyPromptPreset('builtin:none');assert.equal((await service.publicConfig()).extraPrompt,'');
+});
+test('OpenAI proxy does not receive tag-engine frame negatives, and proxy character and seeds remain paired',async()=>{
+ const values=new Map(),calls=[];const ledger={readMeta:async k=>values.get(k),saveMeta:async(k,v)=>values.set(k,v)};
+ const service=new ImageService({setTimeout,clearTimeout,fetch:async(url,options)=>{calls.push(JSON.parse(options.body));return new Response(new Blob(['image'],{type:'image/png'}));}},ledger,'proxy');
+ await service.save({mode:'proxy',provider:'openai',endpoint:'https://proxy.test',negativePrompt:'blur'});
+ await service.generate({singleFrame:true,prompt:'1girl, selfie',characters:['Alice']});
+ assert.equal(calls[0].negativePrompt,'blur');assert.equal(calls[0].character,'Alice');assert.equal(calls[0].seed,calls[0].niniSeed);
+});
+test('NiniJoker OpenAI transport with NAI model uses documented independent negatives and native parameters',async()=>{
+ const values=new Map(),calls=[];const ledger={readMeta:async k=>values.get(k),saveMeta:async(k,v)=>values.set(k,v)};
+ const service=new ImageService({setTimeout,clearTimeout,fetch:async(url,options)=>{calls.push({url:String(url),body:JSON.parse(options.body)});return new Response(new Blob(['image'],{type:'image/png'}));}},ledger,'nini');
+ const artist='1.15::semi-realism, painterly, visible brushstrokes::';
+ const negative='1.3::split screen, collage, multiple views::, bad hands';
+ await service.save({mode:'direct',endpoint:'https://v2.ninijoker-api.com/',format:'openai',model:'nai-diffusion-4-5-full',extraPrompt:artist,negativePrompt:negative,niniSize:'832x1216',niniSteps:'28',niniScale:'5',niniSampler:'k_euler_ancestral'});
+ const scene='1girl, grey suit, mirror selfie';
+ const result=await service.generate({singleFrame:true,prompt:scene});
+ assert.equal(calls.length,1);const body=calls[0].body;
+ assert.equal(calls[0].url,'https://v2.ninijoker-api.com/v1/images/generations');
+ assert.equal(body.prompt,`${scene}, ${artist}`);assert.equal(body.negative_prompt,negative);
+ assert.equal(body.size,'832x1216');assert.equal(body.steps,28);assert.equal(body.scale,5);assert.equal(body.sampler,'k_euler_ancestral');assert.equal(body.n,1);assert.equal(body.quality,undefined);
+ assert.equal(result.requestPrompt,body.prompt);assert.equal(result.requestNegative,negative);
+ const {imageAdapter}=require('../src/image-adapter.cjs');
+ assert.equal(imageAdapter({format:'openai',model:'flux.1-dev'}).tags,false);
+ assert.equal(imageAdapter({format:'openai',model:'gpt-image-1'}).tags,false);
+ assert.equal(imageAdapter({format:'json',model:'SDXL'}).tags,true);
+ assert.equal(imageAdapter({format:'openai',model:'custom',promptSystem:'tags',openaiNegative:'negative_prompt'}).negative,'separate');
 });

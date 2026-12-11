@@ -2431,3 +2431,13 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .phone:has(>.dialog:is(.note-detail-dialog,.social-detail-dialog):not(.douyin-comments-dialog)[open]) > :is(.status,.home-indicator) { background:var(--card); color:var(--ink); }
 .phone:has(>.wechat-full-dialog[open]) > :is(.status,.home-indicator) { background:var(--paper); color:var(--ink); }
 .album-scroll { margin:0 -14px; padding:10px 14px 14px; overflow-x:hidden; }
+.image-editor { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.image-editor .field { display:flex; flex-direction:column; gap:6px; }
+.image-editor > textarea { width:100%; min-height:110px; resize:vertical; }
+.image-editor .image-prompt-fields { border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+.image-editor .image-prompt-fields textarea { width:100%; resize:vertical; }
+.image-studio > .image-editor { padding:14px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+.studio-recent-head { display:flex; align-items:center; justify-content:space-between; }
+.studio-recent { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.studio-recent .album-tile { aspect-ratio:1; overflow:hidden; border-radius:10px; }
+.studio-recent img { width:100%; height:100%; object-fit:cover; }

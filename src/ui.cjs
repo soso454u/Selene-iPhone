@@ -1,3 +1,4 @@
+const { imageAdapter } = require('./image-adapter.cjs');
 const { LAUNCHER_ART } = require('./launcher-icons.cjs');
 const { EXTRA_APPS, extraItems } = require('./extra-data.cjs');
 const { EXTRA_VIEWS, extraAction } = require('./extra-apps.cjs');
@@ -327,6 +328,7 @@ class Phone {
         this.callIsland.cancel();
         this.closeDialog();
         this.characterPhone.reset();
+        this.studioDraft=null;this.imageSettingsBack=null;
         this.state = null; this.thread = null; this.draft = ''; this.quote = ''; this.search = ''; this.view = 'home'; this.actors.clear(); this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
         this.expandedVoices.clear();
         this.newVoices.clear(); this.voiceSeenThrough = 0;
@@ -2044,7 +2046,7 @@ class Phone {
                     if (!text.value.trim() && !prompt.value.trim()) { error.textContent = '请先填写画面说明，或让 AI 生成文字草稿。'; return; }
                     busy(true);
                     try {
-                        const result = await this.action('generateAttachmentImage', { description: text.value, prompt: prompt.value });
+                        const result = await this.action('generateAttachmentImage', { description: text.value, prompt: prompt.value,actor:this.actors.get(this.thread)||this.state?.thread?.members?.find(id=>id!==PLAYER) });
                         if (result && node.isConnected) { choose(result); error.textContent = ''; }
                     } finally { busy(false); }
                 }, 'outline');
@@ -3027,22 +3029,27 @@ class Phone {
     }
 
     imageView(state) {
-        return this.el('div', 'screen image-studio', this.heading('画面工坊', 'IMAGE STUDIO', this.iconButton('settings', '生图设置', () => this.imageSettingsPanel())),
-            this.el('section','studio-intro',this.el('div','image-studio-art',this.icon('imagegen')),this.el('h2','','把画面描述变成图片'),this.el('p','','选择画面与风格，生成后保存至相册。'),this.button('开始生图',()=>this.imageEditor({}),'primary')),this.button('打开相册',()=>this.navigate('album'),'outline'),
-            this.small('任务进行中可继续提交请求，按顺序执行。'));
+        const recent=(state.albumRows||[]).filter(photo=>photo.generated).slice(0,6);
+        const mode=state.imageConfig?.mode||'tavern';
+        return this.el('div','screen image-studio',this.heading('画面工坊','IMAGE STUDIO',this.iconButton('settings','生图设置',()=>this.imageSettingsPanel())),
+            this.small(`连接：${({tavern:'跟随酒馆',direct:'独立直连',proxy:'自定义代理'})[mode]} · 模型：${state.imageConfig?.model||'未指定模型'}`),
+            this.imageEditor({},true),
+            this.el('div','studio-recent-head',this.el('strong','','最近生成'),this.button('全部相册',()=>this.navigate('album'),'link')),
+            recent.length?this.el('div','studio-recent',...recent.map(photo=>(()=>{const button=this.bindPhotoGesture(this.button('',()=>{},'album-tile','查看最近生成图片'),photo);const image=this.el('img');image.src=photo.url;image.alt=photo.description||'最近生成图片';image.loading='lazy';button.append(image);return button;})())):this.small('生成后的图片会保留在这里。'));
     }
 
-    imageEditor(photo = {}) {
+    imageEditor(photo = {},inline=false) {
+        if(inline&&this.studioDraft?.scope===this.state?.scope)photo=this.studioDraft.photo;
         this.ensurePhotoPost(photo);
         const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
-        if (cached?.prompt && cached.description === photo.description) photo = { ...photo, prompt: cached.prompt };
+        if (!photo.editorDraft&&cached?.prompt && cached.description === photo.description) photo = { ...photo, prompt: cached.prompt };
         const state = this.state;
         const taskId = `manual-image:${Date.now()}:${Math.random().toString(36).slice(2)}`;
         const owner = this.select(state.people.map(person => [person.id, person.id === PLAYER ? '我' : person.name]), photo.ownerId || PLAYER); owner.setAttribute('aria-label', '图片人物');
-        const count = this.select([['1', '1 张'], ['2', '2 张'], ['3', '3 张'], ['4', '4 张']], '1'); count.setAttribute('aria-label', '生图数量');
+        const count = this.select([['1', '1 张'], ['2', '2 张'], ['3', '3 张'], ['4', '4 张']], String(photo.count||1)); count.setAttribute('aria-label', '生图数量');
         const description = this.el('textarea'); description.rows = 4; description.maxLength = 2000; description.value = photo.description || ''; description.placeholder = '描述画面、人物、服装、场景和光线'; description.setAttribute('aria-label', '生图画面描述');
         const english = this.el('textarea'); english.rows = 4; english.maxLength = 6000; english.value = photo.prompt || ''; english.placeholder = 'English prompt, single standalone image…'; english.setAttribute('aria-label', '英文生图提示词');
-        const reference = this.el('textarea'); reference.rows = 4; reference.maxLength = 4000; reference.placeholder = '人物外观参考（可选）';
+        const reference = this.el('textarea'); reference.rows = 4; reference.maxLength = 4000; reference.value=photo.characterProfile||''; reference.placeholder = '人物外观参考（可选）';
         const error = this.el('p', 'editor-error');
         let layer;
         const stored=(state.albumRows||[]).find(row=>row.id===photo.id)||(state.albumRows||[]).find(row=>photo.sourceId&&row.sourceId===photo.sourceId&&row.index===(photo.index||0)&&row.generated)||(photo.generated&&photo.id?photo:null);
@@ -3051,16 +3058,20 @@ class Phone {
                 const button = event.currentTarget; const title = button.textContent;
                 button.disabled = true; button.textContent = '正在重新生成提示词…';
                 try {
-                    const result = await this.action('draftImagePrompt', { ...photo, description: description.value, prompt: english.value, characterProfile: reference.value });
-                    if (result && button.isConnected) { description.value = result.description; english.value = result.prompt; }
+                    const result = await this.action('draftImagePrompt', { ...photo,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
+                    if (result && this.state?.scope===state.scope) {
+                        if(inline){this.studioDraft={scope:state.scope,photo:{...captureDraft(),...result,englishOpen:true}};if(this.view==='imagegen'&&!this.pop)this.render(this.state);}
+                        else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();}
+                    }
                 } finally { button.disabled = false; button.textContent = title; }
             }, 'outline'), this.el('details','image-prompt-fields',this.el('summary','','人物外观参考 · 可选'),reference), this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
             this.el('label', 'field', '生成数量', count),
-            this.small(`连接：${({ tavern: '跟随酒馆', direct: '独立直连', proxy: '自定义代理' })[state.imageConfig?.mode || 'tavern']} · 模型：${state.imageConfig?.mode === 'tavern' ? '沿用酒馆设置' : state.imageConfig?.model || '未设置'}`),
+            this.small(`连接：${({ tavern: '跟随酒馆', direct: '独立直连', proxy: '自定义代理' })[state.imageConfig?.mode || 'tavern']} · 模型：${state.imageConfig?.model || '未指定模型'}`),
             this.small(`多张图片逐张请求；中途取消或失败会停止。${photo.sourceId ? '已完成图片保留为当前配图，可另存相册。' : '已完成图片保留在相册。'}`), error,
             this.button(photo.sourceId || photo.url ? '重新生成' : '生成图片', () => {
                 if (!description.value.trim() && !english.value.trim()) { error.textContent = '请填写生图提示词或画面描述'; return; }
-                if (layer) layer.remove(); else this.closeDialog();
+                captureDraft();
+                if (layer) layer.remove(); else if(!inline)this.closeDialog();
                 this.action('generateImage', { ...photo, inAlbum: !photo.sourceId, taskId, count: Number(count.value), keepNote: !!layer, description: description.value, prompt: english.value, characterProfile: reference.value, ownerId: owner.value });
             }, 'primary'), photo.url ? this.button('保存当前图片到相册', () => this.action('savePhoto', photo), 'outline') : null,
             stored ? this.button('删除当前生成图',async()=>{
@@ -3071,7 +3082,23 @@ class Phone {
                     else if(post&&this.pop?.querySelector('.social-detail'))this.socialDetail(this.state,post);
                 }
             },'outline danger') : null,
-            this.button('生图设置', () => this.imageSettingsPanel(), 'link'));
+            this.button('生图设置', () => {
+                const draft=captureDraft();const scope=state.scope;
+                this.imageSettingsPanel(false,()=>{
+                    if(this.state?.scope!==scope)return;
+                    if(inline){this.render(this.state);return;}
+                    const post=this.state.rows?.find(row=>row.id===photo.sourceId);
+                    if(post&&post.thread==='redbook')this.noteDetail(this.state,post);
+                    else if(post&&PLATFORMS[post.thread])this.socialDetail(this.state,post);
+                    this.imageEditor(draft);
+                });
+            }, 'link'));
+        const captureDraft=()=>{
+            const draft={...photo,editorDraft:true,ownerId:owner.value,count:Number(count.value),description:description.value,prompt:english.value,characterProfile:reference.value,englishOpen:english.closest('details')?.open};
+            if(inline)this.studioDraft={scope:state.scope,photo:draft};return draft;
+        };
+        if(photo.englishOpen)english.closest('details').open=true;
+        if(inline){body.addEventListener('input',captureDraft);body.addEventListener('change',captureDraft);return body;}
         if (this.pop?.querySelector('.note-detail, .social-detail')) layer = this.noteSheet('图片与生图', body);
         else this.dialog(photo.sourceId || photo.url ? '重新生成图片' : '生成图片', body);
     }
@@ -3105,7 +3132,7 @@ class Phone {
             select.value = config.activePromptPreset || '';
             const current = config.promptPresets?.find(row => row.id === select.value);
             name.value = current?.name || ''; status.textContent = current ? `当前使用：${current.name}` : '保存多套画风和正负向提示词，随时切换';
-            remove.disabled = !select.value;
+            remove.disabled = !select.value||current?.builtin===true;
         };
         const remove = this.button('删除方案', async () => { await this.flushAutosaves(); if (await this.action('deleteImagePromptPreset', { id: select.value })) sync(); }, 'link danger');
         select.onchange = async () => {
@@ -3117,6 +3144,7 @@ class Phone {
                 if (!(await this.action('applyImagePromptPreset', { id }))) return;
                 const current = this.state.imageConfig;
                 for (const key of IMAGE_PROMPT_FIELDS) if (fields[key]) fields[key].value = current[key] || '';
+                fields.style?.dispatchEvent(new this.host.Event('change',{bubbles:true}));
             } finally { select.disabled = false; sync(); }
         };
         const save = this.button('保存当前提示词为方案', async () => {
@@ -3140,8 +3168,10 @@ class Phone {
         return this.el('div', 'model-combobox', input, select, this.icon('down'));
     }
 
-    imageSettingsPanel(keepSections = false) {
-        const expanded = keepSections ? [...this.pop?.querySelectorAll('.settings-section[open]') || []].map(node => node.querySelector('strong').textContent) : [];
+    imageSettingsPanel(keepSections = false,onBack=null) {
+        if(!keepSections)this.imageSettingsBack=onBack;
+        const expanded = keepSections ? [...this.pop?.querySelectorAll('.settings-section[open]') || []].map(node => node.querySelector('strong').textContent) : [...(this.imageSettingsExpanded||['连接与模型'])];
+        this.imageSettingsExpanded=new Set(expanded);
         const config = this.state?.imageConfig || { mode: 'tavern' };
         const fields = {};
         const presets={
@@ -3159,12 +3189,12 @@ class Phone {
             fields[key] = node; return this.el('label', `field ${type === 'checkbox' ? 'switch' : ''}`, caption, presets[key]?this.modelControl(node,presets[key],caption):node);
         };
         const values = () => ({ mode: config.mode, ...Object.fromEntries(Object.entries(fields).filter(([key, node]) => !['token', 'upstreamKey'].includes(key) || node.value).map(([key, node]) => [key, node.type === 'checkbox' ? node.checked : node.value])) });
-        const mode = this.select([['tavern', '跟随酒馆生图设置（推荐）'], ['direct', '独立 API 直连'], ['proxy', '自定义后端代理']], config.mode);
+        const mode = this.select([['tavern', '酒馆生图通道'], ['direct', '独立 API 直连'], ['proxy', '自定义后端代理']], config.mode);
         mode.setAttribute('aria-label', '生图连接方式');
         mode.onchange = async () => { await this.flushAutosaves(); this.action('imageMode', { mode: mode.value, values: values() }); };
         const connection = this.el('div', 'form');
         const loadModels = this.button(config.mode === 'tavern' ? '读取酒馆模型' : '拉取模型', async () => { await this.flushAutosaves(); if (await this.action('imageSettingsAuto', values())) this.action('imageModels'); }, 'outline');
-        if (config.mode === 'tavern') connection.append(this.small('使用官方 Image Generation 扩展当前已配置的来源、模型和认证；静默生成并返回保存的图片路径，不额外发送正文图片消息，不更改全局配置。'));
+        if (config.mode === 'tavern') {connection.append(this.small('使用酒馆已配置的服务和认证；模型与常用参数可在小手机单独设置，只用于本次请求。'),field('model','模型名称'));fields.model.parentElement.append(this.modelControl(fields.model,this.state?.imageModels));}
         else {
             connection.append(field('endpoint', config.mode === 'direct' ? '自己的生图 API 地址' : '自己的后端代理地址'));
             if (config.mode === 'direct') connection.append(field('format', '接口格式', 'text', [['openai', 'OpenAI 兼容'], ['link', '链接式第三方 / NiniJoker'], ['json', '通用 JSON / SD WebUI']]));
@@ -3175,9 +3205,11 @@ class Phone {
             const modelField = fields.model.parentElement;
             modelField.append(this.el('div', 'settings-model-row', this.modelControl(fields.model, this.state?.imageModels), loadModels));
         }
-        const params = config.mode === 'tavern' ? this.small('尺寸、步数、CFG、Scale、采样器和模型沿用酒馆设置。') : this.el('div', 'form',
+        const params = this.el('div', 'form',
             field('niniSize', '链接式 / 通用尺寸，如 832x1216'), field('niniSteps', '步数'), field('niniScale', 'CFG / Scale'), field('niniCfg', 'CFG Rescale'), field('niniSampler', '采样器'),
             field('openaiSize', 'OpenAI 尺寸，如 1024x1024'), field('openaiQuality', 'OpenAI 质量（不支持时填 none）'), field('modelsEndpoint', '模型列表地址（可选）'),this.small('下拉可选常用值，也可在同一个框里清空后手填；具体支持值以所用接口为准。'));
+        const adaptation=this.small('');
+        connection.append(field('promptSystem','提示词写法','text',[['auto','自动识别模型'],['tags','标签 / 短语'],['natural','自然语言']]),field('openaiNegative','兼容接口负向词传递','text',[['auto','自动适配'],['negative_prompt','独立 negative_prompt 字段'],['instruction','作为自然语言排除要求'],['none','不发送负向词']]),adaptation);
         const profiles = this.characterProfilesEditor(config.characterProfiles);
         fields.characterProfiles = { get value() { return profiles.value(); } };
         const ruleField = field('imageRules', '生图规则提示词', 'area');
@@ -3190,7 +3222,7 @@ class Phone {
         }, 'link');
         const section = (title, caption, open, ...children) => {
             const node = this.el('details', 'settings-section', this.el('summary', '', this.el('strong', '', title), this.el('small', '', caption), this.icon('down')), this.el('div', 'form settings-section-body', ...children));
-            node.open = open || expanded.includes(title); return node;
+            node.open = expanded.includes(title);node.addEventListener('toggle',()=>{if(!node.isConnected)return;if(node.open)this.imageSettingsExpanded.add(title);else this.imageSettingsExpanded.delete(title);});return node;
         };
         const connectionSection = section('连接与模型', '选择生图服务与模型', false,
             this.el('label', 'field', '生图连接方式', mode), connection,
@@ -3200,18 +3232,31 @@ class Phone {
             config.mode !== 'tavern' ? this.button('清除当前方式的生图密钥', async () => { await this.flushAutosaves(); await this.action('imageSettings', { mode: config.mode, token: '', upstreamKey: '' }); this.imageSettingsPanel(true); }, 'link danger') : null);
         const styleSection = section('画风与提示词方案', '选择方案即切换 · 独立于生图规则', false,
             this.imagePromptPresets(config, fields),
-            field('style', '额外画风', 'text', [['inherit', '不额外指定'], ['anime', '动漫'], ['cinematic', '电影感'], ['soft', '柔和'], ['dark', '暗色'], ['custom', '自定义']]), field('customStyle', '自定义画风'),
+            field('style', '额外画风', 'text', [['inherit', '不额外指定'], ['anime', 'anime'], ['cinematic', 'cinematic'], ['soft', 'soft'], ['dark', 'dark'], ['custom', 'custom']]), field('customStyle', '自定义画风'),
             field('extraPrompt', '正向补充提示词', 'area'), field('negativePrompt', '负面提示词', 'area'));
         const body = this.el('div', 'wechat-page-body image-settings form', connectionSection, styleSection,
             section('生图规则提示词', '全局画面理解规则 · 自动保存', false,
                 this.small('用于文本模型理解画面并生成英文提示词；所有连接方式共用，切换画风方案不覆盖。'), ruleField, restoreRules),
             section('角色外貌参考', '按画面中的人物匹配', false, profiles.node),
-            section('尺寸与生成参数', config.mode === 'tavern' ? '沿用酒馆原生配置' : '按连接方式分别保留', false, params));
+            section('尺寸与生成参数', '小手机独立保存 · 按连接方式分别保留', false, params));
         const entries = Object.entries(fields).filter(([key]) => key !== 'characterProfiles').map(([key, node]) => [node, () => (['token', 'upstreamKey'].includes(key) && !node.value) ? {} : { mode: config.mode, [key]: node.type === 'checkbox' ? node.checked : node.value }]);
         entries.push([profiles.node, () => ({ mode: config.mode, characterProfiles: profiles.value() })]);
-        const autosave = this.autoSettings(body, entries, patch => this.action('imageSettingsAuto', patch));
+        const autosave = this.autoSettings(body, entries, patch => this.action('imageSettingsAuto', {...patch,...(config.mode==='tavern'&&['model','niniSize','niniSteps','niniScale','niniSampler'].some(key=>Object.hasOwn(patch,key))?{nativeOverrides:'on'}:{})}));
         body.prepend(autosave.status);
-        this.fullPage('生图设置', body);
+        const updateRelevant=()=>{
+            const adapter=imageAdapter({...config,...Object.fromEntries(['endpoint','model','format','provider','promptSystem','openaiNegative'].map(key=>[key,fields[key]?.value??config[key]]))},config.mode);
+            const compatibility=config.mode==='direct'?(fields.format?.value||config.format)==='openai':config.mode==='proxy'&&(fields.provider?.value||config.provider)==='openai';
+            const openai=compatibility&&!adapter.niniNai;
+            adaptation.textContent=`当前写法：${adapter.label}；${adapter.niniNai?'NiniJoker NAI：正负词分开，使用尺寸、步数、Scale 与采样器。':'保留已填画师串；自动识别不转换权重语法。未知兼容接口可按服务说明手选负向传递。'}`;
+            fields.openaiNegative.closest('.field').hidden=!compatibility;
+            for(const key of ['niniSize','niniSteps','niniScale','niniCfg','niniSampler'])if(fields[key])fields[key].closest('.field').hidden=openai;
+            for(const key of ['openaiSize','openaiQuality'])if(fields[key])fields[key].closest('.field').hidden=!openai;
+            if(config.mode==='tavern'||adapter.niniNai)fields.niniCfg.closest('.field').hidden=true;
+            fields.customStyle.closest('.field').hidden=fields.style.value!=='custom';
+        };
+        for(const key of ['format','provider','style','model','endpoint','promptSystem','openaiNegative']){fields[key]?.addEventListener('change',updateRelevant);fields[key]?.addEventListener('input',updateRelevant);};
+        updateRelevant();
+        this.fullPage('生图设置',body,null,this.imageSettingsBack?async()=>{await this.flushAutosaves();const back=this.imageSettingsBack;this.closeDialog();back();}:null);
     }
 
     clearNotificationsButton(rows) {

@@ -1,3 +1,5 @@
+const { imageAdapter } = require('./image-adapter.cjs');
+const { pictureCharacters } = require('./image-prompt.cjs');
 const { storyImageTarget, paintStoryImage, showStoryDescription } = require('./story-images.cjs');
 const { batchBackground } = require('./batch-context.cjs');
 const { BatchDrafts, draftPreview, applyDraftLife } = require('./batch-drafts.cjs');
@@ -387,9 +389,10 @@ function mountPhone(frame, host, context, getContext) {
         const sourceIds = new Set([...rows, ...(characterRows || [])].map(row => row.id));
         const sources = photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]);
         const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
-        const albumRows = lifePage ? [] : await photos.resolve(photoRecords.filter(row => tab === 'album'
+        const albumRecords=photoRecords.filter(row=>tab==='imagegen'?row.generated:tab === 'album'
             ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
-            : referenced.has(row.id) || sourceIds.has(row.sourceId)));
+            : referenced.has(row.id) || sourceIds.has(row.sourceId));
+        const albumRows=lifePage?[]:await photos.resolve(tab==='imagegen'?albumRecords.slice(0,6):albumRecords);
         const imageConfig = lifePage ? null : await images.publicConfig();
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
@@ -516,7 +519,7 @@ function mountPhone(frame, host, context, getContext) {
     async function compose(session, thread, actor, mode, hint, recall, replace, postCount = 1, targetPost) {
         if (!actor || !thread.members.includes(actor.id) || (actor.id === PLAYER && !['post', 'comments'].includes(mode))) throw new Error('请先选择一位会话内的发言人');
         const memory = await conversationMemory(ledger, session.scope, session.trail, thread.id, actor.id, thread.members, row => accepts(session, row) && (!replace || (row.id !== replace.id && (!replace.bubbleGroup || row.bubbleGroup !== replace.bubbleGroup))), recall, thread.viewer || PLAYER);
-        return buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: thread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot, action: mode, platform: PLATFORMS[thread.id], hint, postCount, targetPost, imageRules: mode === 'post' ? (await images.load()).imageRules : undefined });
+        return buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: thread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot, action: mode, platform: PLATFORMS[thread.id], hint, postCount, targetPost, imageRules: mode !== 'comments' ? (await images.load()).imageRules : undefined });
     }
 
     async function generate({ session, thread, actor, mode = 'reply', hint = '', replace, recall = false, preview = false, inject, count = 1, targetPost }) {
@@ -1187,12 +1190,12 @@ function mountPhone(frame, host, context, getContext) {
             const existingPrompt = clip(data.prompt ?? part?.fields?.prompt, 6000);
             const nonEnglish = value => /[^\p{Script=Latin}\P{Letter}]/u.test(value);
             const taskThread = source ? { id: source.thread, members: unique([PLAYER, source.speakerId, ...source.audience]) } : thread || { id: 'imagegen', members: session.people.map(person => person.id) };
-            const actor = session.people.find(person => person.id === (source?.speakerId || data.actor)) || session.people.find(person => person.id === PLAYER);
+            const actor = session.people.find(person => person.id === (data.actor || data.ownerId || source?.speakerId)) || session.people.find(person => person.id === PLAYER);
             const root = await images.load();
             const memory = await conversationMemory(ledger, scope, trail, taskThread.id, actor.id, taskThread.members, row => accepts(session, row), false);
-            const refs = namedReferences(root.profiles[root.mode].characterProfiles, { description, prompt: existingPrompt, characterProfile: clip(data.characterProfile, 4000) });
+            const refs = namedReferences(root.profiles[root.mode].characterProfiles, { description, prompt: existingPrompt,characters:pictureCharacters({description,prompt:existingPrompt},session.people,actor.name),allowSingleReference:actor.current===true, characterProfile: clip(data.characterProfile, 4000) });
             const pack = await buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: taskThread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot,
-                action: 'imagePrompt', imageRules: root.imageRules, hint: JSON.stringify({ description, prompt: existingPrompt, appearanceReferences: refs }), platform: PLATFORMS[source?.thread] });
+                action: 'imagePrompt', imageRules: root.imageRules, hint: JSON.stringify({ description, prompt: existingPrompt, appearanceReferences: refs, promptWriting:imageAdapter(root.profiles[root.mode],root.mode).tags?'Use concise English tags/short phrases; preserve user artist names and weight syntax.':'Use concrete English natural-language scene description; do not invent tag weights.' }), platform: PLATFORMS[source?.thread] });
             const job = { kind: 'image-prompt', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } }; generation = job;
             running = '正在准备图片说明与英文提示词…'; phone.activity(running);
             try {
@@ -1214,7 +1217,7 @@ function mountPhone(frame, host, context, getContext) {
             const job = { kind: 'images', cancelled: false, cancel() { this.cancelled = true; images.cancel(); } }; generation = job;
             try {
                 running = '正在生成待发送照片…'; phone.activity(running);
-                const result = await images.generate({ singleFrame:true, description, prompt: clip(data.prompt, 6000), taskId: newId() });
+                const result = await images.generate({ singleFrame:true, description,characters:pictureCharacters({description,prompt:data.prompt},session.people,session.people.find(p=>p.id===(data.actor||data.ownerId||PLAYER))?.name), prompt: clip(data.prompt, 6000), taskId: newId() });
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或任务已取消，未保存图片。');
                 const saved = await photos.save(scope, { ...result, ownerId: PLAYER, description, prompt: data.prompt, generated: true, inAlbum: true, title: '聊天拍摄' });
                 await refresh(); return saved;
@@ -1298,7 +1301,7 @@ function mountPhone(frame, host, context, getContext) {
                 for (let index = 0; index < count; index++) {
                     if (!session.valid() || job.cancelled || disposed) throw new Error('聊天已变化或生图已取消。');
                     running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running);
-                    const pending = images.generate({ singleFrame:true, taskId: `${taskId}:${index}`, description: clip(data.description, 2000), prompt: clip(data.prompt, 6000), platform: source?.thread, onPromptReady: () => { if (!job.cancelled && !disposed) { running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running); } }, character: source ? '' : owner.name, characterProfile: clip(data.characterProfile, 4000) });
+                    const pending = images.generate({ singleFrame:true, taskId: `${taskId}:${index}`, description: clip(data.description, 2000), prompt: clip(data.prompt, 6000), platform: source?.thread, onPromptReady: () => { if (!job.cancelled && !disposed) { running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running); } }, characters:pictureCharacters(data,session.people,owner.name),allowSingleReference:owner.current===true, characterProfile: clip(data.characterProfile, 4000) });
                     const result = pending.then(value => ({ value }), error => ({ error }));
                     await refresh();
                     const outcome = await result; if (outcome.error) throw outcome.error;

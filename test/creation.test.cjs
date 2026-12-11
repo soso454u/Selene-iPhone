@@ -438,7 +438,7 @@ test('multiple named image prompt presets persist and switch only prompt fields'
     await images.savePromptPreset('动漫', { style: 'custom', customStyle: 'anime illustration', extraPrompt: 'best quality', negativePrompt: 'horror', upstreamKey: 'must-not-save' });
     await images.savePromptPreset('写实', { style: 'cinematic', extraPrompt: 'soft portrait', negativePrompt: 'painting' });
     const reloaded = new ImageService({}, store, 'prompt-presets');
-    const config = await reloaded.publicConfig(); assert.equal(config.promptPresets.length, 2);
+    const config = await reloaded.publicConfig(); assert.equal(config.promptPresets.filter(p=>!p.builtin).length, 2);
     assert.doesNotMatch(JSON.stringify(config.promptPresets), /private-key|must-not-save|https:/);
     const first = config.promptPresets.find(row => row.name === '动漫');
     await reloaded.applyPromptPreset(first.id);
@@ -447,9 +447,9 @@ test('multiple named image prompt presets persist and switch only prompt fields'
     assert.equal(after.endpoint, 'https://image.test/v1'); assert.equal(after.model, 'model'); assert.equal(after.upstreamKey, 'private-key');
     assert.equal(after.characterProfiles, '角色：外貌'); assert.equal(after.niniSteps, '40');
     await reloaded.savePromptPreset('动漫', { style: 'soft', extraPrompt: 'updated' });
-    assert.equal((await reloaded.publicConfig()).promptPresets.length, 2);
+    assert.equal((await reloaded.publicConfig()).promptPresets.filter(p=>!p.builtin).length, 2);
     await reloaded.deletePromptPreset(first.id);
-    assert.equal((await reloaded.publicConfig()).promptPresets.length, 1);
+    assert.equal((await reloaded.publicConfig()).promptPresets.filter(p=>!p.builtin).length, 1);
     assert.equal((await reloaded.load()).profiles.direct.extraPrompt, 'updated');
     const fresh = await new ImageService({}, store, 'prompt-presets').publicConfig();
     assert.equal(fresh.promptPresets.some(row => row.id === first.id), false);
@@ -504,6 +504,8 @@ test('scene rules reach social text generation but not comments or chat requests
     assert.ok(draft.messages.some(row => row.content.includes('CUSTOM_SCENE_RULE')));
     assert.ok(draft.messages.some(row => row.content.includes('只为用户准备一张图片的文字草稿')));
     assert.equal(draft.messages.some(row => row.content.includes('回应当前会话')), false);
+    const photoReply=await buildContext({...input,action:'reply',hint:'发张自拍'});
+    assert.ok(photoReply.messages.some(row=>row.content.includes('CUSTOM_SCENE_RULE')));
     for (const action of ['comments', 'reply']) {
         const pack = await buildContext({ ...input, action });
         assert.equal(pack.messages.some(row => row.content.includes('CUSTOM_SCENE_RULE')), false);

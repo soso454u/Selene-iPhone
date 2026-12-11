@@ -33,18 +33,19 @@ test('native prompt metadata is parsed but never printed as picture description;
  const raw='<photo prompt="anime style, flowers near a window">窗边一盆花</photo>',re=new RegExp(rule.findRegex.slice(1,rule.findRegex.lastIndexOf('/')),'gi');
  const html=raw.replace(re,rule.replaceString);assert(html.includes('data-prompt="anime style'));assert.equal(html.replace(/<[^>]*>/g,'' ).trim(),'窗边一盆花');
  const parsed=parseStory({name:'角色甲',mes:'<im sender="char" name="角色甲" time="10:00">'+raw+'</im>'},people,{imessage:true});assert.match(parsed[0].payload.components[0].fields.prompt,/anime/);
- const description={textContent:'窗边一盆花',hidden:false},visual={style:{},replaceChildren(image){this.image=image;},hidden:false};
- const photo={dataset:{},firstElementChild:visual,lastElementChild:description,ownerDocument:{createElement:()=>({style:{}})},querySelector:()=>visual.image};
- paintStoryImage(photo,'blob:test');assert(description.hidden);assert(!visual.hidden);showStoryDescription(photo);assert(!description.hidden);assert(visual.hidden);paintStoryImage(photo,'blob:test');assert(visual.hidden);
+ const style=()=>({setProperty(k,v){this[k]=v;}});
+ const description={textContent:'窗边一盆花',hidden:false,style:style(),querySelector(){return this.mark;},prepend(mark){this.mark=mark;}},visual={style:style(),replaceChildren(image){this.image=image;},hidden:false};
+ const photo={dataset:{},style:style(),firstElementChild:visual,lastElementChild:description,ownerDocument:{createElement:()=>({style:style(),setAttribute(){}})},querySelector:()=>visual.image};
+ paintStoryImage(photo,'blob:test');assert(description.hidden);assert(!visual.hidden);showStoryDescription(photo);assert(!description.hidden);assert(visual.hidden);assert(description.mark);assert.equal(photo.style['border-radius'],'16px');assert.equal(description.style.padding,'12px 14px 12px 46px');paintStoryImage(photo,'blob:test');assert(visual.hidden);
  assert.equal(storyImageTarget({closest:()=>null}),null);
 });
 
-test('single-frame guard permits story-requested screenshots and does not change direct caller prompts',()=>{
+test('single image requests preserve described screenshots without injecting hidden prompt words',()=>{
  const {promptFor}=require('../src/image-service.cjs');
  const config={style:'inherit'};
  assert.equal(promptFor(config,{prompt:'flowers near a window'}),'flowers near a window');
- assert.match(promptFor(config,{singleFrame:true,description:'窗边一盆花',prompt:'anime style, flowers'}),/one continuous scene/);
+ assert.equal(promptFor(config,{singleFrame:true,description:'窗边一盆花',prompt:'anime style, flowers'}),'anime style, flowers');
  assert.doesNotMatch(promptFor(config,{singleFrame:true,prompt:'flowers'}),/collage|panels/);
  const screenshot=promptFor(config,{singleFrame:true,description:'发来的聊天截图',prompt:'a chat screenshot'});
- assert.match(screenshot,/standalone screenshot/);assert.doesNotMatch(screenshot,/collage|panels/);
+ assert.equal(screenshot,'a chat screenshot');assert.doesNotMatch(screenshot,/collage|panels/);
 });

@@ -1,4 +1,5 @@
-const { scenePreset, framePositive, frameNegative } = require('./image-prompt.cjs');
+const { imageAdapter } = require('./image-adapter.cjs');
+const { scenePreset, pictureCharacters } = require('./image-prompt.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { clip, newId } = require('./domain.cjs');
 const { safeUrl } = require('./media.cjs');
@@ -7,11 +8,17 @@ const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
 const { imageRules, IMAGE_RULES_LIMIT } = require('./image-rules.cjs');
 
 const MODES = ['tavern', 'direct', 'proxy'];
-const IMAGE_DEFAULTS = Object.freeze({ provider: 'custom', format: 'openai', endpoint: '', upstreamEndpoint: '', modelsEndpoint: '', model: '', style: 'inherit', customStyle: '', extraPrompt: '', negativePrompt: '', niniSize: '832x1216', niniSteps: '28', niniScale: '5', niniCfg: '0', niniSampler: 'k_euler_ancestral', openaiSize: '1024x1024', openaiQuality: 'auto', characterProfiles: '', token: '', upstreamKey: '' });
+const BUILTIN_IMAGE_PRESETS=[
+    {id:'builtin:default',name:'默认提示词',builtin:true,values:{style:'anime',customStyle:'',extraPrompt:'masterpiece, best quality, high quality, detailed, anime style',negativePrompt:'low quality, worst quality, blurry, bad anatomy, bad hands, watermark, text, logo'}},
+    {id:'builtin:none',name:'不额外叠加',builtin:true,values:{style:'inherit',customStyle:'',extraPrompt:'',negativePrompt:''}},
+];
+const IMAGE_DEFAULTS = Object.freeze({ nativeOverrides:'off', promptSystem:'auto', openaiNegative:'auto', provider: 'custom', format: 'openai', endpoint: '', upstreamEndpoint: '', modelsEndpoint: '', model: '', style: 'inherit', customStyle: '', extraPrompt: '', negativePrompt: '', niniSize: '832x1216', niniSteps: '28', niniScale: '5', niniCfg: '0', niniSampler: 'k_euler_ancestral', openaiSize: '1024x1024', openaiQuality: 'auto', characterProfiles: '', token: '', upstreamKey: '' });
 function imageSettings(input = {}) {
     const result = Object.fromEntries(Object.entries(IMAGE_DEFAULTS).map(([key, fallback]) => [key, typeof input?.[key] === 'string' ? clip(input[key], key === 'characterProfiles' ? 12000 : 4000) : fallback]));
     if (!['novelai', 'custom', 'openai'].includes(result.provider)) result.provider = 'custom';
     if (!['openai', 'link', 'json'].includes(result.format)) result.format = 'openai';
+    if(!['auto','tags','natural'].includes(result.promptSystem))result.promptSystem='auto';
+    if(!['auto','negative_prompt','instruction','none'].includes(result.openaiNegative))result.openaiNegative='auto';
     for (const key of ['endpoint', 'upstreamEndpoint', 'modelsEndpoint']) result[key] = safeUrl(result[key]);
     for (const [key, min, max] of [['niniSteps', 1, 100], ['niniScale', 0, 30], ['niniCfg', 0, 10]]) {
         const number = Number(result[key]); result[key] = String(Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : IMAGE_DEFAULTS[key]);
@@ -81,17 +88,18 @@ function namedReferences(value, task) {
             mentioned.add(row.name); spans.push([match.index, end]);
         }
     }
-    const rows = all.filter(row => !row.name || explicit.has(row.name) || mentioned.has(row.name))
+    const fallback=task.allowSingleReference&&all.length===1&&pictureCharacters(task,[{name:task.character||task.characters?.[0]}],task.character||task.characters?.[0]).length;
+    const rows = all.filter(row => !row.name || explicit.has(row.name) || mentioned.has(row.name)||fallback)
         .sort((a, b) => Number(explicit.has(b.name)) - Number(explicit.has(a.name)));
-    return [rows.map(row => `${row.name ? `${row.name}: ` : ''}${row.prompt}`).join('\n'), task.characterProfile].filter(Boolean).join('\n');
+    return [rows.map(row => `${row.name&&!task.tagPrompt ? `${row.name}: ` : ''}${row.prompt}`).join('\n'), task.characterProfile].filter(Boolean).join('\n');
 }
 
 function promptParts(config, task) {
     const refs = namedReferences(config.characterProfiles, task);
     const style = config.style === 'custom' ? config.customStyle : ({ anime: 'anime style', cinematic: 'cinematic lighting', soft: 'soft lighting', dark: 'dark cinematic lighting' })[config.style];
-    return [task.prompt?.trim() || task.description,framePositive(task),scenePreset(style,task),scenePreset(config.extraPrompt,task),refs ? `Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
+    return [task.prompt?.trim() || task.description,scenePreset(style,task),scenePreset(config.extraPrompt,task),refs ? task.tagPrompt?refs.replace(/\n+/g,', '):`Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
 }
-function promptFor(config, task) { return promptParts(config, task).join('\n'); }
+function promptFor(config, task) { return promptParts(config, task).join(task.tagPrompt?', ':'\n'); }
 
 class ImageService {
     constructor(host, ledger, account, getContext = () => host.SillyTavern?.getContext?.(), loadNative = path => loadModule(host, path)) {
@@ -105,7 +113,7 @@ class ImageService {
     }
     async publicConfig() {
         const root = await this.load(); const { token, upstreamKey, ...values } = root.profiles[root.mode];
-        return { ...values, imageRules: root.imageRules, mode: root.mode, autoGenerate: root.autoGenerate, hasToken: !!token, hasUpstreamKey: !!upstreamKey, promptPresets: root.promptPresets, activePromptPreset: root.activePromptPreset };
+        return { ...values, imageRules: root.imageRules, mode: root.mode, autoGenerate: root.autoGenerate, hasToken: !!token, hasUpstreamKey: !!upstreamKey, promptPresets: [...BUILTIN_IMAGE_PRESETS,...root.promptPresets], activePromptPreset: root.activePromptPreset };
     }
     async save(input) {
         if (typeof input.characterProfiles === 'string' && input.characterProfiles.length > 12000) throw new Error('角色外貌提示词合计最多 12000 字，请缩短后保存。');
@@ -116,7 +124,7 @@ class ImageService {
         root.profiles[mode] = imageSettings({ ...root.profiles[mode], ...input }); root.mode = mode;
         if (typeof input.autoGenerate === 'boolean') root.autoGenerate = input.autoGenerate;
         if (typeof input.imageRules === 'string') root.imageRules = input.imageRules;
-        const preset = root.promptPresets.find(row => row.id === root.activePromptPreset);
+        const preset = [...BUILTIN_IMAGE_PRESETS,...root.promptPresets].find(row => row.id === root.activePromptPreset);
         if (preset && IMAGE_PROMPT_FIELDS.some(key => root.profiles[mode][key] !== preset.values[key])) root.activePromptPreset = '';
         await this.ledger.saveMeta(this.key, root); this.config = root;
     }
@@ -132,12 +140,13 @@ class ImageService {
         await this.ledger.saveMeta(this.key, root); this.config = root;
     }
     async applyPromptPreset(id) {
-        const root = structuredClone(await this.load()); const preset = root.promptPresets.find(row => row.id === id);
+        const root = structuredClone(await this.load()); const preset = [...BUILTIN_IMAGE_PRESETS,...root.promptPresets].find(row => row.id === id);
         if (!preset) throw new Error('这套提示词方案已不存在。');
         root.profiles[root.mode] = { ...root.profiles[root.mode], ...preset.values }; root.activePromptPreset = id;
         await this.ledger.saveMeta(this.key, root); this.config = root;
     }
     async deletePromptPreset(id) {
+        if(BUILTIN_IMAGE_PRESETS.some(p=>p.id===id))throw new Error('内置方案可另存为自己的方案。');
         const root = structuredClone(await this.load());
         root.promptPresets = root.promptPresets.filter(row => row.id !== id);
         if (root.activePromptPreset === id) root.activePromptPreset = '';
@@ -193,6 +202,14 @@ class ImageService {
         const args = { quiet: 'true' };
         if (command.namedArgumentList.some(arg => arg.name === 'extend')) args.extend = 'false';
         if (config.negativePrompt) args.negative = config.negativePrompt;
+        if(config.nativeOverrides==='on'||task.singleFrame){
+            const [width,height]=config.niniSize.split('x');
+            const supported=new Set(command.namedArgumentList.map(arg=>arg.name));
+            const overrides={width,height,steps:config.niniSteps,cfg:config.niniScale,sampler:config.niniSampler,...(config.model?{model:config.model}:{})};
+            const missing=Object.keys(overrides).filter(key=>!supported.has(key));
+            if(missing.length)throw new Error('当前酒馆生图通道不支持独立参数 '+missing.join('、')+'，未发送请求；请更新扩展或选择独立 API。小手机设置已保留。');
+            Object.assign(args,overrides);
+        }
         const value = await command.callback(args, prompt);
         const path = typeof value === 'string' ? value.trim() : typeof value?.pipe === 'string' ? value.pipe.trim() : '';
         if (!path) throw new Error('酒馆生图没有返回结果。请查看酒馆 Image Generation 的原始提示，确认是生成、保存还是取消。');
@@ -236,9 +253,12 @@ class ImageService {
             const nativeCommand = root.mode === 'tavern' ? await this.tavernCommand() : null;
             const endpoint = root.mode === 'tavern' ? null : endpointUrl(config.endpoint);
             // Text-model calls belong only to the explicit AI prompt button.
-            const prompt = promptFor(config, task);
-            // OpenAI Images has no separate negative parameter; preserve its existing natural-language path.
-            if(root.mode!=='direct'||config.format!=='openai')config.negativePrompt=frameNegative(config,task);
+            const adapter=imageAdapter(config,root.mode,this.getContext()?.extensionSettings?.sd?.source||'');
+            const characters=task.characters?.length?task.characters:pictureCharacters(task,characterReferenceRows(config.characterProfiles),task.character);
+            const prompt = promptFor(config, {...task,characters,tagPrompt:task.singleFrame&&adapter.tags});
+            // Keep user positives and negatives intact; do not inject hidden frame/style words.
+            if(adapter.negative==='none')config.negativePrompt='';
+            if(adapter.niniNai&&/nai-diffusion-5-full-medium/i.test(config.model))throw new Error('该 Medium 模型不支持自定义负向词及常用参数；请改用 Full High / 4.5，未发送请求。');
             let requestPrompt=prompt;
             signal.throwIfAborted(); task.onPromptReady?.();
             let image;
@@ -246,14 +266,15 @@ class ImageService {
             else {
                 let url = endpoint; let options;
                 if (root.mode === 'proxy') {
-                    options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...config, mode: undefined, endpoint: undefined, format: undefined, modelsEndpoint: undefined, style: 'inherit', extraPrompt: '', customStyle: '', characterProfiles: '', prompt, imageDescription: prompt, sourceLanguage: 'en', promptLanguage: 'en', translatePhotoDescription: false, character: task.character, requestId: job.id, forceRegenerate: true, openaiN: '1', seed: Math.floor(Math.random() * 4294967295) }) };
+                    const seed=Math.floor(Math.random()*4294967295);
+                    options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...config, mode: undefined, endpoint: undefined, format: undefined, modelsEndpoint: undefined, style: 'inherit', extraPrompt: '', customStyle: '', characterProfiles: '', prompt, imageDescription: prompt, sourceLanguage: 'en', promptLanguage: 'en', translatePhotoDescription: false, character: task.character||characters[0], characters, requestId: job.id, forceRegenerate: true, openaiN: '1', seed,niniSeed:seed }) };
                 } else if (config.format === 'link') {
                     if (!url.pathname.replace(/\/$/, '').endsWith('/generate')) url.pathname = `${url.pathname.replace(/\/$/, '')}/generate`;
                     for (const [key, value] of Object.entries({ token: config.upstreamKey, model: config.model, size: config.niniSize, steps: config.niniSteps, scale: config.niniScale, cfg: config.niniCfg, sampler: config.niniSampler, negative: config.negativePrompt, tag: prompt, seed: Math.floor(Math.random() * 4294967295) })) url.searchParams.set(key, String(value));
                     options = { method: 'GET' };
                 } else {
                     const [width, height] = config.niniSize.split('x').map(Number);
-                    const body = config.format === 'openai' ? { model: config.model, prompt: config.negativePrompt ? `${prompt}\nAvoid: ${config.negativePrompt}` : prompt, n: 1, size: config.openaiSize, ...(config.openaiQuality && config.openaiQuality !== 'none' ? { quality: config.openaiQuality } : {}) }
+                    const body = config.format === 'openai' ? { model: config.model, prompt: adapter.negative==='instruction' && config.negativePrompt ? `${prompt}\nAvoid: ${config.negativePrompt}` : prompt, n: 1, size: adapter.niniNai?config.niniSize:config.openaiSize, ...(adapter.negative==='separate'?{negative_prompt:config.negativePrompt}:{}), ...(adapter.niniNai?{steps:Number(config.niniSteps),scale:Number(config.niniScale),sampler:config.niniSampler,response_format:'b64_json'}:config.openaiQuality && config.openaiQuality !== 'none' ? { quality: config.openaiQuality } : {}) }
                         : { model: config.model, prompt, negative_prompt: config.negativePrompt, width, height, steps: Number(config.niniSteps), cfg_scale: Number(config.niniScale), cfg_rescale: Number(config.niniCfg), sampler_name: config.niniSampler, seed: -1, batch_size: 1 };
                     if (config.format === 'openai') {url = openaiEndpoint(config.endpoint);requestPrompt=body.prompt;}
                     options = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(config.upstreamKey ? { Authorization: `Bearer ${config.upstreamKey}` } : {}) }, body: JSON.stringify(body) };

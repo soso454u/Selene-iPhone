@@ -233,10 +233,11 @@ Preserve the existing visual style without replacing it with an unrelated aesthe
 </IMAGE_GENERATION_RULES>`;
 
 const COMPOSITION_RULES = 'Frame contract: one image is one coherent camera exposure by default. State the visible subject and exact visible person count, then framing, camera angle, positions, action, gaze, environment and lighting. A single frame can contain several people. For an object-only scene use no humans and do not add a portrait. Use single frame, coherent scene, continuous background for ordinary images. Do not combine alternate poses, different times, close-ups and full-body views as separate panels. Only when the user explicitly requests a comic, collage or storyboard, specify the exact panel count, layout and contents of each panel. Do not add panels merely because a description mentions multiple objects or several actions.';
-const DEFAULT_IMAGE_RULES = PREVIOUS_DEFAULT_IMAGE_RULES.replace('</IMAGE_GENERATION_RULES>', '\n11. FRAME AND SUBJECT CONTRACT\n' + COMPOSITION_RULES + '\n</IMAGE_GENERATION_RULES>');
+const PREVIOUS_FULL_DEFAULT_IMAGE_RULES = PREVIOUS_DEFAULT_IMAGE_RULES.replace('</IMAGE_GENERATION_RULES>', '\n11. FRAME AND SUBJECT CONTRACT\n' + COMPOSITION_RULES + '\n</IMAGE_GENERATION_RULES>');
+const DEFAULT_IMAGE_RULES=PREVIOUS_FULL_DEFAULT_IMAGE_RULES.replace('Do not unnecessarily shorten rich visual descriptions into generic tags.','Aim for roughly 20–60 English words while retaining scene-defining details. Use more words only when a complex scene needs them; omit redundant quality or style adjectives.');
 
 function imageRules(value) {
-    if (value === LEGACY_IMAGE_RULES || value === LEGACY_PROMPT_WRITING_RULES || value === PREVIOUS_DEFAULT_IMAGE_RULES) return DEFAULT_IMAGE_RULES;
+    if (value === LEGACY_IMAGE_RULES || value === LEGACY_PROMPT_WRITING_RULES || value === PREVIOUS_DEFAULT_IMAGE_RULES || value === PREVIOUS_FULL_DEFAULT_IMAGE_RULES) return DEFAULT_IMAGE_RULES;
     return typeof value === 'string' ? value.slice(0, IMAGE_RULES_LIMIT) : DEFAULT_IMAGE_RULES;
 }
 const isEnglishPrompt = value => typeof value === 'string' && !!value.trim() && !/[^\p{Script=Latin}\P{Letter}]/u.test(value);

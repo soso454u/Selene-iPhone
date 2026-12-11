@@ -2,6 +2,13 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.49',date:'2026-12-11',changes:[
+        '修复正文图片切换后的卡片样式，生成图去除网页附加边框和留白，文字状态恢复图片标识。',
+        '完善人物标签与外貌参考匹配，保留风景/物品图的通用画风；标签型接口不再拼接外貌说明段落，补齐代理角色与种子字段。',
+        '区分模型写法与接口格式，NiniJoker NAI兼容入口使用独立负向字段及原生参数；去掉隐藏单图拼词，保留用户画师串，未知兼容服务可手选负向协议。',
+        '画面工坊直接编辑并显示最近生成；AI润色后展开英文词，往返设置保留草稿，设置分组记住展开状态并按接口显示参数。',
+        '增加可选“默认提示词”和“不额外叠加”方案，用户可继续编辑、另存；酒馆通道也可独立设置常用参数，不改酒馆全局配置。',
+    ]},
     { version: '0.1.48', date: '2026-12-11', changes: [
         '相册图库/相簿切换固定到底部，照片与相簿内容独立滚动；状态栏和导航栏跟随应用、详情页配色，保留桌面壁纸和自定义背景。',
         '生图尺寸、步数、CFG、Rescale、采样器及OpenAI质量支持同框下拉与手填；保留现有参数和自动保存。',
