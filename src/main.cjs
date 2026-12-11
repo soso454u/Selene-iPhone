@@ -1,3 +1,4 @@
+const { BatchDrafts, draftPreview, applyDraftLife } = require('./batch-drafts.cjs');
 const { EXTRA_KINDS } = require('./extra-data.cjs');
 const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
@@ -121,6 +122,7 @@ function mountPhone(frame, host, context, getContext) {
         },
     });
     ledger.onWrite = (events, meta, changes) => {
+        if(!events.length&&meta.length&&meta.every(row=>row.key.endsWith(':batch-drafts')))return;
         photos.invalidateAssets(meta);
         eventIndex.apply(events, changes);
         if (cloud.applying || disposed || clearing) return;
@@ -176,6 +178,7 @@ function mountPhone(frame, host, context, getContext) {
     let current;
     let lifePreview;
     let batchPreview;
+    const batchDrafts=new BatchDrafts(ledger);
     let lastRequest;
     let resultMessage = '';
     let running = '';
@@ -235,7 +238,9 @@ function mountPhone(frame, host, context, getContext) {
             storyAvatars.textContent = '';
             eventIndex.clear();
             scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
-            requests.clear('酒馆聊天已切换，已撤销待执行请求'); generation?.cancel(); transport.cancel(); images.cancel(); phone.reset();
+            requests.clear('酒馆聊天已切换，已撤销待执行请求');
+            if(generation?.kind!=='batch-phone'){generation?.cancel();transport.cancel();}
+            images.cancel(); phone.reset();
         }
         if (!phone.visible || disposed) return;
         if (Number.isInteger(floor)) lastTavernFloor = floor;
@@ -309,8 +314,8 @@ function mountPhone(frame, host, context, getContext) {
         if (!session) { lifePreview=null; batchPreview=null; if (phone.pop?.dataset.lifeScope) phone.closeDialog(); current = null; phone.render(null); return; }
         const { scope, trail } = session;
         if (lifePreview && (lifePreview.scope !== scope || lifePreview.tail !== trail.tail || lifePreview.parser !== parserKey(session.settings))) lifePreview = null;
-        if(batchPreview&&(batchPreview.scope!==scope||batchPreview.tail!==trail.tail||batchPreview.parser!==parserKey(session.settings)))batchPreview=null;
-        if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || phone.pop.dataset.lifeTail!==trail.tail)) phone.closeDialog();
+        if(batchPreview&&batchPreview.scope!==scope)batchPreview=null;
+        if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || (!phone.pop.dataset.batchPersistent&&phone.pop.dataset.lifeTail!==trail.tail))) phone.closeDialog();
         const accept = row => (row.thread !== 'treehole' || phone.view==='treehole') && active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && !session.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
         const lifePage = LIFE_APPS.includes(tab);
@@ -811,9 +816,20 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave'].includes(name) ? await loadSession() : current;
+        const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current;
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
+        if(name==='batchPhoneDrafts') {
+            if(data.scope!==scope)throw new Error('请回到原聊天查看生成记录。');
+            return (await batchDrafts.list(scope)).map(d=>({id:d.id,created:d.created,actor:d.plan.actor?.name||'生成结果',count:d.items.filter(i=>!d.savedIds?.includes(i.id)).length,error:d.error||''}));
+        }
+        if(name==='batchPhoneResume') {
+            if(data.scope!==scope)throw new Error('请回到原聊天查看生成记录。');
+            const draft=await batchDrafts.get(scope,data.id);
+            if(!draft)throw new Error('未找到该生成结果。');
+            batchPreview={...draft,changed:draft.tail!==trail.tail};
+            return draftPreview(batchPreview);
+        }
         if (name === 'batchPhoneSuggest') {
             if (data.scope!==scope||data.tail!==trail.tail||phone.pop?.dataset.batchToken!==data.token)throw new Error('更新面板或剧情已变化。');
             if(generation||transport.job||images.job||cloud.applying)throw new Error('请先等待或取消当前请求。');
@@ -826,32 +842,34 @@ function mountPhone(frame, host, context, getContext) {
             const sources=plan.life.length||!plan.publicFacts?batchStorySources(session.chat,trail,session.settings):[];
             const parser=parserKey(session.settings),revision=dataRevision;
             const job={kind:'batch-phone',cancelled:false,cancel(){this.cancelled=true;transport.cancel();}};
-            const valid=()=>!disposed&&!cloud.applying&&!job.cancelled&&session.valid()&&phone.pop?.dataset.batchToken===data.token&&parserKey(settings)===parser;
+            const valid=()=>!disposed&&!job.cancelled;
             generation=job;running='正在生成手机候选…';phone.activity(running);
             try{
-                const eventRevision=await ledger.eventRevision(scope);
-                if(!valid())throw new Error('面板已关闭或剧情已变化。');
+                if(!valid())throw new Error('请求已取消。');
                 const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime),{token:connection.token});
-                if(!valid())throw new Error('已取消或剧情已变化，本次未保存。');
-                const identities=new Set([PLAYER,session.context.name1,...session.people.filter(p=>p.id===PLAYER).map(p=>p.name)]);
-                const aliases=[...socialAliases(settings)].filter(([,target])=>identities.has(target)).map(([name])=>name);
-                const items=parseBatch(raw,plan,sources,session.people,unique([...identities,...aliases]));
-                const latest=cleanLife((await ledger.readMeta(`${scope}:prefs`))?.life);
-                if(!valid()||eventRevision!==await ledger.eventRevision(scope)||!valid())throw new Error('记录已变化，请重新生成候选。');
-                const fresh=items.filter(i=>!i.life||!knownSuggestion(latest,i.life));
-                batchPreview={id:newId(),scope,tail:trail.tail,token:data.token,parser,revision,eventRevision,plan,items:fresh,extraVersion:extraVersion(session.prefs.extra)};
-                return {id:batchPreview.id,items:fresh.map(({id,section,title,description})=>({id,section,title,description}))};
+                // Keep the complete response before parsing or checking the latest story.
+                const draft={id:newId(),scope,tail:trail.tail,created:Date.now(),token:data.token,parser,revision,plan,raw:String(raw||''),items:[],savedIds:[]};
+                await batchDrafts.put(scope,draft);
+                try {
+                    const identities=new Set([PLAYER,session.context.name1,...session.people.filter(p=>p.id===PLAYER).map(p=>p.name)]);
+                    const aliases=[...socialAliases(session.settings)].filter(([,target])=>identities.has(target)).map(([name])=>name);
+                    draft.items=parseBatch(raw,plan,sources,session.people,unique([...identities,...aliases]));
+                } catch(error) { draft.error=error.message; }
+                await batchDrafts.put(scope,draft);
+                batchPreview={...draft,changed:!session.valid()};
+                setNotice(getState()?.scope===scope?'生成结果已保留，可从更新手机的生成记录继续查看。':'生成结果已保留在原聊天的生成记录中。');
+                return draftPreview(batchPreview);
             }finally{if(generation===job)generation=null;running='';if(!disposed)phone.activity('');}
         }
         if (name === 'batchPhoneSave') {
-            const preview=batchPreview;
-            const valid=()=>!!preview&&batchPreview===preview&&!disposed&&!cloud.applying&&session.valid()&&preview.scope===scope&&preview.tail===trail.tail&&preview.revision===dataRevision&&preview.parser===parserKey(settings)&&phone.pop?.dataset.batchToken===data.token;
-            if(!valid()||data.scope!==scope||data.tail!==trail.tail||data.preview!==preview.id||data.token!==preview.token)throw new Error('候选已失效，请重新生成。');
-            const ids=new Set(Array.isArray(data.ids)?data.ids:[]),selected=preview.items.filter(i=>ids.has(i.id));
-            if(!selected.length)throw new Error('请选择要保存的候选。');
+            const preview=await batchDrafts.get(scope,data.preview);
+            const valid=()=>!!preview&&!disposed&&!cloud.applying&&session.valid()&&preview.scope===scope;
+            if(!valid()||data.scope!==scope)throw new Error('请回到原聊天保存；生成记录仍已保留。');
+            const ids=new Set(Array.isArray(data.ids)?data.ids:[]),selected=preview.items.filter(i=>ids.has(i.id)&&!preview.savedIds?.includes(i.id));
+            if(!selected.length)throw new Error('请选择尚未保存的候选。');
             const actor=session.people.find(p=>p.id===preview.plan.actor?.id&&p.id!==PLAYER&&!contactDeleted(p,session.prefs));
-            if(selected.some(i=>!i.life)&&!actor)throw new Error('角色已变化。');
-            if(preview.eventRevision!==await ledger.eventRevision(scope)||!valid())throw new Error('手机记录已变化，请重新生成。');
+            if(selected.some(i=>!i.life)&&!actor)throw new Error('联系人已移除，生成原文仍保留在生成记录中。');
+            const eventRevision=await ledger.eventRevision(scope);
             const privateKeys=preview.plan.private.filter(key=>selected.some(i=>i.section==='private:'+key));
             const known=privateKeys.length?(await Promise.all(privateKeys.map(key=>ledger.query(scope,{thread:`character-phone:${actor.id}`,limit:1,accept:r=>r.kind==='phoneSnapshot'&&r.payload?.section===key&&r.speakerId===actor.id&&active(r,trail)&&accepts(session,r)})))).flatMap(page=>page.rows):[];
             const saved=actor?phoneContents(known,actor.id,trail):{};
@@ -865,26 +883,27 @@ function mountPhone(frame, host, context, getContext) {
                 records.push(makeEvent(scope,trail,{kind:'phoneSnapshot',speakerId:actor.id,participants:[actor.id],audience:[actor.id],thread:`character-phone:${actor.id}`,rpTime:session.rpTime,text:`${actor.name}的${PHONE_SECTIONS[key][0]}`,payload:{section:key,items}},session.people,{stamp:stamp+records.length,sync:false}));
             }
             for(const item of selected.filter(i=>BATCH_SOCIAL.includes(i.section))){
-                const id='batch:'+digest(JSON.stringify([scope,trail.tail,item.id]));
+                const id='batch:'+digest(JSON.stringify([scope,preview.id,item.id]));
                 if(await ledger.get(scope,id))continue;
                 records.push(makeEvent(scope,trail,{kind:'post',speakerId:actor.id,speaker:socialNickname(actor,settings),participants:[actor.id],audience:[PLAYER,actor.id],thread:item.section,rpTime:session.rpTime,text:item.text},session.people,{id,stamp:stamp+records.length,sync:false}));
             }
             if(!valid())throw new Error('候选已失效。');
             const life=selected.filter(i=>i.life).map(i=>i.life);let imported;
-            await ledger.writePhoneBatch(scope,records,preview.eventRevision,valid,prefs=>{
+            await ledger.writePhoneBatch(scope,records,eventRevision,valid,prefs=>{
                 const additions=selected.filter(i=>i.extra);let extra=prefs?.extra;
                 if(additions.length){
-                    if(!settings.extraApps||extraVersion(extra)!==preview.extraVersion)throw new Error('扩展记录已变化，请重新生成预览。');
+                    if(!settings.extraApps)throw new Error('请开启扩展应用后再保存；草稿仍已保留。');
                     for(const kind of preview.plan.extra){
-                        const added=additions.filter(i=>i.section===kind).map(i=>({id:'batch:'+digest(JSON.stringify([scope,trail.tail,i.id])),...i.extra}));
+                        const added=additions.filter(i=>i.section===kind).map(i=>({id:'batch:'+digest(JSON.stringify([scope,preview.id,i.id])),...i.extra}));
                         if(!added.length)continue;
-                        const old=extraItems(extra,kind,trail),ids=new Set(old.map(i=>i.id));
+                        const old=extraItems(extra,kind,trail),ids=new Set(Object.keys(extra?.[kind]||{}));
                         extra=saveExtraList(extra,kind,[...added.filter(i=>!ids.has(i.id)),...old],{trail,anchor:before(trail),rpTime:session.rpTime,now:stamp});
                     }
                 }
-                if(life.length)imported=importLifeSuggestions(prefs?.life,life,{trail,stamp,rpTime:session.rpTime});
+                if(life.length)imported=applyDraftLife(prefs?.life,life,{trail,stamp,rpTime:session.rpTime,draftId:preview.id});
                 return additions.length||imported?.added?{...prefs,...(imported?.added?{life:imported.life}:{}),...(additions.length?{extra}:{})}:undefined;
             });
+            await batchDrafts.markSaved(scope,preview.id,selected.map(i=>i.id));
             batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)+selected.filter(i=>i.extra).length} 组更新，默认不注入正文。`);return refresh();
         }
         if (name === 'lifeSuggest') {
@@ -1426,7 +1445,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     phone.resolveAlbum = async (scope, sourceIds) => {
         photoReaders++;
         try {

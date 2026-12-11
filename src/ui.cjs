@@ -1,3 +1,4 @@
+const { LAUNCHER_ART } = require('./launcher-icons.cjs');
 const { EXTRA_APPS, extraItems } = require('./extra-data.cjs');
 const { EXTRA_VIEWS, extraAction } = require('./extra-apps.cjs');
 const { postSyncEnabled } = require('./sync.cjs');
@@ -138,6 +139,7 @@ const APP_ART = {
     weibo: '<path d="M4 12c2-5 6-7 8-4 5-3 10 0 9 5 0 5-6 8-12 7-6-1-8-5-5-8Z" fill="white" stroke="none"/><ellipse cx="11" cy="14" rx="5" ry="3.5" fill="#f47528" stroke="none"/><ellipse cx="10" cy="14" rx="2" ry="1.7" fill="white" stroke="none"/><path d="M15 3a7 7 0 0 1 7 7m-7-4a4 4 0 0 1 4 4" stroke="white" stroke-width="1.8" fill="none"/>',
     settings: '<path d="m9 2 1 3h4l1-3 3 2-1 3 2 2 3-1v5l-3 1-1 2 2 2-4 3-2-2h-3l-2 2-4-3 2-3-1-2-3-1V8l3 1 2-2-1-3Z" fill="#d8dbe2" stroke="#66707d" stroke-width=".7"/><circle cx="12" cy="12" r="5" fill="#737d8d" stroke="#f6f8fc" stroke-width="1.3"/><circle cx="12" cy="12" r="2.4" fill="#e6e9ef" stroke="none"/>',
     forum: '<rect x="3" y="3" width="18" height="16" rx="5" fill="white" stroke="none"/><path d="m7 18-2 4 7-4" fill="white" stroke="none"/><path d="M7 8h10M7 12h7" stroke="#2b76de" stroke-width="1.8"/>',
+    ...LAUNCHER_ART,
 };
 const APPS = {
     notes: ['冰箱贴', 'sunset', '共享备忘录与桌面便利贴'],
@@ -3582,14 +3584,25 @@ class Phone {
             try {
                 const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
                 if(this.pop!==opened)return;
-                if(!result||!result.items?.length){status.textContent=result===false?'本次未生成，请查看提示。':'没有新的有效候选。';return;}
+                if(!result){status.textContent='本次未生成，请查看提示。';return;}
                 this.batchPhonePreview(state,result,token);
             }finally{run.disabled=false;cancel.hidden=true;}
         },'primary');
         const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
         const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
-        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容，仍需核对候选。'),advanced,this.small('只生成候选；需要确认后保存。钱包、天气和真实聊天不由 AI 批量编造。'),status,run,cancel));
-        this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
+        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容，仍需核对候选。'),advanced,this.small('生成结果自动保留在本聊天的本机生成记录中；正文变化或关闭面板不会丢失。确认后才保存到应用。'),this.button('查看已保留的生成结果',()=>this.batchDraftHistory(this.state),'outline'),status,run,cancel));
+        this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
+    }
+
+    async batchDraftHistory(state) {
+        if(!state)return;
+        const rows=await this.action('batchPhoneDrafts',{scope:state.scope});
+        if(!Array.isArray(rows)||this.state?.scope!==state.scope)return;
+        this.dialog('已保留的生成结果',this.el('div','form',this.small('按发起生成的聊天保存。本机保留完整回复，刷新后仍可查看；不会自动注入正文。'),...rows.map(row=>this.button(`${row.actor} · ${new Date(row.created).toLocaleString()} · ${row.count} 项待保存`,async()=>{
+            const result=await this.action('batchPhoneResume',{scope:state.scope,id:row.id});
+            if(result&&this.state?.scope===state.scope)this.batchPhonePreview(this.state,result,batchId());
+        },'outline')),!rows.length?this.small('还没有已完成的生成结果。'):null));
+        this.pop.dataset.lifeScope=state.scope;this.pop.dataset.batchPersistent='true';
     }
 
     batchPhonePreview(state,result,token) {
@@ -3603,8 +3616,8 @@ class Phone {
         const updateSelection=()=>{submit.disabled=!checks.some(x=>x.check.checked);selection.refresh();};
         const selection=this.batchSelection(checks.map(x=>x.check),()=>updateSelection());
         const rows=checks.map(({item,check})=>{check.onchange=updateSelection;return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
-        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small('只保存勾选的候选。动态仅玩家和指定角色可见，默认不注入正文；私人资料仅属于手机主人。'),selection.node,...rows,submit));
-        this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
+        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；旧分支生活记录转为手动参考，不覆盖现有记录。':'生成结果已保留。只保存勾选内容，默认不注入正文。'),result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
+        this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 
     dialog(title, body, done) {

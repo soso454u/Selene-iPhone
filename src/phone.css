@@ -2073,13 +2073,6 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .dialog .batch-candidate p { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; font-size:12px; }
 .dialog .batch-candidate small { color:var(--muted); }
 
-.app-notes .app-icon { background: linear-gradient(150deg, #ffd76b, #f0ad32); }
-.app-fortune .app-icon { background: linear-gradient(150deg, #ee6b5e, #c7343e); }
-.app-sleep .app-icon { background: linear-gradient(150deg, #52599e, #242652); }
-.app-hotsearch .app-icon { background: linear-gradient(150deg, #ff7a3d, #e03e2d); }
-.app-radar .app-icon { background: linear-gradient(150deg, #32c987, #16856c); }
-.app-highlights .app-icon { background: linear-gradient(150deg, #47424a, #242029); }
-
 /* 锁屏壁纸 + 锁屏快捷小组件 */
 .phone[data-lock-wallpaper="true"] .lock-screen {
     background: var(--lock-wall, var(--custom-wall)) center / cover no-repeat;
@@ -2311,3 +2304,28 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .batch-selection .link { padding:5px 2px; font-size:12px; white-space:nowrap; }
 .batch-section-head { display:flex; align-items:center; justify-content:space-between; gap:10px; color:var(--muted); font-size:11px; }
 .batch-section-head .batch-selection-count { display:none; }
+
+/* Default launcher: unified optical size, solid color fields, no translucent gaps. */
+.phone[data-skin="default"] .springboard .app-icon { color:#fff; box-shadow:inset 0 1px 0 #ffffff30,0 3px 8px #19334c18; }
+.phone[data-skin="default"] .springboard .app-icon > svg { width:62%; height:62%; fill:none; stroke-width:1.7; filter:none; }
+.phone[data-skin="default"] .springboard .app-icon.app-notes { background:linear-gradient(150deg,#e2b75d,#ca963b); }
+.phone[data-skin="default"] .springboard .app-icon.app-fortune { background:linear-gradient(150deg,#d77d74,#b95359); }
+.phone[data-skin="default"] .springboard .app-icon.app-sleep { background:linear-gradient(150deg,#6c79b1,#495382); }
+.phone[data-skin="default"] .springboard .app-icon.app-hotsearch { background:linear-gradient(150deg,#ed916f,#d36856); }
+.phone[data-skin="default"] .springboard .app-icon.app-radar { background:linear-gradient(150deg,#62b4a6,#3e8c85); }
+.phone[data-skin="default"] .springboard .app-icon.app-highlights { background:linear-gradient(150deg,#a68d7d,#79675d); }
+.phone[data-skin="default"] .springboard .app-icon.app-messages { background:linear-gradient(150deg,#60ce99,#32ac78); }
+.phone[data-skin="default"] .springboard .app-icon.app-contacts { background:linear-gradient(150deg,#bcaa92,#9d886e); }
+.phone[data-skin="default"] .springboard .app-icon.app-moments { background:linear-gradient(150deg,#60ba93,#399870); }
+.phone[data-skin="default"] .springboard .app-icon.app-settings { background:linear-gradient(150deg,#9aaaba,#74879c); }
+.phone[data-skin="default"] .springboard .app-icon.app-notifications { background:linear-gradient(150deg,#e58b98,#cd6076); }
+.phone[data-skin="default"] .springboard .app-icon.app-music { background:linear-gradient(150deg,#de839d,#bc597e); }
+.phone[data-skin="default"] .springboard .app-icon.app-wallet { background:linear-gradient(150deg,#63b39c,#368c75); }
+.phone[data-skin="default"] .springboard .app-icon.app-wishlist { background:linear-gradient(150deg,#d894a8,#b9708c); }
+.phone[data-skin="default"] .springboard .app-icon.app-orders { background:linear-gradient(150deg,#ddb07a,#bf8e58); }
+.phone[data-skin="default"] .springboard .app-icon.app-weather { background:linear-gradient(150deg,#82b6d9,#558ab9); }
+.phone[data-skin="default"] .springboard .app-icon.app-treehole { background:linear-gradient(150deg,#a394c2,#8073a6); }
+.phone[data-skin="default"] .springboard .app-icon.app-phoneCalls { background:linear-gradient(150deg,#73bbab,#45988d); }
+.phone[data-skin="default"] .springboard .app-icon.app-imagegen { background:linear-gradient(150deg,#aa9bcf,#8170b3); }
+.phone[data-skin="default"] .springboard .app-icon.app-debug { background:linear-gradient(150deg,#879cb6,#5e7695); }
+.phone[data-skin="default"] .springboard .app-icon.app-characterPhone { background:linear-gradient(150deg,#9691be,#716b9f); }

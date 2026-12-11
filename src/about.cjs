@@ -2,6 +2,11 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.45', date: '2026-12-11', changes: [
+        '一键更新先保存完整生成回复，再解析候选；正文推进、编辑、重抽或关闭面板不再丢弃已生成内容，可从更新手机的“查看已保留的生成结果”继续查看，刷新后仍保留。',
+        '保存候选时合并进当前聊天，不覆盖已有记录；替换分支里的生活候选可保留为手动参考。切换聊天后结果留在原聊天，本机生成记录不自动注入正文。',
+        '重新统一系统与扩展应用默认图标的配色、大小和图形，修复扩展图标底色未生效；保留社交平台辨识度、可选皮肤和自定义上传图标。',
+    ] },
     { version: '0.1.44', date: '2026-12-11', changes: [
         '一键更新的剧情事实改为选填：留空自动参考最近最多4段有效正文、合计不超过4000字符；手填时优先采用，不再每次强制填写。',
         '保持单次生成、候选预览与勾选保存；排除思考、番外与私人手机资料，公开动态只采用可公开信息，缺乏依据可返回空候选。',
