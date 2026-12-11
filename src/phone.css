@@ -2416,3 +2416,18 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .album-screen { min-height:100%; box-sizing:border-box; }
 .dialog.note-detail-dialog,.dialog.social-detail-dialog { margin:0; padding:0; border:0; border-radius:0; width:100%; max-width:none; }
 .dialog.douyin-comments-dialog { border-radius:20px 20px 0 0; }
+
+/* Album navigation stays outside its scrolling library. */
+.phone[data-page=album] .content { overflow:hidden; }
+.album-screen { display:flex; flex-direction:column; height:100%; min-height:0; padding:0 14px 6px; gap:0; }
+.album-scroll { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; gap:14px; padding:10px 0 14px; }
+.album-scroll > * { flex-shrink:0; }
+.album-scroll > .photos-empty { flex:1; }
+.album-screen > .photos-tabs { position:static; flex:none; align-self:center; width:min(100%,260px); justify-content:center; margin:0; }
+.album-screen > .photos-tabs button { flex:1; }
+/* Native page chrome shares its header's surface and inherited ink. */
+.phone:not(.wall):not(.custom-surface):not(.music-full) > :is(.status,.nav,.home-indicator) { background:var(--app-chrome,var(--paper)); }
+.phone:is([data-page=album],[data-page=redbook],[data-page=forum],[data-page=weibo],[data-page=x]) { --app-chrome:var(--card); }
+.phone:has(>.dialog:is(.note-detail-dialog,.social-detail-dialog):not(.douyin-comments-dialog)[open]) > :is(.status,.home-indicator) { background:var(--card); color:var(--ink); }
+.phone:has(>.wechat-full-dialog[open]) > :is(.status,.home-indicator) { background:var(--paper); color:var(--ink); }
+.album-scroll { margin:0 -14px; padding:10px 14px 14px; overflow-x:hidden; }

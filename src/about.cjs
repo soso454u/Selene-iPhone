@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.48', date: '2026-12-11', changes: [
+        '相册图库/相簿切换固定到底部，照片与相簿内容独立滚动；状态栏和导航栏跟随应用、详情页配色，保留桌面壁纸和自定义背景。',
+        '生图尺寸、步数、CFG、Rescale、采样器及OpenAI质量支持同框下拉与手填；保留现有参数和自动保存。',
+        '修正防拼图词的传递：单图正向不再追加No collage等排除词；链接式、JSON及酒馆生图将其放进独立负向参数。多分类正向方案按当前画面选取，保留存储原文；新增实际发送提示词查看。',
+        '单图英文描述不自行添加电影质感、写实摄影或品质词，画风由用户方案控制；树洞日记加入一键更新与应用内生成入口，分开保存角色私人日记和匿名心情，保留旧记录。',
+    ] },
     { version: '0.1.47', date: '2026-12-11', changes: [
         '修复通用弹窗样式覆盖帖子详情的问题：移除详情页多余的18px外框与圆角，统一小红书、论坛、微博等完整页面的边缘衔接，保留抖音评论抽屉。',
         '参考旧版手机的逐图结构，进一步明确中文画面、独立短英文提示词、人物外观分别处理；帖子文案只作情绪参考，明确截图允许界面，普通照片不混入帖子排版。',

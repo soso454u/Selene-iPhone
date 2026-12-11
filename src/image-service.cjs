@@ -1,3 +1,4 @@
+const { scenePreset, framePositive, frameNegative } = require('./image-prompt.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { clip, newId } = require('./domain.cjs');
 const { safeUrl } = require('./media.cjs');
@@ -88,7 +89,7 @@ function namedReferences(value, task) {
 function promptParts(config, task) {
     const refs = namedReferences(config.characterProfiles, task);
     const style = config.style === 'custom' ? config.customStyle : ({ anime: 'anime style', cinematic: 'cinematic lighting', soft: 'soft lighting', dark: 'dark cinematic lighting' })[config.style];
-    return [task.prompt?.trim() || task.description, task.singleFrame ? (/截图|截屏|屏幕|界面|screenshot|screen capture|app interface/i.test([task.description,task.prompt].join(' ')) ? 'One standalone screenshot of the described interface only. No unrelated panels, collage or contact sheet.' : 'Single standalone image, one continuous scene. No collage, panels, contact sheet or unrelated app interface.') : '', style, config.extraPrompt, refs ? `Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
+    return [task.prompt?.trim() || task.description,framePositive(task),scenePreset(style,task),scenePreset(config.extraPrompt,task),refs ? `Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
 }
 function promptFor(config, task) { return promptParts(config, task).join('\n'); }
 
@@ -236,6 +237,9 @@ class ImageService {
             const endpoint = root.mode === 'tavern' ? null : endpointUrl(config.endpoint);
             // Text-model calls belong only to the explicit AI prompt button.
             const prompt = promptFor(config, task);
+            // OpenAI Images has no separate negative parameter; preserve its existing natural-language path.
+            if(root.mode!=='direct'||config.format!=='openai')config.negativePrompt=frameNegative(config,task);
+            let requestPrompt=prompt;
             signal.throwIfAborted(); task.onPromptReady?.();
             let image;
             if (root.mode === 'tavern') image = await this.tavern(config, task, prompt, nativeCommand);
@@ -251,14 +255,14 @@ class ImageService {
                     const [width, height] = config.niniSize.split('x').map(Number);
                     const body = config.format === 'openai' ? { model: config.model, prompt: config.negativePrompt ? `${prompt}\nAvoid: ${config.negativePrompt}` : prompt, n: 1, size: config.openaiSize, ...(config.openaiQuality && config.openaiQuality !== 'none' ? { quality: config.openaiQuality } : {}) }
                         : { model: config.model, prompt, negative_prompt: config.negativePrompt, width, height, steps: Number(config.niniSteps), cfg_scale: Number(config.niniScale), cfg_rescale: Number(config.niniCfg), sampler_name: config.niniSampler, seed: -1, batch_size: 1 };
-                    if (config.format === 'openai') url = openaiEndpoint(config.endpoint);
+                    if (config.format === 'openai') {url = openaiEndpoint(config.endpoint);requestPrompt=body.prompt;}
                     options = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(config.upstreamKey ? { Authorization: `Bearer ${config.upstreamKey}` } : {}) }, body: JSON.stringify(body) };
                 }
                 signal.throwIfAborted();
                 const response = await this.host.fetch(url, { ...options, signal, credentials: 'omit', redirect: root.mode === 'direct' && config.format !== 'link' ? 'error' : 'follow', referrerPolicy: 'no-referrer' });
                 image = await this.decode(response, job, config, root.mode === 'direct' && config.format === 'link');
             }
-            signal.throwIfAborted(); return { ...image, mode: root.mode };
+            signal.throwIfAborted(); return { ...image, mode: root.mode,...(task.singleFrame?{requestPrompt,requestNegative:config.negativePrompt}:{}) };
         } catch (error) {
             if (signal.aborted) throw new Error('生图已取消或超时，未保存本次结果，也不会自动重试。');
             if (error instanceof TypeError) throw new Error('生图请求无法跨域读取或网络连接失败；未重发请求，请使用酒馆生图或自定义代理。');

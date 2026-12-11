@@ -260,8 +260,8 @@ function treeholeView(p,state){
     const mode=p.feedTabs.get('treehole')||'private';
     const all=lifeItems(state.life,'diary',state.trail),items=all.filter(row=>row.mode===mode);
     const tabs=p.el('div','life-tabs',...[['private','私人日记'],['anonymous','匿名树洞']].map(([key,label])=>p.button(label,()=>{p.feedTabs.set('treehole',key);p.render(p.state);},key===mode?'selected':'')));
-    return p.el('div','screen life-screen life-diary',p.heading('树洞日记','',p.iconButton('add','新增记录',()=>diaryEditor(p,state,null,mode))),
-        tabs,p.el('div','life-diary-intro',p.el('small','',mode==='private'?'仅保存在当前聊天的日记':'使用独立匿名身份的心情记录'),queueEntry(p,state)),groupTitle(p,mode==='private'?'我的日记':'匿名心情',items.length+' 篇'),
+    return p.el('div','screen life-screen life-diary',p.heading('树洞日记','',p.el('div','actions',p.iconButton('spark','更新角色日记',()=>p.batchPhoneEditor(state,['diary:'+mode])),p.iconButton('add','新增记录',()=>diaryEditor(p,state,null,mode)))),
+        tabs,p.el('div','life-diary-intro',p.el('small','',mode==='private'?'仅保存在当前聊天的日记':'使用独立匿名身份的心情记录'),queueEntry(p,state)),groupTitle(p,mode==='private'?'私人日记':'匿名心情',items.length+' 篇'),
         ...(items.length?items.map(item=>p.el('article','life-card life-diary-card',p.el('div','life-diary-meta',p.el('span','life-pill',item.mood),p.small([item.mode==='anonymous'?(state.life?.identity||anonymousIdentity(state.scope)).name:'',item.rpTime||'剧情记录'].filter(Boolean).join(' · '))),p.el('h3','',item.title),p.el('p','life-diary-body',item.body),item.mode==='anonymous'?treeInteractions(p,state,item):null,p.el('div','life-row-actions',p.button('更多',()=>lifeDialog(p,state,'记录操作',p.el('div','form',p.button('编辑记录',()=>diaryEditor(p,state,item),'outline'),p.button('选入正文',()=>stageLife(p,state,'diary',item.id),'outline'),p.button('移除记录',()=>removeItem(p,state,'diary',item),'outline danger'))),'link')))):[empty(p,'treehole','还没有写下的心事','点击 ＋ 留下一篇私人日记或匿名记录。')]),p.small('树洞使用独立的聊天内匿名昵称；互动不注入正文。匿名仅指应用内展示，记录及备份并非独立加密保险箱。'));
 }
 function callEditor(p,state,direction){

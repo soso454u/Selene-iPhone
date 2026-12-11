@@ -43,7 +43,8 @@ test('single-frame guard permits story-requested screenshots and does not change
  const {promptFor}=require('../src/image-service.cjs');
  const config={style:'inherit'};
  assert.equal(promptFor(config,{prompt:'flowers near a window'}),'flowers near a window');
- assert.match(promptFor(config,{singleFrame:true,description:'窗边一盆花',prompt:'anime style, flowers'}),/No collage/);
+ assert.match(promptFor(config,{singleFrame:true,description:'窗边一盆花',prompt:'anime style, flowers'}),/one continuous scene/);
+ assert.doesNotMatch(promptFor(config,{singleFrame:true,prompt:'flowers'}),/collage|panels/);
  const screenshot=promptFor(config,{singleFrame:true,description:'发来的聊天截图',prompt:'a chat screenshot'});
- assert.match(screenshot,/standalone screenshot/);assert.doesNotMatch(screenshot,/No screenshots|No.*app interface/);
+ assert.match(screenshot,/standalone screenshot/);assert.doesNotMatch(screenshot,/collage|panels/);
 });

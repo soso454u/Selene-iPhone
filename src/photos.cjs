@@ -168,7 +168,7 @@ class Photos {
         if (blob && !validImageBlob(blob)) throw new Error('图片格式不支持或超过 20 MiB。');
         if (!asset && !blob && (!url || url.startsWith('blob:'))) throw new Error('图片内容不可读取，未保存临时地址。');
         const id = newId(); if (blob) asset = id;
-        const row = { id, ownerId: input.ownerId || PLAYER, title: clip(input.title || '保存的图片', 100), description: clip(input.description), prompt: clip(input.prompt, 6000), stamp: Date.now(), generated: input.generated === true, inAlbum: input.inAlbum !== false, sourceId: clip(input.sourceId, 120), index: Number(input.index || 0), ...(asset ? { asset } : { url }), ...(input.warning ? { warning: clip(input.warning, 250) } : {}) };
+        const row = { id, ownerId: input.ownerId || PLAYER, title: clip(input.title || '保存的图片', 100), description: clip(input.description), prompt: clip(input.prompt, 6000),...(input.requestPrompt?{requestPrompt:clip(input.requestPrompt,24000),requestNegative:clip(input.requestNegative,8000)}:{}), stamp: Date.now(), generated: input.generated === true, inAlbum: input.inAlbum !== false, sourceId: clip(input.sourceId, 120), index: Number(input.index || 0), ...(asset ? { asset } : { url }), ...(input.warning ? { warning: clip(input.warning, 250) } : {}) };
         const deleted = [...new Set([...(await this.ledger.readMeta(`${scope}:deletedPhotos`) || []), ...replaced.map(row => row.id)])];
         await this.ledger.write([], [{ key: `photos:${scope}`, value: [row, ...rows] }, ...(blob ? [{ key: `photo:${id}`, value: { blob } }] : []), ...(replaced.length ? [{ key: `${scope}:deletedPhotos`, value: deleted }] : [])]);
         for (const previous of replaced) {

@@ -621,6 +621,8 @@ class Phone {
         const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
         const prevTop = (chatScroll || this.content).scrollTop;
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
+        const albumScroll=this.content.querySelector('.album-scroll');
+        const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const viewKey = `${this.view}:${this.thread || ''}${this.view === 'settings' ? ':' + this.settingsSection : ''}`;
         const sameView = this.content.dataset.view === viewKey;
@@ -684,6 +686,7 @@ class Phone {
             this.content.scrollTop = 0;
         }
         else this.content.scrollTop = sameView ? prevTop : 0;
+        if(this.view==='album'&&sameView&&albumPosition){const scroll=this.content.querySelector('.album-scroll');if(scroll?.dataset.albumKey===albumPosition.key)scroll.scrollTop=albumPosition.top;}
         if (['x', 'douyin'].includes(this.view) && sameView) { const timeline = this.content.querySelector('.x-timeline, .douyin-reels'); if (timeline) timeline.scrollTop = prevXTop; }
         if (sameView && oldInput) {
             const input = [...this.content.querySelectorAll('[data-keep]')].find(item => item.dataset.keep === oldInput.key);
@@ -2974,7 +2977,8 @@ class Phone {
         const body = this.el('div', 'form photo-viewer',
             gallery.length > 1 ? this.el('div', 'generated-gallery-nav', ...gallery.map((item, index) => this.button(`第 ${index + 1} 张`, () => this.photoViewer(item, gallery), (item.id === photo.id || item.sourceId === photo.sourceId && item.index === photo.index) ? 'outline active' : 'link'))) : null,
             content, url && photo.description ? this.el('p', 'photo-description', photo.description) : null,
-            photo.generated ? this.small('AI 生成图片') : null, photo.warning ? this.small(photo.warning) : null,
+            photo.generated ? this.small('AI 生成图片') : null,
+            (stored?.requestPrompt||photo.requestPrompt)?this.el('details','photo-prompt-preview',this.el('summary','','本次小手机发送的提示词'),this.el('p','photo-description',stored?.requestPrompt||photo.requestPrompt),this.small('负向：'+(stored?.requestNegative||photo.requestNegative||'未填写'))):null, photo.warning ? this.small(photo.warning) : null,
             url ? this.small(photo.readOnly ? '手机可长按图片保存。' : '手机可长按图片保存；双击图片打开生图面板。') : null,
             url && !photo.readOnly ? this.button('保存到我的相册', () => this.action('savePhoto', { ...photo, ownerId: PLAYER, inAlbum: true }), 'outline') : null,
             photo.readOnly ? null : isEnglishPrompt(photo.prompt) ? this.el('details', 'photo-prompt-preview', this.el('summary', '', '英文生图提示词'), this.el('p', 'photo-description', photo.prompt)) : this.button('AI 生成提示词', async event => {
@@ -3008,9 +3012,11 @@ class Phone {
         const collectionMode=this.albumMode==='collections';
         const tabs=this.el('div','photos-tabs',...['图库','相簿'].map((name,index)=>this.button(name,()=>{this.albumMode=index?'collections':'library';this.render(this.state);},collectionMode===!!index?'active':'')));
         const collections=this.el('div','photos-collections',...state.people.map(person=>this.button(person.id===PLAYER?'我的相册':person.name,()=>{this.albumOwner=person.id;this.albumMode='library';this.render(this.state);},'photos-collection')));
-        return this.el('div', 'screen album-screen', this.heading(collectionMode?'相簿':'图库', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
-            this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), collectionMode ? collections : rows.length ? grid : this.el('div', 'photos-empty',this.icon('photo'),this.el('strong','','这里会留下你的照片'),this.small('添加照片，或双击正文中的图片描写开始生图。')), tabs,
-            state.next ? this.button('载入更早的图片来源', () => this.action('more'), 'link') : null);
+        const screen=this.el('div', 'screen album-screen',this.el('div','album-scroll', this.heading(collectionMode?'相簿':'图库', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
+            this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), collectionMode ? collections : rows.length ? grid : this.el('div', 'photos-empty',this.icon('photo'),this.el('strong','','这里会留下你的照片'),this.small('添加照片，或双击正文中的图片描写开始生图。')),
+            state.next ? this.button('载入更早的图片来源', () => this.action('more'), 'link') : null),tabs);
+        screen.querySelector('.album-scroll').dataset.albumKey=owner.value+':'+collectionMode;
+        return screen;
     }
 
     photoImport() {
@@ -3125,10 +3131,10 @@ class Phone {
         sync(); return node;
     }
 
-    modelControl(input, models) {
+    modelControl(input, models, caption = '模型') {
         const choices = [...new Set(models || [])];
-        const select = this.select([['', choices.length ? '选择模型' : '请先读取模型列表'], ...choices.map(id => [id, id])], choices.includes(input.value) ? input.value : '');
-        select.className = 'model-dropdown'; select.setAttribute('aria-label', '展开全部模型'); select.disabled = !choices.length;
+        const select = this.select([['', choices.length ? `选择${caption}或直接输入` : '请先读取模型列表'], ...choices.map(id => [id, id])], choices.includes(input.value) ? input.value : '');
+        select.className = 'model-dropdown'; select.setAttribute('aria-label', `展开${caption}选项`); select.disabled = !choices.length;
         select.onchange = () => { if (select.value) { input.value = select.value; input.dispatchEvent(new Event('input', { bubbles: true })); } };
         input.addEventListener('input', () => { select.value = choices.includes(input.value) ? input.value : ''; });
         return this.el('div', 'model-combobox', input, select, this.icon('down'));
@@ -3138,11 +3144,19 @@ class Phone {
         const expanded = keepSections ? [...this.pop?.querySelectorAll('.settings-section[open]') || []].map(node => node.querySelector('strong').textContent) : [];
         const config = this.state?.imageConfig || { mode: 'tavern' };
         const fields = {};
+        const presets={
+            niniSize:['832x1216','1216x832','1024x1024','768x1024','1024x768'],
+            niniSteps:['20','28','30','40','50'],niniScale:['3','5','7','9'],niniCfg:['0','0.2','0.5','0.7'],
+            niniSampler:['k_euler_ancestral','k_euler','k_dpmpp_2s_ancestral','k_dpmpp_2m','k_dpmpp_sde'],
+            openaiSize:['1024x1024','1024x1536','1536x1024','1024x1792','1792x1024'],
+            openaiQuality:['auto','low','medium','high','standard','hd','none'],
+        };
         const field = (key, caption, type = 'text', choices) => {
             const node = choices ? this.select(choices, config[key]) : type === 'area' ? this.el('textarea') : this.input(type, ['token', 'upstreamKey'].includes(key) ? '' : config[key]);
             if (type === 'area') { node.value = config[key] || ''; node.rows = 3; }
             if (type === 'password') { node.autocomplete = 'off'; node.placeholder = config[key === 'token' ? 'hasToken' : 'hasUpstreamKey'] ? '已保存，留空保留' : '填写自己的密钥'; }
-            fields[key] = node; return this.el('label', `field ${type === 'checkbox' ? 'switch' : ''}`, caption, node);
+            node.setAttribute('aria-label',caption);
+            fields[key] = node; return this.el('label', `field ${type === 'checkbox' ? 'switch' : ''}`, caption, presets[key]?this.modelControl(node,presets[key],caption):node);
         };
         const values = () => ({ mode: config.mode, ...Object.fromEntries(Object.entries(fields).filter(([key, node]) => !['token', 'upstreamKey'].includes(key) || node.value).map(([key, node]) => [key, node.type === 'checkbox' ? node.checked : node.value])) });
         const mode = this.select([['tavern', '跟随酒馆生图设置（推荐）'], ['direct', '独立 API 直连'], ['proxy', '自定义后端代理']], config.mode);
@@ -3163,7 +3177,7 @@ class Phone {
         }
         const params = config.mode === 'tavern' ? this.small('尺寸、步数、CFG、Scale、采样器和模型沿用酒馆设置。') : this.el('div', 'form',
             field('niniSize', '链接式 / 通用尺寸，如 832x1216'), field('niniSteps', '步数'), field('niniScale', 'CFG / Scale'), field('niniCfg', 'CFG Rescale'), field('niniSampler', '采样器'),
-            field('openaiSize', 'OpenAI 尺寸，如 1024x1024'), field('openaiQuality', 'OpenAI 质量（不支持时填 none）'), field('modelsEndpoint', '模型列表地址（可选）'));
+            field('openaiSize', 'OpenAI 尺寸，如 1024x1024'), field('openaiQuality', 'OpenAI 质量（不支持时填 none）'), field('modelsEndpoint', '模型列表地址（可选）'),this.small('下拉可选常用值，也可在同一个框里清空后手填；具体支持值以所用接口为准。'));
         const profiles = this.characterProfilesEditor(config.characterProfiles);
         fields.characterProfiles = { get value() { return profiles.value(); } };
         const ruleField = field('imageRules', '生图规则提示词', 'area');
@@ -3600,7 +3614,7 @@ class Phone {
         refresh();return {node:this.el('div','batch-selection',count,all,clear),refresh};
     }
 
-    batchPhoneEditor(state) {
+    batchPhoneEditor(state,initialSections=[]) {
         if (!state) return;
         const token = batchId();
         const people = state.people.filter(p=>p.id!==PLAYER&&!contactDeleted(p,state.prefs));
@@ -3608,10 +3622,10 @@ class Phone {
         const api = this.select([['','默认小手机连接'],...this.settings.apiProfiles.map(p=>[p.id,p.name])],'');
         const hint = this.el('textarea'); hint.rows=2; hint.maxLength=800; hint.placeholder='本次额外要求（可选）';
         const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='选填：补充本次剧情事实；留空自动参考近期正文';
-        const groups=[...(this.settings.extraApps?[['扩展应用',['notes','hotsearch','radar']]]:[]),['生活',['wishlist','orders']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
+        const groups=[...(this.settings.extraApps?[['扩展应用',['notes','hotsearch','radar']]]:[]),['生活',['wishlist','orders']],['树洞日记',['diary:private','diary:anonymous']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
         const checked=new Map(),groupTools=[];
         const groupNodes=groups.map(([title,keys])=>{
-            const fields=keys.map(key=>{const field=this.input('checkbox',false);checked.set(key,field);return field;});
+            const fields=keys.map(key=>{const field=this.input('checkbox',initialSections.includes(key));checked.set(key,field);return field;});
             const tools=this.batchSelection(fields,()=>updateFacts(),true);groupTools.push(tools);
             return this.el('div','batch-section',this.el('div','batch-section-head',this.el('strong','',title),tools.node),...keys.map((key,index)=>this.el('label','batch-check',this.el('span','',BATCH_LABELS[key]),fields[index])));
         });

@@ -936,7 +936,7 @@ function mountPhone(frame, host, context, getContext) {
                 for(const input of commentInputs(session,post,item.comments||[],{sync:false}))records.push(makeEvent(scope,trail,input,session.people,{...input.extra,id:id+':comment:'+records.length,stamp:stamp+records.length,sync:false}));
             }
             if(!valid())throw new Error('候选已失效。');
-            const life=selected.filter(i=>i.life).map(i=>i.life);let imported;
+            const life=selected.filter(i=>i.life).map(i=>i.life),diaries=selected.filter(i=>i.diary);let imported;
             await ledger.writePhoneBatch(scope,records,eventRevision,valid,prefs=>{
                 const additions=selected.filter(i=>i.extra);let extra=prefs?.extra;
                 if(additions.length){
@@ -949,10 +949,16 @@ function mountPhone(frame, host, context, getContext) {
                     }
                 }
                 if(life.length)imported=applyDraftLife(prefs?.life,life,{trail,stamp,rpTime:session.rpTime,draftId:preview.id});
-                return additions.length||imported?.added?{...prefs,...(imported?.added?{life:imported.life}:{}),...(additions.length?{extra}:{})}:undefined;
+                let diaryLife=imported?.life||prefs?.life;
+                for(const item of diaries){
+                    const id='batch-diary:'+digest(JSON.stringify([scope,preview.id,item.id]));
+                    if(diaryLife?.diary?.[id])continue;
+                    diaryLife=mutateLife(diaryLife,{kind:'diary',operation:'add',item:item.diary},{id,stamp,rpTime:session.rpTime,anchor:before(trail),trail});
+                }
+                return additions.length||imported?.added||diaries.length?{...prefs,...(imported?.added||diaries.length?{life:diaryLife}:{}),...(additions.length?{extra}:{})}:undefined;
             });
             await batchDrafts.markSaved(scope,preview.id,selected.map(i=>i.id));
-            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)+selected.filter(i=>i.extra).length} 组更新，默认不注入正文。`);return refresh();
+            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)+diaries.length+selected.filter(i=>i.extra).length} 组更新，默认不注入正文。`);return refresh();
         }
         if (name === 'lifeSuggest') {
             if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新提取。');
