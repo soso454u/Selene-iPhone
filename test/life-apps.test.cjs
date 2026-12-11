@@ -132,11 +132,11 @@ test('countdown uses validated calendar dates and never assumes a missing story 
     assert.equal(countdownSummary('2024-03-01','story','2024年2月28日').days,2);
 });
 
-test('new apps migrate onto the second saved desktop page with no changes to existing placements', () => {
+test('new app layout organizes the desktop once while retaining widgets and the Dock', () => {
     const legacy=[['album','music','redbook','douyin','weibo','x','forum','notifications'],['imagegen','debug','characterPhone'],['messages','contacts','moments','settings']];
     const home=phoneSettings({homeLayout:legacy,homeWidgets:[{id:'count',type:'countdown',targetDate:'2026-12-09',dateMode:'device',page:0,size:'small'}]});
-    assert.deepEqual(home.homeLayout[0],legacy[0]); assert.deepEqual(home.homeLayout[2],legacy[2]);
-    assert.deepEqual(home.homeLayout[1],[...legacy[1],'wallet','wishlist','orders','weather','treehole','phoneCalls']);
+    assert.deepEqual(home.homeLayout[0],require('../src/home-layout.cjs').PRIMARY_APPS); assert.deepEqual(home.homeLayout[2],legacy[2]);
+    assert.deepEqual(home.homeLayout[1],require('../src/home-layout.cjs').SECONDARY_APPS.filter(key=>!['notes','fortune','sleep','hotsearch','radar','highlights'].includes(key)));
     assert.equal(home.homeWidgets[0].dateMode,'device');
     const board=homeBoard(home);
     assert.ok(board.pages.flat().includes('widget:count'));

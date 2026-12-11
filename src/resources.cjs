@@ -27,6 +27,7 @@ function phoneRegexes(settings = {}, people = []) {
 }
 
 function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseUrl) {
+    if(!people.length&&!includePlayer)return '';
     const shape = includePlayer
         ? '.im-chat .im-contact-avatar,.im-chat .im-contact-image,.im-chat .im-message-avatar{border-radius:50%!important;}' : '';
     const aliases = [...socialAliases(settings)];
@@ -39,7 +40,7 @@ function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseU
         const role = person.id === PLAYER ? 'user' : person.current ? 'char' : '';
         if (!source && (!includePlayer || role)) continue;
         const image = source ? 'url(' + cssString(source) + ')' : 'none';
-        const message = '.im-chat .im-message';
+        const message = '.im-message';
         const side = '>.im-message-avatar{--selene-avatar:' + image + '!important;}';
         const header = '>.im-contact>.im-contact-avatar';
         // Paint the header directly as well, including wrappers predating ::after.
@@ -62,7 +63,8 @@ function phoneAvatarCss(settings = {}, people = [], includePlayer = false, baseU
             explicit.push(contact('.im-chat:has(>.im-contact .im-contact-name[data-peer-name=' + value + '])'));
         }
     }
-    const css = shape + roles.join('') + bySender.join('') + named.join('') + explicit.join('');
+    const fallback='.im-message-avatar::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--selene-avatar,none) center/cover no-repeat;pointer-events:none;}';
+    const css = fallback + shape + roles.join('') + bySender.join('') + named.join('') + explicit.join('');
     if (!includePlayer) return css;
     const live = css.replace(/\.im-chat/g, ':root body .im-chat');
     return live + live.replace(/\.im-/g, '.custom-im-');

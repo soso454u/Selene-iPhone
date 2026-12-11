@@ -2329,3 +2329,90 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .phone[data-skin="default"] .springboard .app-icon.app-imagegen { background:linear-gradient(150deg,#aa9bcf,#8170b3); }
 .phone[data-skin="default"] .springboard .app-icon.app-debug { background:linear-gradient(150deg,#879cb6,#5e7695); }
 .phone[data-skin="default"] .springboard .app-icon.app-characterPhone { background:linear-gradient(150deg,#9691be,#716b9f); }
+
+.home-editing .home-pages { scroll-snap-type:none; }
+
+/* Character-owned conversations share the same WeChat structure and media renderer. */
+.character-wechat { background:var(--chat,#ededed); }
+.phone[data-skin="default"] .character-wechat { --chat:#ededed; --card:#fff; --ink:#161b22; }
+.phone[data-skin="default"][data-theme="dark"] .character-wechat { --chat:#181a1d; --card:#282b30; --ink:#eef1f6; }
+.character-wechat .character-chat-heading { display:none; }
+.character-wechat .character-phone-bubbles { gap:12px; padding:16px 12px; }
+.character-wechat .bubble-content { max-width:calc(100% - 54px); }
+.character-wechat .character-chat-bubble { font-size:15px; line-height:1.55; }
+.character-wechat .character-chat-bubble p { margin:0; }
+.character-wechat .character-chat-time { display:block; align-self:center; margin:5px 0; font-size:11px; color:var(--muted); }
+.character-wechat .character-message-meta { color:var(--muted); font-size:10px; margin-bottom:2px; }
+.character-wechat .character-media-bubble { background:transparent; padding:0; }
+.character-wechat .character-media-bubble::before { display:none; }
+.character-wechat .character-chat-compose { background:var(--paper); padding:8px 10px; gap:5px; }
+.character-wechat .character-chat-input-row { display:flex; align-items:flex-end; gap:8px; }
+.character-wechat .character-chat-input { border:0; border-radius:5px; background:var(--card); min-height:36px; padding:8px 10px; font-size:14px; line-height:1.5; }
+.character-wechat .character-chat-input-row > .primary { background:#07a953; color:#fff; border-radius:5px; padding:8px 12px; min-height:36px; }
+.character-wechat .character-chat-input-row > .icon-button { color:var(--ink); min-height:36px; }
+.character-phone-chat-app > .character-phone-top { padding-block:5px; }
+.character-phone-chat-app .character-phone-owner .avatar { width:26px; height:26px; }
+
+/* App-specific content surfaces: settings live behind a disclosure. */
+.post-sync-panel:not([open]) > :not(summary) { display:none; }
+.post-sync-summary { cursor:pointer; list-style:none; color:var(--muted); font-size:10px; line-height:1.5; }
+.post-sync-summary::-webkit-details-marker { display:none; }
+.post-sync-summary::after { content:' ›'; }
+.post-sync-panel[open] .post-sync-summary { margin-bottom:9px; }
+.social-detail-scroll > .post-sync-panel { margin:0 16px; padding:8px 0; border-top:0; border-bottom:1px solid var(--line); }
+.discussion-main-post { padding:16px; }
+.discussion-title { font-size:19px; line-height:1.45; letter-spacing:-.25px; margin:8px 0 16px; }
+.discussion-body-text { font-size:14px; line-height:1.8; margin:15px 0; }
+.forum-screen { --accent:#346f91; gap:0; padding:0 0 16px; background:var(--surface); }
+.forum-post-card { border:0; border-radius:0; box-shadow:none; padding:14px 16px; margin:0 0 7px; }
+.forum-detail { --accent:#346f91; background:var(--surface); }
+.forum-detail .discussion-main-post { background:var(--card); }
+.forum-detail .author-badge { font-size:9px; padding:3px 5px; }
+.forum-detail .social-replies-heading { padding:12px 16px; font-size:12px; }
+.weibo-screen { --accent:#f47634; padding:0; gap:0; background:var(--surface); }
+.weibo-post-card { border:0; border-radius:0; box-shadow:none; margin:0 0 7px; padding:13px 15px 0; }
+.weibo-detail { --accent:#f47634; }
+.weibo-detail .social-detail-head { background:var(--card); }
+.weibo-detail .discussion-title { font-size:16px; }
+.weibo-detail .discussion-author .avatar,.x-screen .avatar { border-radius:50%!important; }
+.weibo-post-card .discussion-author-info small { font-size:10px; }
+.weibo-post-card .discussion-actions { margin:10px -15px 0; padding:8px 12px; border-top:1px solid var(--line); }
+.x-screen { --accent:#1d9bf0; --x-accent:#1d9bf0; background:var(--card); }
+.x-screen .x-post { border-radius:0; box-shadow:none; }
+.x-screen .x-post-text { font-size:14px; line-height:1.5; }
+.douyin-comments-dialog { inset:23% 0 23px; height:calc(77% - 23px); border-radius:20px 20px 0 0; background:var(--card); }
+.douyin-detail .social-detail-head { border:0; min-height:42px; }
+.douyin-detail .social-detail-head::before { content:''; position:absolute; top:5px; left:calc(50% - 15px); width:30px; height:3px; border-radius:3px; background:var(--line); }
+.douyin-thread-preview { padding:10px 16px; font-size:12px; border-bottom:1px solid var(--line); }
+.douyin-detail .social-detail-replies { background:transparent; }
+.douyin-detail .social-replies-heading { font-size:11px; padding:10px 16px; }
+.social-redbook { --accent:#ff2442; }
+.social-redbook .feed-tabs button.selected { color:var(--ink); border-color:#ff2442; }
+.album-screen { position:relative; background:var(--card); padding:10px 14px 70px; gap:14px; }
+.album-screen .screen-heading { margin-bottom:0; }
+.album-screen .album-toolbar select { background:transparent; border:0; padding-left:0; }
+.album-screen .album-grid { gap:2px; margin:0 -14px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.album-screen .album-tile { border-radius:0; border:0; aspect-ratio:1; }
+.album-screen .album-count { font-size:10px; }
+.photos-tabs { position:sticky; bottom:6px; align-self:center; display:flex; gap:4px; padding:5px; border:1px solid var(--line); background:var(--card); border-radius:28px; box-shadow:0 5px 20px #0001; margin-top:auto; }
+.photos-tabs button { border:0; border-radius:22px; padding:9px 24px; font-size:12px; background:transparent; color:var(--muted); }
+.photos-tabs button.active { color:var(--accent); background:var(--surface); font-weight:650; }
+.photos-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:12px; min-height:220px; padding:24px; color:var(--muted); }
+.photos-empty > svg { width:40px; height:40px; opacity:.55; }
+.photos-empty strong { color:var(--ink); font-size:15px; }
+.photos-empty small { max-width:200px; line-height:1.6; }
+.photos-collections { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.photos-collection { display:flex; align-items:end; min-height:125px; padding:12px; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:linear-gradient(150deg,var(--surface),var(--paper)); font-weight:600; }
+.image-prompt-fields { padding:9px 0; border-bottom:1px solid var(--line); }
+.image-prompt-fields summary { font-size:12px; color:var(--muted); cursor:pointer; }
+.image-prompt-fields[open] > :not(summary) { margin-top:10px; }
+.note-inline-sheet:has(.image-editor) { padding:14px; max-height:85%; border-radius:18px 18px 0 0; }
+.note-inline-sheet .image-editor { gap:10px; }
+.note-inline-sheet .image-editor > textarea { min-height:90px; max-height:150px; font-size:13px; }
+.note-inline-sheet .image-editor .small { font-size:10px; line-height:1.5; }
+.note-inline-sheet .image-editor .primary { position:sticky; bottom:0; }
+.note-inline-sheet .image-editor .image-prompt-fields textarea { min-height:72px; font-size:12px; }
+
+.album-screen { min-height:100%; box-sizing:border-box; }
+.dialog.note-detail-dialog,.dialog.social-detail-dialog { margin:0; padding:0; border:0; border-radius:0; width:100%; max-width:none; }
+.dialog.douyin-comments-dialog { border-radius:20px 20px 0 0; }

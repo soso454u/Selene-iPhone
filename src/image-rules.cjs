@@ -244,6 +244,6 @@ const isEnglishPrompt = value => typeof value === 'string' && !!value.trim() && 
 // The media protocol stays separate from editable scene rules.
 const SOCIAL_IMAGE_PROTOCOL = '仅在本轮动态实际配图时使用生图规则，不因规则要求添加图片。每个 s-image 的 text 为中文画面说明，fields.prompt 为同一画面的独立英文生图提示词；多图逐项描述，不把不同图片合并成拼图或分镜。保留用户明确指定的画风与构图；无图时不生成图片条目。';
 
-const IMAGE_DRAFT_PROTOCOL = COMPOSITION_RULES + '\n' + '只为用户准备一张图片的文字草稿，不发送消息、不生成图像、不推进剧情。仅输出 JSON：{"description":"中文画面说明","prompt":"同一画面的英文生图提示词"}。已有画面说明时保持同一主体、动作与构图，只生成对应英文提示词；说明为空时依据可见剧情和用户要求拟定可编辑的画面。这是用户主动请求重新生成：即使已有完整英文提示词，也要按照画面说明与生图规则重新组织英文词，旧词只作参考，不直接回显旧词；保持已有主体、互动、构图和明确画风，不为制造差异编造新场景。外貌参考按姓名分别对应，只使用实际出镜人物；保留用户画风。不要输出分析、Markdown 或规则原文。';
+const IMAGE_DRAFT_PROTOCOL = COMPOSITION_RULES + '\n' + '只为用户准备一张图片的文字草稿，不发送消息、不生成图像、不推进剧情。仅输出 JSON：{"description":"中文画面说明","prompt":"同一画面的英文生图提示词"}。已有画面说明时保持同一主体、动作与构图，只生成对应英文提示词；说明为空时依据可见剧情和用户要求拟定可编辑的画面。这是用户主动请求重新生成：即使已有完整英文提示词，也要按照画面说明与生图规则重新组织英文词，旧词只作参考，不直接回显旧词；保持已有主体、互动、构图和明确画风，不为制造差异编造新场景。外貌参考按姓名分别对应，只使用实际出镜人物；保留用户画风。默认约20–60个英文词，用户有明确细节要求时保留必要内容。不要输出分析、Markdown 或规则原文。';
 
 module.exports = { DEFAULT_IMAGE_RULES, COMPOSITION_RULES, LEGACY_IMAGE_RULES, LEGACY_PROMPT_WRITING_RULES, IMAGE_RULES_LIMIT, imageRules, isEnglishPrompt, SOCIAL_IMAGE_PROTOCOL, IMAGE_DRAFT_PROTOCOL };

@@ -88,7 +88,7 @@ function namedReferences(value, task) {
 function promptParts(config, task) {
     const refs = namedReferences(config.characterProfiles, task);
     const style = config.style === 'custom' ? config.customStyle : ({ anime: 'anime style', cinematic: 'cinematic lighting', soft: 'soft lighting', dark: 'dark cinematic lighting' })[config.style];
-    return [task.prompt?.trim() || task.description, style, config.extraPrompt, refs ? `Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
+    return [task.prompt?.trim() || task.description, task.singleFrame ? (/截图|截屏|屏幕|界面|screenshot|screen capture|app interface/i.test([task.description,task.prompt].join(' ')) ? 'One standalone screenshot of the described interface only. No unrelated panels, collage or contact sheet.' : 'Single standalone image, one continuous scene. No collage, panels, contact sheet or unrelated app interface.') : '', style, config.extraPrompt, refs ? `Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
 }
 function promptFor(config, task) { return promptParts(config, task).join('\n'); }
 

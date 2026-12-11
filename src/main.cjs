@@ -1,3 +1,5 @@
+const { storyImageTarget, paintStoryImage, showStoryDescription } = require('./story-images.cjs');
+const { batchBackground } = require('./batch-context.cjs');
 const { BatchDrafts, draftPreview, applyDraftLife } = require('./batch-drafts.cjs');
 const { EXTRA_KINDS } = require('./extra-data.cjs');
 const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
@@ -30,7 +32,7 @@ const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, LIF
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
-const { SOCIAL: BATCH_SOCIAL, batchPlan, batchStorySources, batchMessages, parseBatch, mergePrivate } = require('./batch-phone.cjs');
+const { SOCIAL: BATCH_SOCIAL, batchPlan, batchStorySources, batchMessages, parseBatch } = require('./batch-phone.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -79,7 +81,7 @@ function mountPhone(frame, host, context, getContext) {
     try {
         const saved = JSON.parse(context.accountStorage.getItem(`${KEY}:settings`) || '{}');
         settings = phoneSettings(saved);
-        if (Object.keys(saved ?? {}).some(key => !Object.hasOwn(DEFAULTS, key)) || saved?.outputLimitVersion !== 1 || saved?.autoCloudDefaultVersion !== 1 || saved?.socialCommonPrompt !== settings.socialCommonPrompt || JSON.stringify(saved?.platformPrompts || {}) !== JSON.stringify(settings.platformPrompts) || (Object.hasOwn(saved ?? {}, 'preset') && settings.preset !== saved.preset)) context.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(settings));
+        if (saved?.homeLayoutVersion !== settings.homeLayoutVersion || Object.keys(saved ?? {}).some(key => !Object.hasOwn(DEFAULTS, key)) || saved?.outputLimitVersion !== 1 || saved?.autoCloudDefaultVersion !== 1 || saved?.socialCommonPrompt !== settings.socialCommonPrompt || JSON.stringify(saved?.platformPrompts || {}) !== JSON.stringify(settings.platformPrompts) || (Object.hasOwn(saved ?? {}, 'preset') && settings.preset !== saved.preset)) context.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(settings));
     } catch {}
     let accountSettings = settings;
     const helper = host.TavernHelper || frame.TavernHelper;
@@ -179,6 +181,7 @@ function mountPhone(frame, host, context, getContext) {
     let lifePreview;
     let batchPreview;
     const batchDrafts=new BatchDrafts(ledger);
+    let batchAutoPromise=null;
     let lastRequest;
     let resultMessage = '';
     let running = '';
@@ -193,8 +196,10 @@ function mountPhone(frame, host, context, getContext) {
         photoTrimTimer = host.setTimeout(() => {
             photoTrimTimer = null;
             if (disposed || localActions || refreshes || photoReaders || generation || images.job || transport.job || requests.busy || phone.pop) return;
-            if (!phone.visible) { photos.close(); return; }
+            const inlineKeep=[...host.document.querySelectorAll('img.selene-story-image')].map(img=>img.src).filter(Boolean);
+            if (!phone.visible&&!inlineKeep.length) { photos.close(); return; }
             const keep = new Set([current, phone.state].flatMap(state => [...(state?.albumRows || []), ...(state?.photoSources || [])].map(row => row.url).filter(Boolean)));
+            for(const url of inlineKeep)keep.add(url);
             photos.prune(keep);
         }, 0);
     }
@@ -242,7 +247,8 @@ function mountPhone(frame, host, context, getContext) {
             if(generation?.kind!=='batch-phone'){generation?.cancel();transport.cancel();}
             images.cancel(); phone.reset();
         }
-        if (!phone.visible || disposed) return;
+        if(disposed)return;
+        if(!phone.visible){host.clearTimeout(timer);timer=host.setTimeout(()=>loadSession().catch(fail),110);return;}
         if (Number.isInteger(floor)) lastTavernFloor = floor;
         if (!changed && phone.view === 'settings') { phone.updateRpTime(getState()?.rpTime || ''); return; }
         host.clearTimeout(timer);
@@ -295,6 +301,18 @@ function mountPhone(frame, host, context, getContext) {
         const cardScoped = !st.groupId && styles.scoped(card);
         const avatarCss = phoneAvatarCss(settings, people, true, host.document.baseURI);
         if (storyAvatars.textContent !== avatarCss) storyAvatars.textContent = avatarCss;
+        const inlinePhotos=await photos.resolve((await photos.list(scope)).filter(p=>p.generated&&p.sourceId));
+        if(valid()){
+            const ids=new Set(inlinePhotos.map(p=>p.sourceId));
+            const originals=await ledger.getMany(scope,[...ids]);
+            const sourceMap=new Map(originals.filter(r=>active(r,trail)&&accepts({...state,parser},r)).map(r=>[r.id,r]));
+            for(const node of host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo')){
+                const target=storyImageTarget(node);if(!target)continue;
+                const saved=inlinePhotos.find(p=>{const row=sourceMap.get(p.sourceId);return row?.floor===target.floor&&p.description===target.description;});
+                if(saved)paintStoryImage(node,saved.url);
+                else if(node.querySelector('img.selene-story-image'))showStoryDescription(node);
+            }
+        }
         return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: { ...settings.conversationBackgrounds, ...(settings.conversationBackgrounds.$character ? { [threadKey([PLAYER, 'card:' + card.avatar])]: settings.conversationBackgrounds.$character } : {}) } } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
     }
 
@@ -378,9 +396,31 @@ function mountPhone(frame, host, context, getContext) {
         current = { ...session, rows, threads, thread, life, weather, wallet, calls, treeRows, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
+        if(tab==='home'&&!batchAutoPromise)flushBatchAutoSave(scope).catch(fail);
         if (thread && rows.length && (session.prefs.seen?.[thread.id] || 0) < rows[0].stamp) {
             await savePrefs(session, { seen: { ...session.prefs.seen, [thread.id]: rows[0].stamp } });
         }
+    }
+
+    function flushBatchAutoSave(scope) {
+        if(batchAutoPromise)return batchAutoPromise.then(()=>flushBatchAutoSave(scope));
+        if(disposed||clearing||cloud.applying||getState()?.scope!==scope)return Promise.resolve();
+        batchAutoPromise=(async()=>{
+            const drafts=(await batchDrafts.list(scope)).reverse();
+            for(const draft of drafts){
+                if(!draft.autoSave||!['pending','saving'].includes(draft.autoState)||draft.error||!draft.items.length)continue;
+                if(disposed||clearing||cloud.applying||getState()?.scope!==scope)break;
+                await batchDrafts.autoStatus(scope,draft.id,'saving');
+                try{
+                    await performAction('batchPhoneSave',{scope,preview:draft.id,ids:draft.items.map(i=>i.id)});
+                    await batchDrafts.autoStatus(scope,draft.id,'saved');
+                }catch(error){
+                    await batchDrafts.autoStatus(scope,draft.id,'failed',error.message);
+                    setNotice('生成结果已保留，自动保存未完成：'+error.message+'。可从生成记录继续保存。',true);
+                }
+            }
+        })().finally(()=>{batchAutoPromise=null;});
+        return batchAutoPromise;
     }
 
     async function savePrefs(session, patch) {
@@ -586,7 +626,7 @@ function mountPhone(frame, host, context, getContext) {
         await requests.enqueue(() => generate({ session, actor, thread, mode: settings.auto === 'post' ? 'post' : 'initiative', hint: '仅判断是否确有必要另发一条新内容；不重发正文已有的消息。' }), { valid: session.valid });
     }
 
-    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'retry', 'models', 'test', 'imageModels']);
+    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
@@ -816,7 +856,7 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current;
+        const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current;
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
         if(name==='batchPhoneDrafts') {
@@ -846,9 +886,12 @@ function mountPhone(frame, host, context, getContext) {
             generation=job;running='正在生成手机候选…';phone.activity(running);
             try{
                 if(!valid())throw new Error('请求已取消。');
+                plan.background=await batchBackground(session,plan.actor,{host,snapshot:sync.snapshot,loreSnapshot:sync.loreSnapshot});
+                const pictureConfig=await images.publicConfig();plan.imageStyle=clip(pictureConfig.style==='custom'?pictureConfig.customStyle:pictureConfig.style,160);
+                if(!valid())throw new Error('请求已取消。');
                 const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime),{token:connection.token});
                 // Keep the complete response before parsing or checking the latest story.
-                const draft={id:newId(),scope,tail:trail.tail,created:Date.now(),token:data.token,parser,revision,plan,raw:String(raw||''),items:[],savedIds:[]};
+                const draft={id:newId(),scope,tail:trail.tail,created:Date.now(),token:data.token,parser,revision,plan,raw:String(raw||''),items:[],savedIds:[],autoSave:true,autoState:'pending'};
                 await batchDrafts.put(scope,draft);
                 try {
                     const identities=new Set([PLAYER,session.context.name1,...session.people.filter(p=>p.id===PLAYER).map(p=>p.name)]);
@@ -857,8 +900,11 @@ function mountPhone(frame, host, context, getContext) {
                 } catch(error) { draft.error=error.message; }
                 await batchDrafts.put(scope,draft);
                 batchPreview={...draft,changed:!session.valid()};
-                setNotice(getState()?.scope===scope?'生成结果已保留，可从更新手机的生成记录继续查看。':'生成结果已保留在原聊天的生成记录中。');
-                return draftPreview(batchPreview);
+                if(draft.items.length&&!draft.error&&getState()?.scope===scope)await flushBatchAutoSave(scope);
+                const latest=await batchDrafts.get(scope,draft.id)||draft;
+                const autoSaved=latest.items.length>0&&latest.items.every(i=>latest.savedIds?.includes(i.id));
+                if(!autoSaved&&getState()?.scope!==scope)setNotice('生成结果已保留在原聊天，回到原聊天后自动保存到应用。');
+                return {...draftPreview({...latest,changed:!session.valid()}),autoSaved,warnings:plan.background?.warnings||[],saveError:latest.autoError||''};
             }finally{if(generation===job)generation=null;running='';if(!disposed)phone.activity('');}
         }
         if (name === 'batchPhoneSave') {
@@ -871,21 +917,23 @@ function mountPhone(frame, host, context, getContext) {
             if(selected.some(i=>!i.life)&&!actor)throw new Error('联系人已移除，生成原文仍保留在生成记录中。');
             const eventRevision=await ledger.eventRevision(scope);
             const privateKeys=preview.plan.private.filter(key=>selected.some(i=>i.section==='private:'+key));
-            const known=privateKeys.length?(await Promise.all(privateKeys.map(key=>ledger.query(scope,{thread:`character-phone:${actor.id}`,limit:1,accept:r=>r.kind==='phoneSnapshot'&&r.payload?.section===key&&r.speakerId===actor.id&&active(r,trail)&&accepts(session,r)})))).flatMap(page=>page.rows):[];
+            const known=privateKeys.length?(await Promise.all(privateKeys.map(key=>ledger.query(scope,{thread:`character-phone:${actor.id}`,limit:Infinity,accept:r=>r.kind==='phoneSnapshot'&&r.payload?.section===key&&r.speakerId===actor.id&&active(r,trail)&&accepts(session,r)})))).flatMap(page=>page.rows):[];
             const saved=actor?phoneContents(known,actor.id,trail):{};
             if(known.some(row=>!saved[row.payload.section]))throw new Error('已有私人记录无法验证，本次不覆盖。');
             const newest=await ledger.query(scope,{limit:1});const stamp=Math.max(Date.now(),(newest.rows[0]?.stamp||0)+1);
             const records=[];
             for(const key of preview.plan.private){
                 const add=selected.filter(i=>i.section==='private:'+key).map(i=>i.item);if(!add.length)continue;
-                const old=saved[key]?.items||[],items=mergePrivate(old,add,key);
-                if(items.length===old.length)continue;
-                records.push(makeEvent(scope,trail,{kind:'phoneSnapshot',speakerId:actor.id,participants:[actor.id],audience:[actor.id],thread:`character-phone:${actor.id}`,rpTime:session.rpTime,text:`${actor.name}的${PHONE_SECTIONS[key][0]}`,payload:{section:key,items}},session.people,{stamp:stamp+records.length,sync:false}));
+                const old=saved[key]?.items||[],seen=new Set(old.map(i=>JSON.stringify(i))),items=add.filter(i=>!seen.has(JSON.stringify(i)));
+                if(!items.length)continue;
+                records.push(makeEvent(scope,trail,{kind:'phoneSnapshot',speakerId:actor.id,participants:[actor.id],audience:[actor.id],thread:`character-phone:${actor.id}`,rpTime:session.rpTime,text:`${actor.name}的${PHONE_SECTIONS[key][0]}`,payload:{section:key,items,append:true}},session.people,{stamp:stamp+records.length,sync:false}));
             }
             for(const item of selected.filter(i=>BATCH_SOCIAL.includes(i.section))){
                 const id='batch:'+digest(JSON.stringify([scope,preview.id,item.id]));
                 if(await ledger.get(scope,id))continue;
-                records.push(makeEvent(scope,trail,{kind:'post',speakerId:actor.id,speaker:socialNickname(actor,settings),participants:[actor.id],audience:[PLAYER,actor.id],thread:item.section,rpTime:session.rpTime,text:item.text},session.people,{id,stamp:stamp+records.length,sync:false}));
+                const post=makeEvent(scope,trail,{kind:'post',speakerId:actor.id,speaker:socialNickname(actor,settings),participants:[actor.id],audience:[PLAYER,actor.id],thread:item.section,rpTime:session.rpTime,text:item.text,payload:item.payload},session.people,{id,stamp:stamp+records.length,sync:false});
+                records.push(post);
+                for(const input of commentInputs(session,post,item.comments||[],{sync:false}))records.push(makeEvent(scope,trail,input,session.people,{...input.extra,id:id+':comment:'+records.length,stamp:stamp+records.length,sync:false}));
             }
             if(!valid())throw new Error('候选已失效。');
             const life=selected.filter(i=>i.life).map(i=>i.life);let imported;
@@ -1102,7 +1150,7 @@ function mountPhone(frame, host, context, getContext) {
                 const summaries = Object.fromEntries(Object.entries(saved).filter(([key]) => sections.includes(key)).map(([key, value]) => [key, value.items.slice(0, 3).map(item => key === 'messages'
                     ? { peer: item.peer, messages: item.messages.slice(-2).map(message => ({ ...message, text: clip(message.text, 180) })) }
                     : Object.fromEntries(Object.entries(item).map(([field, value]) => [field, typeof value === 'string' ? clip(value, 180) : value]))) ]));
-                const pack = await buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: [actor.id], memory: { recent: chats, states: [], older: [] }, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot,
+                const pack = await buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: session.people.filter(p=>p.id!==PLAYER).map(p=>p.id), memory: { recent: chats, states: [], older: [] }, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot,
                     action: 'characterPhone', hint: JSON.stringify({ 栏目: sections, 生成计划: plan, 已有私人记录摘要: summaries, 用户要求: clip(data.hint, 1500) }) });
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或请求已取消。');
                 const connection = generationConnection(settings, credentials);
@@ -1114,7 +1162,7 @@ function mountPhone(frame, host, context, getContext) {
                 const newest = await ledger.query(scope, { limit: 1 });
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或请求已取消，未保存手机内容。');
                 const stamp = Math.max(Date.now(), (newest.rows[0]?.stamp || 0) + 1);
-                const records = Object.entries(contents).map(([key, items], index) => makeEvent(scope, trail, { kind: 'phoneSnapshot', speakerId: actor.id, participants: [actor.id], audience: [actor.id], thread: `character-phone:${actor.id}`, rpTime: session.rpTime, text: `${actor.name}的${PHONE_SECTIONS[key][0]}`, payload: { section: key, items } }, session.people, { stamp: stamp + index, sync: false }));
+                const records = Object.entries(contents).map(([key, items])=>[key,items.filter(item=>!(saved[key]?.items||[]).some(old=>JSON.stringify(old)===JSON.stringify(item)))]).filter(([,items])=>items.length).map(([key, items], index) => makeEvent(scope, trail, { kind: 'phoneSnapshot', speakerId: actor.id, participants: [actor.id], audience: [actor.id], thread: `character-phone:${actor.id}`, rpTime: session.rpTime, text: `${actor.name}的${PHONE_SECTIONS[key][0]}`, payload: { section: key, items, append: true } }, session.people, { stamp: stamp + index, sync: false }));
                 await ledger.write(records);
                 setNotice(`${actor.name}的手机内容已保存。`);
                 await refresh();
@@ -1127,7 +1175,7 @@ function mountPhone(frame, host, context, getContext) {
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
                 part = (source?.payload?.media || source?.payload?.components || [])[Number(data.index || 0)];
-                if (!source || !part || !['photo', 's-image'].includes(part.type) || !active(source, trail) || !source.audience.includes(PLAYER) || session.prefs.hiddenSocial?.some(id => id === source.id || id === source.reference)) throw new Error('图片来源已不在当前可见分支。');
+                if (!source || !part || !['photo', 's-image'].includes(part.type) || !active(source, trail) || !source.audience.includes(PLAYER) || session.prefs.hiddenSocial?.some(id => id === source.id || id === source.reference)) {if(!clip(data.description,2000))throw new Error('图片来源已不在当前可见分支，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
             }
             const description = clip(data.description ?? part?.text, 2000);
             const existingPrompt = clip(data.prompt ?? part?.fields?.prompt, 6000);
@@ -1160,7 +1208,7 @@ function mountPhone(frame, host, context, getContext) {
             const job = { kind: 'images', cancelled: false, cancel() { this.cancelled = true; images.cancel(); } }; generation = job;
             try {
                 running = '正在生成待发送照片…'; phone.activity(running);
-                const result = await images.generate({ description, prompt: clip(data.prompt, 6000), taskId: newId() });
+                const result = await images.generate({ singleFrame:true, description, prompt: clip(data.prompt, 6000), taskId: newId() });
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或任务已取消，未保存图片。');
                 const saved = await photos.save(scope, { ...result, ownerId: PLAYER, description, prompt: data.prompt, generated: true, inAlbum: true, title: '聊天拍摄' });
                 await refresh(); return saved;
@@ -1201,15 +1249,25 @@ function mountPhone(frame, host, context, getContext) {
             await savePrefs(session, { notificationsClearedThrough: Math.max(session.prefs.notificationsClearedThrough || 0, latest.rows[0]?.stamp || 0) });
             setNotice('已清除当前通知。'); return refresh();
         }
-        if (['savePhoto', 'deletePhoto', 'generateImage'].includes(name)) {
+        if (['savePhoto', 'deletePhoto', 'generateImage', 'generateStoryImage'].includes(name)) {
             if (name === 'deletePhoto') {
                 if (!(await photos.list(scope)).some(row => row.id === data.id)) throw new Error('这张图片已删除或不在当前聊天中。');
                 await photos.remove(scope, data.id); setNotice('图片已删除。'); return refresh();
             }
             let source;
+            if(name==='generateStoryImage'){
+                const page=await ledger.query(scope,{limit:Infinity,accept:r=>r.origin==='tavern'&&r.floor===data.floor&&active(r,trail)&&accepts(session,r)});
+                const candidate=photoSources(page.rows).find(p=>p.description===data.description);
+                if(!candidate)throw new Error('未找到当前正文的图片来源，请先更新已挂载的iMessage规则后重试。');
+                const existing=await photos.resolve((await photos.list(scope)).filter(p=>p.sourceId===candidate.sourceId&&p.index===candidate.index&&p.generated));
+                if(existing[0]?.url){
+                    for(const node of host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo')){const t=storyImageTarget(node);if(t?.floor===data.floor&&t.description===candidate.description){node.dataset.seleneView='image';paintStoryImage(node,existing[0].url);}}return;
+                }
+                data={...candidate,count:1,inAlbum:true,inlineStory:true};
+            }
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
-                if (!source || !active(source, trail) || !source.audience.includes(PLAYER) || !session.valid()) throw new Error('这张图片的来源已不在当前可见分支。');
+                if (!source || !active(source, trail) || (!data.inlineStory&&!source.audience.includes(PLAYER)) || !session.valid()) {if(data.inlineStory||!clip(data.description,2000))throw new Error('这张图片的来源已不在当前可见分支。');source=undefined;data={...data,sourceId:undefined,inAlbum:true,keepNote:false};}
             }
             if (name === 'savePhoto') {
                 let url = photoSource(data.url); let blob;
@@ -1234,7 +1292,7 @@ function mountPhone(frame, host, context, getContext) {
                 for (let index = 0; index < count; index++) {
                     if (!session.valid() || job.cancelled || disposed) throw new Error('聊天已变化或生图已取消。');
                     running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running);
-                    const pending = images.generate({ taskId: `${taskId}:${index}`, description: clip(data.description, 2000), prompt: clip(data.prompt, 6000), platform: source?.thread, onPromptReady: () => { if (!job.cancelled && !disposed) { running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running); } }, character: source ? '' : owner.name, characterProfile: clip(data.characterProfile, 4000) });
+                    const pending = images.generate({ singleFrame:true, taskId: `${taskId}:${index}`, description: clip(data.description, 2000), prompt: clip(data.prompt, 6000), platform: source?.thread, onPromptReady: () => { if (!job.cancelled && !disposed) { running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running); } }, character: source ? '' : owner.name, characterProfile: clip(data.characterProfile, 4000) });
                     const result = pending.then(value => ({ value }), error => ({ error }));
                     await refresh();
                     const outcome = await result; if (outcome.error) throw outcome.error;
@@ -1246,7 +1304,8 @@ function mountPhone(frame, host, context, getContext) {
                 if (data.keepNote) {
                     const post = current?.rows.find(row => row.id === source?.id);
                     if (phone.pop?.querySelector('.note-detail, .social-detail') && post) { if (post.thread === 'redbook') phone.noteDetail(current, post, Number(data.index || 0)); else phone.socialDetail(current, post); }
-                } else if (!data.automatic) phone.photoViewer(completed[0], completed);
+                } else if (!data.automatic&&!data.inlineStory) phone.photoViewer(completed[0], completed);
+                if(data.inlineStory)await loadSession();
             } catch (error) {
                 throw new Error(`${error.message}${completed.length ? ` 已完成的 ${completed.length} 张${data.inAlbum === false ? '配图已保留' : '保留在相册'}，剩余未继续请求。` : ''}`);
             } finally {
@@ -1446,6 +1505,19 @@ function mountPhone(frame, host, context, getContext) {
     }
 
     const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const storyImageDoubleClick=async event=>{
+        const target=storyImageTarget(event.target);if(!target)return;
+        event.preventDefault();event.stopPropagation();
+        if(target.photo.dataset.seleneBusy)return;
+        target.photo.dataset.seleneView='image';target.photo.dataset.seleneBusy='true';target.photo.setAttribute('aria-busy','true');
+        try{await action('generateStoryImage',{floor:target.floor,description:target.description});}
+        catch(error){fail(error);}
+        finally{delete target.photo.dataset.seleneBusy;target.photo.removeAttribute('aria-busy');}
+    };
+    const storyImageClick=event=>{const image=event.target?.closest?.('img.selene-story-image');if(image){event.preventDefault();event.stopPropagation();showStoryDescription(image.closest('.im-photo,.custom-im-photo'));}};
+    host.document.addEventListener('dblclick',storyImageDoubleClick);
+    host.document.addEventListener('click',storyImageClick);
+
     phone.resolveAlbum = async (scope, sourceIds) => {
         photoReaders++;
         try {
@@ -1459,7 +1531,8 @@ function mountPhone(frame, host, context, getContext) {
         // Dialogs and visible image nodes have been removed. Active jobs may
         // still return a preview, so leave their URLs intact until next close.
         if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {
-            photos.close();
+            const inlineKeep=new Set([...host.document.querySelectorAll('img.selene-story-image')].map(img=>img.src));
+            if(inlineKeep.size)photos.prune(inlineKeep);else photos.close();
             refreshNumber++;
         }
     };
@@ -1474,6 +1547,9 @@ function mountPhone(frame, host, context, getContext) {
         // Drain pending local edits before closing IndexedDB or disabling actions.
         await phone.flushAutosaves();
         disposed = true;
+        host.document.removeEventListener('dblclick',storyImageDoubleClick);
+        host.document.removeEventListener('click',storyImageClick);
+        for(const image of host.document.querySelectorAll('img.selene-story-image'))showStoryDescription(image.closest('.im-photo,.custom-im-photo'));
         storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
@@ -1494,6 +1570,7 @@ function mountPhone(frame, host, context, getContext) {
     try { sync.attach(context); } catch (error) { fail(error); }
     if (context.eventTypes?.CHAT_CHANGED) context.eventSource.on(context.eventTypes.CHAT_CHANGED, installHiding);
     installHiding();
+    loadSession().catch(fail);
 }
 
 module.exports = { start };

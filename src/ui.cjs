@@ -935,12 +935,27 @@ class Phone {
         return node;
     }
 
-    bindHomeEditing(root, pages, dock, board, setPage) {
+    homeTilePlacement(key) {
+        const board=homeBoard(this.settings),widget=this.settings.homeWidgets.find(item=>'widget:'+item.id===key);
+        const title=APPS[key]?.[0]||widget?.title||(key===SYSTEM_CLOCK?'时钟':'小组件');
+        const choices=board.pages.map((_,index)=>[index,`移到第 ${index+1} 页`]);
+        if(board.pages.length<MAX_HOME_PAGES)choices.push([board.pages.length,'移到新一页']);
+        if(!isWidget(key)&&board.dock.length<4)choices.push([-1,'移到底部常用栏']);
+        this.dialog(`移动${this.settings.homeNames[key]||title}`,this.el('div','form',this.small('也可按住拖到左右边缘停留，翻页后松手放置。'),...choices.map(([page,label])=>this.button(label,async()=>{
+            if(page===board.pages.length)board.pages.push([]);
+            const moved=moveTile(board,key,page);
+            if(moved&&await this.action('homeArrange',boardPatch(moved,this.settings.homeWidgets,this.settings)))this.closeDialog();
+        },'outline'))));
+    }
+
+    bindHomeEditing(root, pages, dock, board, setPage, enterEditing) {
         let press, edgeTimer, drop, ghost, saving = false;
         const findDrop = (x, y) => {
             const hit = this.shadow.elementFromPoint(x, y);
             const tile = hit?.closest('[data-tile]');
-            const area = hit?.closest('[data-board-page], .dock');
+            const rect=pages.getBoundingClientRect();
+            const inPages=x>=rect.left-24&&x<=rect.right+24&&y>=rect.top&&y<=rect.bottom;
+            const area = hit?.closest('[data-board-page], .dock') || (inPages?pages.children[this.homePage||0]:null);
             if (!area || (area === dock && isWidget(press.key))) return null;
             return { area, page: area === dock ? -1 : Number(area.dataset.boardPage), key: tile?.dataset.tile };
         };
@@ -965,12 +980,12 @@ class Phone {
             const current = press = { id: event.pointerId, tile, key: tile?.dataset.tile, x: event.clientX, y: event.clientY };
             if (this.homeEditing && tile) root.setPointerCapture(event.pointerId);
             else if (!this.homeEditing) current.timer = this.host.setTimeout(() => {
-                press = null;
-                if (!root.isConnected) return;
+                if (!root.isConnected || press!==current) return;
                 this.homeSwipeClickAfter = Date.now() + 650;
                 this.homeSearch = '';
                 this.homeEditing = true;
-                this.render(this.state);
+                enterEditing();
+                if(current.tile)root.setPointerCapture(current.id);
             }, 480);
         }, true);
         root.addEventListener('pointermove', event => {
@@ -991,16 +1006,20 @@ class Phone {
             const { clientX: x, clientY: y } = event;
             preview(x, y);
             const rect = pages.getBoundingClientRect();
-            const direction = y >= rect.top && y <= rect.bottom && x >= rect.left && x <= rect.right
-                ? (x < rect.left + 24 ? -1 : x > rect.right - 24 ? 1 : 0) : 0;
-            if (direction === press.edge) return;
-            this.host.clearTimeout(edgeTimer);
-            press.edge = direction;
-            if (direction) edgeTimer = this.host.setTimeout(() => {
-                if (!press || !root.isConnected) return;
-                setPage((this.homePage || 0) + direction, 'instant');
-                preview(x, y);
-            }, 520);
+            const margin=Math.min(44,rect.width*.16);
+            const direction = y>=rect.top&&y<=rect.bottom&&x>=rect.left-24&&x<=rect.right+24
+                ? (x<rect.left+margin?-1:x>rect.right-margin?1:0) : 0;
+            press.lastX=x;press.lastY=y;
+            if(direction===press.edge)return;
+            this.host.clearTimeout(edgeTimer);press.edge=direction;
+            const flip=()=>{
+                if(!press||!root.isConnected||!ghost)return;
+                const previous=this.homePage||0;
+                setPage(previous+direction,'auto');
+                preview(press.lastX,press.lastY);
+                if(this.homePage!==previous)edgeTimer=this.host.setTimeout(flip,650);
+            };
+            if(direction)edgeTimer=this.host.setTimeout(flip,520);
         }, true);
         const end = async event => {
             if (press?.id !== event.pointerId) return;
@@ -1022,10 +1041,14 @@ class Phone {
                 }
             }
         };
-        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) root.addEventListener(type, end);
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(type, end);
         root.addEventListener('click', event => {
             if (this.homeEditing && event.target.closest('[data-tile]') && !event.target.closest('.widget-edit')) {
                 event.preventDefault(); event.stopPropagation();
+                if(Date.now()>=(this.homeSwipeClickAfter||0)){
+                    const key=event.target.closest('[data-tile]').dataset.tile;
+                    this.homeTilePlacement(key);
+                }
             }
         }, true);
         root.addEventListener('contextmenu', event => {
@@ -1097,6 +1120,7 @@ class Phone {
             drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: pages.scrollLeft, page: this.homePage || 0, moved: false };
         });
         pages.addEventListener('pointermove', event => {
+            if(this.homeEditing){drag=null;pages.classList.remove('is-swiping');return;}
             if (drag?.id !== event.pointerId) return;
             if (!event.buttons) { drag = null; pages.classList.remove('is-swiping'); return; }
             const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
@@ -1134,14 +1158,22 @@ class Phone {
         const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');
         const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
-        if (this.homeEditing) {
-            root.classList.add('home-editing');
-            const done = this.button('完成', () => { this.homeEditing = false; this.render(this.state); }, 'home-edit-control');
-            const add = this.button('＋ 小组件', () => this.widgetEditor(), 'home-edit-control');
-            search.parentElement.hidden = true;
-            search.parentElement.after(this.el('div', 'home-edit-actions', add, done));
-        }
-        this.bindHomeEditing(root, pages, dock, board, setPage);
+        const enterEditing=()=>{
+            if(root.classList.contains('home-editing'))return;
+            this.homeEditing=true;root.classList.add('home-editing');
+            if(board.pages.length<MAX_HOME_PAGES&&board.pages.at(-1).length){
+                const index=board.pages.length;board.pages.push([]);
+                const page=this.el('section','home-page');page.dataset.boardPage=String(index);pages.append(page);
+                const dot=this.button('',()=>setPage(index),'home-page-dot',`转到第 ${index+1} 页`);dots.push(dot);pager.append(dot);
+                updateDots(this.homePage||0);
+            }
+            const done=this.button('完成',()=>{this.homeEditing=false;this.render(this.state);},'home-edit-control');
+            const add=this.button('＋ 小组件',()=>this.widgetEditor(),'home-edit-control');
+            search.parentElement.hidden=true;
+            search.parentElement.after(this.el('div','home-edit-actions',add,done));
+        };
+        if(this.homeEditing)enterEditing();
+        this.bindHomeEditing(root,pages,dock,board,setPage,enterEditing);
         return this.updateHomeView(root, state);
     }
 
@@ -1298,6 +1330,7 @@ class Phone {
 
     settingsGroup(title, caption, icon, ...children) {
         const row = this.button('', () => {
+            if(title==='生图设置'){this.imageSettingsPanel();return;}
             this.settingsDirectoryTop = this.content.scrollTop;
             this.settingsSection = title;
             this.render(this.state);
@@ -2413,7 +2446,7 @@ class Phone {
             try { await update(toggle.checked); }
             finally { toggle.checked = enabledFor(this.state || state); toggle.disabled = false; status.textContent = toggle.checked ? '已开启' : '已关闭'; hint.textContent = toggle.checked ? '本帖及评论允许注入正文' : '本帖及评论不注入后续正文'; }
         };
-        return this.el('section', 'post-sync-panel',
+        return this.el('details', 'post-sync-panel',this.el('summary','post-sync-summary',`正文联动 · ${enabled?'已开启':'已关闭'}`),
             this.el('label', 'field switch post-sync-toggle', this.el('span', 'post-sync-title', this.icon('sync'), '正文同步'), this.el('span', 'post-sync-control', status, toggle)),
             hint, historical ? this.el('small', 'post-sync-hint', '本帖或互动已写入历史正文，关闭不会删除历史。') : null,
             this.el('div', 'post-sync-meta', this.el('small', 'post-sync-audience', `可见：${post.audienceNames.join('、')}`),
@@ -2527,7 +2560,7 @@ class Phone {
             const main = this.el('article', 'discussion-main-post', forum ? this.el('span', 'forum-topic', info.topic) : null,
                 forum || post.payload?.title ? this.el('h1', 'discussion-title', info.title) : null,
                 this.el('div', 'discussion-author', this.avatar(info.person), this.el('div', 'discussion-author-info', this.el('strong', '', post.speaker), this.el('small', '', info.time)), forum ? this.el('span', 'author-badge', '楼主 · 主楼') : null),
-                this.el('p', 'discussion-body-text', post.text), this.socialMedia(state, post), post.payload?.tags ? this.el('p', 'discussion-tags', post.payload.tags) : null);
+                post.payload?.title===post.text||forum&&!post.payload?.title&&info.title===post.text ? null : this.el('p', 'discussion-body-text', post.text), this.socialMedia(state, post), post.payload?.tags ? this.el('p', 'discussion-tags', post.payload.tags) : null);
             body.append(main);
         }
         const details = this.socialScreenDetails(post); if (details) body.append(details);
@@ -2922,7 +2955,7 @@ class Phone {
         photo = { ...cached, ...photo, prompt: cached && cached.description === photo.description ? cached.prompt || photo.prompt || '' : photo.prompt || cached?.prompt || '' };
         if (source && !gallery.length) gallery = (this.state.photoSources || []).filter(item => item.sourceId === source.id);
         let layer;
-        const stored = this.state?.albumRows?.find(row => row.id === photo.id) || this.state?.albumRows?.find(row => photo.sourceId && row.sourceId === photo.sourceId && row.index === (photo.index || 0) && row.url === photo.url);
+        const stored = this.state?.albumRows?.find(row => row.id === photo.id) || this.state?.albumRows?.find(row => photo.sourceId && row.sourceId === photo.sourceId && row.index === (photo.index || 0) && row.url === photo.url) || (photo.generated&&photo.id?photo:null);
         const url = photoSource(photo.url);
         const content = url ? this.el('img', 'album-full-image') : this.el('div', 'photo-description-preview', this.el('p', 'photo-description', photo.description || '暂无画面说明'));
         if (url) {
@@ -2972,8 +3005,11 @@ class Phone {
             if (photo.generated) button.append(this.el('small', 'generated-badge', 'AI'));
             return button;
         }));
-        return this.el('div', 'screen album-screen', this.heading('相册', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
-            this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), rows.length ? grid : this.el('p', 'empty', '还没有可见图片，可先添加照片或根据画面描述生图。'),
+        const collectionMode=this.albumMode==='collections';
+        const tabs=this.el('div','photos-tabs',...['图库','相簿'].map((name,index)=>this.button(name,()=>{this.albumMode=index?'collections':'library';this.render(this.state);},collectionMode===!!index?'active':'')));
+        const collections=this.el('div','photos-collections',...state.people.map(person=>this.button(person.id===PLAYER?'我的相册':person.name,()=>{this.albumOwner=person.id;this.albumMode='library';this.render(this.state);},'photos-collection')));
+        return this.el('div', 'screen album-screen', this.heading(collectionMode?'相簿':'图库', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
+            this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), collectionMode ? collections : rows.length ? grid : this.el('div', 'photos-empty',this.icon('photo'),this.el('strong','','这里会留下你的照片'),this.small('添加照片，或双击正文中的图片描写开始生图。')), tabs,
             state.next ? this.button('载入更早的图片来源', () => this.action('more'), 'link') : null);
     }
 
@@ -3003,7 +3039,8 @@ class Phone {
         const reference = this.el('textarea'); reference.rows = 4; reference.maxLength = 4000; reference.placeholder = '人物外观参考（可选）';
         const error = this.el('p', 'editor-error');
         let layer;
-        const body = this.el('div', 'form image-editor', this.el('label', 'field', photo.sourceId ? '图片人物' : '图片人物 / 相册', owner), description, this.el('label', 'field', '英文生图提示词（可选，留空直接使用画面说明）', english),
+        const stored=(state.albumRows||[]).find(row=>row.id===photo.id)||(state.albumRows||[]).find(row=>photo.sourceId&&row.sourceId===photo.sourceId&&row.index===(photo.index||0)&&row.generated)||(photo.generated&&photo.id?photo:null);
+        const body = this.el('div', 'form image-editor', this.el('label', 'field', photo.sourceId ? '图片人物' : '图片人物 / 相册', owner), description, this.el('details','image-prompt-fields',this.el('summary','','英文提示词 · 可选编辑'),this.el('label', 'field', '英文生图提示词（留空使用画面说明）', english)),
             this.button('AI 生成画面说明与提示词', async event => {
                 const button = event.currentTarget; const title = button.textContent;
                 button.disabled = true; button.textContent = '正在重新生成提示词…';
@@ -3011,7 +3048,7 @@ class Phone {
                     const result = await this.action('draftImagePrompt', { ...photo, description: description.value, prompt: english.value, characterProfile: reference.value });
                     if (result && button.isConnected) { description.value = result.description; english.value = result.prompt; }
                 } finally { button.disabled = false; button.textContent = title; }
-            }, 'outline'), reference, this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
+            }, 'outline'), this.el('details','image-prompt-fields',this.el('summary','','人物外观参考 · 可选'),reference), this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
             this.el('label', 'field', '生成数量', count),
             this.small(`连接：${({ tavern: '跟随酒馆', direct: '独立直连', proxy: '自定义代理' })[state.imageConfig?.mode || 'tavern']} · 模型：${state.imageConfig?.mode === 'tavern' ? '沿用酒馆设置' : state.imageConfig?.model || '未设置'}`),
             this.small(`多张图片逐张请求；中途取消或失败会停止。${photo.sourceId ? '已完成图片保留为当前配图，可另存相册。' : '已完成图片保留在相册。'}`), error,
@@ -3020,6 +3057,14 @@ class Phone {
                 if (layer) layer.remove(); else this.closeDialog();
                 this.action('generateImage', { ...photo, inAlbum: !photo.sourceId, taskId, count: Number(count.value), keepNote: !!layer, description: description.value, prompt: english.value, characterProfile: reference.value, ownerId: owner.value });
             }, 'primary'), photo.url ? this.button('保存当前图片到相册', () => this.action('savePhoto', photo), 'outline') : null,
+            stored ? this.button('删除当前生成图',async()=>{
+                if(await this.action('deletePhoto',{id:stored.id})){
+                    if(layer)layer.remove();else this.closeDialog();
+                    const post=this.state?.rows.find(row=>row.id===photo.sourceId);
+                    if(post&&this.pop?.querySelector('.note-detail'))this.noteDetail(this.state,post);
+                    else if(post&&this.pop?.querySelector('.social-detail'))this.socialDetail(this.state,post);
+                }
+            },'outline danger') : null,
             this.button('生图设置', () => this.imageSettingsPanel(), 'link'));
         if (this.pop?.querySelector('.note-detail, .social-detail')) layer = this.noteSheet('图片与生图', body);
         else this.dialog(photo.sourceId || photo.url ? '重新生成图片' : '生成图片', body);
@@ -3577,20 +3622,21 @@ class Phone {
         };
         for(const field of checked.values())field.onchange=updateFacts;updateFacts();
         const status=this.el('p','editor-error'); status.setAttribute('role','status');
-        const run=this.button('生成更新预览',async()=>{
+        const run=this.button('生成并自动保存',async()=>{
             const opened=this.pop;const sections=[...checked].filter(([,field])=>field.checked).map(([key])=>key);
             if(!sections.length){status.textContent='至少选择一个栏目。';return;}
-            run.disabled=true; cancel.hidden=false; status.textContent='正在生成候选，不保存或注入正文…';
+            run.disabled=true; cancel.hidden=false; status.textContent='正在生成，完成后自动保存到对应应用…';
             try {
                 const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
                 if(this.pop!==opened)return;
                 if(!result){status.textContent='本次未生成，请查看提示。';return;}
+                if(result.autoSaved){this.closeDialog();this.notice('已自动保存到对应应用，完整回复可从生成记录查看。'+(result.warnings||[]).join('')); return;}
                 this.batchPhonePreview(state,result,token);
             }finally{run.disabled=false;cancel.hidden=true;}
         },'primary');
         const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
         const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
-        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容，仍需核对候选。'),advanced,this.small('生成结果自动保留在本聊天的本机生成记录中；正文变化或关闭面板不会丢失。确认后才保存到应用。'),this.button('查看已保留的生成结果',()=>this.batchDraftHistory(this.state),'outline'),status,run,cancel));
+        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),this.button('查看生成记录',()=>this.batchDraftHistory(this.state),'outline'),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容；适用世界书、人设和历史摘要另取最多4000字符。'),advanced,this.small('生成后自动保存到所选应用，完整回复保留在本机生成记录中；不会自动把私人资料注入正文。'),status,run,cancel));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 
@@ -3616,7 +3662,7 @@ class Phone {
         const updateSelection=()=>{submit.disabled=!checks.some(x=>x.check.checked);selection.refresh();};
         const selection=this.batchSelection(checks.map(x=>x.check),()=>updateSelection());
         const rows=checks.map(({item,check})=>{check.onchange=updateSelection;return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
-        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；旧分支生活记录转为手动参考，不覆盖现有记录。':'生成结果已保留。只保存勾选内容，默认不注入正文。'),result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
+        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；旧分支生活记录转为手动参考，不覆盖现有记录。':'生成结果已保留。只保存勾选内容，默认不注入正文。'),result.saveError?this.small('自动保存未完成：'+result.saveError):null,result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 

@@ -12,6 +12,12 @@ class BatchDrafts {
         await this.ledger.updateMeta(this.key(scope),rows=>({...rows,[draft.id]:structuredClone(draft)}));
         return draft;
     }
+    async autoStatus(scope,id,status,error='') {
+        await this.ledger.updateMeta(this.key(scope),rows=>{
+            const draft=rows?.[id];if(draft?.scope!==scope)return;
+            return {...rows,[id]:{...draft,autoState:status,autoError:error}};
+        });
+    }
     async markSaved(scope,id,ids) {
         await this.ledger.updateMeta(this.key(scope),rows=>{
             const draft=rows?.[id];if(draft?.scope!==scope)return;

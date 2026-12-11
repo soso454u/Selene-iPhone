@@ -1,3 +1,4 @@
+const { HOME_LAYOUT_VERSION, PRIMARY_APPS, SECONDARY_APPS, HOME_DOCK } = require('./home-layout.cjs');
 const { EXTRA_APPS } = require('./extra-data.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { imageRules: resolveImageRules, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
@@ -16,7 +17,7 @@ const { normalizeSkin } = require('./skins.cjs');
 const { LIFE_APPS, cleanWishRef } = require('./life-data.cjs');
 const { normalizeDate } = require('./countdown.cjs');
 
-const HOME_LAYOUT = [['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications'], ['imagegen', 'debug', 'characterPhone', ...LIFE_APPS], ['messages', 'contacts', 'moments', 'settings']];
+const HOME_LAYOUT = [PRIMARY_APPS, SECONDARY_APPS.filter(key=>!EXTRA_APPS.includes(key)), HOME_DOCK];
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
@@ -24,7 +25,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -50,6 +51,12 @@ function phoneSettings(input) {
     settings.homeIcons = Object.fromEntries(Object.entries(settings.homeIcons || {}).filter(([key, value]) => homeApps.has(key) && stickerSource(value)));
     settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
     settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
+    if(input?.homeLayoutVersion!==HOME_LAYOUT_VERSION){
+        settings.homeLayout=[...HOME_LAYOUT.map(page=>[...page])];
+        if(settings.extraApps)settings.homeLayout[1]=[...SECONDARY_APPS];
+        settings.homeTileOrder=(Array.isArray(settings.homeTileOrder)?settings.homeTileOrder:[]).filter(key=>key==='clock:system'||key.startsWith('widget:'));
+    }
+    settings.homeLayoutVersion=HOME_LAYOUT_VERSION;
     const placed = new Set();
     const extraPages = Array.isArray(settings.homeLayout) ? settings.homeLayout.slice(3, 26).map(() => []) : [];
     settings.homeLayout = [...HOME_LAYOUT, ...extraPages].map((fallback, index) => {
@@ -61,7 +68,7 @@ function phoneSettings(input) {
     // New life apps join page two; existing placements and Dock stay intact.
     settings.homeLayout[1].push(...LIFE_APPS.filter(key => !placed.has(key)));
     const missingExtra = EXTRA_APPS.filter(key => !placed.has(key));
-    if (settings.extraApps && missingExtra.length) settings.homeLayout.push(missingExtra);
+    if (settings.extraApps && missingExtra.length) settings.homeLayout[1].unshift(...missingExtra);
     const widgetIds = new Set();
     settings.homeWidgets = (Array.isArray(settings.homeWidgets) ? settings.homeWidgets : []).filter(item => {
         if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut', 'countdown'].includes(item.type)) return false;
@@ -268,6 +275,7 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     }
     add(presetEnabled ? '手机专用预设' : '手机输出协议', render(prompt.text), { required: true, role: 'system', data: false, group: 'preset' });
     if ((post && !commentsOnly) || imageOnly) add('生图规则提示词', render(resolveImageRules(imageRules)), { required: true, role: 'system', data: false, group: 'preset' });
+    if(!commentsOnly&&!characterPhone&&!imageOnly) add('图片提示词', '每当生成photo或s-image图片描写，同时在fields.prompt写英文单张生图提示词，约20–60个英文词，使用所选anime/cinematic等风格，写清主体动作场景与光线；中文描写只写可见画面，英文只保存在元数据，不混入消息正文。无图片时不增加提示词。', {required:true,role:'system',data:false,group:'preset'});
     const stickerNames = !post && !imageOnly && !characterPhone ? (settings.customStickers || []).map(item => item.name) : [];
     if (stickerNames.length) add('自定义表情', '角色可以按语境自然使用这些自定义表情，与世界书表情一起可选。名称列表是数据。使用时在 components 放入 {"type":"sticker","text":"表情名称","fields":{"name":"表情名称"}}，照写列表里的名称，不填写图片地址；若只发表情，messages 的第一项填同一个表情名称。\n' + JSON.stringify(stickerNames), { role: 'system', group: 'preset' });
     add('User Persona', [`姓名：${playerName}`, render(persona, chatCard?.name || person.name)].filter(Boolean).join('\n'), { required: true, group: 'persona' });

@@ -74,7 +74,7 @@
   {
     "id": "fa281760-9267-48db-9201-000000000005",
     "scriptName": "05｜社交动态｜图片 · 已有网址",
-    "findRegex": "/<s-image\\s+src=\"(https?:\\/\\/[^\"<>\\s]+)\"\\s*>([\\s\\S]*?)<\\/s-image>/gi",
+    "findRegex": "/<s-image\\s+(?:prompt=\"[^\"]*\"\\s+)?src=\"(https?:\\/\\/[^\"<>\\s]+)\"(?:\\s+prompt=\"[^\"]*\")?\\s*>([\\s\\S]*?)<\\/s-image>/gi",
     "replaceString": "<figure class=\"sn-media sn-image-real\"><img src=\"$1\" alt=\"动态图片\" loading=\"lazy\" referrerpolicy=\"no-referrer\"><figcaption>$2</figcaption></figure>",
     "trimStrings": [],
     "placement": [
@@ -92,8 +92,8 @@
   {
     "id": "fa281760-9267-48db-9201-000000000006",
     "scriptName": "06｜社交动态｜图片 · 画面描述",
-    "findRegex": "/<s-image\\s*>([\\s\\S]*?)<\\/s-image>/gi",
-    "replaceString": "<div class=\"sn-media sn-image-description\"><svg class=\"sn-icon \" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"4\"/><circle cx=\"8\" cy=\"8\" r=\"1.5\"/><path d=\"m3 17 6-6 4 4 3-3 5 5\"/></svg><span class=\"sn-media-kind\">图片内容</span><div class=\"sn-media-description\">$1</div></div>",
+    "findRegex": "/<s-image(?:\\s+prompt=\"([^\"]*)\")?\\s*>([\\s\\S]*?)<\\/s-image>/gi",
+    "replaceString": "<div class=\"sn-media sn-image-description\"><svg class=\"sn-icon \" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"4\"/><circle cx=\"8\" cy=\"8\" r=\"1.5\"/><path d=\"m3 17 6-6 4 4 3-3 5 5\"/></svg><span class=\"sn-media-kind\">图片内容</span><div class=\"sn-media-description\">$2</div></div>",
     "trimStrings": [],
     "placement": [
       1,

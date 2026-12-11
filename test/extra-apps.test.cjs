@@ -11,12 +11,14 @@ const options={trail,anchor:before(trail),rpTime:'2030年1月2日 20:00',now:100
 test('extension opt-in retains existing desktop, names, widgets and skin-aware dragging',()=>{
  const old=phoneSettings({homeNames:{album:'照片'},homeIcons:{album:'https://example.com/icon.png'},homeWidgets:[{id:'memo',type:'note',text:'已有内容'}]});
  const enabled=phoneSettings({...old,extraApps:true});
- assert.deepEqual(enabled.homeLayout.slice(0,old.homeLayout.length),old.homeLayout);
+ assert.deepEqual(enabled.homeLayout[0],old.homeLayout[0]);
+ assert.deepEqual(enabled.homeLayout[2],old.homeLayout[2]);
+ assert.deepEqual(enabled.homeLayout[1].filter(key=>!EXTRA_APPS.includes(key)),old.homeLayout[1]);
  assert.deepEqual(enabled.homeWidgets,old.homeWidgets);
  assert.deepEqual(enabled.homeIcons,old.homeIcons);
  assert.equal(enabled.homeNames.album,'照片');
  assert.equal(old.notifyBanner,false); assert.equal(old.extraApps,false);
- assert.deepEqual(enabled.homeLayout.at(-1),EXTRA_APPS);
+ assert.deepEqual(enabled.homeLayout[1].slice(0,6),EXTRA_APPS);
  const disabled=phoneSettings({...enabled,extraApps:false});
  assert.deepEqual(homeBoard(disabled),homeBoard(old));
  const board=homeBoard(disabled),moved=moveTile(board,'album',0,'music');

@@ -54,7 +54,7 @@ test('the shipped style contains the isolated skin sheet', () => {
 });
 
 test('narrow skin projection preserves all late-page widgets even when old layout has empty gaps', () => {
-    const base = phoneSettings({ skin: 'handheld', homeLayout: [
+    const base = phoneSettings({ skin: 'handheld', homeLayoutVersion:2, homeLayout: [
         ['album', 'music', 'redbook', 'douyin', 'weibo', 'x', 'forum', 'notifications', 'imagegen'], [], ['messages', 'contacts', 'moments', 'settings'],
         ...Array.from({length: 22}, () => [])
     ], homeClockPage: 24, homeWidgets: [{id:'late', type:'note', size:'wide', page:24}] });

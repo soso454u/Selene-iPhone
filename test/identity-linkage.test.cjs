@@ -64,7 +64,7 @@ test('iMessage preserves explicit phone views and identifies legacy char–NPC r
     const explicit = renderRules('<chat peer="npc" peer-name="宝闻" owner="char" owner-name="夏禾">' + char + npc + '</chat>');
     assert.deepEqual(view(explicit), [['char', 'npc']]);
     assert.match(explicit, /data-person="宝闻师兄" data-peer-name="宝闻"/);
-    assert.match(explicit, /class="im-message-avatar" aria-hidden="true">夏<\/span>/);
+    assert.match(explicit, /class="im-message-avatar"[^>]*aria-hidden="true">夏<\/span>/);
     assert.ok(explicit.startsWith('<style>'));
     assert.deepEqual(view(renderRules('<sys time="20:11">电话接通</sys>' + npc + '\n' + char)), [['char', 'npc']]);
     assert.deepEqual(view(renderRules(player + char + npc)), [['user', 'char']]);

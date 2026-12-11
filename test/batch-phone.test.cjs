@@ -4,7 +4,7 @@ const {PLAYER}=require('../src/domain.cjs');
 const people=[{id:PLAYER,name:'玩家'},{id:'a',name:'角色甲'},{id:'b',name:'角色乙'}];
 test('batch only accepts explicit supported sections and NPC owners',()=>{
     assert.throws(()=>batchPlan({actor:PLAYER,sections:['moments']},people));
-    assert.throws(()=>batchPlan({actor:'a',sections:['x']},people));
+    assert.deepEqual(batchPlan({actor:'a',sections:['x']},people).social,['x']);
     const plan=batchPlan({actor:'a',sections:['moments','private:notes'],publicFacts:'今天在公园',hint:'简短'},people);
     assert.equal(batchMessages(plan,[],people,{platformPrompts:{}},'').length,2);
     const raw={social:[{platform:'moments',actorId:'a',text:'今天散步。'}],private:{actorId:'a',contents:{notes:[{title:'便签',content:'读书'}]}}};

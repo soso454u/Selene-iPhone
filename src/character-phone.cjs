@@ -65,11 +65,16 @@ function parsePhoneContents(raw, sections = 'all', { owner, playerNames = [] } =
 }
 
 function phoneContents(rows, owner, trail, sections = Object.keys(PHONE_SECTIONS)) {
-    const result = {};
-    for (const row of rows.filter(row => row.kind === 'phoneSnapshot' && row.speakerId === owner && sections.includes(row.payload?.section) && active(row, trail)).sort((a, b) => b.stamp - a.stamp || b.id.localeCompare(a.id))) {
-        const section = row.payload?.section;
-        if (!Object.hasOwn(PHONE_SECTIONS, section) || Object.hasOwn(result, section)) continue;
-        try { result[section] = { items: parsePhoneContents(JSON.stringify({ [section]: row.payload.items }), section)[section], rpTime: row.rpTime, sourceId: row.id }; } catch {}
+    const result = {}, stopped=new Set();
+    for (const row of rows.filter(row => row.kind === 'phoneSnapshot' && row.speakerId === owner && sections.includes(row.payload?.section) && active(row, trail)).sort((a,b)=>b.stamp-a.stamp||b.id.localeCompare(a.id))) {
+        const section=row.payload.section;if(stopped.has(section))continue;
+        try {
+            const items=parsePhoneContents(JSON.stringify({[section]:row.payload.items}),section)[section];
+            const saved=result[section] ||= {items:[],itemSources:[],rpTime:row.rpTime,sourceId:row.id};
+            const seen=new Set(saved.items.map(i=>JSON.stringify(i)));
+            for(const [index,item] of items.entries()){const key=JSON.stringify(item);if(seen.has(key))continue;seen.add(key);saved.items.push(item);saved.itemSources.push({id:row.id,index});}
+            if(!row.payload.append)stopped.add(section);
+        } catch {}
     }
     return result;
 }
@@ -88,8 +93,9 @@ function characterMessages(rows, owner, trail, people, settings = {}) {
     for (const [id, bucket] of snapshots) {
         const saved = phoneContents(bucket, id, trail, ['messages']).messages;
         if (!saved) continue;
-        const source = sources.get(saved.sourceId);
-        for (const [index, conversation] of saved.items.entries()) {
+        for (const [mergedIndex, conversation] of saved.items.entries()) {
+            const ref=saved.itemSources?.[mergedIndex]||{id:saved.sourceId,index:mergedIndex};
+            const source=sources.get(ref.id),index=ref.index;
             const target = aliases.get(conversation.peer) || conversation.peer;
             const peer = people.find(person => person.id === target || person.name === target) || people.find(person => person.name === conversation.peer) || { id: `screen:${digest(conversation.peer)}`, name: conversation.peer };
             if (peer.id === PLAYER || peer.id === id || ![id, peer.id].includes(owner)) continue;
@@ -220,18 +226,22 @@ class CharacterPhone {
         if (this.thread && !groups.has(this.thread)) { this.thread = ''; this.draft = ''; this.sender = ''; }
         if (this.thread) {
             const messages = groups.get(this.thread); this.chatName = info(messages, this.thread).name;
-            const bubbles = el('div', 'character-phone-bubbles', ...chatTimeline([...messages].reverse(), state.rpTime, state.chat).flatMap(({ row, text, raw }) => {
+            const bubbles = el('div', 'character-phone-bubbles bubbles', ...chatTimeline([...messages].reverse(), state.rpTime, state.chat).flatMap(({ row, text, raw }) => {
                 const components = row.payload?.components?.length ? row.payload.components : row.kind==='call' ? [{type:'call',text:row.text}] : [];
                 const parts = components.map((part, index) => p.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId, viewer: owner.id, readOnly: true }));
                 const caption = parts.length ? row.payload?.caption : row.text;
                 const media = parts.length === 1 && !caption && ['photo', 'sticker'].includes(components[0].type);
                 const timestamp = text ? el('small', 'character-chat-time', text) : null;
                 if (timestamp) timestamp.title = raw;
-                return [timestamp, el('div', `character-message ${row.speakerId === owner.id ? 'own' : ''}`, el('small', 'character-message-meta', row.speaker),
-                    el('div', `character-message-bubble${media ? ' character-media-bubble' : ''}`, row.quote ? el('blockquote', '', row.quote) : null, caption ? el('p', '', caption) : null, ...parts))];
+                const own=row.speakerId===owner.id;
+                const person=state.people.find(person=>person.id===row.speakerId)||{name:row.speaker};
+                const bubble=el('div',`bubble character-chat-bubble${own?' own':''}${media?' character-media-bubble '+(components[0].type==='sticker'?'wechat-sticker-bubble':'wechat-photo-bubble'):''}`,caption?el('p','',caption):null,...parts);
+                const quote=row.quote?el('span','bubble-quote',row.quote):null;
+                const content=el('div','bubble-content',group&&!own?el('small','character-message-meta',row.speaker):null,bubble,quote);
+                return [timestamp,el('div',`bubble-row${own?' own':''}`,p.avatar(person),content)];
             }));
             if (!messages.length) bubbles.append(el('p', 'empty', group ? `群聊已创建，${group.members.length} 位成员。` : `开始${owner.name}与${peer.name}的聊天。`));
-            return el('div', 'character-phone-conversation', el('div', 'character-chat-heading', el('strong', '', this.chatName), el('small', '', `${owner.name}的聊天记录`)), bubbles,
+            return el('div', 'character-phone-conversation wechat-chat character-wechat', el('div', 'character-chat-heading', el('strong', '', this.chatName), el('small', '', `${owner.name}的聊天记录`)), bubbles,
                 (peer || group) && !contactDeleted(owner, state.prefs) ? this.composer(state, owner, peer, group)
                     : messages[0]?.participants.length === 2 && !messages[0].participants.includes(PLAYER) && !state.people.some(person => person.id === messages[0].participants.find(id => id !== owner.id))
                         ? p.button(`添加${this.chatName}为联系人并发消息`, () => p.contactEditor(owner.id, { name: this.chatName }), 'outline')
@@ -306,7 +316,7 @@ class CharacterPhone {
         }, 'primary');
         send.disabled = !input.value.trim();
         input.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send.click(); } };
-        return p.el('div', 'character-chat-compose', p.el('div', 'character-chat-identity', identity, p.small(group ? '仅群成员知情' : '角色私聊')),
+        return p.el('div', 'character-chat-compose', group?p.el('div', 'character-chat-identity', identity, p.small('仅群成员知情')):null,
             p.el('div', 'character-chat-input-row', p.iconButton('spark', '角色发言操作', () => this.replyMenu(state, owner, peer, group, data)), input, send));
     }
     replyMenu(state, owner, peer, group, data) {
@@ -360,7 +370,7 @@ class CharacterPhone {
         const update = () => { const keys = choices.values(); conversations.disabled = !keys.includes('messages'); items.disabled = !keys.some(key => key !== 'messages'); submit.disabled = !keys.length || !conversations.checkValidity() || !items.checkValidity(); };
         conversations.oninput = items.oninput = update;
         choices.inputs.forEach(({ input }) => { input.onchange = update; }); update();
-        p.dialog(`${owner.name} · 生成手机内容`, p.el('div', 'form character-phone-editor', p.el('span', 'character-request-badge', p.icon('spark'), '所选内容只发送 1 次请求'), choices.node, p.small('重新生成会替换选中栏目的模拟资料，正文原始聊天保留。'),hint,
+        p.dialog(`${owner.name} · 生成手机内容`, p.el('div', 'form character-phone-editor', p.el('span', 'character-request-badge', p.icon('spark'), '所选内容只发送 1 次请求'), choices.node, p.small('新生成内容会追加保存，已有资料与正文原始聊天保留。'),hint,
             p.el('details','character-advanced',p.el('summary','','生成数量 · 默认 6 个会话、10 条生活资料'),counts,p.small('根据人物经历与 RP 时间生成；选中栏目共使用一次请求，失败不自动重试。')),submit));
     }
     collectWish(state,title){
