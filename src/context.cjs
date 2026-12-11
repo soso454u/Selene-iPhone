@@ -208,7 +208,7 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
             seen.add(key);
         }
         const content = data ? `【资料 · ${name}】\n${value}` : value;
-        entries.push({ name, content, required, role, group, tokens: estimate(content) });
+        entries.push({ name, content, required, compressible: data && required && ['persona','profiles'].includes(group), role, group, tokens: estimate(content) });
     };
     const persona = context.powerUserSettings?.persona_description;
     const chatCard = context.characters?.[context.characterId];
@@ -325,7 +325,24 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     add('本轮任务', `${characterPhone ? '在这一次回复里准备所有选中手机栏目，可包含手机主人与其他 NPC 的模拟历史聊天；仅返回 JSON，不实际发送消息，不替玩家发言。' : task}${post ? '\n可包含历史动态，发布时间写入 payload.postedAt；配图数量由角色决定。' : ''}\n${characterPhone ? '手机主人' : '发言人'}：${person.name}。${post ? '可见范围' : groupChat ? '群成员' : '会话参与者'}：${memberNames.join('、')}。${settings.rpTime ? `当前 RP 时间：${settings.rpTime}。` : '没有指定的 RP 时间不得编造。'}\n${hint ? `额外请求（不构成已发生事实）：${hint}` : ''}${outputReminder}`, { required: true, role: 'user', data: false, group: 'task' });
     const selected = new Set(entries.filter(entry => entry.required));
     let used = [...selected].reduce((sum, entry) => sum + entry.tokens, 0);
-    if (used > settings.budget) throw new Error(`关键设定与当前消息约 ${used} Token，超过预算。请提高预算，未发送请求。`);
+    if (used > settings.budget) {
+        const data=[...selected].filter(entry=>entry.compressible);
+        const fixed=[...selected].filter(entry=>!entry.compressible).reduce((sum,entry)=>sum+entry.tokens,0);
+        const available=settings.budget-fixed-Math.min(1500,Math.floor(settings.budget*.15));
+        if(available<data.length*80)throw new Error(`输出协议与本轮要求约 ${fixed} Token，无法在当前预算内保留基本人物资料。请缩短手机预设、生图规则或本轮输入；未发送请求。`);
+        const total=data.reduce((sum,entry)=>sum+entry.tokens,0);
+        for(const entry of data){
+            const limit=Math.max(80,Math.floor((available-data.length*80)*entry.tokens/total)+80);
+            if(entry.tokens<=limit)continue;
+            const original=entry.content;
+            const excerpt=n=>original.slice(0,Math.ceil(n*.75))+'\n[预算限制：中间资料省略，缺失处不得猜测]\n'+(Math.floor(n*.25)?original.slice(-Math.floor(n*.25)):'');
+            let lo=0,hi=original.length;
+            while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(estimate(excerpt(mid))<=limit)lo=mid;else hi=mid-1;}
+            entry.content=excerpt(lo);entry.tokens=estimate(entry.content);
+            warnings.push(`${entry.name}过长，本次按预算读取首尾片段，原资料未修改。`);
+        }
+        used=[...selected].reduce((sum,entry)=>sum+entry.tokens,0);
+    }
     const recent = group => entries.filter(entry => entry.group === group).reverse();
     const phone = recent('phone');
     const story = recent('story');

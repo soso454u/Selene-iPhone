@@ -511,6 +511,19 @@ test('scene rules reach social text generation but not comments or chat requests
         assert.equal(pack.messages.some(row => row.content.includes('CUSTOM_SCENE_RULE')), false);
     }
 });
+test('oversized required character data fits the existing budget without changing cards or truncating task protocols',async()=>{
+    const {buildContext,estimate}=require('../src/context.cjs');const {lineage}=require('../src/domain.cjs');
+    const card={name:'角色甲',description:'开头：克制谨慎。'+ '这是很长的人物历史资料。'.repeat(1500)+'结尾：不喜欢热闹。'};
+    const actor={id:'actor',name:'角色甲',current:true,index:0};const player={id:PLAYER,name:'玩家'};
+    const input={context:{name1:'玩家',characterId:0,characters:[card]},scope:'budget',chat:[],trail:lineage([]),settings:{...phoneSettings(),budget:12000,lore:false,dynamic:false},person:actor,people:[player,actor],members:[PLAYER,actor.id],memory:{states:[],older:[],recent:[]},valid:()=>true,action:'post',platform:'小红书',hint:'保留本轮要求'};
+    const pack=await buildContext(input);
+    assert(pack.used<=12000);assert.equal(pack.used,pack.messages.reduce((n,m)=>n+estimate(m.content),0));
+    assert(pack.warnings.some(text=>text.includes('首尾片段')));
+    const character=pack.sources.find(row=>row.name==='Char · 角色甲');assert.match(character.content,/克制谨慎/);assert.match(character.content,/不喜欢热闹/);
+    assert(pack.messages.some(row=>row.content.includes('保留本轮要求')));assert.equal(card.description,input.context.characters[0].description);
+    assert.equal(card.description.includes('预算限制'),false);
+    await assert.rejects(buildContext({...input,hint:'巨大任务输入'.repeat(12000)}),/输出协议与本轮要求/);
+});
 
 test('English prompts stay unchanged with Chinese negatives and references match whole identities', async () => {
     const { promptFor } = require('../src/image-service.cjs');

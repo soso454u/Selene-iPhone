@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.51',date:'2026-12-11',changes:[
+        '修复长角色卡导致上下文预算直接报错：超额时按预算读取必带资料片段，保留任务协议并预留近期剧情空间，原资料不修改。',
+        '抖音点画面直接打开独立图片页，不再先叠加评论页；文案不截获画面点击，评论由评论按钮打开。',
+    ]},
     {version:'0.1.50',date:'2026-12-11',changes:[
         '修复配图画面说明编辑后AI英文提示词被跳过保存的问题；草稿与原帖分别保存，重新打开回填新词，原帖变更仍校验来源。',
         '新增保存画面与提示词按钮，手动编辑可独立保存，AI起草自动保存；配图、相册和画面工坊回填已存草稿，保存不触发生图。',

@@ -2608,7 +2608,7 @@ class Phone {
                 this.socialMetric('bookmark', '收藏抖音动态', '收藏', () => this.updateSocial(post, 'collect'), info.has('collect')),
                 this.socialMetric('share', '分享抖音动态', '分享', () => this.forwardEditor(this.state, post)),
                 this.iconButton('more', '抖音动态更多操作', () => this.socialPostMenu(this.state, post)));
-            const caption = this.button('', () => this.socialDetail(this.state, post), 'douyin-caption', '展开发布文案与评论');
+            const caption = this.el('div','douyin-caption');
             caption.append(this.el('strong', '', `@${post.speaker}`), this.el('small', '', info.time), this.el('p', '', post.text));
             const details = this.socialScreenDetails(post); if (details) caption.append(details);
             if (post.payload?.tags) caption.append(this.el('span', '', post.payload.tags));
@@ -2947,7 +2947,7 @@ class Phone {
 
     ensurePhotoPost(photo) {
         const source = this.state?.rows.find(row => row.id === photo.sourceId && row.kind === 'post');
-        if (source && this.pop?.dataset.postId !== source.id) {
+        if (source && source.thread!=='douyin' && this.pop?.dataset.postId !== source.id) {
             if (source.thread === 'redbook') this.noteDetail(this.state, source, photo.index || 0);
             else this.socialDetail(this.state, source);
         }
@@ -2993,7 +2993,11 @@ class Phone {
             stored && !photo.readOnly ? this.button('删除图片', async () => {
                 if (await this.action('deletePhoto', { id: stored.id })) { if (layer) layer.remove(); else this.closeDialog(); }
             }, 'outline danger') : null);
-        if (this.pop?.querySelector('.note-detail, .social-detail')) layer = this.noteSheet(photo.title || '图片', body);
+        if(source?.thread==='douyin'){
+            body.classList.add('wechat-page-body');
+            this.fullPage(photo.title||'图片',body,null,()=>this.closeDialog());this.pop.classList.add('photo-viewer-page');
+        }
+        else if (this.pop?.querySelector('.note-detail, .social-detail')) layer = this.noteSheet(photo.title || '图片', body);
         else this.dialog(url ? photo.title || '图片' : '图片说明', body);
     }
 
