@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.44', date: '2026-12-11', changes: [
+        '一键更新的剧情事实改为选填：留空自动参考最近最多4段有效正文、合计不超过4000字符；手填时优先采用，不再每次强制填写。',
+        '保持单次生成、候选预览与勾选保存；排除思考、番外与私人手机资料，公开动态只采用可公开信息，缺乏依据可返回空候选。',
+    ] },
     { version: '0.1.43', date: '2026-12-10', changes: [
         '作者说明新增入门玩法、全部应用操作说明、模型请求提示及逐类正文联动步骤；同内容提供独立使用说明书。',
         '冰箱贴、作息、热搜、查岗与胶卷新增逐条选入正文，复用生活摘要队列、知情范围、分支校验和一次性交接；每条最多100字符，每轮最多3条且整个附加块不超过600字符。',

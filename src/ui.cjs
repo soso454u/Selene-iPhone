@@ -3560,7 +3560,7 @@ class Phone {
         const actor = this.select(people.map(p=>[p.id,p.name]),people.find(p=>p.current)?.id||people[0]?.id||'');
         const api = this.select([['','默认小手机连接'],...this.settings.apiProfiles.map(p=>[p.id,p.name])],'');
         const hint = this.el('textarea'); hint.rows=2; hint.maxLength=800; hint.placeholder='本次额外要求（可选）';
-        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='本次可使用的剧情事实（动态仅使用可公开内容）';
+        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='选填：补充本次剧情事实；留空自动参考近期正文';
         const groups=[...(this.settings.extraApps?[['扩展应用',['notes','hotsearch','radar']]]:[]),['生活',['wishlist','orders']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
         const checked=new Map(),groupTools=[];
         const groupNodes=groups.map(([title,keys])=>{
@@ -3578,7 +3578,6 @@ class Phone {
         const run=this.button('生成更新预览',async()=>{
             const opened=this.pop;const sections=[...checked].filter(([,field])=>field.checked).map(([key])=>key);
             if(!sections.length){status.textContent='至少选择一个栏目。';return;}
-            if(sections.some(k=>BATCH_SOCIAL.includes(k)||['notes','hotsearch','radar'].includes(k))&&!facts.value.trim()){status.textContent='请先填写角色可以公开分享的事实。';return;}
             run.disabled=true; cancel.hidden=false; status.textContent='正在生成候选，不保存或注入正文…';
             try {
                 const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
@@ -3589,7 +3588,7 @@ class Phone {
         },'primary');
         const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
         const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
-        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),selection.node,...groupNodes,facts,advanced,this.small('只生成候选；需要确认后保存。钱包、天气和真实聊天不由 AI 批量编造。'),status,run,cancel));
+        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容，仍需核对候选。'),advanced,this.small('只生成候选；需要确认后保存。钱包、天气和真实聊天不由 AI 批量编造。'),status,run,cancel));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token;
     }
 

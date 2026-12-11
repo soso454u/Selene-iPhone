@@ -29,7 +29,7 @@ const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, LIF
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
-const { SOCIAL: BATCH_SOCIAL, batchPlan, batchMessages, parseBatch, mergePrivate } = require('./batch-phone.cjs');
+const { SOCIAL: BATCH_SOCIAL, batchPlan, batchStorySources, batchMessages, parseBatch, mergePrivate } = require('./batch-phone.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -820,12 +820,10 @@ function mountPhone(frame, host, context, getContext) {
             batchPreview=null;
             const plan=batchPlan(data,session.people.filter(p=>!contactDeleted(p,session.prefs)));
             if(plan.extra.length&&!settings.extraApps)throw new Error('请先开启扩展应用。');
-            if(plan.extra.length&&!plan.publicFacts)throw new Error('请填写本次生成可用的剧情事实。');
-            if(plan.social.length&&!plan.publicFacts)throw new Error('请填写允许公开的事实。');
             const profile=plan.profile&&session.settings.apiProfiles.find(p=>p.id===plan.profile);
             if(plan.profile&&!profile)throw new Error('选择的 API 方案已不存在。');
             const connection=profile?{settings:{...session.settings,...profile.values},token:credentials.profiles[profile.id]||''}:generationConnection(session.settings,credentials);
-            const sources=plan.life.length?lifeStorySources(session.chat,trail,session.settings):[];
+            const sources=plan.life.length||!plan.publicFacts?batchStorySources(session.chat,trail,session.settings):[];
             const parser=parserKey(session.settings),revision=dataRevision;
             const job={kind:'batch-phone',cancelled:false,cancel(){this.cancelled=true;transport.cancel();}};
             const valid=()=>!disposed&&!cloud.applying&&!job.cancelled&&session.valid()&&phone.pop?.dataset.batchToken===data.token&&parserKey(settings)===parser;
