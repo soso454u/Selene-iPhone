@@ -558,6 +558,31 @@ test('source prompt supplements preserve original media and match each unchanged
     assert.equal((await fresh.withPrompts('other-chat', original))[0].payload.media[1].fields.prompt, undefined);
 });
 
+test('edited image descriptions and English drafts reload together without replacing the post or leaking to another image', async () => {
+    const store=ledger(); const original=[{id:'post',speakerId:'actor',payload:{media:[{type:'s-image',text:'原帖画面',fields:{prompt:'old scene'}},{type:'s-image',text:'另一张图'}]}}];
+    const photos=new Photos(store);
+    await photos.savePrompt('chat',{sourceId:'post',index:0,description:'编辑后的纯风景',sourceDescription:'原帖画面',sourcePrompt:'old scene',prompt:'no humans, winter hillside, stone wall',replacePrompt:true});
+    const fresh=new Photos(store);const rows=await fresh.withPrompts('chat',structuredClone(original));
+    const source=require('../src/photos.cjs').photoSources(rows)[0];
+    assert.equal(source.prompt,'no humans, winter hillside, stone wall');assert.equal(source.description,'编辑后的纯风景');
+    assert.equal(rows[0].payload.media[0].text,'原帖画面');assert.equal(rows[0].payload.media[1].fields,undefined);
+    assert.equal(original[0].payload.media[0].fields.prompt,'old scene');
+    assert.equal((await fresh.withPrompts('other',original))[0].payload.media[0].fields.prompt,'old scene');
+    const changed=structuredClone(original);changed[0].payload.media[0].text='重写后的原帖画面';
+    assert.equal((await fresh.withPrompts('chat',changed))[0].payload.media[0].fields.prompt,'old scene');
+});
+test('manual album and studio prompt drafts persist without generating or replacing image data',async()=>{
+    const store=ledger();const photos=new Photos(store);
+    await store.saveMeta('photos:chat',[{id:'photo',description:'旧说明',prompt:'old scene',url:'/old.png',requestPrompt:'actual old request'}]);
+    await photos.savePrompt('chat',{id:'photo',description:'新说明',prompt:'edited English prompt'});
+    const fresh=new Photos(store);const photo=(await fresh.list('chat'))[0];
+    assert.equal(photo.description,'新说明');assert.equal(photo.prompt,'edited English prompt');assert.equal(photo.url,'/old.png');assert.equal(photo.requestPrompt,'actual old request');
+    await fresh.savePrompt('chat',{description:'工坊草稿',prompt:'winter stone wall'});
+    assert.equal((await store.readMeta('chat:image-draft')).prompt,'winter stone wall');
+    assert.equal(await store.readMeta('other:image-draft'),undefined);
+    assert.equal((await fresh.list('chat')).length,1);
+});
+
 test('sending an album image retains an independent persistent source after removing its album entry', async () => {
     const store = ledger(); const photos = new Photos(store, { URL: { createObjectURL: () => 'blob:album', revokeObjectURL() {} } });
     const album = await photos.save('chat', { ownerId: PLAYER, blob: new Blob(['image'], { type: 'image/png' }), description: '花束', prompt: 'flowers', inAlbum: true });

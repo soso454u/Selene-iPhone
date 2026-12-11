@@ -3039,10 +3039,10 @@ class Phone {
     }
 
     imageEditor(photo = {},inline=false) {
-        if(inline&&this.studioDraft?.scope===this.state?.scope)photo=this.studioDraft.photo;
+        if(inline){if(this.studioDraft?.scope===this.state?.scope)photo=this.studioDraft.photo;else if(this.state?.imageDraft)photo={...this.state.imageDraft,editorDraft:true};}
         this.ensurePhotoPost(photo);
         const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
-        if (!photo.editorDraft&&cached?.prompt && cached.description === photo.description) photo = { ...photo, prompt: cached.prompt };
+        if (!photo.editorDraft&&cached?.prompt) photo = { ...photo, description: cached.description, prompt: cached.prompt };
         const state = this.state;
         const taskId = `manual-image:${Date.now()}:${Math.random().toString(36).slice(2)}`;
         const owner = this.select(state.people.map(person => [person.id, person.id === PLAYER ? '我' : person.name]), photo.ownerId || PLAYER); owner.setAttribute('aria-label', '图片人物');
@@ -3061,10 +3061,15 @@ class Phone {
                     const result = await this.action('draftImagePrompt', { ...photo,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
                     if (result && this.state?.scope===state.scope) {
                         if(inline){this.studioDraft={scope:state.scope,photo:{...captureDraft(),...result,englishOpen:true}};if(this.view==='imagegen'&&!this.pop)this.render(this.state);}
-                        else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();}
+                        else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';}
                     }
                 } finally { button.disabled = false; button.textContent = title; }
             }, 'outline'), this.el('details','image-prompt-fields',this.el('summary','','人物外观参考 · 可选'),reference), this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
+            this.button('保存画面与提示词',async event=>{
+                const button=event.currentTarget;button.disabled=true;
+                try{const draft=captureDraft();if(await this.action('saveImagePrompt',draft)){error.textContent='画面与提示词已保存；重新生成后才更新图片。';}}
+                finally{button.disabled=false;}
+            },'outline'),
             this.el('label', 'field', '生成数量', count),
             this.small(`连接：${({ tavern: '跟随酒馆', direct: '独立直连', proxy: '自定义代理' })[state.imageConfig?.mode || 'tavern']} · 模型：${state.imageConfig?.model || '未指定模型'}`),
             this.small(`多张图片逐张请求；中途取消或失败会停止。${photo.sourceId ? '已完成图片保留为当前配图，可另存相册。' : '已完成图片保留在相册。'}`), error,

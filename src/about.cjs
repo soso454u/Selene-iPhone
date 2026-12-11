@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.50',date:'2026-12-11',changes:[
+        '修复配图画面说明编辑后AI英文提示词被跳过保存的问题；草稿与原帖分别保存，重新打开回填新词，原帖变更仍校验来源。',
+        '新增保存画面与提示词按钮，手动编辑可独立保存，AI起草自动保存；配图、相册和画面工坊回填已存草稿，保存不触发生图。',
+    ]},
     {version:'0.1.49',date:'2026-12-11',changes:[
         '修复正文图片切换后的卡片样式，生成图去除网页附加边框和留白，文字状态恢复图片标识。',
         '完善人物标签与外貌参考匹配，保留风景/物品图的通用画风；标签型接口不再拼接外貌说明段落，补齐代理角色与种子字段。',

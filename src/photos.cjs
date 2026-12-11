@@ -16,7 +16,7 @@ function dataImageBlob(value) {
     return blob;
 }
 function photoSources(rows) {
-    return rows.flatMap(row => (row.payload?.components || row.payload?.media || []).flatMap((part, index) => ['photo', 's-image'].includes(part.type) ? [{ id: `source:${row.id}:${index}`, sourceId: row.id, index, ownerId: row.speakerId, title: row.payload?.title || '聊天与动态中的图片', description: clip(part.displayText || part.text), prompt: clip(part.fields?.prompt, 6000), photoId: clip(part.fields?.photoId, 120), url: photoSource(part.fields?.src || part.fields?.url), stamp: row.stamp, source: true }] : []));
+    return rows.flatMap(row => (row.payload?.components || row.payload?.media || []).flatMap((part, index) => ['photo', 's-image'].includes(part.type) ? [{ id: `source:${row.id}:${index}`, sourceId: row.id, index, ownerId: row.speakerId, title: row.payload?.title || '聊天与动态中的图片', description: clip(part.fields?.imageDescription || part.displayText || part.text), prompt: clip(part.fields?.prompt, 6000), photoId: clip(part.fields?.photoId, 120), url: photoSource(part.fields?.src || part.fields?.url), stamp: row.stamp, source: true }] : []));
 }
 class Photos {
     constructor(ledger, host = globalThis) { Object.assign(this, { ledger, host, objects: new Map(), retired: new Set(), epoch: 0, lifecycle: 0 }); }
@@ -25,11 +25,14 @@ class Photos {
         if (input.sourceId) {
             const key = `${scope}:photo-prompts`;
             const entries = Object.entries(await this.ledger.readMeta(key) || {}).filter(([id]) => id !== JSON.stringify([input.sourceId, input.index || 0]));
-            entries.push([JSON.stringify([input.sourceId, input.index || 0]), { description: clip(input.description), sourcePrompt: clip(input.sourcePrompt, 6000), prompt: clip(input.prompt, 6000), replacePrompt: input.replacePrompt === true }]);
+            entries.push([JSON.stringify([input.sourceId, input.index || 0]), { description: clip(input.description), sourceDescription: clip(input.sourceDescription ?? input.description), sourcePrompt: clip(input.sourcePrompt, 6000), prompt: clip(input.prompt, 6000), replacePrompt: input.replacePrompt === true }]);
             await this.ledger.saveMeta(key, Object.fromEntries(entries.slice(-500)));
         } else if (input.id) {
             const rows = await this.list(scope);
-            await this.ledger.saveMeta(`photos:${scope}`, rows.map(row => row.id === input.id && row.description === input.description ? { ...row, prompt: clip(input.prompt, 6000) } : row));
+            if(!rows.some(row=>row.id===input.id))throw new Error('图片已不在当前相册，未保存提示词。');
+            await this.ledger.saveMeta(`photos:${scope}`, rows.map(row => row.id === input.id ? { ...row, description:clip(input.description),prompt: clip(input.prompt, 6000) } : row));
+        } else {
+            await this.ledger.saveMeta(`${scope}:image-draft`,{description:clip(input.description),prompt:clip(input.prompt,6000),ownerId:clip(input.ownerId,120)});
         }
     }
     async withPrompts(scope, rows) {
@@ -39,7 +42,7 @@ class Photos {
             if (!row.payload?.[key]) return row;
             const parts = row.payload[key].map((part, index) => {
                 const saved = prompts[JSON.stringify([row.id, index])];
-                return ['photo', 's-image'].includes(part.type) && (saved?.replacePrompt || !isEnglishPrompt(part.fields?.prompt)) && saved?.description === clip(part.text) && clip(part.fields?.prompt, 6000) === (saved.sourcePrompt || '') ? { ...part, fields: { ...part.fields, prompt: saved.prompt } } : part;
+                return ['photo', 's-image'].includes(part.type) && (saved?.replacePrompt || !isEnglishPrompt(part.fields?.prompt)) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && clip(part.fields?.prompt, 6000) === (saved.sourcePrompt || '') ? { ...part, fields: { ...part.fields, prompt: saved.prompt, imageDescription: saved.description } } : part;
             });
             return { ...row, payload: { ...row.payload, [key]: parts } };
         });

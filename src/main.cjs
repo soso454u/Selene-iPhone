@@ -394,9 +394,10 @@ function mountPhone(frame, host, context, getContext) {
             : referenced.has(row.id) || sourceIds.has(row.sourceId));
         const albumRows=lifePage?[]:await photos.resolve(tab==='imagegen'?albumRecords.slice(0,6):albumRecords);
         const imageConfig = lifePage ? null : await images.publicConfig();
+        const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
-        current = { ...session, rows, threads, thread, life, weather, wallet, calls, treeRows, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
+        current = { ...session, rows, threads, thread, life, weather, wallet, calls, treeRows, view: tab, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, imageDraft, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt || saved?.prompt || '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
         if(tab==='home'&&!batchAutoPromise)flushBatchAutoSave(scope).catch(fail);
@@ -1178,7 +1179,7 @@ function mountPhone(frame, host, context, getContext) {
             } finally { if (generation === job) generation = null; running = ''; phone.activity(''); }
             return;
         }
-        if (name === 'draftImagePrompt') {
+        if (name === 'draftImagePrompt' || name === 'saveImagePrompt') {
             if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
             let source; let part;
             if (data.sourceId) {
@@ -1188,6 +1189,11 @@ function mountPhone(frame, host, context, getContext) {
             }
             const description = clip(data.description ?? part?.text, 2000);
             const existingPrompt = clip(data.prompt ?? part?.fields?.prompt, 6000);
+            const saveDraft=async draft=>photos.savePrompt(scope,{...data,...draft,replacePrompt:true,sourceDescription:part?.text,sourcePrompt:part?.fields?.prompt||''});
+            if(name==='saveImagePrompt'){
+                if(!description&&!existingPrompt)throw new Error('请填写画面说明或提示词。');
+                await saveDraft({description,prompt:existingPrompt});await refresh();return;
+            }
             const nonEnglish = value => /[^\p{Script=Latin}\P{Letter}]/u.test(value);
             const taskThread = source ? { id: source.thread, members: unique([PLAYER, source.speakerId, ...source.audience]) } : thread || { id: 'imagegen', members: session.people.map(person => person.id) };
             const actor = session.people.find(person => person.id === (data.actor || data.ownerId || source?.speakerId)) || session.people.find(person => person.id === PLAYER);
@@ -1204,8 +1210,8 @@ function mountPhone(frame, host, context, getContext) {
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或请求已取消，未保存提示词。');
                 let result; try { result = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); } catch { throw new Error('文本模型未返回有效图片说明与提示词。'); }
                 if (typeof result?.prompt !== 'string' || !result.prompt.trim() || result.prompt.length > 6000 || nonEnglish(result.prompt) || (!description && (typeof result.description !== 'string' || !result.description.trim() || result.description.length > 2000))) throw new Error('图片说明或英文提示词无效，未发送生图请求。');
-                const draft = { description: description || result.description.trim(), prompt: result.prompt.trim() };
-                if ((!source || description === clip(part.text)) && (source || data.id)) await photos.savePrompt(scope, { ...data, ...draft, replacePrompt: true, sourcePrompt: part?.fields?.prompt || '' });
+                const draft = { description: description || result.description.trim(), prompt: result.prompt.trim(), saved: false };
+                await saveDraft(draft);draft.saved=true;
                 await refresh();
                 return draft;
             } finally { if (generation === job) generation = null; running = ''; phone.activity(''); }
