@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    { version: '0.1.47', date: '2026-12-11', changes: [
+        '修复通用弹窗样式覆盖帖子详情的问题：移除详情页多余的18px外框与圆角，统一小红书、论坛、微博等完整页面的边缘衔接，保留抖音评论抽屉。',
+        '参考旧版手机的逐图结构，进一步明确中文画面、独立短英文提示词、人物外观分别处理；帖子文案只作情绪参考，明确截图允许界面，普通照片不混入帖子排版。',
+    ] },
     { version: '0.1.46', date: '2026-12-11', changes: [
         '一键更新自动追加保存到对应应用，新增X、社交评论及配图英文提示词；完整生成回复仍可从生成记录查看，原有内容保留。',
         '批量参考有长度上限的人设、NPC资料、适用世界书与历史摘要；冰箱贴改为生活留言，热搜允许世界新闻。私人手机生成改为追加保存。',
