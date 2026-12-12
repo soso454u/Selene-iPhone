@@ -227,8 +227,13 @@ export default function({window,document,performance,localStorage,Image,CustomEv
       renderModal();
     }
 
+    // A settled board has no animation. Wake it for a move, undo or reset.
     let lastDrawTs = 0;
+    function requestDraw() {
+      if (state.raf === null) state.raf = requestAnimationFrame(draw);
+    }
     function draw(ts) {
+      state.raf = null;
       if (!lastDrawTs) lastDrawTs = ts;
       const dtSec = Math.min(0.05, Math.max(0.004, (ts - lastDrawTs) / 1000));
       lastDrawTs = ts;
@@ -308,7 +313,8 @@ export default function({window,document,performance,localStorage,Image,CustomEv
         if (pt.ttl <= 0) state.particles.splice(i, 1);
       }
 
-      state.raf = requestAnimationFrame(draw);
+      if (state.particles.length || state.tiles.some(t => t.x !== t.c || t.y !== t.r || t.scale !== 1)) requestDraw();
+      else lastDrawTs = 0;
     }
 
     container.innerHTML = `
@@ -324,13 +330,7 @@ export default function({window,document,performance,localStorage,Image,CustomEv
         </div>
       </div>
       <div class="jg-wrap">
-        <canvas class="jg-canvas" id="m2Canvas" style="border-color:#e7d7c7"></canvas>
-      </div>
-      <div class="mg-dpad">
-        <button class="tt-key d-up" id="m2Up">▲</button>
-        <button class="tt-key d-left" id="m2Left">◀</button>
-        <button class="tt-key d-down" id="m2Down">▼</button>
-        <button class="tt-key d-right" id="m2Right">▶</button>
+        <canvas class="jg-canvas" id="m2Canvas" aria-label="2048 棋盘，滑动或使用键盘方向键移动" style="border-color:#e7d7c7"></canvas>
       </div>
       <div class="mg-tip" id="m2Tip">4×4进阶：高概率刷4 + 256后空滑增压，仅1次撤回！</div>
       <div id="m2ModalHost"></div>
@@ -344,10 +344,6 @@ export default function({window,document,performance,localStorage,Image,CustomEv
     const ctx = canvas.getContext('2d');
     const modalHost = container.querySelector('#m2ModalHost');
 
-    container.querySelector('#m2Up').onclick = () => slide('up');
-    container.querySelector('#m2Down').onclick = () => slide('down');
-    container.querySelector('#m2Left').onclick = () => slide('left');
-    container.querySelector('#m2Right').onclick = () => slide('right');
     container.querySelector('#m2UndoBtn').onclick = undo;
     container.querySelector('#m2ResetBtn').onclick = () => reset(state.modeIdx);
     const modeBtn = container.querySelector('#m2ModeBtn');
@@ -366,6 +362,7 @@ export default function({window,document,performance,localStorage,Image,CustomEv
     window.addEventListener('keydown', onKeyDown);
 
     function updateHud() {
+      requestDraw();
       const m = curMode();
       container.querySelector('#m2Score').textContent = String(state.score);
       container.querySelector('#m2Best').textContent = String(Math.max(getRecord()?.bestScore || 0, state.score));
@@ -421,12 +418,11 @@ export default function({window,document,performance,localStorage,Image,CustomEv
     }
 
     reset(0);
-    state.raf = requestAnimationFrame(draw);
 
     return {
       destroy() {
         window.removeEventListener('keydown', onKeyDown);
-        if (state.raf) cancelAnimationFrame(state.raf);
+        if (state.raf !== null) cancelAnimationFrame(state.raf);
       },
     };
   }

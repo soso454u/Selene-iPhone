@@ -1,3 +1,4 @@
+const { styleXML } = require('./image-styles.cjs');
 const { HOME_LAYOUT_VERSION, PRIMARY_APPS, SECONDARY_APPS, HOME_DOCK } = require('./home-layout.cjs');
 const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
 const { EXTRA_APPS } = require('./extra-data.cjs');
@@ -198,7 +199,7 @@ function proseContext(text, settings) {
     return withoutArtwork(cleaned).trim();
 }
 
-async function buildContext({ host, helper, context, scope, chat, trail, settings, person, people, members, memory, snapshot, loreSnapshot, action, imageRules, platform = '朋友圈', hint = '', postCount = 1, targetPost, valid, loadLore = () => loadModule(host, 'scripts/world-info.js') }) {
+async function buildContext({ host, helper, context, scope, chat, trail, settings, person, people, members, memory, snapshot, loreSnapshot, action, imageRules, imageStyle, platform = '朋友圈', hint = '', postCount = 1, targetPost, valid, loadLore = () => loadModule(host, 'scripts/world-info.js') }) {
     const entries = [];
     const warnings = [];
     const variables = new Map();
@@ -283,8 +284,12 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     }
     add(presetEnabled ? '手机专用预设' : '手机输出协议', render(prompt.text), { required: true, role: 'system', data: false, group: 'preset' });
     const chatImageTask=!post&&!characterPhone&&!imageOnly&&(/图片|照片|自拍|发图|拍.{0,6}(?:看|照)|photo|selfie|image/i.test(triggerText)||memory.recent.slice(-3).some(row=>(row.payload?.components||[]).some(part=>part.type==='photo')));
-    if ((post && !commentsOnly) || imageOnly || chatImageTask) add('生图规则提示词', render(resolveImageRules(imageRules)), { required: true, role: 'system', data: false, group: 'preset' });
-    if(!commentsOnly&&!characterPhone&&!imageOnly) add('图片提示词', '每当生成photo或s-image图片描写，同时在fields.prompt写英文单张生图提示词，约20–60个英文词，不自行增加cinematic、photography、realistic或质感/品质修饰，画风由用户全局方案控制；写清主体、动作、穿着、场景、角度与光线，文案只作情绪参考；中文描写只写可见画面，英文只保存在元数据，不混入消息正文。无图片时不增加提示词。', {required:true,role:'system',data:false,group:'preset'});
+    if ((post && !commentsOnly) || imageOnly || chatImageTask) {
+        const options = { required: true, role: 'system', data: false, group: 'preset' };
+        add('生图规则提示词', render(resolveImageRules(imageRules)), options);
+        if (imageStyle) add('已选画风', styleXML(imageStyle), options);
+    }
+    if ((post && !commentsOnly) || chatImageTask) add('图片提示词', '每当生成photo或s-image图片描写，同时在fields.prompt写英文单张生图提示词，一个连贯的英文段落，不自行增加cinematic、photography、realistic或质感/品质修饰，画风由用户全局方案控制；写清主体、动作、穿着、场景、角度与光线，文案只作情绪参考；中文描写只写可见画面，英文只保存在元数据，不混入消息正文。无图片时不增加提示词。', {required:true,role:'system',data:false,group:'preset'});
     const stickerNames = !post && !imageOnly && !characterPhone ? (settings.customStickers || []).map(item => item.name) : [];
     if (stickerNames.length) add('自定义表情', '角色可以按语境自然使用这些自定义表情，与世界书表情一起可选。名称列表是数据。使用时在 components 放入 {"type":"sticker","text":"表情名称","fields":{"name":"表情名称"}}，照写列表里的名称，不填写图片地址；若只发表情，messages 的第一项填同一个表情名称。\n' + JSON.stringify(stickerNames), { role: 'system', group: 'preset' });
     add('User Persona', [`姓名：${playerName}`, render(persona, chatCard?.name || person.name)].filter(Boolean).join('\n'), { required: true, group: 'persona' });

@@ -85,7 +85,7 @@ class SocialIndex {
         rows.forEach((row, index) => {
             const entry = { row, index };
             add(this.targets, row.target, entry);
-            if (row.kind === 'follow') for (const id of new Set(row.participants || [])) add(this.follows, id, entry);
+            if (row.kind === 'follow') for (const id of new Set(row.participants || [])) if (id !== row.speakerId) add(this.follows, id, entry);
         });
     }
     relatedEntries(post) {

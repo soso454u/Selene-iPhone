@@ -166,7 +166,7 @@ async function smoke(browser) {
   for (const [id,actions] of Object.entries({
     'pixel-cars':['#pcHelpOk','.pc-front.ready','#pcSpeedBtn','#pcRestartBtn'],
     'suika':['#suCanvas','Space','#suReset'],
-    'merge2048':['#m2Left','ArrowRight','#m2ResetBtn'], 'jigsaw':['#jgCanvas','ArrowDown','#jgReset'],
+    'merge2048':['ArrowLeft','ArrowRight','#m2ResetBtn'], 'jigsaw':['#jgCanvas','ArrowDown','#jgReset'],
     'tile-match':['.tm-tile:not(.blocked)','#tmUndoBtn','#tmReset'], 'match3':['#m3Canvas','#m3ShuffleBtn'],
     'sokoban':['ArrowUp','#skRight','#skReset'], 'tetris':['ArrowLeft','#ttCanvas','#ttDrop','#ttPauseBtn','#ttRestartBtn'],
     'pacman':['#pmLeft','#pmPause','#pmPause','#pmReset']

@@ -47,5 +47,14 @@
     }
     return {visit};
   }
-  root.SeleneFarmActivities={create,recipes};
+  // A single settlement per harvested plot. No offline rolls or inventory mutations.
+  function harvestIncident(level, plot, portions, random = Math.random) {
+    if (level < 3 || portions < 2) return null;
+    const tended = plot.watered && !plot.bug && !plot.weed;
+    if (random() >= (tended ? 0.04 : 0.09)) return null;
+    const events = ['鸟群偷食', '阵风吹落', '野兔闯入', '搬运碰伤'];
+    const cause = events[Math.floor(random() * events.length)];
+    return { cause, loss: Math.min(portions - 1, Math.ceil(portions * 0.1)) };
+  }
+  root.SeleneFarmActivities={create,recipes,harvestIncident};
 })(window);

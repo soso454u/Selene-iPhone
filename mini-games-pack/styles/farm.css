@@ -1,12 +1,12 @@
 /* 草场与土地共用一个坐标系。画布外的装饰不截获指针。 */
 #faBody, .mg-body:has(> .hm-stage) { padding:0; container-type:size }
 .farm-app-root .farm-app-topbar .mg-nav-btn { color:#386747; min-height:40px }
-.hm-stage { --paper:#fff9e8; --pine:#306242; --line:#ddcfae; position:relative; isolation:isolate; overflow:hidden; color:#453620; font-size:12px; background:#9ace64 url('../assets/farm-bg-v3.svg') center top / 100% 100% no-repeat }
-.hm-stage.has-custom-bg { background-size:100% var(--hm-landscape); background-position:center top }
-.hm-stage.has-custom-bg :is(.hm-house,.hm-barn img) { display:none }
-.hm-stage.has-custom-bg .hm-barn { height:42px }
-.hm-stage.has-custom-bg .hm-barn-sign { bottom:9px; background:#624736d9 }
-.hm-stage.has-custom-bg .hm-kennel { filter:saturate(.7); opacity:.89 }
+.hm-stage { --paper:#fff9e8; --pine:#306242; --line:#ddcfae; position:relative; isolation:isolate; overflow:hidden; color:#453620; font-size:12px; background:#9ace64 url('../assets/farm-watercolor.jpeg') center top / 100% 100% no-repeat }
+.hm-stage.hm-painted { background-size:100% var(--hm-landscape); background-position:center top }
+.hm-stage.hm-painted :is(.hm-house,.hm-barn img) { display:none }
+.hm-stage.hm-painted .hm-barn { height:42px }
+.hm-stage.hm-painted .hm-barn-sign { bottom:9px; background:#624736d9 }
+.hm-stage.hm-painted .hm-kennel { filter:saturate(.7); opacity:.89 }
 .hm-stage button { appearance:none; font:inherit; font-weight:700; color:inherit; padding:0; border:0; background:none; cursor:pointer; touch-action:manipulation }
 .hm-stage button:active:not(:disabled) { scale:.96 }
 .hm-stage button:disabled { opacity:.6; cursor:default }

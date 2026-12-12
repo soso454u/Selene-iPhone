@@ -24,7 +24,7 @@ function remove(map, key, id) {
 }
 class ScopeIndex {
     constructor(scope, revision, rows) {
-        Object.assign(this, { scope, revision, rows: new Map(), threads: new Map(), targets: new Map(), echoes: new Map(), groups: new Map(), privateRows: new Map(), moneyRows: new Map(), calls: new Map(), dirtyPrivate: new Set(), dirtyThreads: new Set(), summaries: new Map() });
+        Object.assign(this, { scope, revision, rows: new Map(), threads: new Map(), targets: new Map(), follows: new Map(), echoes: new Map(), groups: new Map(), privateRows: new Map(), moneyRows: new Map(), calls: new Map(), dirtyPrivate: new Set(), dirtyThreads: new Set(), summaries: new Map() });
         for (const row of rows) this.upsert(row);
     }
     upsert(row) {
@@ -32,6 +32,9 @@ class ScopeIndex {
         if (old) {
             remove(this.threads, old.thread, old.id);
             remove(this.targets, old.target, old.id);
+            if (old.kind === 'follow') for (const author of old.participants || []) {
+                if (author !== old.speakerId) remove(this.follows, author, old.id);
+            }
             remove(this.echoes, old.echoOf, old.id);
             this.groups.delete(old.id);
             this.privateRows.delete(old.id);
@@ -50,13 +53,16 @@ class ScopeIndex {
             if (isPrivate(row)) { this.privateRows.set(row.id, row); this.dirtyPrivate.add(row.id); }
         }
         add(this.targets, row.target, row);
+        if (row.kind === 'follow') for (const author of row.participants || []) {
+            if (author !== row.speakerId) add(this.follows, author, row);
+        }
         add(this.echoes, row.echoOf, row);
     }
     callRows(accept) { return [...this.calls.values()].filter(accept).sort(compareRows); }
     walletRows(accept) { return [...this.moneyRows.values()].filter(accept).sort(compareRows); }
     groupRows() { return [...this.groups.values()].sort(compareRows); }
     related(field, keys, accept) {
-        const map = field === 'target' ? this.targets : this.echoes;
+        const map = field === 'target' ? this.targets : field === 'follow' ? this.follows : this.echoes;
         const rows = new Map();
         for (const key of keys) for (const row of map.get(key)?.values() || []) if (accept(row)) rows.set(row.id, row);
         return [...rows.values()].sort(compareRows).map(row => row.id);

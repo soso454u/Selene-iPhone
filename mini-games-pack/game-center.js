@@ -397,7 +397,7 @@
           <div class="mg-modal mg-badge-modal">
             <div class="mg-badge-head">
               <div>
-                <div class="mg-modal-title" style="margin:0;text-align:left">🏅 User 铭牌柜</div>
+                <div class="mg-modal-title" style="margin:0;text-align:left">我的铭牌柜</div>
                 <div class="mg-badge-sub">已解锁 ${totalUnlocked}/${B.BADGES.length} · 佩戴后同步展示在小手机</div>
               </div>
               <button class="mg-btn soft" id="mgCloseBadges">关闭</button>

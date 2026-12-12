@@ -47,7 +47,33 @@
     return { pets: 0, parts: 0, ssrPets: 0, spPets: 0 };
   }
 
+  // Read existing records so earlier achievements qualify without replaying.
+  function milestone(id, lv, name, icon, game, field, goal, unit, desc) {
+    const [rarity, colors] = lv <= 2 ? ['common', '#266963,#408878']
+      : lv <= 4 ? ['rare', '#225a9e,#188294'] : lv <= 6 ? ['epic', '#7442a6,#b44786']
+      : lv <= 8 ? ['legendary', '#ad5c13,#9b3845'] : ['mythic', '#b23276,#664eba,#247590'];
+    const value = records => Math.max(0, Number(records[game]?.[field]) || 0);
+    return { id, lv, name, icon, rarity, theme: `linear-gradient(125deg,${colors})`, desc,
+      check: r => value(r) >= goal, progress: r => `${Math.min(goal, value(r))}/${goal} ${unit}` };
+  }
+
   const BADGES = [
+    milestone('farm-first',1,'第一篮春天','🧺','homestead','harvestTotal',1,'份','农场收获第一份作物'),
+    milestone('doll-debut',1,'初见如绘','🪞','avatar-maker','savedCount',1,'次','首次保存 Q 版形象'),
+    milestone('night-watch',2,'晚安守卫','🕯️','dorm-defense','bestNight',2,'夜','宿舍防线到达第 2 夜'),
+    milestone('bridge-wind',2,'追风少年','🌉','subway-runner','bestDistance',300,'米','暮光海桥单次跑出 300 米'),
+    milestone('farm-delivery',3,'田野来信','💌','homestead','ordersDone',5,'单','农场完成 5 笔订单'),
+    milestone('tower-climber',3,'云梯旅人','🪜','trap-tower','bestFloor',10,'层','无尽陷阱塔到达第 10 层'),
+    milestone('survivor-minute',4,'流星漫步','☄️','bullet-survivor','bestSec',60,'秒','弹幕幸存者坚持 60 秒'),
+    milestone('tactics-10',4,'地牢掌灯人','🏮','dungeon-tactics','bestFloor',10,'层','地牢步战到达第 10 层'),
+    milestone('rhythm-encore',5,'安可之夜','🎵','rhythm-dungeon','clears',1,'次','节拍地牢首次通关'),
+    milestone('farm-herbarium',5,'四季标本册','🍀','homestead','codexCount',10,'种','农场图鉴记录 10 种作物'),
+    milestone('bridge-coins',6,'落日拾金','🌇','subway-runner','totalCoins',500,'枚','暮光海桥累计拾取 500 枚金币'),
+    milestone('doll-collection',6,'衣橱主理人','🧵','avatar-maker','savedCount',20,'次','累计保存 20 次形象'),
+    milestone('night-dawn',7,'破晓时分','🌅','dorm-defense','bestNight',5,'夜','宿舍防线到达第 5 夜'),
+    milestone('tower-peak',8,'云海之巅','⛰️','trap-tower','bestFloor',50,'层','无尽陷阱塔到达第 50 层'),
+    milestone('farm-atlas',9,'万物生长','🌻','homestead','codexCount',20,'种','农场图鉴集齐 20 种作物'),
+    milestone('survivor-120',9,'星轨不灭','🌠','bullet-survivor','bestSec',120,'秒','弹幕幸存者坚持 120 秒'),
     // === 关卡里程碑（Lv.1 ~ Lv.10 阶梯递增） ===
     { id: 'first-clear', lv: 1, name: '初试锋芒', icon: '🌱', rarity: 'common', theme: 'linear-gradient(135deg, #52796f, #354f52)', desc: '所有闯关游戏累计通过 5 关', check: (r) => totalCleared(r) >= 5, progress: (r) => `${Math.min(5, totalCleared(r))}/5 关` },
     { id: 'merge-512', lv: 2, name: '512 算术手', icon: '✨', rarity: 'common', theme: 'linear-gradient(135deg, #a16207, #78350f)', desc: '「奶油 2048」单局合出 512 方块', check: (r) => (Number(r['merge2048']?.maxTile) || 0) >= 512, progress: (r) => `最高 ${Number(r['merge2048']?.maxTile) || 0} / 512` },
@@ -95,7 +121,7 @@
     { id: 'suika-master', lv: 9, name: '大西瓜之神', icon: '🍉', rarity: 'mythic', theme: 'linear-gradient(135deg, #22c55e, #ec4899, #f59e0b)', desc: '「合成大西瓜」成功合出终极完整大西瓜', check: (r) => (Number(r['suika']?.maxFruit) || 0) >= 9, progress: (r) => `最高 ${Math.min(10, (Number(r['suika']?.maxFruit) || 0) + 1)}/10 级水果` },
     { id: 'clear-100', lv: 10, name: '百关传奇', icon: '👑', rarity: 'mythic', theme: 'linear-gradient(135deg, #f43f5e, #8b5cf6, #06b6d4, #facc15)', desc: '任意单款游戏通关 100 关', check: (r) => maxClearedSingle(r) >= 100, progress: (r) => `${Math.min(100, maxClearedSingle(r))}/100 关` },
     { id: 'sp-collector', lv: 10, name: '隐藏图鉴主宰', icon: '🦄', rarity: 'mythic', theme: 'linear-gradient(135deg, #ec4899, #6366f1, #22d3ee, #fde047)', desc: '在奇迹盲盒中集齐 5 款以上隐藏 SP 皮肤', check: () => dropStats().spPets >= 5, progress: () => `${Math.min(5, dropStats().spPets)}/5 款隐藏皮肤` },
-  ];
+  ].sort((a,b) => a.lv - b.lv);
 
   function loadUnlockedMap() {
     try { return JSON.parse(localStorage.getItem(UNLOCK_KEY) || '{}') || {}; } catch { return {}; }

@@ -1,0 +1,69 @@
+/* Default skin. Keep the media surfaces, alternate skins and user wallpapers independent. */
+.phone[data-skin=default] { --page-tint:#7560cb; --lift:0 3px 12px #2024530a; }
+.phone:is([data-page=phoneCalls],[data-page=wallet],[data-page=radar]) { --page-tint:#149475; }
+.phone:is([data-page=fortune],[data-page=notifications],[data-page=wishlist],[data-page=music],[data-page=hotsearch]) { --page-tint:#d95673; }
+.phone:is([data-page=notes],[data-page=orders],[data-page=contacts]) { --page-tint:#c38129; }
+.phone:is([data-page=weather],[data-page=album],[data-page=forum]) { --page-tint:#367bc8; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading { align-items:center; gap:10px; padding-block:6px 9px; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading > div:first-child { flex:1; min-width:0; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading h1 { font-size:23px; letter-spacing:-.025em; margin:0; line-height:1.25; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading .icon-button { border:0; background:var(--card); color:var(--accent); border-radius:50%; box-shadow:var(--lift); }
+.page-heading-art { display:grid; place-items:center; flex:none; width:39px; height:39px; border-radius:13px; background:linear-gradient(145deg,#ffffff42,transparent),var(--page-tint); color:white; box-shadow:inset 0 1px 2px #fff4; }
+.page-heading-art svg { width:27px; height:27px; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading > .page-heading-art + div { flex:1; min-width:0; }
+.phone[data-skin=default]:not(.custom-surface) :is(.life-screen,.notes-screen,.fortune-screen,.hotsearch-screen,.sleep-screen,.highlights-screen,.radar-screen,.image-studio,.contacts-screen,.notifications-screen,.settings) {
+    background:linear-gradient(172deg,color-mix(in srgb,var(--page-tint) 9%,transparent),transparent 175px) no-repeat;
+}
+.phone[data-skin=default]:not([data-page=messages]) :is(.settings-section,.character-phone-tile,.life-order-card,.radar-card,.life-call-action,.card,.note-tile,.player-hero,.forum-post-card,.life-hero) { box-shadow:var(--lift); }
+.phone[data-skin=default] :is(.list-row,.life-call-action,.character-phone-tile,.icon-button,.post-metric):active { opacity:.7; }
+.phone[data-skin=default] .contacts-screen .list { border-radius:18px; padding-inline:5px; background:var(--card); }
+.phone[data-skin=default]:not([data-page=messages]) .list-row .list-info { gap:3px; }
+.phone[data-skin=default] .notifications-screen .notification { padding:11px; background:var(--card); border:0; border-radius:16px; }
+.phone[data-skin=default]:not([data-page=messages]) :is(.search-box,.discussion-search,.x-search) { border-color:transparent; border-radius:15px; }
+.phone[data-skin=default] .settings-section > summary { padding:15px; }
+.phone[data-skin=default] .settings-section > summary small { font-size:11px; }
+.phone[data-skin=default] .settings-section[open] > summary { background:var(--surface); }
+.phone[data-skin=default]:not([data-page=messages]) :is(.empty-symbol,.image-studio-art,.life-empty-icon,.life-call-action > span) { background:color-mix(in srgb,var(--page-tint) 11%,var(--card)); color:color-mix(in srgb,var(--page-tint) 75%,var(--ink)); border:0; }
+.phone[data-skin=default]:not([data-page=messages]) :is(.social-empty,.discussion-empty,.empty) { line-height:1.65; }
+.phone[data-skin=default] .album-grid { gap:4px; }
+.phone[data-skin=default] .album-grid .album-tile { border-radius:9px; }
+.phone[data-skin=default] .life-wallet-hero {
+    background:radial-gradient(circle at 95% 10%,#a4f8ce30 0 17%,transparent 17.5% 22%,#a4f8ce1a 22.5% 31%,transparent 31.5%),linear-gradient(125deg,#193f44,#146656 68%,#2c8972);
+    color:white; border:0; border-radius:21px; --muted:#c6e7e0; --ink:white; --life-tone:#d0fff0; --line:#ffffff38; --life-tint:#ffffff18;
+}
+.phone[data-skin=default] .life-wallet-hero .life-hero-value { letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
+.phone[data-skin=default] .life-wish-hero { background:linear-gradient(115deg,var(--card),var(--life-tint)); border-radius:20px; }
+.phone[data-skin=default] .life-diary .life-diary-card { background:var(--card); border:none; padding:15px; border-radius:16px; }
+.phone[data-skin=default] .life-diary-body { background:repeating-linear-gradient(transparent 0 23px,var(--line) 23px 24px); line-height:24px; }
+.phone[data-skin=default] .hotsearch-list { background:var(--card); border-radius:17px; padding-inline:11px; gap:0; }
+.phone[data-skin=default] .hotsearch-item { border:0; border-radius:0; background:none; }
+.phone[data-skin=default] .hotsearch-item + .hotsearch-item { border-top:1px solid var(--line); }
+.phone[data-skin=default] .hotsearch-head { padding:14px 2px; }
+.phone[data-skin=default] .hotsearch-rank { font-variant-numeric:tabular-nums; font-style:italic; }
+.phone[data-skin=default] .sticky-note { border-radius:5px 5px 16px 5px; }
+.phone[data-skin=default] .sticky-note:not(.pinned) { box-shadow:0 4px 9px #29172412; }
+.phone[data-skin=default] .player-hero { background:linear-gradient(115deg,var(--card),color-mix(in srgb,var(--page-tint) 13%,var(--card))); border-radius:22px; }
+.phone[data-skin=default] .player-hero-art { border-radius:50%; }
+.phone[data-skin=default] .character-phone-tile { border-radius:16px; }
+.phone[data-skin=default] .image-studio > .studio-intro { background:linear-gradient(170deg,var(--card),color-mix(in srgb,var(--page-tint) 7%,var(--card))); border-radius:24px; }
+.style-library { font-size:12px; min-width:0; }
+.style-library summary { color:var(--accent); cursor:pointer; padding-block:6px; }
+.style-library pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; background:var(--surface); padding:10px; border-radius:12px; line-height:1.55; }
+.phone[data-skin=default] .social-redbook .note-tile { border-radius:15px; }
+.phone[data-skin=default] .x-post-actions .x-action { min-height:34px; font-variant-numeric:tabular-nums; }
+.phone[data-skin=default] .discussion-actions .post-metric { min-height:34px; }
+.phone[data-skin=default] .moments-post-actions { align-items:center; gap:3px; }
+.moments-post-actions .post-metric,.note-author .post-metric { min-height:30px; font-size:11px; gap:3px; flex:none; font-variant-numeric:tabular-nums; }
+.note-author .post-metric svg { width:15px; height:15px; }
+.douyin-screen .avatar,.douyin-detail .avatar { border-radius:50%!important; overflow:hidden; }
+.douyin-follow { position:relative; width:44px; height:50px; padding:0 2px 10px; touch-action:manipulation; }
+.douyin-follow .avatar { width:40px; height:40px; border:1.5px solid white; box-shadow:0 1px 5px #0004; }
+.douyin-follow-mark { display:grid; place-items:center; position:absolute; bottom:0; left:12px; width:20px; height:20px; background:#fe2c55; font:700 17px/1 system-ui; color:white; border-radius:50%; }
+.douyin-follow[aria-pressed=true] .douyin-follow-mark { background:white; color:#eb2554; font-size:13px; }
+.douyin-action-rail { width:46px; right:7px; bottom:clamp(70px,17%,115px); gap:9px; }
+.douyin-action-rail > .post-metric { min-width:44px; min-height:44px; font-weight:600; line-height:1.1; }
+.douyin-action-rail .post-metric[aria-label="点赞抖音动态"] svg { fill:currentColor; }
+@media (pointer:coarse) {
+    .phone :is(input[type=text],input[type=search],input[type=url],textarea):focus { font-size:16px; }
+    .phone :is(.icon-button,.post-metric,.home-edit-control) { touch-action:manipulation; }
+}

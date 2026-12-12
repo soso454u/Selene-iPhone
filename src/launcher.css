@@ -1,0 +1,63 @@
+/* Default launcher: unified optical size, solid color fields, no translucent gaps. */
+.phone[data-skin="default"] .springboard .app-icon { color:#fff; box-shadow:inset 0 1px 0 #ffffff30,0 3px 8px #19334c18; }
+.phone[data-skin="default"] .springboard .app-icon > svg { width:66%; height:66%; fill:none; stroke-width:1.7; filter:none; }
+.phone[data-skin="default"] .springboard .app-icon.app-arcade { background:linear-gradient(150deg,#9d8cef,#6a56c1); }
+.phone[data-skin="default"] .springboard .app-icon.app-farm { background:linear-gradient(150deg,#81ca8d,#388965); }
+.phone[data-skin="default"] .springboard .app-icon.app-kitchen { background:linear-gradient(150deg,#f3b468,#d58049); }
+.phone[data-skin="default"] .springboard .app-icon.app-atelier { background:linear-gradient(150deg,#ea99b2,#be6284); }
+.phone[data-skin="default"] .springboard .app-icon.app-blindbox { background:linear-gradient(150deg,#87b6ef,#4a7ec5); }
+.phone[data-skin="default"] .springboard .app-icon.app-nameplates { background:linear-gradient(150deg,#edc365,#c69032); }
+.phone[data-skin="default"] .springboard .app-icon.app-buddy { background:linear-gradient(150deg,#b499e2,#8861b6); }
+.phone[data-skin="default"] .springboard .app-icon.app-notes { background:linear-gradient(150deg,#ffc766,#df8820); }
+.phone[data-skin="default"] .springboard .app-icon.app-fortune { background:linear-gradient(150deg,#ff9881,#cb354f); }
+.phone[data-skin="default"] .springboard .app-icon.app-sleep { background:linear-gradient(150deg,#807aeb,#343170); }
+.phone[data-skin="default"] .springboard .app-icon.app-hotsearch { background:linear-gradient(150deg,#ff9764,#ea4050); }
+.phone[data-skin="default"] .springboard .app-icon.app-radar { background:linear-gradient(150deg,#54d9c7,#008882); }
+.phone[data-skin="default"] .springboard .app-icon.app-highlights { background:linear-gradient(150deg,#bb92a9,#66557a); }
+.phone[data-skin="default"] .springboard .app-icon.app-messages { background:linear-gradient(150deg,#60ce99,#32ac78); }
+.phone[data-skin="default"] .springboard .app-icon.app-contacts { background:linear-gradient(150deg,#bcaa92,#9d886e); }
+.phone[data-skin="default"] .springboard .app-icon.app-moments { background:linear-gradient(150deg,#60ba93,#399870); }
+.phone[data-skin="default"] .springboard .app-icon.app-settings { background:linear-gradient(150deg,#9aaaba,#74879c); }
+.phone[data-skin="default"] .springboard .app-icon.app-notifications { background:linear-gradient(150deg,#e58b98,#cd6076); }
+.phone[data-skin="default"] .springboard .app-icon.app-music { background:linear-gradient(150deg,#ff94ad,#dd3363); }
+.phone[data-skin="default"] .springboard .app-icon.app-wallet { background:linear-gradient(150deg,#4dd29e,#187071); }
+.phone[data-skin="default"] .springboard .app-icon.app-wishlist { background:linear-gradient(150deg,#d894a8,#b9708c); }
+.phone[data-skin="default"] .springboard .app-icon.app-orders { background:linear-gradient(150deg,#ddb07a,#bf8e58); }
+.phone[data-skin="default"] .springboard .app-icon.app-weather { background:linear-gradient(150deg,#6eceff,#3676da); }
+.phone[data-skin="default"] .springboard .app-icon.app-treehole { background:linear-gradient(150deg,#967aff,#5c4da9); }
+.phone[data-skin="default"] .springboard .app-icon.app-phoneCalls { background:linear-gradient(150deg,#62df93,#15a476); }
+.phone[data-skin="default"] .springboard .app-icon.app-imagegen { background:linear-gradient(150deg,#c999ff,#7850be); }
+.phone[data-skin="default"] .springboard .app-icon.app-debug { background:linear-gradient(150deg,#879cb6,#5e7695); }
+.phone[data-skin="default"] .springboard .app-icon.app-characterPhone { background:linear-gradient(150deg,#9691be,#716b9f); }
+
+.home-editing .home-pages { scroll-snap-type:none; }
+
+/* Selene moon and orbit. The 56px hit area is shared with the drag bounds. */
+.launcher {
+    display:grid; place-items:center; position:fixed; right:18px; bottom:23px;
+    width:56px; height:56px; padding:0; border-radius:50%; border:1px solid #ffffffad;
+    background:radial-gradient(circle at 80% 13%,#d9acff,transparent 39%),linear-gradient(145deg,#93bbff,#6551c8 57%,#302263);
+    box-shadow:inset 0 1px 2px #fff8,inset 0 -3px 7px #361f7259,0 5px 15px #1b164e4a;
+    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:grab;
+}
+.launcher svg { width:41px; height:41px; pointer-events:none; }
+.launcher.dragging { cursor:grabbing; }
+.launcher:active { filter:brightness(1.12); }
+.phone[data-skin=default][data-wallpaper=dusk] {
+    --wall:radial-gradient(ellipse 90% 52% at 97% 9%,#aa8fd7,transparent 88%),radial-gradient(ellipse 112% 50% at 0 102%,#407e9c,transparent 98%),linear-gradient(156deg,#333b79,#60569a 52%,#282e59);
+}
+.phone[data-skin=default] .home-page .home-widget {
+    border-color:#ffffff40; border-radius:22px; color:#fff;
+    background:radial-gradient(circle at 64% 18%,#ffffff96 .7px,transparent 1.5px),radial-gradient(circle at 47% 74%,#ffecce 1px,transparent 1.5px),linear-gradient(115deg,#ffffff29,#26244b40);
+    box-shadow:inset 0 1px 1px #ffffff21,0 4px 12px #20123f12;
+}
+.phone[data-skin=default] .home-widget-clock { min-width:0; }
+.phone[data-skin=default] .home-widget-date { letter-spacing:.08em; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.phone[data-skin=default] .home-widget-context > span { opacity:.85; }
+.phone[data-skin=default] .springboard .app-icon:has(> svg) { border-radius:26%; box-shadow:0 4px 8px #19153726,inset 0 1px 1px #ffffff60,inset 0 -2px 3px #0000000d; }
+.phone[data-skin=default] .app-icon.app-douyin > svg { filter:drop-shadow(-1px -1px #25e8e5) drop-shadow(1px 1px #ff4265); }
+.phone[data-skin=default] .home-search { background:#13193654; }
+.phone[data-skin=default] .home-page-dot[aria-current]::before { width:15px; border-radius:5px; }
+.phone[data-skin=default] .home-edit-control { min-height:34px; font-size:13px; background:#1b1d44aa; }
+.phone[data-skin=default] .home-edit-control:last-child { background:#fff; color:#463788; font-weight:650; padding-inline:20px; }
+.phone[data-skin=default] .dock { border-radius:25px; background:#ffffff26; }

@@ -1,0 +1,21 @@
+# Selene 小手机维护索引
+
+`src/main.cjs` 连接宿主、读写数据并分发操作。`src/ui.cjs` 创建手机与 Shadow DOM，`navigate()` 切换页面，`render()` 根据状态绘制。拆出的视图通过文件末尾的 `Object.assign(Phone.prototype, …)` 共用同一个手机实例。新增源码模块要登记到 `scripts/build.cjs`。
+
+| 需要调整的地方 | 源文件与职责 |
+| --- | --- |
+| 入口与桌面 | `src/app-catalog.cjs` 汇总应用，`home-layout.cjs` 定义默认顺序，`home-board.cjs` 计算排布。`home-view.cjs` 渲染和复用桌面，`home-editing.cjs` 处理长按和跨页，`home-widgets.cjs` 管理组件与图标。编辑状态改变时还要检查 `ui.cjs` 的 `reuseHome`。 |
+| 悬浮与移动端 | `src/phone-viewport.cjs` 管理拖动、缩放、键盘和 TauriTavern 安全视口。`icons.cjs` 提供月牙与通用图标，`launcher-icons.cjs` 提供彩色应用图标。`phone.css` 和 `skins.css` 为基础样式，`launcher.css` 管桌面与入口，`app-pages.css` 管内页。消息列表保留基础样式。 |
+| 社交互动 | `src/social-views.cjs` 绘制六个平台，`social-counts.cjs` 汇总原始计数、名单和用户操作。`main.cjs` 写互动，`event-index.cjs` 按作者或帖子查记录，`media.cjs` 取每人的最新状态。`phone-preset.cjs` 与 `batch-phone.cjs` 分别负责单次和批量生成。 |
+| 生图 | `src/image-settings.cjs` 管设置，`image-v2.cjs` 存默认 XML，`image-rules.cjs` 识别旧默认，`image-styles.cjs` 存 A–K。`context.cjs` 组装文字任务，`image-service.cjs` 发送图片请求。`inherit` 表示不叠加额外画风。 |
+| 游戏生命周期 | `mini-games-pack/apps.cjs` 注册入口，`phone.cjs` 隔离挂载、暂停与回收，`build.cjs` 将游戏、样式和资源打成分包。`game-center.js` 管大厅，`badges.js` 管铭牌，`drops.js` 管盲盒和宠物。`preview.html` 只用于开发。 |
+| 具体游戏 | `mini-games-pack/games/homestead.js` 管土地与收获，水彩背景见 `assets/farm-watercolor.jpeg` 和 `styles/farm.css`，意外见 `shared/farm-activities.js`。`games/avatar-maker.js` 与 `styles/collection.css` 管造型，`games/subway-runner.js` 仅绘制跑者，`games/merge2048.js` 和 `styles/casual-games.css` 管棋盘及滑动。 |
+| 发布 | `package.json` 与 `src/about.cjs` 同步版本，`src/user-guide.cjs` 同时供应用和说明书使用。修改源码后运行构建，不手改 `dist/`。 |
+
+## 排查存档
+
+先核对设备、浏览器或 WebView、协议、域名和端口。不同来源的 localStorage 可能互不可见。原键使用 `selene_phone_` 前缀，农场为 `homestead_v2`，背景为 `homestead_bg_v1`，记录为 `minigames_records_v1`，衣橱为 `saved_avatars_v1`，盲盒为 `drops_state_v1`，宠物为 `equipped_pet_v1`，铭牌为 `user_equipped_badge_v1`。先备份再排查，切勿用新档覆盖旧档。
+
+## 验证
+
+运行 `npm run build`、`npm test`、`git diff --check`。能加载 `playwright-core` 且装有 Chrome 时，运行 `node mini-games-pack/tests/phone.cjs` 检查按需与离线入口，`node mini-games-pack/tests/preview-smoke.cjs` 检查独立开发页。两者都使用临时浏览器环境。前者加 `SHOTS=1` 可保存截图到 `/tmp/selene-*.png`。

@@ -1,4 +1,4 @@
-// 暮光海桥 · 2.5D 伪透视无尽跑酷（自由横移 · 海上电车/跳跃/滑铲 · 火车顶奔跑 · 磁铁/双倍/弹簧鞋/滑板护盾 · 联动Q版形象与萌宠）
+// 暮光海桥 · 2.5D 伪透视无尽跑酷（自由横移 · 海上电车/跳跃/滑铲 · 火车顶奔跑 · 磁铁/双倍/弹簧鞋/滑板护盾 · 联动Q版形象）
 (function (root) {
   'use strict';
 
@@ -31,7 +31,6 @@
   }
   function createSubwayRunner({ container, getRecord, onSaveRecord }) {
     const AC = root.SeleneAntiCheat;
-    const DROPS = root.SeleneDrops || null;
 
     const icon = root.SeleneUI.icon;
 
@@ -99,7 +98,6 @@
     let heroes = [];
     let heroIdx = 0;
     let look;
-    let petImg = null;
 
     function buildHeroes() {
       const list = [];
@@ -152,17 +150,6 @@
       container.querySelector('#srHeroName').textContent = h.label;
       picker.style.display = 'none';
       container.querySelectorAll('.sr-hero').forEach((el, i) => el.classList.toggle('sel', i === heroIdx));
-    }
-
-    function loadPet() {
-      petImg = null;
-      try {
-        const pet = DROPS && DROPS.getEquippedPet ? DROPS.getEquippedPet() : null;
-        if (pet) {
-          const uri = pet.svgUri || (DROPS.petDataUri ? DROPS.petDataUri(pet) : '');
-          if (uri) AC.loadAvatarImage(uri, (img) => { petImg = img; });
-        }
-      } catch {}
     }
 
     // ---------- DOM ----------
@@ -913,11 +900,6 @@
       if(!surface)cast();
       for(const e of visible)art.entity(e,time);
       if(surface)cast();
-      if (petImg) {
-        const w = size*.4;
-        const offset = (player.x<-.5 ? 1 : -1)*size*.57;
-        ctx.drawImage(petImg,x+offset-w/2,y-w+Math.sin(stride)*2,w,w);
-      }
       ctx.save(); ctx.translate(x,y); ctx.scale(size/100,size/100);
       if (invuln>0) ctx.globalAlpha=.77+Math.cos(elapsed*20)*.2;
       artRunner.runner(ctx,pose,player);
@@ -997,7 +979,6 @@
     const idx = heroes.findIndex((h) => h.id === savedHero);
     buildPickerStrip();
     applyHero(idx >= 0 ? idx : 0);
-    loadPet();
     resetWorld();
     lastTs = performance.now();
     rafId = requestAnimationFrame(loop);

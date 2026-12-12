@@ -74,7 +74,9 @@ test('default prompt plan is optional and native parameters pass as per-call ove
  const values=new Map(),calls=[];const ledger={readMeta:async k=>values.get(k),saveMeta:async(k,v)=>values.set(k,v)};
  const service=new ImageService({setTimeout,clearTimeout},ledger,'native',()=>({}),async()=>({SlashCommandParser:{commands:{sd:{namedArgumentList:['quiet','extend','width','height','steps','cfg','sampler','model'].map(name=>({name})),callback:async(args,prompt)=>{calls.push({args,prompt});return '/image.png';}}}}}));
  assert.equal((await service.publicConfig()).extraPrompt,'');
- await service.applyPromptPreset('builtin:default');assert.match((await service.publicConfig()).extraPrompt,/masterpiece/);
+ await service.applyPromptPreset('builtin:legacy-anime'); assert.match((await service.publicConfig()).extraPrompt,/masterpiece/);
+ await service.applyPromptPreset('builtin:default'); assert.equal((await service.publicConfig()).extraPrompt,'');
+ assert.equal((await service.publicConfig()).style,'inherit');
  await service.save({niniSize:'1216x832',niniSteps:'32',niniScale:'6',niniSampler:'custom_sampler',model:'chosen-model'});
  await service.generate({singleFrame:true,prompt:'1girl, standing',description:'人物站立'});
  assert.equal(calls[0].args.width,'1216');assert.equal(calls[0].args.height,'832');assert.equal(calls[0].args.cfg,'6');assert.equal(calls[0].args.model,'chosen-model');

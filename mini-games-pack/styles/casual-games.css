@@ -141,13 +141,6 @@
   box-shadow: 0 4px 12px rgba(79, 64, 49, 0.15);
 }
 .mg-body:has(#m2Canvas) .jg-canvas { border: 0 !important; border-radius: 4px; }
-.mg-body:has(#m2Canvas) .tt-key {
-  border: 1px solid #c9bcac;
-  border-radius: 7px;
-  background: #fffaf2;
-  color: #766453;
-  box-shadow: 0 3px 0 #b8aa99;
-}
 .mg-body:has(#m2Canvas) .mg-tip { color: #8a7b6b; }
 
 /* 合成大西瓜：水果铺台面，浅青色背景与橙色边框 */
@@ -300,7 +293,8 @@
 .mg-body :is(#jgCanvas,#m2Canvas,#suCanvas,#skCanvas) { width:100% !important; height:auto !important; box-shadow:none; flex:none }
 .mg-body #suCanvas { aspect-ratio:348/438 }
 .mg-body:has(#suCanvas) .jg-wrap { width:min(100%,calc((100cqh - 108px) * .795)); margin:auto }
-.mg-body:has(#m2Canvas) .jg-wrap { width:min(100%,100cqh - 178px); margin:auto }
+.mg-body:has(#m2Canvas) .jg-wrap { width:min(100%,100cqh - 92px); margin:auto auto 0 }
+.mg-body:has(#m2Canvas) .mg-tip { margin:8px auto auto; text-align:center }
 .mg-body:has(#jgCanvas) .jg-wrap { width:min(100%,100cqh - 135px); margin:auto }
 .mg-body #skCanvas { max-width:min(354px,100cqh - 200px); aspect-ratio:1 }
 .mg-body:has(#skCanvas) .mg-hud { display:grid; grid-template-columns:1fr auto auto auto; gap:4px }

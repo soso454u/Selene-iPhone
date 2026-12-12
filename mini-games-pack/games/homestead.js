@@ -869,7 +869,7 @@
     let readyCount = 0;
 
     container.innerHTML = `
-      <div class="hm-stage" id="hmStage">
+      <div class="hm-stage hm-painted" id="hmStage">
         <div class="hm-sky" aria-hidden="true">
           <div class="hm-sun"></div>
           <div class="hm-moon"></div>
@@ -1112,7 +1112,7 @@
       const dockTop = H - dockH - 8;
       const hudB = 114;
       const free = dockTop - hudB;
-      const painted = stageEl.classList.contains('has-custom-bg');
+      const painted = stageEl.classList.contains('hm-painted');
       const sx = clamp(Math.min((W - 48) / (GRID_COLS + GRID_ROWS), free / 9.6), 16, 38);
       const sy = sx * 0.56;
       const K = sx / 36;
@@ -1935,7 +1935,10 @@
       const pest = !!(p.bug || p.weed);
       let extra = p.soilTier >= 2 && Math.random() < (p.soilTier === 3 ? 0.65 : 0.35) ? 1 : 0;
       if (pest) extra = 0;
-      const qty = crop.portions + extra;
+      const gross = crop.portions + extra;
+      const incident = root.SeleneFarmActivities.harvestIncident(home.level, p, gross);
+      const qty = gross - (incident?.loss || 0);
+      if (incident) pendingMsgs.push(`${crop.icon} ${incident.cause} · 损失 ${incident.loss} 份，实收 ${qty} 份`);
       const isGold = !pest && (p.goldRolled ? !!p.gold : Math.random() < goldChance(p));
       if (isGold) home.goldBag[crop.id] = (home.goldBag[crop.id] || 0) + qty;
       else home.bag[crop.id] = (home.bag[crop.id] || 0) + qty;
@@ -2956,7 +2959,7 @@
       try {
         const custom = localStorage.getItem(BG_CUSTOM_KEY);
         stageEl.style.backgroundImage = custom ? `url("${custom}")` : '';
-        toggleCls(stageEl, 'has-custom-bg', !!custom);
+        // The bundled watercolor and user images share the existing painted field layout.
         if (L) layout();
       } catch {}
     }
@@ -2999,6 +3002,7 @@
             <li><i>🌱</i><div><b>播种</b>在底部选种子，点空地播种；<em>按住滑动</em>可连续播种 / 收获 / 照料</div></li>
             <li><i>💧</i><div><b>照料</b>头顶冒💧🐛🌿时点一下：浇水除草捉虫都能加速生长，虫草不清会少收</div></li>
             <li><i>🧺</i><div><b>收获</b>成熟作物闪闪发光，收获飞进仓库；金土/金肥/彩虹天更易出 ✨金色变异</div></li>
+            <li><i>🍃</i><div><b>意外</b>从 3 级起，每块地收获时有 9% 概率损失约一成（向上取整）。浇水并清除虫草后降到 4%，至少保留一份。离线不扣仓库。</div></li>
             <li><i>📦</i><div><b>赚钱</b>交订单比直卖多赚 40%+；行情📈时去仓库卖出更划算</div></li>
             <li><i>🐾</i><div><b>萌宠</b>盲盒抽到的萌宠会加速作物，还能一键「帮忙」自动收菜照料</div></li>
             <li><i>📋</i><div><b>每日</b>签到 7 天领盲盒，完成每日任务开宝箱，图鉴首收送 💎</div></li>

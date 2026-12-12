@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.53',date:'2026-12-13',changes:[
+        '悬浮入口换成月牙星轨，更新桌面图标、组件和默认皮肤内页，修复长按编辑后点完成无法退出。适配移动端键盘与 TauriTavern 安全视口。',
+        '消息列表保留原来的简洁布局。暮光海桥独自跑酷，保留宠物装备。奶油 2048 移除屏幕方向键，支持滑动和键盘，棋盘静止时停止重绘。',
+        '恢复农场水彩背景，保留自定义背景和土地绘制。新增收获意外、16 枚铭牌和工坊「夏日取景」搭配。',
+        '六个社交平台显示点赞数，抖音点圆形头像可关注。生图默认使用分区 XML 规则，新增 11 种可选画风，默认留空。',
+    ]},
     {version:'0.1.52',date:'2026-12-12',changes:[
         '小手机桌面新增摸鱼游戏厅、萌宠农场、Q版形象工坊与衣橱、奇迹盲盒与萌宠馆、铭牌和悬浮桌宠。游戏厅收录 15 款小游戏。',
         '沿用原有游戏存档，保留角色、宠物、衣橱、金币与奖励联动。小游戏按需加载，切到后台时暂停动画和计时。',

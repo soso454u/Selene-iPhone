@@ -1,5 +1,6 @@
+const { styleText } = require('./image-styles.cjs');
 const { imageAdapter } = require('./image-adapter.cjs');
-const { scenePreset, pictureCharacters } = require('./image-prompt.cjs');
+const { scenePreset, pictureCharacters, sceneHasPerson } = require('./image-prompt.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { clip, newId } = require('./domain.cjs');
 const { safeUrl } = require('./media.cjs');
@@ -9,7 +10,8 @@ const { imageRules, IMAGE_RULES_LIMIT } = require('./image-rules.cjs');
 
 const MODES = ['tavern', 'direct', 'proxy'];
 const BUILTIN_IMAGE_PRESETS=[
-    {id:'builtin:default',name:'默认提示词',builtin:true,values:{style:'anime',customStyle:'',extraPrompt:'masterpiece, best quality, high quality, detailed, anime style',negativePrompt:'low quality, worst quality, blurry, bad anatomy, bad hands, watermark, text, logo'}},
+    {id:'builtin:default',name:'默认提示词 · 画风留空',builtin:true,values:{style:'inherit',customStyle:'',extraPrompt:'',negativePrompt:''}},
+    {id:'builtin:legacy-anime',name:'旧版 · 动漫正负词',builtin:true,values:{style:'anime',customStyle:'',extraPrompt:'masterpiece, best quality, high quality, detailed, anime style',negativePrompt:'low quality, worst quality, blurry, bad anatomy, bad hands, watermark, text, logo'}},
     {id:'builtin:none',name:'不额外叠加',builtin:true,values:{style:'inherit',customStyle:'',extraPrompt:'',negativePrompt:''}},
 ];
 const IMAGE_DEFAULTS = Object.freeze({ nativeOverrides:'off', promptSystem:'auto', openaiNegative:'auto', provider: 'custom', format: 'openai', endpoint: '', upstreamEndpoint: '', modelsEndpoint: '', model: '', style: 'inherit', customStyle: '', extraPrompt: '', negativePrompt: '', niniSize: '832x1216', niniSteps: '28', niniScale: '5', niniCfg: '0', niniSampler: 'k_euler_ancestral', openaiSize: '1024x1024', openaiQuality: 'auto', characterProfiles: '', token: '', upstreamKey: '' });
@@ -96,7 +98,7 @@ function namedReferences(value, task) {
 
 function promptParts(config, task) {
     const refs = namedReferences(config.characterProfiles, task);
-    const style = config.style === 'custom' ? config.customStyle : ({ anime: 'anime style', cinematic: 'cinematic lighting', soft: 'soft lighting', dark: 'dark cinematic lighting' })[config.style];
+    const style = styleText(config, !task.singleFrame || sceneHasPerson(task));
     return [task.prompt?.trim() || task.description,scenePreset(style,task),scenePreset(config.extraPrompt,task),refs ? task.tagPrompt?refs.replace(/\n+/g,', '):`Character appearance references:\n${refs}\nKeep each named appearance bound to its character.` : ''].filter(Boolean);
 }
 function promptFor(config, task) { return promptParts(config, task).join(task.tagPrompt?', ':'\n'); }

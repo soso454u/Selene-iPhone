@@ -1,0 +1,161 @@
+const { APPS } = require('./app-catalog.cjs');
+const { EXTRA_APPS } = require('./extra-data.cjs');
+const { wishCountdown } = require('./life-data.cjs');
+const { SYSTEM_CLOCK, MAX_HOME_PAGES, homeBoard } = require('./home-board.cjs');
+const games = require('../mini-games-pack/phone.cjs');
+
+const HOME_VIEW = {
+    updateHomeView(root, state) {
+        const card = state?.context.characters?.[state.context.characterId];
+        const group = state?.context.groups?.find(item => String(item.id) === String(state.context.groupId));
+        const scope = state ? group?.name || card?.name || JSON.parse(state.scope).at(-1) : '尚未选择聊天';
+        const unread = state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
+        const deviceClock = this.settings.clockMode === 'device';
+        const date = deviceClock ? new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || 'SELENE';
+        const weatherLine = [state?.weather?.location,state?.weather?.condition,state?.weather?.temp].filter(Boolean).join(' · ');
+        for (const [selector, value] of [['.home-widget-context > span', weatherLine || '当前聊天'], ['.home-widget-date', date], ['.home-widget-clock > strong', this.clock.textContent === 'RP' ? 'Selene' : this.clock.textContent], ['.home-widget-context > strong', scope]]) {
+            const node = root.querySelector(selector); if (node && node.textContent !== value) node.textContent = value;
+        }
+        for (const icon of root.querySelectorAll('[data-app="messages"] .app-icon')) {
+            let badge = icon.querySelector('.badge');
+            if (!unread) { badge?.remove(); continue; }
+            if (!badge) { badge = this.el('span', 'badge'); icon.append(badge); }
+            const label = unread > 99 ? '99+' : String(unread);
+            if (badge.textContent !== label) badge.textContent = label;
+        }
+        for (const clock of root.querySelectorAll('.custom-widget-clock')) clock.textContent = this.clock.textContent;
+        const countdowns = new Map(this.settings.homeWidgets.filter(item => item.type === 'countdown').map(item => ['widget:' + item.id,item]));
+        for (const tile of root.querySelectorAll('.custom-home-widget[data-tile]')) {
+            const item = countdowns.get(tile.dataset.tile); if (!item) continue;
+            const info = wishCountdown(item,{...state,rpTime:this.rpTime});
+            for (const [selector,value] of [['.custom-countdown-title',info.title],['.custom-widget-countdown',info.main],['.custom-widget-countdown-sub',info.sub]]) {
+                const node = tile.querySelector(selector); if (node && node.textContent !== value) node.textContent = value;
+            }
+        }
+        return root;
+    },
+
+    homeView(state) {
+        const appButton = (key, inDock = false) => {
+            const unread = this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
+            const [defaultName, color] = APPS[key];
+            const name = this.settings.homeNames[key] || defaultName;
+            const badge = key === 'messages' && unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
+            const app = this.button('', event => {
+                if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
+                this.navigate(key);
+            }, `app${inDock ? ' dock-app' : ''}`, `打开${name}`);
+            app.dataset.app = app.dataset.tile = key;
+            app.addEventListener('contextmenu', event => { event.preventDefault(); this.homeSettings(key); });
+            app.title = `${name} · 长按排列 · 右键更换图标`;
+            if (this.settings.homeIconSize !== 56) app.style.setProperty('--home-icon-size', `${this.settings.homeIconSize}px`);
+            const customIcon = this.settings.homeIcons[key];
+            let artwork = this.homeAppIcon(key);
+            if (customIcon) { artwork = this.el('img', 'custom-app-icon'); artwork.src = customIcon; artwork.alt = ''; }
+            app.append(this.el('span', `app-icon ${color} app-${key}`, artwork, badge));
+            if (!inDock) app.append(this.el('span', 'app-label', name));
+            return app;
+        };
+        const pages = this.el('div', 'home-pages');
+        pages.tabIndex = 0; pages.setAttribute('aria-label', '主屏幕，左右滑动切换页面');
+        const clock = this.button('', () => this.navigate('lock'), 'home-widget', '查看时钟与通知');
+        clock.dataset.tile = SYSTEM_CLOCK;
+        clock.append(this.el('span', 'home-widget-clock', this.el('span', 'home-widget-date'), this.el('strong')),
+            this.el('span', 'home-widget-context', this.el('span', '', '当前聊天'), this.el('strong')));
+        const board = homeBoard(this.settings);
+        const widgets = new Map(this.settings.homeWidgets.map(item => ['widget:' + item.id, item]));
+        if (this.homeEditing && board.pages.length < MAX_HOME_PAGES && board.pages.at(-1).length) board.pages.push([]);
+        for (const [index, keys] of board.pages.entries()) {
+            const page = this.el('section', 'home-page', ...keys.map(key => key === SYSTEM_CLOCK ? clock : widgets.has(key) ? this.homeWidget(widgets.get(key)) : appButton(key)));
+            page.dataset.boardPage = String(index);
+            page.setAttribute('aria-label', `第 ${index + 1} 页，共 ${board.pages.length} 页`);
+            pages.append(page);
+        }
+        const dots = board.pages.map((_, index) => this.button('', () => setPage(index), 'home-page-dot', `转到第 ${index + 1} 页`));
+        const pager = this.el('div', 'home-pager', ...dots); pager.setAttribute('aria-label', '主屏幕分页');
+        const updateDots = index => dots.forEach((dot, position) => {
+            if (position === index) dot.setAttribute('aria-current', 'page'); else dot.removeAttribute('aria-current');
+        });
+        const setPage = (index, behavior = 'smooth') => {
+            this.homePage = Math.max(0, Math.min(board.pages.length - 1, index)); updateDots(this.homePage);
+            if (this.host.matchMedia?.('(prefers-reduced-motion: reduce)').matches) behavior = 'auto';
+            pages.scrollTo({ left: this.homePage * pages.clientWidth, behavior });
+        };
+        pages.addEventListener('scroll', () => {
+            if (!pages.clientWidth) return;
+            this.homePage = Math.max(0, Math.min(board.pages.length - 1, Math.round(pages.scrollLeft / pages.clientWidth))); updateDots(this.homePage);
+        }, { passive: true });
+        pages.addEventListener('keydown', event => {
+            if (event.target !== pages || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault(); setPage((this.homePage || 0) + (event.key === 'ArrowRight' ? 1 : -1));
+        });
+        // Touch/trackpad scrolling stays native. Mouse dragging gains the same page gesture.
+        let drag;
+        pages.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || (event.pointerType === 'touch' && !event.target.closest('[data-tile]')) || (this.homeEditing && event.target.closest('[data-tile]'))) return;
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: pages.scrollLeft, page: this.homePage || 0, moved: false };
+        });
+        pages.addEventListener('pointermove', event => {
+            if(this.homeEditing){drag=null;pages.classList.remove('is-swiping');return;}
+            if (drag?.id !== event.pointerId) return;
+            if (!event.buttons) { drag = null; pages.classList.remove('is-swiping'); return; }
+            const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+            if (!drag.moved) {
+                if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+                if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy)) return;
+                drag.moved = true; pages.classList.add('is-swiping'); pages.setPointerCapture(event.pointerId);
+            }
+            event.preventDefault(); this.homeSwipeClickAfter = Date.now() + 400; pages.scrollLeft = drag.left - dx / (this.displayScale || 1);
+        });
+        const end = event => {
+            if (drag?.id !== event.pointerId) return;
+            const finished = drag; drag = null; pages.classList.remove('is-swiping');
+            if (!finished.moved) return;
+            this.homeSwipeClickAfter = Date.now() + 400;
+            const dx = event.clientX - finished.x;
+            setPage(event.type === 'pointerup' && Math.abs(dx) / (this.displayScale || 1) > Math.min(55, pages.clientWidth * .18) ? finished.page + (dx < 0 ? 1 : -1) : finished.page);
+            if (pages.hasPointerCapture(event.pointerId)) pages.releasePointerCapture(event.pointerId);
+        };
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pages.addEventListener(type, end);
+        pages.addEventListener('dragstart', event => event.preventDefault());
+        const results = this.el('div', 'home-results app-grid'); results.hidden = true;
+        const empty = this.el('p', 'home-search-empty', '未找到应用'); empty.hidden = true;
+        const search = this.input('search', this.homeSearch || '', '搜索'); search.setAttribute('aria-label', '搜索应用'); search.dataset.keep = 'home-search';
+        const filter = () => {
+            this.homeSearch = search.value;
+            const query = search.value.trim().toLocaleLowerCase();
+            pages.hidden = pager.hidden = !!query; results.hidden = !query;
+            const matches = query ? Object.keys(APPS).filter(key=>this.settings.extraApps || !EXTRA_APPS.includes(key)).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
+            results.replaceChildren(...matches.map(key => appButton(key))); empty.hidden = !query || !!matches.length;
+            if (!query && pages.isConnected) setPage(this.homePage || 0, 'auto');
+        };
+        search.oninput = filter; filter();
+        this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
+        const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
+        dock.setAttribute('aria-label', '常用应用');
+        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
+        const enterEditing=()=>{
+            if(root.classList.contains('home-editing'))return;
+            this.homeEditing=true;games.syncDesktop(this);root.classList.add('home-editing');
+            if(board.pages.length<MAX_HOME_PAGES&&board.pages.at(-1).length){
+                const index=board.pages.length;board.pages.push([]);
+                const page=this.el('section','home-page');page.dataset.boardPage=String(index);pages.append(page);
+                const dot=this.button('',()=>setPage(index),'home-page-dot',`转到第 ${index+1} 页`);dots.push(dot);pager.append(dot);
+                updateDots(this.homePage||0);
+            }
+            const done=this.button('完成',()=>{
+                this.homeEditing = false;
+                this.homeSwipeClickAfter = 0;
+                this.render(this.state);
+            },'home-edit-control');
+            const add=this.button('＋ 小组件',()=>this.widgetEditor(),'home-edit-control');
+            search.parentElement.hidden=true;
+            search.parentElement.after(this.el('div','home-edit-actions',add,done));
+        };
+        if(this.homeEditing)enterEditing();
+        this.bindHomeEditing(root,pages,dock,board,setPage,enterEditing);
+        return this.updateHomeView(root, state);
+    },
+};
+
+module.exports = { HOME_VIEW };

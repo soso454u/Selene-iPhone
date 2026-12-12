@@ -1537,6 +1537,7 @@ export default function({window,document,performance,localStorage,Image,CustomEv
           ['amPink','莓果汽水',{hairStyle:12,hairColor:3,outfit:25,outfitColor:11}],
           ['amInk','午夜街头',{hairStyle:26,hairColor:6,outfit:25,outfitColor:4,glasses:10}],
           ['amSea','海盐制服',{hairStyle:3,hairColor:6,outfit:0,outfitColor:2,headAcc:1}],
+          ['amSummer','夏日取景',{hairStyle:3,bangsStyle:4,hairColor:3,eyeColor:2,eyeStyle:3,outfit:26,outfitColor:10,headAcc:1,handItem:canWear('handItem',9)?9:0}],
           ['amSunny','奶油金卷',{hairStyle:24,bangsStyle:5,hairColor:2,outfit:0,outfitColor:2}]
         ];
         for(const [id,label,look] of styles){

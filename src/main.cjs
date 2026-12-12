@@ -366,9 +366,15 @@ function mountPhone(frame, host, context, getContext) {
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         let rows = previous ? [...previous.rows, ...page.rows] : page.rows;
         if (PLATFORMS[tab]) {
-            const targets = new Set(rows.filter(row => row.kind === 'post').flatMap(row => [row.id, row.reference].filter(Boolean)));
-            const ids = (await eventIndex.load(scope)).related('target', targets, row => row.thread === tab && row.kind !== 'post' && accept(row));
-            const related = (await ledger.getMany(scope, ids)).filter(row => row.thread === tab && row.kind !== 'post' && targets.has(row.target) && accept(row)).sort(compareRows);
+            const posts = rows.filter(row => row.kind === 'post');
+            const targets = new Set(posts.flatMap(row => [row.id, row.reference].filter(Boolean)));
+            const authors = new Set(posts.map(row => row.speakerId));
+            const index = await eventIndex.load(scope);
+            // Follow the author even when the post used to follow them is off this page.
+            const visible = row => row.thread === tab && row.kind !== 'post' && accept(row);
+            const ids = new Set(index.related('target', targets, visible));
+            for (const id of index.related('follow', authors, visible)) ids.add(id);
+            const related = (await ledger.getMany(scope, [...ids])).filter(visible).sort(compareRows);
             rows = [...new Map([...rows, ...related].map(row => [row.id, row])).values()].sort((a, b) => b.stamp - a.stamp);
         }
         if (!lifePage) {
@@ -520,7 +526,8 @@ function mountPhone(frame, host, context, getContext) {
     async function compose(session, thread, actor, mode, hint, recall, replace, postCount = 1, targetPost) {
         if (!actor || !thread.members.includes(actor.id) || (actor.id === PLAYER && !['post', 'comments'].includes(mode))) throw new Error('请先选择一位会话内的发言人');
         const memory = await conversationMemory(ledger, session.scope, session.trail, thread.id, actor.id, thread.members, row => accepts(session, row) && (!replace || (row.id !== replace.id && (!replace.bubbleGroup || row.bubbleGroup !== replace.bubbleGroup))), recall, thread.viewer || PLAYER);
-        return buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: thread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot, action: mode, platform: PLATFORMS[thread.id], hint, postCount, targetPost, imageRules: mode !== 'comments' ? (await images.load()).imageRules : undefined });
+        const picture = mode !== 'comments' ? await images.load() : null;
+        return buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: thread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot, action: mode, platform: PLATFORMS[thread.id], hint, postCount, targetPost, imageRules: picture?.imageRules, imageStyle: picture?.profiles[picture.mode].style });
     }
 
     async function generate({ session, thread, actor, mode = 'reply', hint = '', replace, recall = false, preview = false, inject, count = 1, targetPost }) {
@@ -891,9 +898,9 @@ function mountPhone(frame, host, context, getContext) {
             try{
                 if(!valid())throw new Error('请求已取消。');
                 plan.background=await batchBackground(session,plan.actor,{host,snapshot:sync.snapshot,loreSnapshot:sync.loreSnapshot});
-                const pictureConfig=await images.publicConfig();plan.imageStyle=clip(pictureConfig.style==='custom'?pictureConfig.customStyle:pictureConfig.style,160);
+                const pictureConfig = plan.social.length ? await images.publicConfig() : null;
                 if(!valid())throw new Error('请求已取消。');
-                const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime),{token:connection.token});
+                const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime,pictureConfig),{token:connection.token});
                 // Keep the complete response before parsing or checking the latest story.
                 const draft={id:newId(),scope,tail:trail.tail,created:Date.now(),token:data.token,parser,revision,plan,raw:String(raw||''),items:[],savedIds:[],autoSave:true,autoState:'pending'};
                 await batchDrafts.put(scope,draft);
@@ -1201,7 +1208,7 @@ function mountPhone(frame, host, context, getContext) {
             const memory = await conversationMemory(ledger, scope, trail, taskThread.id, actor.id, taskThread.members, row => accepts(session, row), false);
             const refs = namedReferences(root.profiles[root.mode].characterProfiles, { description, prompt: existingPrompt,characters:pictureCharacters({description,prompt:existingPrompt},session.people,actor.name),allowSingleReference:actor.current===true, characterProfile: clip(data.characterProfile, 4000) });
             const pack = await buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: taskThread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot,
-                action: 'imagePrompt', imageRules: root.imageRules, hint: JSON.stringify({ description, prompt: existingPrompt, appearanceReferences: refs, promptWriting:imageAdapter(root.profiles[root.mode],root.mode).tags?'Use concise English tags/short phrases; preserve user artist names and weight syntax.':'Use concrete English natural-language scene description; do not invent tag weights.' }), platform: PLATFORMS[source?.thread] });
+                action: 'imagePrompt', imageRules: root.imageRules, imageStyle: root.profiles[root.mode].style, hint: JSON.stringify({ description, prompt: existingPrompt, appearanceReferences: refs, promptWriting:imageAdapter(root.profiles[root.mode],root.mode).tags?'Use concise English tags/short phrases; preserve user artist names and weight syntax.':'Use concrete English natural-language scene description; do not invent tag weights.' }), platform: PLATFORMS[source?.thread] });
             const job = { kind: 'image-prompt', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } }; generation = job;
             running = '正在准备图片说明与英文提示词…'; phone.activity(running);
             try {
