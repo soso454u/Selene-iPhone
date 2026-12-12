@@ -109,10 +109,10 @@ async function run(browser, standalone) {
                 await wait('.mk-count');
                 assert.equal(await page.locator('.mk-roll').isVisible(),false);
                 await wait('#mkPause:enabled');
-                await page.waitForTimeout(1450);
+                // Free play accepts the first dark key immediately, before the guide.
                 const box = await note.boundingBox();
                 await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
-                await page.waitForTimeout(700); await key();
+                await key();
                 assert.equal(await page.locator('#mkCombo').innerText(),'2');
                 await tap('#mkPause'); await tap('#mkResume');
                 const board = await page.locator('.mk-board').boundingBox();
@@ -209,8 +209,12 @@ async function run(browser, standalone) {
             __SELENE_MUSIC_PLAYER__.getBeatMap = () => new Promise(resolve=>window.finishAnalysis=resolve);
         });
         await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap(); await tap('#mkPlay'); await wait('#mkPause:enabled');
-        await page.evaluate(()=>finishAnalysis({ok:true,protocolVersion:1,trackId:'slow',confidence:1,beats:[1,1.5,2,2.5]}));
         assert.match(await page.locator('.mk-track b').innerText(),/BPM/);
+        const laneBefore = await page.locator('.mk-note[data-next]').getAttribute('data-lane');
+        await page.evaluate(()=>finishAnalysis({ok:true,protocolVersion:1,trackId:'slow',confidence:1,
+            beats:Array.from({length:50},(_,i)=>.2+.48*i)}));
+        await wait('.mk-track b:text("自动拍点")');
+        assert.equal(await page.locator('.mk-note[data-next]').getAttribute('data-lane'),laneBefore);
         await tap('#mkPause'); assert.equal(await page.locator('#mkTempo b').innerText(),'自动拍点');
         await page.evaluate(()=>{
             __SELENE_MUSIC_PLAYER__.play = () => new Promise(resolve=>window.finishPlay=()=>{emitSong({playing:true});resolve()});

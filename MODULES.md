@@ -9,7 +9,7 @@
 | 社交互动 | `src/social-views.cjs` 绘制六个平台，`social-counts.cjs` 汇总原始计数、名单和用户操作。`main.cjs` 写互动，`event-index.cjs` 按作者或帖子查记录，`media.cjs` 取每人的最新状态。`phone-preset.cjs` 与 `batch-phone.cjs` 分别负责单次和批量生成。 |
 | 生图 | `src/image-settings.cjs` 管设置，`image-v2.cjs` 存默认 XML，`image-rules.cjs` 识别旧默认，`image-styles.cjs` 存 A–K。`context.cjs` 组装文字任务，`image-service.cjs` 发送图片请求。`inherit` 表示不叠加额外画风。 |
 | 游戏生命周期 | `mini-games-pack/apps.cjs` 注册入口，`phone.cjs` 隔离挂载、暂停与回收，`build.cjs` 将游戏、样式和资源打成分包。`game-center.js` 管大厅，`badges.js` 管铭牌，`drops.js` 管盲盒和宠物。`preview.html` 只用于开发。 |
-| 琴阶与桌宠 | `mini-games-pack/games/moon-keys.js` 和 `styles/moon-keys.css` 管四轨点奏，`mini-games-pack/shared/moon-songs.js` 收录章节曲目。`src/music-island.cjs` 提供播放桥，拍点协议见 `mini-games-pack/PLAYER-BEATS.md`。`mini-games-pack/floating-buddy.js` 管主屏、预览之间的相对定位。 |
+| 琴阶与桌宠 | `mini-games-pack/games/moon-keys.js` 和 `styles/moon-keys.css` 管四轨点奏，`mini-games-pack/shared/moon-songs.js` 收录章节曲目。游戏包内的 `shared/moon-chart.js` 负责自动拍点编排和衔接，`shared/moon-touch.js` 负责手势和按键音。`src/music-island.cjs` 提供播放桥，拍点协议见 `mini-games-pack/PLAYER-BEATS.md`。`mini-games-pack/floating-buddy.js` 管主屏、预览之间的相对定位。 |
 | 具体游戏 | `mini-games-pack/games/homestead.js` 管土地与收获，水彩背景见 `assets/farm-watercolor.jpeg` 和 `styles/farm.css`，意外见 `shared/farm-activities.js`。`games/avatar-maker.js` 与 `styles/collection.css` 管造型，`games/subway-runner.js` 仅绘制跑者，`games/merge2048.js` 和 `styles/casual-games.css` 管棋盘及滑动。 |
 | 发布 | `package.json` 与 `src/about.cjs` 同步版本，`src/user-guide.cjs` 同时供应用和说明书使用。修改源码后运行构建，不手改 `dist/`。 |
 

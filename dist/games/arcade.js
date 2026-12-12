@@ -934,7 +934,7 @@ window.MG_GAMES['moon-keys'] = {
     id: 'moon-keys',
     name: '月光琴阶',
     badge: '音乐',
-    desc: '120 首歌 · 三心挑战 · 点亮起的列',
+    desc: '120 首歌 · 自由点按与节奏演奏',
     gradient: 'linear-gradient(145deg,#958ae9,#35345e)',
     icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 2a10 10 0 1 0 12 13A9 9 0 0 1 10 2"/><path d="m17 2 1.5 4L23 7.5 18.5 9 17 13l-1.5-4L11 7.5 15.5 6z"/></svg>',
     formatStat: rec => rec?.bestScore ? `最高 ${rec.bestScore} 分 · ${rec.bestCombo} 连击` : '四轨点奏 · Selene 音乐',};

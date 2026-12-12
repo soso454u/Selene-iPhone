@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.59',date:'2026-12-13',changes:[
+        '月光琴阶自由点按无需等待金边，轻琴音可独立关闭。节奏演奏可选简单、普通、困难，支持点按、长按和滑奏。',
+        '歌曲自动拍点可在本局接入，改善变速段和密集拍点的出键节奏。',
+    ]},
     {version:'0.1.58',date:'2026-12-13',changes:[
         '月光琴阶减少播放器校时和短暂掉帧引起的误暂停。金边与底部按键在可点时同步亮起，按下后立即反馈。',
     ]},

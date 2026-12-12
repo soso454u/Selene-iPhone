@@ -46,3 +46,22 @@
 #mkLevels small {font-size:11px;font-weight:450;color:#c5c6ec}
 .mk-feedback {pointer-events:none;position:absolute;top:6%;left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:14px;color:#ffe7b3;background:#32284ce6;font-weight:700;font-size:13px;white-space:nowrap}
 .mk-feedback:empty {display:none}
+
+#mkModes {display:flex;gap:4px;padding:3px;background:#16163488;border-radius:13px}
+#mkModes button {flex:1;min-height:34px;border-radius:10px;font-size:13px;padding:0;background:transparent;color:#d4cfee}
+#mkModes [aria-pressed=true] {background:#ffe0a3;color:#443752}
+#mkSound {position:relative;min-height:32px;min-width:34px;padding:0;color:#ffe0a3;font-size:18px}
+#mkSound[aria-pressed=false]::after {content:'';position:absolute;inset:48% 19% auto;height:2px;transform:rotate(-45deg);background:currentColor}
+.mk .rhythm .mk-guide {height:3px;background:#f4a240}
+.mk .rhythm .mk-note {height:10%;margin-top:0;transform:translateY(50%);border-radius:12px;font-size:18px}
+.mk .rhythm .mk-note[data-kind=hold] {background:linear-gradient(140deg,#427e95,#285375) padding-box;font-size:13px;font-weight:700;color:white}
+.mk .rhythm .mk-note[data-kind=hold]::before {content:'';position:absolute;bottom:100%;left:26%;width:48%;height:110%;border-radius:8px 8px 0 0;background:linear-gradient(#70e5ea55,#4fb8c6)}
+.mk .rhythm .mk-note:is([data-kind=left],[data-kind=right]) {background:linear-gradient(140deg,#b05895,#703974) padding-box;font-size:25px;color:white}
+.mk footer .pressed {background:linear-gradient(90deg,#74d6df,#98e7e9) no-repeat #ffe0a3;color:#203c57}
+.mk .mk-feedback {top:2%;font-size:12px;background:#32284cd9}
+#mkActions,#mkDifficulty {display:flex;gap:5px}
+#mkActions button,#mkDifficulty button {flex:1;min-width:0;padding:0 2px;font-size:13px}
+#mkDifficulty button {min-height:30px;font-size:12px}
+#mkDifficulty [aria-pressed=true] {background:#c9c3fa;color:#282348}
+.mk-cover section:has(#mkLibrary:not([hidden])) {padding:10px;gap:5px}
+.mk-cover section:has(#mkLibrary:not([hidden])) #mkLevels {max-height:clamp(100px,19vh,152px)}

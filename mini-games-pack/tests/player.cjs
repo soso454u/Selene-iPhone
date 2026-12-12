@@ -149,7 +149,8 @@ async function run(browser, entry) {
         const board = await first('.mk-board').boundingBox();
         await page.touchscreen.tap(board.x+board.width*(Number(lane)+.5)/4,board.y+board.height*.94);
         assert.equal(await first('#mkCombo').innerText(),'1');
-        await wait('#mkRetry');
+        // Free mode accepts the first visible row before it reaches the guide.
+        await first('#mkRetry').waitFor({state:'visible',timeout:9500});
         assert.equal((await state()).playing,false);
         await tap('#mkRetry'); await wait('#mkPause:enabled');
         assert.equal((await state()).trackId,'stage');
