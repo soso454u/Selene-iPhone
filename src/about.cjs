@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.56',date:'2026-12-13',changes:[
+        '月光琴阶优化连续点按和练习模式的落键动画，减少跟随音乐播放时的抖动。',
+    ]},
     {version:'0.1.55',date:'2026-12-13',changes:[
         '游戏厅新增「月光琴阶」，支持 Selene 播放器 2.10.152 的整曲自动拍点、手动跟拍和无音乐练习。',
         '修复手机端酒馆发送消息、键盘收起时悬浮手机突然缩小的问题。',

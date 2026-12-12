@@ -109,6 +109,7 @@
       roll.appendChild(note);
       return note;
     });
+    let offset = 0, motion = null, displayTime = 0, lastFrame = 0, rate = 1;
     function place(note, index, previous) {
       const lane = previous == null ? Math.floor(Math.random()*4) : (previous + 1 + Math.floor(Math.random()*3)) % 4;
       note.dataset.lane = lane;
@@ -121,10 +122,41 @@
     function deal() {
       let lane;
       notes.forEach((note, i) => { lane = place(note, i, lane); });
-      position = 0;
+      offset = position = 0;
       draw();
     }
-    function draw() { roll.style.transform = `translateY(${position*20}%)`; }
+    const translate = rows => `translate3d(0,${rows*20}%,0)`;
+    function draw() { roll.style.transform = translate(offset + position); }
+
+    // Practice has a constant tempo between speed changes. Let the compositor
+    // scroll through one full deck plus the miss window, even on busy frames.
+    function scrollPractice() {
+      motion?.cancel();
+      motion = null;
+      draw();
+      if (track || !roll.animate) return;
+      const rows = notes.length + 3 - offset - position;
+      motion = roll.animate([
+        {transform:translate(offset + position)}, {transform:translate(notes.length + 3)}
+      ], {duration:rows * 60000 / bpm, easing:'linear', fill:'both'});
+      // Anchor the new animation to the sampled position, not the next paint.
+      motion.startTime = lastTime * 1000;
+    }
+    function recycle() {
+      const note = notes.shift();
+      offset++;
+      place(note, offset + notes.length, Number(notes.at(-1).dataset.lane));
+      notes.push(note);
+      notes[0].toggleAttribute('data-next', true);
+      notes[0].textContent = '✦';
+      // Existing notes stay in place on hits. Rebase once per deck to bound coordinates.
+      if (offset === notes.length) {
+        offset = 0;
+        notes.forEach((key, i) => { key.style.top = `${40-i*20}%`; });
+        if (track) draw();
+        else scrollPractice();
+      }
+    }
     function showTrack(state) {
       selectSong(state);
       tap.hidden = !state?.playing || state.loading;
@@ -162,6 +194,10 @@
     function stop(next, reason) {
       operation++;
       cancelAnimationFrame(frame);
+      motion?.cancel();
+      motion = null;
+      roll.style.willChange = '';
+      draw();
       const owns = startedHere && music?.current()?.id === track && music.current().generation === generation;
       startedHere = false;
       // Change phase before calling the player: it may emit playback synchronously.
@@ -173,18 +209,27 @@
       if (next !== 'closed') menu(next, reason);
     }
     const clock = () => track ? music.time() : performance.now()/1000;
-    function tick() {
+    function tick(now) {
       if (phase !== 'playing') return;
       const time = clock(), dt = time-lastTime;
       lastTime = time;
       if (dt < -.08 || dt > .45) return stop('paused', '进度变化，继续时从当前琴键接上');
       if (track) {
         if (time >= duration) return stop('over','演奏完成');
+        // Absorb small player resyncs without reversing the roll. Scoring and
+        // misses still use media time, including through rests and tempo changes.
+        const elapsed = Math.max(0, now - lastFrame) / 1000 * rate;
+        lastFrame = now;
+        const predicted = displayTime + elapsed;
+        const limit = elapsed * .25;
+        displayTime = Math.abs(time - predicted) > .1 ? Math.max(displayTime, time)
+          : predicted + Math.max(-limit, Math.min(limit, time - predicted));
         position = 1.25 + beatAt(time) - targetBeat;
         if (beats && targetBeat >= beats.length) return stop('over','演奏完成');
       } else position += Math.max(0, dt) * bpm / 60;
       if (track && beats ? time - beats[targetBeat] > .24 : position >= 3) return stop('over','漏掉了一颗星');
-      draw();
+      if (track) roll.style.transform = translate(offset + 1.25 + beatAt(displayTime) - targetBeat);
+      else if (!motion) draw();
       frame = requestAnimationFrame(tick);
     }
     async function start(withMusic, continuing = false) {
@@ -211,7 +256,10 @@
         startedHere = true;
       }
       phase = 'playing';
-      lastTime = clock();
+      roll.style.willChange = 'transform';
+      lastFrame = performance.now();
+      displayTime = lastTime = clock();
+      rate = music?.current()?.playbackRate ?? 1;
       if (track) {
         targetBeat = Math.ceil(beatAt(lastTime) + .65);
         if (beats) {
@@ -220,7 +268,7 @@
         }
         position = 1.25 + beatAt(lastTime) - targetBeat;
         draw();
-      }
+      } else scrollPractice();
       tempoLabel();
       cover.hidden = true;
       board.focus({preventScroll:true});
@@ -243,18 +291,16 @@
       score += perfect ? 150 : 100;
       comboEl.textContent = combo;
       scoreEl.textContent = score;
-      const note = notes.shift();
-      place(note, notes.length, Number(notes.at(-1).dataset.lane));
-      notes.push(note);
-      notes.forEach((key, i) => { key.style.top = `${40-i*20}%`; });
-      notes[0].toggleAttribute('data-next', true);
-      notes[0].textContent = '✦';
       position -= 1;
       targetBeat++;
-      draw();
+      recycle();
       if (combo%20 === 0) {
         save();
-        if (!track) { bpm = Math.min(200, bpm+10); speed.textContent = `${bpm} BPM`; }
+        if (!track && bpm < 200) {
+          bpm = Math.min(200, bpm+10);
+          speed.textContent = `${bpm} BPM`;
+          scrollPractice();
+        }
       }
     }
     function keydown(event) {
@@ -273,6 +319,7 @@
       if (phase === 'closed') return;
       if (track && ['playing','paused','starting'].includes(phase)) {
         if (state?.id !== track) return stop('over', state ? '已切换歌曲' : '播放器已断开');
+        rate = state.playbackRate ?? 1;
         if (state.generation !== generation) return stop('over', '播放源已更新，请重新开始');
         if (phase === 'playing' && (!state.playing || state.loading)) return stop('paused', '播放器已暂停或缓冲中');
       }

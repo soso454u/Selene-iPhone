@@ -305,8 +305,8 @@ class MusicIsland {
                 } catch { /* Optional for players with playback only. */ }
             }
             if (!this.available() && !(this.state?.loaded && this.state.loading && this.state.trackId)) return null;
-            const { trackId, title, artist, playing, loading, duration } = this.state;
-            return { id: trackId || `${title} / ${artist}`, trackId, title, artist, playing, loading, duration, generation,
+            const { trackId, title, artist, playing, loading, duration, playbackRate } = this.state;
+            return { id: trackId || `${title} / ${artist}`, trackId, title, artist, playing, loading, duration, playbackRate, generation,
                 awaitingSource: actualSource === '' };
         };
         return {
