@@ -46,8 +46,9 @@ async function test(browser) {
   console.log('15 款固定对局页与旧百关存档续关通过');
   await instrument('subway-runner', `
     cancelAnimationFrame(rafId);
-    root.inspectRun={player,get phase(){return phase},get gap(){return laneGap},
+    root.inspectRun={player,get distance(){return dist},get phase(){return phase},get gap(){return laneGap},
       prepare(list){entities=list; nextEntityZ=1000;player.lane=player.x=0;},
+      approach(m){while (phase==='run' && dist<m) step(1/120);render();},
       advance(n){ for(let i=0;i<n;i++) step(1/120);render(); }};`);
   await open('subway-runner');await tap('#srStartBtn');
   const session=await page.context().newCDPSession(page);
@@ -71,6 +72,24 @@ async function test(browser) {
   console.log('海桥横拖与下滑、高牌、斜坡、车顶、落地',result);
   assert(Math.abs(result.drag-29)<.5 && result.slide>0 && result.roof && result.delta<.11 && result.phase==='run' && result.end===0);
   await tap('#mgBackBtn');
+  // First low rail is at 21m. First case clears the sign but used to die on descent.
+  for (const [start,action,expected] of [[17.1,'tap','run'],[19.25,'ArrowUp','run'],[18,'ArrowDown','run'],[18,null,'dying'],[13,'ArrowUp','dying']]) {
+    await open('subway-runner'); await tap('#srStartBtn');
+    await page.evaluate(m=>inspectRun.approach(m),start);
+    if (action==='tap') await tap('#srCanvas');
+    else if (action) await page.keyboard.press(action);
+    const crossing=await page.evaluate(()=>{
+      const r=inspectRun;
+      r.approach(21);
+      const atRail={distance:r.distance,height:r.player.y,phase:r.phase};
+      r.approach(24);
+      return {atRail,phase:r.phase,distance:r.distance};
+    });
+    console.log('首道低栏',start,action,crossing);
+    assert.equal(crossing.phase,expected);
+    if(expected==='run') assert(crossing.distance>=24);
+    await tap('#mgBackBtn');
+  }
   await instrument('trap-tower',`root.climb=()=>{
     ensureRows(40); player.invuln=99;let last=0;
     for(let n=0;n<18;n++) {

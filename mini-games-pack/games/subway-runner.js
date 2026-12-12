@@ -686,6 +686,8 @@
       player.x += (player.lane - player.x) * (1 - Math.exp(-dt * 21));
       player.bob += Math.min(move * 1.35, dt * 17);
 
+      const previousY = player.y;
+      const previousSlide = player.slide;
       moveWorld(move, false);
       followSurface(dt);
 
@@ -695,7 +697,7 @@
       if (player.x2 > 0) player.x2 = Math.max(0, player.x2 - dt);
       if (player.shoes > 0) player.shoes = Math.max(0, player.shoes - dt);
 
-      checkCollisions();
+      checkCollisions(move, previousY, previousSlide, dt);
       updateFx(dt);
       updateHud();
     }
@@ -738,7 +740,7 @@
       if (!demo) while (nextEntityZ < FAR_Z) genChunk();
     }
 
-    function checkCollisions() {
+    function checkCollisions(move, previousY, previousSlide, dt) {
       const px = player.x;
       const slideTop = 0.3;
       const standTop = 1.6;
@@ -777,17 +779,23 @@
           continue;
         }
 
-        // 障碍碰撞窗口
+        // 低栏只有一个深度。在经过栏杆的瞬间计算脚底高度，避免越过后落地又被判撞。
+        if (e.kind === 'low') {
+          if (e.z > 0 || e.z + move <= 0 || Math.abs(e.lane - px) > .55 || invuln > 0) continue;
+          const crossing = (e.z + move) / move;
+          const feet = previousY + (pBot - previousY) * crossing;
+          const sliding = previousSlide > dt * crossing && feet + slideTop < .32;
+          if (!sliding && feet <= 1.02) return crash('撞上了低栏杆！跳或铲都能过');
+          continue;
+        }
+
+        // 其他障碍仍按原来的碰撞窗口判断。
         if (e.z > 0.55 || e.z + (e.len || 0.8) < -0.45) continue;
         if (Math.abs(e.lane - px) > (e.kind==='buoy' ? .37 : .55)) continue;
         if (invuln > 0) continue;
 
         if (e.kind === 'buoy' && pBot < .75) return crash('碰到了浮标，沿星币弧线跑或跳过');
-        if (e.kind === 'low') {
-          // 低栏杆：跳过或铲过
-          const clear = player.slide > 0 ? pTop < 0.32 : pBot > 1.02;
-          if (!clear) return crash('撞上了低栏杆！跳或铲都能过');
-        } else if (e.kind === 'high') {
+        if (e.kind === 'high') {
           // 高吊牌：只有滑铲能过
           if (!(player.slide > 0 && pTop < 0.72)) return crash('撞上了高吊牌！只能滑铲通过');
         } else if (e.kind === 'sign') {

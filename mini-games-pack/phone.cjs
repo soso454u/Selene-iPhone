@@ -131,9 +131,9 @@ function mount(phone, view, detail) {
         :host([data-paused]) #mgBody *,:host([data-paused]) #mgBody *::before,:host([data-paused]) #mgBody *::after{animation-play-state:paused!important}
         .plates .mg-overlay{padding:0;background:none;backdrop-filter:none}.plates .mg-badge-modal{max-width:none;border-radius:0;height:100%;display:flex;flex-direction:column}
         .plates .mg-badge-grid{min-height:0;max-height:none}.plates #mgCloseBadges{display:none}
-        .companion{padding:24px 16px;background:linear-gradient(#eee9ff,#fff8ef);text-align:center;gap:16px;overflow:auto}
-        .companion .mg-buddy-bar{flex-wrap:wrap;justify-content:center}.companion p{margin:0;color:#625976;line-height:1.7}
-        .companion .scene{position:relative;min-height:180px;flex:1;border-radius:20px;background:linear-gradient(#dcecff,#fff5dc 69%,#d2edcb 70%)}
+        .buddy-settings{padding:24px 16px;background:linear-gradient(#eee9ff,#fff8ef);text-align:center;gap:16px;overflow:auto}
+        .buddy-settings .mg-buddy-bar{flex-wrap:wrap;justify-content:center}.buddy-settings p{margin:0;color:#625976;line-height:1.7}
+        .buddy-settings .scene{position:relative;min-height:180px;flex:1;border-radius:20px;background:linear-gradient(#dcecff,#fff5dc 69%,#d2edcb 70%)}
     `), container);
     let instance, runtime, dead = false, title = GAME_APPS[view]?.[0];
     const go = (key, next = null) => { if (!dead) phone.navigate(key, next); };
@@ -184,7 +184,7 @@ function mount(phone, view, detail) {
             if (!desktop) {
                 const controls = phone.el('div','mg-buddy-bar');
                 scene = phone.el('div','scene');
-                container.append(phone.el('section','mg-root companion', phone.el('strong','','我的桌宠'), controls,
+                container.append(phone.el('section','mg-root buddy-settings', phone.el('strong','','我的桌宠'), controls,
                     phone.el('p','','开启后，桌宠会出现在手机桌面。拖动调整位置，轻点和它互动。'), scene));
                 buddy.renderToggleBar(controls);
                 root.addEventListener('selene:floating-buddy-changed', () => buddy.renderToggleBar(controls));

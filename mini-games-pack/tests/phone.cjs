@@ -132,10 +132,26 @@ async function run(browser, standalone) {
         await tap('#bbCrackBtn'); assert.equal((await read('drops_state_v1')).boxes,3);
         await tap('[data-bbtab=pets]'); await tap('[data-equip-pet="pet-dog-gif"]'); await shot('pets');
         assert.equal((await read('equipped_pet_v1')).id,'pet-dog-gif'); await home();
-        await app('buddy'); await tap('[data-buddy-toggle]'); await wait('.fb-pet'); await shot('buddy'); await home();
-        await wait('.selene-buddy .fb-pet'); await shot('home');
+        // A loaded <img> can still be a blank block if page padding consumes its content box.
+        const checkPet = async selector => {
+            await wait(selector);
+            const style = await page.locator(selector).evaluate(async img => {
+                await img.decode();
+                const css = getComputedStyle(img);
+                return [img.naturalWidth > 0, img.naturalHeight > 0, css.padding, css.backgroundImage];
+            });
+            assert.deepEqual(style,[true,true,'0px','none'],selector);
+        };
+        await app('buddy'); await tap('[data-buddy-toggle]');
+        await checkPet('.scene .fb-pet.companion'); await shot('buddy');
+        await tap('[data-buddy-mode]');
+        assert.equal(await page.locator('.fb-pet').count(),0);
+        await tap('[data-buddy-mode]'); await checkPet('.scene .fb-pet.solo');
+        await tap('[data-buddy-mode]'); await checkPet('.scene .fb-pet.companion');
+        await home(); await checkPet('.selene-buddy .fb-pet.companion'); await shot('home');
         assert.equal(await page.locator('.fb-root').count(),1);
         await page.reload(); await tap('.launcher'); await wait('.selene-buddy .fb-avatar');
+        await checkPet('.selene-buddy .fb-pet.companion');
         assert.deepEqual(await read('saved_avatars_v1'),wardrobe);
         assert.equal((await read('minigames_records_v1')).legacy.bestScore,100);
         assert.equal((await read('equipped_pet_v1')).id,'pet-dog-gif');

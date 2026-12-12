@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.54',date:'2026-12-13',changes:[
+        '修复「我的桌宠」和主屏上小人旁边的宠物显示成渐变色块的问题。',
+        '暮光海桥的低栏只在经过时判定一次，跳过后落地不会再撞上同一根栏杆。',
+    ]},
     {version:'0.1.53',date:'2026-12-13',changes:[
         '悬浮入口换成月牙星轨，更新桌面图标、组件和默认皮肤内页，修复长按编辑后点完成无法退出。适配移动端键盘与 TauriTavern 安全视口。',
         '消息列表保留原来的简洁布局。暮光海桥独自跑酷，保留宠物装备。奶油 2048 移除屏幕方向键，支持滑动和键盘，棋盘静止时停止重绘。',
