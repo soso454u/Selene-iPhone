@@ -148,7 +148,28 @@ async function run(browser, standalone) {
                 await tap('[data-level="0"]'); await wait('#mkStart');
                 assert.equal(await page.evaluate(()=>stageQuery),'稻香 周杰伦');
                 await tap('#mkReset');
-                await shot('keys'); await tap('#mkPlay'); await wait('#mkPause:enabled'); await key(); await tap('#mkPause');
+                await shot('keys');
+                await page.evaluate(()=>{ window.startedAt = performance.now(); emitSong({currentTime:0}); });
+                await tap('#mkPlay'); await wait('#mkPause:enabled');
+                // Simulate a stale progress event and a congested mobile frame.
+                await page.evaluate(async ()=>{
+                    const frame = () => new Promise(requestAnimationFrame);
+                    await frame();
+                    emitSong({currentTime:(performance.now()-startedAt)/1000-.22});
+                    await frame();
+                    const end = performance.now()+540;
+                    while (performance.now()<end) {}
+                    await frame();
+                    await frame();
+                });
+                assert(await page.locator('#mkPause').isEnabled());
+                assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
+                await wait('.mk-note[data-lit]');
+                const pad = page.locator('.mk footer span.active');
+                assert.equal(await pad.innerText(),'DFJK'[Number(await note.getAttribute('data-lane'))]);
+                await pad.tap();
+                assert.equal(await page.locator('#mkCombo').innerText(),'1');
+                await tap('#mkPause');
                 assert.deepEqual(await page.evaluate(()=>calls),['demo']);
                 await page.locator('#mkTap').evaluate(button=>{
                     for(let n=0;n<4;n++) {

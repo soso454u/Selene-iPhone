@@ -141,7 +141,16 @@
       roll.appendChild(note);
       return note;
     });
-    let offset = 0, motion, rate = 1, motionTime, motionRate, motionStart;
+    let offset = 0, motion, rate = 1, motionTime, motionRate, motionStart, rateAtStart;
+    let lastFrame, lastSample, nextCorrection, lit = false;
+    const laneOf = note => Number(note.dataset.lane);
+    const early = () => Math.min(.9*rate, (rowTime(targetBeat)-rowTime(targetBeat-1))*1.35);
+    function lightPad(time) {
+      if (lit || time < rowTime(targetBeat)-early()) return;
+      lit = true;
+      notes[0].setAttribute('data-lit','');
+      pads[laneOf(notes[0])].classList.add('active');
+    }
     function place(note, index, previous) {
       // A level always deals the same sequence on retry.
       if (level) sequence = (Math.imul(sequence,1664525)+1013904223) >>> 0;
@@ -151,14 +160,17 @@
       note.style.left = `${lane*25}%`;
       note.style.top = `${40-index*20}%`;
       note.removeAttribute('data-next');
+      note.removeAttribute('data-lit');
       note.textContent = '✧';
       return lane;
     }
-    function highlight() {
+    function highlight(time) {
+      lit = false;
+      notes[0].removeAttribute('data-lit');
       notes[0].setAttribute('data-next','');
       notes[0].textContent = '✦';
-      const lane = Number(notes[0].dataset.lane);
-      pads.forEach((pad,i) => pad.classList.toggle('active',lane === i));
+      pads.forEach(pad => pad.classList.remove('active'));
+      if (time != null) lightPad(time);
     }
     function deal() {
       let lane;
@@ -189,9 +201,10 @@
       }
       keys.push({transform:translate(1.25+endBeat-base),offset:1});
       motionTime = time;
-      motionRate = rate;
+      motionRate = rateAtStart = rate;
       motion = roll.animate(keys,{duration:span*1000/rate,fill:'both',easing:'linear'});
       motion.startTime = motionStart = performance.now();
+      nextCorrection = motionStart + 180;
     }
     function advance(time) {
       const note = notes.shift();
@@ -200,7 +213,7 @@
       notes.push(note);
       targetBeat++;
       if (chart && targetBeat >= chart.length) return finish();
-      highlight();
+      highlight(time);
       if (offset === notes.length) {
         offset = 0;
         notes.forEach((key,i) => { key.style.top = `${40-i*20}%`; });
@@ -279,6 +292,7 @@
       clearTimeout(waitTimer);
       music?.cancelSearch();
       cancelAnimationFrame(frame);
+      if (motion) roll.style.transform = translate(offset+1.25+beatAt(lastTime)-targetBeat);
       motion?.cancel();
       motion = null;
       roll.style.willChange = '';
@@ -299,12 +313,51 @@
     function finish() { stop('over',level ? '关卡完成' : '演奏完成',true); }
     const clock = () => track ? music.time() : performance.now()/1000;
     const late = () => Math.min(.48*rate,(rowTime(targetBeat+1)-rowTime(targetBeat))*1.16);
+    // Both rendering and input use this clock. Slew small media corrections
+    // instead of jumping back to a stale playback sample on every update.
+    const playTime = now => lastTime + (now-lastFrame)/1000*rate;
+    function syncMotion(time, now) {
+      if (!motion) {
+        roll.style.transform = translate(offset+1.25+beatAt(time)-targetBeat);
+        return;
+      }
+      if (!track || now < nextCorrection) return;
+      nextCorrection = now + 180;
+      const displayed = motionTime + (now-motionStart)/1000*motionRate;
+      const error = time-displayed;
+      if (Math.abs(error) > .3) return scroll(time);
+      const speed = rate + Math.max(-.16*rate,Math.min(.16*rate,error*2));
+      if (Math.abs(speed-motionRate) < .015) return;
+      motionTime = displayed;
+      motionStart = now;
+      motionRate = speed;
+      motion.playbackRate = speed/rateAtStart;
+    }
     function tick() {
       if (phase !== 'playing') return;
-      const time = clock(), dt = time-lastTime;
+      const now = performance.now(), elapsed = (now-lastFrame)/1000;
+      const sample = clock(), expected = playTime(now);
+      // Compare media advance to elapsed wall time, not to a fixed frame length.
+      const jump = sample-lastSample-elapsed*rate;
+      if (track && Math.abs(jump) > 2) return stop('paused','播放位置已跳转，点继续接上');
+      if (track && sample >= duration) return finish();
+      const correction = Math.max(-.2*rate*elapsed,Math.min(.2*rate*elapsed,sample-expected));
+      let time = expected + correction;
+      if (elapsed > .35 || Math.abs(sample-expected) > .55*rate) {
+        // A long frame should never cost hearts. Keep the current lane and combo.
+        time = sample;
+        if (!track) origin += elapsed;
+        else if (time > rowTime(targetBeat)-.15*rate || Math.abs(sample-expected) > .55*rate) {
+          targetBeat = Math.max(0,Math.ceil(beatAt(time+.55*rate)));
+          if (chart && targetBeat >= chart.length) return finish();
+        }
+        highlight(time);
+        scroll(time);
+      }
+      lastSample = sample;
+      lastFrame = now;
       lastTime = time;
-      if (dt < -.08 || dt > .45*rate) return stop('paused','进度变化，继续时从当前琴键接上');
-      if (track && time >= duration) return finish();
+      lightPad(time);
       if (time-rowTime(targetBeat) > late()) {
         comboEl.textContent = combo = 0;
         livesEl.textContent = '♥'.repeat(--lives);
@@ -313,12 +366,7 @@
         advance(time);
         if (phase !== 'playing') return;
       }
-      if (!motion) roll.style.transform = translate(offset+1.25+beatAt(time)-targetBeat);
-      else if (track) {
-        // Avoid querying animation state or forcing style resolution each frame.
-        const drift = time - motionTime - (performance.now()-motionStart)/1000*motionRate;
-        if (rate !== motionRate || Math.abs(drift) > .09) scroll(time);
-      }
+      syncMotion(time,now);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
@@ -328,7 +376,8 @@
       roll.style.willChange = 'transform';
       rate = state?.playbackRate || 1;
       duration = state?.duration;
-      lastTime = clock();
+      lastFrame = performance.now();
+      lastSample = lastTime = clock();
       if (track) {
         chart = beats;
         if (level && chart) {
@@ -350,7 +399,7 @@
         if (!continuing) targetBeat = 0;
         origin = lastTime + 1.8 - targetBeat*60/bpm;
       }
-      highlight();
+      highlight(lastTime);
       scroll(lastTime);
       tempoLabel();
       if (level && !chart) speed.textContent = tempoBpm+' BPM';
@@ -449,7 +498,6 @@
       livesEl.textContent = '♥♥♥';
       phase = 'counting';
       deal();
-      pads.forEach(pad=>pad.classList.remove('active'));
       $('.mk-count span').textContent = '准备好，点亮起的那一列';
       let remaining = 3;
       function step() {
@@ -460,12 +508,20 @@
       }
       step();
     }
-    function hit(lane) {
+    function hit(lane, stamp) {
       if (phase !== 'playing' || lane !== Number(notes[0].dataset.lane)) return;
-      const time = clock(), delta = time - rowTime(targetBeat);
-      // Accept a visible gold key early, including taps above the guide.
-      if (delta < -Math.min(1.6*rate,(rowTime(targetBeat)-rowTime(targetBeat-1))*2.6)) return hint('稍等一下');
-      if (delta > late()) return;
+      const now = performance.now(), time = playTime(now);
+      // Use the finger-down instant when Safari delivers input after a busy frame.
+      const delay = now-stamp;
+      const pressed = delay >= 0 && delay < 180 ? playTime(stamp) : time;
+      const delta = pressed-rowTime(targetBeat);
+      if (!lit && delta < -early()-.12*rate) return hint('等金边亮起');
+      if (delta > late()+.05*rate) return;
+      const pad = pads[lane];
+      pad.animate?.([
+        {transform:'scale(.9)',backgroundColor:'#fff5ca',color:'#533652'},
+        {transform:'scale(1)',backgroundColor:'#ffda8e',color:'#533652'}
+      ],{duration:145,easing:'ease-out'});
       combo++;
       longest = Math.max(longest,combo);
       const perfect = Math.abs(delta) <= .15*rate;
@@ -491,16 +547,17 @@
       const lane = ['KeyD','KeyF','KeyJ','KeyK'].indexOf(event.code);
       if (lane < 0 && event.code !== 'Space') return;
       event.preventDefault(); event.stopPropagation();
-      if (!event.repeat) lane < 0 ? pause.click() : hit(lane);
+      if (!event.repeat) lane < 0 ? pause.click() : hit(lane,event.timeStamp);
     }
     board.onpointerdown = event => {
       if (event.button !== 0 || phase !== 'playing' || cover.contains(event.target)) return;
       event.preventDefault();
-      const lane = Number(notes[0].dataset.lane);
+      const lane = laneOf(notes[0]);
+      if (event.target === notes[0] || event.target === pads[lane]) return hit(lane,event.timeStamp);
       const rect = board.getBoundingClientRect();
       const x = (event.clientX-rect.left)*4/rect.width;
-      if (event.target === notes[0] || Math.abs(x-lane-.5) <= .62) hit(lane);
-      else hint('点金色列');
+      if (Math.abs(x-lane-.5) <= .62) hit(lane,event.timeStamp);
+      else if (lit) hint('点金色列');
     };
     const unsubscribe = music?.subscribe(state => {
       if (phase === 'closed') return;

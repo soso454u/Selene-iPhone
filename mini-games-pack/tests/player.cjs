@@ -145,7 +145,7 @@ async function run(browser, entry) {
         assert.equal((await state()).trackId,'stage');
         assert.equal(await first('.mk-roll').evaluate(el=>el.getAnimations().length),1);
         const lane = await first('.mk-note[data-next]').getAttribute('data-lane');
-        await page.waitForTimeout(1350);
+        await wait('.mk-note[data-lit]');
         const board = await first('.mk-board').boundingBox();
         await page.touchscreen.tap(board.x+board.width*(Number(lane)+.5)/4,board.y+board.height*.94);
         assert.equal(await first('#mkCombo').innerText(),'1');
