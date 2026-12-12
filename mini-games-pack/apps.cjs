@@ -1,6 +1,6 @@
 // Keys are also stored by Selene's desktop, Dock, search and shortcut widgets.
 const GAME_APPS = {
-    arcade: ['摸鱼游戏厅', 'violet', '15 款小游戏与挑战记录'],
+    arcade: ['摸鱼游戏厅', 'violet', '16 款小游戏与挑战记录'],
     farm: ['萌宠农场', 'green', '种植、收获与宠物照料'],
     kitchen: ['小熊食堂', 'sunset', '用农场食材招待客人'],
     atelier: ['Q版形象', 'rose', '形象工坊与衣橱'],

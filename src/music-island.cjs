@@ -40,7 +40,7 @@ const timeLabel = seconds => { const value = Math.max(0, Math.floor(seconds || 0
 class MusicIsland {
     constructor(phone, frame, enabled = true) {
         this.phone = phone; this.host = phone.host; this.roots = musicRoots(phone.host, frame);
-        this.islandEnabled = enabled; this.appActive = false; this.enabled = enabled; this.subscribers = new Set();
+        this.islandEnabled = enabled; this.appActive = false; this.gameActive = false; this.enabled = enabled; this.subscribers = new Set();
         this.disposed = false; this.state = null; this.api = null; this.apiRoot = null; this.cleanups = [];
         this.camera = phone.camera;
         this.art = phone.el('span', 'music-art');
@@ -274,7 +274,7 @@ class MusicIsland {
 
     setEnabled(enabled) {
         if (this.islandEnabled === enabled) return;
-        this.islandEnabled = enabled; this.enabled = enabled || this.appActive;
+        this.islandEnabled = enabled; this.enabled = enabled || this.appActive || this.gameActive;
         if (this.enabled) { this.connect(true); this.accept(this.state); }
         else { this.api = this.apiRoot = null; this.accept(null); }
         this.visibility();
@@ -282,9 +282,88 @@ class MusicIsland {
 
     setAppActive(active) {
         if (this.appActive === active) return;
-        this.appActive = active; this.enabled = this.islandEnabled || active;
+        this.appActive = active; this.enabled = this.islandEnabled || active || this.gameActive;
         if (!this.enabled) { this.api = this.apiRoot = null; this.accept(null); }
         this.visibility();
+    }
+
+    // Keep the playback bridge available even with the island switched off.
+    // Games only receive transport controls and timing, never library or artwork data.
+    gamePlayer() {
+        this.gameActive = this.enabled = true;
+        this.visibility();
+        let pending, cancelWait, lastApi, lastTrack, actualSource, generation = 0;
+        const current = () => {
+            if (lastApi !== this.api || lastTrack !== this.state?.trackId) {
+                lastApi = this.api;
+                lastTrack = this.state?.trackId;
+                generation++;
+                actualSource = undefined;
+                try {
+                    const sources = this.api?.getPlaybackSources?.();
+                    if (sources?.trackId === lastTrack) actualSource = sources?.actualSource;
+                } catch { /* Optional for players with playback only. */ }
+            }
+            if (!this.available() && !(this.state?.loaded && this.state.loading && this.state.trackId)) return null;
+            const { trackId, title, artist, playing, loading, duration } = this.state;
+            return { id: trackId || `${title} / ${artist}`, trackId, title, artist, playing, loading, duration, generation,
+                awaitingSource: actualSource === '' };
+        };
+        return {
+            current, time: () => this.estimatedTime(),
+            beatMap: trackId => this.has('getBeatMap') && this.request('getBeatMap', {trackId}),
+            subscribe: fn => this.subscribe((type, detail) => {
+                if (type === 'playback') fn(current());
+                if (type === 'options' && detail.trackId === lastTrack && typeof detail.actualSource === 'string' &&
+                    detail.actualSource !== actualSource) {
+                    actualSource = detail.actualSource;
+                    generation++;
+                    fn(current());
+                }
+            }),
+            play: async id => {
+                const api = this.api, token = {}, originalGeneration = generation;
+                pending = token;
+                try {
+                    await api.play();
+                    if (pending === token) {
+                        this.readCurrent();
+                        // play() may settle while a seek or source change is still buffering.
+                        if (pending === token && current()?.id === id && !current().playing) {
+                            await new Promise(resolve => {
+                                const finish = () => {
+                                    this.host.clearTimeout(timeout);
+                                    unsubscribe();
+                                    cancelWait = null;
+                                    resolve();
+                                };
+                                const unsubscribe = this.subscribe(type => {
+                                    if (type === 'playback' && (this.api !== api || current()?.id !== id || current().playing)) finish();
+                                });
+                                const timeout = this.host.setTimeout(finish, 6000);
+                                cancelWait = finish;
+                            });
+                        }
+                    }
+                    else if (!pending && this.find().api === api && generation === originalGeneration) {
+                        // A suspended WebView can resolve play() after the user leaves the game.
+                        const state = playbackState(api.getPlaybackState());
+                        if (state?.playing && (state.trackId || `${state.title} / ${state.artist}`) === id) await api.pause();
+                    }
+                } finally { if (pending === token) pending = null; }
+            },
+            cancelPlay: () => {
+                pending = null;
+                cancelWait?.();
+            },
+            pause: () => this.call('pause'),
+            release: () => {
+                this.gameActive = false;
+                this.enabled = this.islandEnabled || this.appActive;
+                if (!this.enabled) { this.api = this.apiRoot = null; this.accept(null); }
+                this.visibility();
+            },
+        };
     }
 
     visibility() {

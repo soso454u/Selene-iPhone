@@ -1,3 +1,36 @@
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+// Capture one gesture. A cancelled gesture must never commit its last sample.
+function dragHandle(handle, begin) {
+    let drag;
+    handle.addEventListener('pointerdown', event => {
+        if (drag || event.button !== 0 || event.isPrimary === false) return;
+        const handlers = begin(event);
+        if (!handlers) return;
+        try { handle.setPointerCapture(event.pointerId); } catch { return; }
+        drag = { ...handlers, id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    function move(event) {
+        if (drag?.id !== event.pointerId) return;
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+        drag.moved = true;
+        if (event.type === 'pointermove') event.preventDefault();
+        drag.move(dx, dy);
+    }
+    function end(event) {
+        if (drag?.id !== event.pointerId) return;
+        const commit = event.type === 'pointerup';
+        if (commit) move(event);
+        const finished = drag;
+        drag = null;
+        if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+        if (finished.moved) finished.end(commit);
+    }
+    handle.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, end);
+}
+
 const PHONE_VIEWPORT = {
     boundLauncher(viewport = this.viewport()) {
         const left = viewport.left + (this.launchPosition ? 8 + this.launchPosition.x * Math.max(0, viewport.width - 72) : Math.max(8, viewport.width - 74));
@@ -6,62 +39,57 @@ const PHONE_VIEWPORT = {
     },
 
     installLauncherDrag() {
-        let drag;
-        this.launch.addEventListener('pointerdown', event => {
-            if (event.button !== 0 || event.isPrimary === false) return;
-            this.launchClickAfter = 0; // A new gesture can open immediately after a drag.
-            const rect = this.launch.getBoundingClientRect();
-            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: event.clientX - rect.left, dy: event.clientY - rect.top, initial: this.launchPosition ? { ...this.launchPosition } : null, moved: false };
-            this.launch.setPointerCapture(event.pointerId);
+        dragHandle(this.launch, () => {
+            this.launchClickAfter = 0;
+            const { left, top } = this.launch.getBoundingClientRect();
+            const initial = this.launchPosition;
+            return {
+                move: (dx, dy) => {
+                    this.launch.classList.add('dragging');
+                    const viewport = this.viewport();
+                    this.launchPosition = {
+                        x: clamp((left + dx - viewport.left - 8) / Math.max(1, viewport.width - 72), 0, 1),
+                        y: clamp((top + dy - viewport.top - 8) / Math.max(1, viewport.height - 72), 0, 1),
+                    };
+                    this.boundLauncher(viewport);
+                },
+                end: commit => {
+                    this.launch.classList.remove('dragging');
+                    this.launchClickAfter = Date.now() + 500;
+                    if (commit) this.action('launcherPosition', { position: { ...this.launchPosition } });
+                    else { this.launchPosition = initial; this.boundLauncher(); }
+                },
+            };
         });
-        this.launch.addEventListener('pointermove', event => {
-            if (drag?.id !== event.pointerId) return;
-            if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
-            drag.moved = true; event.preventDefault(); this.launch.classList.add('dragging');
-            const viewport = this.viewport();
-            this.launchPosition = { x: Math.max(0, Math.min(1, (event.clientX - drag.dx - viewport.left - 8) / Math.max(1, viewport.width - 72))), y: Math.max(0, Math.min(1, (event.clientY - drag.dy - viewport.top - 8) / Math.max(1, viewport.height - 72))) };
-            this.boundLauncher(viewport);
-        });
-        const end = event => {
-            if (drag?.id !== event.pointerId) return;
-            const finished = drag; drag = null;
-            this.launch.classList.remove('dragging');
-            if (this.launch.hasPointerCapture(event.pointerId)) this.launch.releasePointerCapture(event.pointerId);
-            if (!finished.moved) return;
-            this.launchClickAfter = Date.now() + 500;
-            if (event.type !== 'pointerup') { this.launchPosition = finished.initial; this.boundLauncher(); return; }
-            this.action('launcherPosition', { position: { ...this.launchPosition } });
-        };
-        for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) this.launch.addEventListener(event, end);
     },
 
     installDrag() {
-        let drag;
-        this.statusBar.addEventListener('pointerdown', event => {
-            if (event.button !== 0) return;
-            if (event.composedPath().includes(this.camera) && (this.musicIsland?.interactive()||this.callIsland?.session)) return;
-            const rectangle = this.panel.getBoundingClientRect();
-            drag = { id: event.pointerId, dx: event.clientX - rectangle.left, dy: event.clientY - rectangle.top };
-            this.statusBar.setPointerCapture(event.pointerId);
+        dragHandle(this.statusBar, event => {
+            if (event.composedPath().includes(this.camera) && (this.musicIsland?.interactive() || this.callIsland?.session)) return;
+            const { left, top, width, height } = this.panel.getBoundingClientRect();
+            return {
+                move: (dx, dy) => {
+                    // Only translate the panel. Scaling, keyboard and chat layout belong to bound().
+                    const v = this.viewport();
+                    const x = clamp(left + dx, v.left + 8, v.left + v.width - width - 8);
+                    const y = clamp(top + dy, v.top + 8, v.top + v.height - height - 8);
+                    this.position = [x, y];
+                    this.panel.style.left = `${x}px`;
+                    this.panel.style.top = `${y}px`;
+                },
+                end: commit => {
+                    const v = this.viewport();
+                    const start = v.left + 8, end = v.left + v.width - width - 8;
+                    if (!commit) this.position = [left, top];
+                    else if (end - start > 60) {
+                        if (this.position[0] - start < 30) this.position[0] = start;
+                        else if (end - this.position[0] < 30) this.position[0] = end;
+                    }
+                    if (commit && this.keyboardLayout) this.keyboardLayout.position = this.position.slice();
+                    this.bound(v);
+                },
+            };
         });
-        this.statusBar.addEventListener('pointermove', event => {
-            if (drag?.id === event.pointerId) {
-                this.position = [event.clientX - drag.dx, event.clientY - drag.dy]; this.scheduleBound();
-            }
-        });
-        const end = event => {
-            if (drag?.id !== event.pointerId) return;
-            drag = null;
-            if (this.position) {
-                const viewport = this.viewport();
-                const edge = viewport.left + viewport.width - this.panel.getBoundingClientRect().width - 8;
-                if (this.position[0] < viewport.left + 38) this.position[0] = viewport.left + 8;
-                else if (edge - this.position[0] < 38) this.position[0] = edge;
-                this.bound();
-            }
-        };
-        this.statusBar.addEventListener('pointerup', end);
-        this.statusBar.addEventListener('pointercancel', end);
     },
 
     viewport() {
@@ -90,30 +118,35 @@ const PHONE_VIEWPORT = {
     },
 
     bound(viewport = this.viewport()) {
+        // The tavern composer can blur before the keyboard has even finished opening.
+        // Keep the full frame across incremental resizes, including while minimized.
+        const previous = this.restingViewport;
+        const sameWidth = previous && Math.abs(viewport.width - previous.width) < 24;
+        const mobile = this.host.navigator?.maxTouchPoints > 0 || !!this.host.__TAURITAVERN__;
+        const reduced = sameWidth && previous.height > viewport.height &&
+            (mobile || this.textInput(this.shadow.activeElement) || this.textInput(this.doc.activeElement));
+        if (!reduced) {
+            if (sameWidth && this.keyboardLayout?.position) this.position = this.keyboardLayout.position;
+            this.keyboardLayout = null;
+            this.restingViewport = { ...viewport };
+        }
         if (!this.visible) return;
         const messages = this.view === 'chat' && this.content.querySelector('.bubbles');
         const atEnd = messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 2;
-        const layout = this.keyboardLayout;
-        const sameWidth = layout && Math.abs(viewport.width - layout.viewport.width) < Math.max(24, layout.viewport.width * .1);
-        // Mobile WebViews may resize both viewports. Their reported height already excludes the IME.
-        const keyboard = sameWidth && layout.viewport.height - viewport.height > 100
-            && (this.textInput(this.shadow.activeElement) || this.doc.documentElement.clientHeight >= layout.layoutHeight - 64);
-        if (!keyboard && this.panel.classList.contains('keyboard-open') && layout?.position) this.position = layout.position.slice();
-        this.panel.classList.toggle('keyboard-open', !!keyboard);
-        if (keyboard) {
-            // The keyboard reduces content space, never the typing scale or font size.
-            this.displayScale = Math.max(.01, Math.min(layout.scale, (viewport.width - 16) / this.panel.offsetWidth));
-            this.panel.style.height = `${Math.min(layout.height, Math.max(1, viewport.height - 16) / this.displayScale)}px`;
-        } else {
-            this.panel.style.removeProperty('height');
-            this.displayScale = Math.max(.01, Math.min(this.windowScale || 1, (viewport.width - 16) / this.panel.offsetWidth, (viewport.height - 16) / this.panel.offsetHeight));
-            if (!sameWidth || !this.textInput(this.shadow.activeElement)) this.keyboardLayout = null;
-            this.restingViewport = viewport;
+        this.panel.classList.toggle('keyboard-open', !!reduced && previous.height - viewport.height > 100);
+        if (!this.keyboardLayout) this.panel.style.removeProperty('height');
+        const fullHeight = this.keyboardLayout?.height ?? this.panel.offsetHeight;
+        this.displayScale = Math.max(.01, Math.min(this.windowScale || 1, (viewport.width - 16) / this.panel.offsetWidth,
+            (this.restingViewport.height - 16) / fullHeight));
+        if (reduced) {
+            this.keyboardLayout ??= { height: fullHeight, position: this.position?.slice() };
+            this.panel.style.height = `${Math.min(fullHeight, Math.max(1, viewport.height - 16) / this.displayScale)}px`;
         }
         this.panel.style.setProperty('--scale', this.displayScale);
         const { width, height } = this.panel.getBoundingClientRect();
         const initial = [viewport.left + viewport.width - width - 20, viewport.top + viewport.height - height - 20];
-        const position = this.position?.every(Number.isFinite) ? this.position : initial;
+        const preferred = this.keyboardLayout?.position ?? this.position;
+        const position = preferred?.every(Number.isFinite) ? preferred : initial;
         const left = Math.max(viewport.left + 8, Math.min(position[0], viewport.left + viewport.width - width - 8));
         const top = Math.max(viewport.top + 8, Math.min(position[1], viewport.top + viewport.height - height - 8));
         this.position = [left, top];

@@ -31,7 +31,7 @@ async function test(browser) {
   await tap('[data-do=exit]');
   await tap('#launchArcade');
   const games=await page.evaluate(()=>Object.keys(MG_GAMES).filter(id=>!['avatar-maker','homestead'].includes(id)));
-  assert.equal(games.length,15);
+  assert.equal(games.length,16);
   for(const id of games) {
     await open(id); await page.waitForTimeout(90);
     const overflow=await page.evaluate(()=>{
@@ -43,7 +43,7 @@ async function test(browser) {
     if(['tile-match','match3','pacman','sokoban','pixel-cars'].includes(id))assert.match(overflow[3],/101/,id+overflow[3]);
     await tap('#mgBackBtn');
   }
-  console.log('15 款固定对局页与旧百关存档续关通过');
+  console.log('16 款固定对局页与旧百关存档续关通过');
   await instrument('subway-runner', `
     cancelAnimationFrame(rafId);
     root.inspectRun={player,get distance(){return dist},get phase(){return phase},get gap(){return laneGap},

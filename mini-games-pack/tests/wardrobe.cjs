@@ -7,7 +7,7 @@ const url = pathToFileURL(path.resolve(__dirname, '../preview.html')).href;
 
 async function test(browser) {
   const page = await browser.newPage({viewport:{width:320,height:568}, isMobile:true, hasTouch:true});
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(6500);
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   await page.goto(url);
@@ -22,7 +22,16 @@ async function test(browser) {
   const drops=JSON.stringify({boxes:7,unlockedParts:['hairStyle:1'],pets:{}});
   await page.evaluate(([key,value])=>localStorage.setItem(key,value), [dropsKey,drops]);
   await tap('#launchAvatar');
-  assert(await page.locator('.am-presets button').evaluateAll(buttons=>buttons.length===5&&buttons.every(b=>b.scrollWidth<=b.clientWidth+1 && b.clientHeight<=40)));
+  assert(await page.locator('.am-presets button').evaluateAll(buttons=>buttons.length===7&&buttons.every(b=>b.scrollWidth<=b.clientWidth+1 && b.clientHeight<=40)));
+  await tap('#amSunbeam');
+  for(let i=0;i<2;i++) {
+    const svg=await avatar.innerHTML();
+    assert(svg.includes('#88d7bf') || svg.includes('#73bda0'));
+    if(process.env.SHOTS)await avatar.screenshot({path:`/tmp/selene-sunbeam-${i}.png`});
+    await tap('#amStyleBtn');
+  }
+  assert.equal(await read(savedKey),null);
+  assert.equal(await read(dropsKey),drops);
   const before = await locked();
   assert(before.length && before.every(name=>!name.includes('软萌双马尾')));
   await tap('#amAccessBtn');

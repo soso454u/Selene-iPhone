@@ -14,6 +14,7 @@ async function run(browser, standalone) {
         const path = decodeURIComponent(new URL(route.request().url()).pathname);
         if(path==='/') {
             let html = readFileSync(join(root, 'test/browser.html'), 'utf8').replace("this.id === 'tavern-pocket-host'", 'true');
+            html=html.replace('dynamic: false', 'dynamic: false, musicIsland:false');
             if(!standalone) html=html.replace('src="../dist/Selene手机.js"','type="module" src="/dist/index.js"');
             return route.fulfill({contentType:'text/html',body:html});
         }
@@ -45,6 +46,16 @@ async function run(browser, standalone) {
         assert(Math.abs((await page.locator('.launcher').boundingBox()).x-32)<1);
         await tap('.launcher'); await wait('.home-pages');
         assert.deepEqual(requests,[]);
+        const panel = page.locator('.phone');
+        const status = page.locator('.status');
+        const bar = await status.boundingBox(), initial = await panel.boundingBox();
+        await page.mouse.move(bar.x+45,bar.y+18); await page.mouse.down();
+        await page.mouse.move(bar.x+47,bar.y+18); await page.mouse.up();
+        assert.deepEqual(await panel.boundingBox(),initial);
+        await page.mouse.down(); await page.mouse.move(bar.x+96,bar.y+18);
+        assert((await panel.boundingBox()).x >= initial.x);
+        await status.dispatchEvent('pointercancel',{pointerId:1}); await page.mouse.up();
+        assert.deepEqual(await panel.boundingBox(),initial);
         await shot('start');
         await page.locator('.home-page-dot').nth(1).tap();
         await page.waitForTimeout(350);
@@ -66,13 +77,13 @@ async function run(browser, standalone) {
         await wait('.home-pages');
         await app('arcade'); await wait('.mg-l-card');
         assert.equal(await read('homestead_v2'),null);
-        assert.equal(await page.locator('.mg-l-card').count(),15);
-        assert(!requests.some(r=>r.includes('subway-runner')));
+        assert.equal(await page.locator('.mg-l-card').count(),16);
+        assert(!requests.some(r=>r.includes('subway-runner') || r.includes('moon-keys')));
         await shot('lobby');
         const actions = [['#srStartBtn'],['#dtStartBtn','#dtPauseBtn'],['#bsStartBtn','#bsDashBtn','#bsPauseBtn'],['#rdGoBtn','#rdPauseBtn'],['#ttStartBtn','#ttPauseBtn'],['#ddUpBed','#ddPauseBtn'],
             ['#pcHelpOk','.pc-front.ready','#pcSpeedBtn','#pcRestartBtn'],['#m3Canvas','#m3ShuffleBtn'],['#jgCanvas','ArrowDown','#jgReset'],
             ['ArrowLeft','ArrowRight','#m2ResetBtn'],['#suCanvas','Space','#suReset'],['.tm-tile:not(.blocked)','#tmUndoBtn','#tmReset'],
-            ['ArrowUp','#skRight','#skReset'],['ArrowLeft','#ttCanvas','#ttDrop','#ttPauseBtn','#ttRestartBtn'],['#pmLeft','#pmPause','#pmPause','#pmReset']];
+            ['ArrowUp','#skRight','#skReset'],['ArrowLeft','#ttCanvas','#ttDrop','#ttPauseBtn','#ttRestartBtn'],['#pmLeft','#pmPause','#pmPause','#pmReset'],['#mkPractice']];
         for (const [i,steps] of actions.entries()) {
             const card = page.locator('.mg-l-card').nth(i);
             const name = await card.locator('.mg-l-card-name').innerText();
@@ -92,6 +103,52 @@ async function run(browser, standalone) {
             for (const step of steps) {
                 if(/^[.#]/.test(step)) await tap(step); else await page.keyboard.press(step);
             }
+            if (steps.includes('#mkPractice')) {
+                const note = page.locator('.mk-note[data-next]');
+                const key = async () => page.keyboard.press('dfjk'[Number(await note.getAttribute('data-lane'))]);
+                const box = await note.boundingBox();
+                await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+                await key();
+                assert.equal(await page.locator('#mkCombo').innerText(),'2');
+                await tap('#mkPause'); await tap('#mkResume');
+                const board = await page.locator('.mk-board').boundingBox();
+                await page.touchscreen.tap(board.x+board.width/2,board.y+board.height-16);
+                await wait('#mkPractice');
+                assert.match(await page.locator('.mk h2').innerText(),/白色/);
+                await page.evaluate(() => {
+                    const state = window.songState = {protocolVersion:1, trackId:'demo', loaded:true, title:'测试曲', artist:'Selene', duration:180, playing:true, currentTime:0};
+                    window.emitSong = patch => window.dispatchEvent(new CustomEvent('selene-music-playback-state',{detail:Object.assign(state,patch)}));
+                    window.calls = [];
+                    window.__SELENE_MUSIC_PLAYER__ = {
+                        getPlaybackState:()=>state,
+                        play(){calls.push('play'); emitSong({playing:true});},
+                        pause(){calls.push('pause'); emitSong({playing:false});},
+                        seekTo(){},togglePlayback(){},previousTrack(){},nextTrack(){},
+                        async getBeatMap({trackId}) {
+                            calls.push(trackId);
+                            return {ok:true, protocolVersion:1,trackId,beats:[.1,.6,1.1,1.6,2.05,2.5,2.95,3.4,3.85,4.3],confidence:.95};
+                        },
+                    };
+                    emitSong({});
+                });
+                await wait('#mkTap');
+                assert.equal(await page.locator('#mkTempo b').innerText(),'自动拍点');
+                await shot('keys'); await tap('#mkPlay'); await key(); await tap('#mkPause');
+                assert.deepEqual(await page.evaluate(()=>calls),['demo']);
+                await page.locator('#mkTap').evaluate(button=>{
+                    for(let n=0;n<4;n++) {
+                        emitSong({currentTime:n*.5});
+                        button.dispatchEvent(new PointerEvent('pointerdown',{button:0}));
+                    }
+                });
+                assert.equal(await page.locator('#mkTempo b').innerText(),'120 BPM');
+                await tap('#mkResume'); await page.evaluate(()=>emitSong({currentTime:30})); await wait('#mkResume');
+                await tap('#mkResume'); await page.evaluate(()=>emitSong({trackId:'next',playing:false,currentTime:0}));
+                await wait('#mkPlay'); await tap('#mkPlay'); await wait('#mkPause:enabled');
+                await tap('.nav [aria-label="最小化手机"]'); await tap('.launcher'); await wait('#mkResume');
+                assert.deepEqual(await page.evaluate(()=>calls),['demo','next','play','pause']);
+                await tap('#mkResume'); await shot('playing');
+            }
             if (i===0) {
                 await shot('runner');
                 assert.equal((await read('equipped_pet_v1')).id,'pet-mochi');
@@ -109,6 +166,57 @@ async function run(browser, standalone) {
             }
             await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         }
+        assert.deepEqual(await page.evaluate(()=>calls),['demo','next','play','pause','play','pause']);
+        assert((await read('minigames_records_v1'))['moon-keys'].bestCombo >= 2);
+        await page.evaluate(()=>{
+            emitSong({playing:true,trackId:'slow', currentTime:0});
+            __SELENE_MUSIC_PLAYER__.getBeatMap = () => new Promise(resolve=>window.finishAnalysis=resolve);
+        });
+        await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap(); await tap('#mkPlay');
+        await page.evaluate(()=>finishAnalysis({ok:true,protocolVersion:1,trackId:'slow',confidence:1,beats:[1,1.5,2,2.5]}));
+        assert.match(await page.locator('.mk-track b').innerText(),/BPM/);
+        await tap('#mkPause'); assert.equal(await page.locator('#mkTempo b').innerText(),'自动拍点');
+        await page.evaluate(()=>{
+            __SELENE_MUSIC_PLAYER__.play = () => new Promise(resolve=>window.finishPlay=()=>{emitSong({playing:true});resolve()});
+            emitSong({playing:false});
+        });
+        await tap('#mkResume'); await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
+        await page.evaluate(()=>finishPlay());
+        await page.waitForFunction(()=>!songState.playing);
+        assert.equal(await page.evaluate(()=>calls.length),7);
+        // Changing source within one track must invalidate the old analysis, even
+        // when it resolves after the replacement returned a low-confidence map.
+        await page.evaluate(()=>{
+            window.analyses = [];
+            window.sourceEvent = actualSource => window.dispatchEvent(new CustomEvent('selene-music-playback-options-state',
+                {detail:{protocolVersion:1,trackId:'reload',actualSource}}));
+            __SELENE_MUSIC_PLAYER__.getBeatMap = () => new Promise(resolve=>analyses.push(resolve));
+            emitSong({trackId:'reload',playing:false,loading:true,duration:0});
+        });
+        await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap(); await wait('#mkPlay:disabled');
+        assert.equal(await page.evaluate(()=>analyses.length),0);
+        await page.evaluate(()=>{
+            emitSong({playing:true,loading:false,duration:12});
+            sourceEvent(''); sourceEvent('新音源'); sourceEvent('新音源');
+            const map = {ok:true,protocolVersion:1,trackId:'reload',confidence:1,beats:[0,1,2,3]};
+            analyses[1]({...map,confidence:.45}); analyses[0](map);
+            window.testMap = map;
+        });
+        await wait('#mkTap:text("请手动跟拍")');
+        assert.match(await page.locator('#mkTempo b').innerText(),/BPM/);
+        assert.equal(await page.evaluate(()=>analyses.length),2);
+        await page.evaluate(()=>{
+            window.__SELENE_MUSIC_PLAYER__ = {...__SELENE_MUSIC_PLAYER__};
+            emitSong({}); analyses[2]({...testMap,beats:[0,1,2,13]});
+        });
+        await wait('#mkTap:text("请手动跟拍")');
+        assert.equal(await page.evaluate(()=>analyses.length),3);
+        await page.evaluate(()=>{sourceEvent('已确认'); analyses[3]({...testMap,beats:[2,3,4,5]});});
+        await wait('#mkTempo b:text("自动拍点")');
+        await tap('#mkPlay');
+        await page.locator('.mk-note[data-next]').dispatchEvent('pointerdown',{button:0});
+        assert.equal(await page.locator('#mkScore').innerText(),'0');
+        await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         await home(); await app('farm'); await wait('#hmStage'); await tap('[data-close-modal]'); await tap('[data-modal-signin]'); await shot('farm');
         const farm = await read('homestead_v2');
         const background = await page.locator('#hmStage').evaluate(el=>getComputedStyle(el).backgroundImage);
@@ -144,12 +252,29 @@ async function run(browser, standalone) {
         };
         await app('buddy'); await tap('[data-buddy-toggle]');
         await checkPet('.scene .fb-pet.companion'); await shot('buddy');
+        const buddy = page.locator('.fb-root');
+        const pet = await page.locator('.fb-pet').elementHandle();
+        const rect = await buddy.boundingBox();
+        await page.mouse.move(rect.x+24,rect.y+24); await page.mouse.down();
+        await page.mouse.move(30,30,{steps:3}); await page.mouse.up();
+        assert(await pet.evaluate(el=>el.isConnected));
+        const cfg = await read('floating_buddy_v1');
+        assert.deepEqual([cfg.rx,cfg.ry],[0,0]);
+        const origin = await buddy.boundingBox();
+        await page.mouse.move(origin.x+20,origin.y+20); await page.mouse.down();
+        await page.mouse.move(origin.x+54,origin.y+45);
+        assert(Math.abs((await buddy.boundingBox()).x-origin.x-34)<1);
+        await buddy.dispatchEvent('pointercancel',{pointerId:1}); await page.mouse.up();
+        assert.deepEqual(await buddy.boundingBox(),origin);
+        assert.deepEqual(await read('floating_buddy_v1'),cfg);
+        assert.equal(await page.locator('.fb-heart').count(),0);
         await tap('[data-buddy-mode]');
         assert.equal(await page.locator('.fb-pet').count(),0);
         await tap('[data-buddy-mode]'); await checkPet('.scene .fb-pet.solo');
         await tap('[data-buddy-mode]'); await checkPet('.scene .fb-pet.companion');
         await home(); await checkPet('.selene-buddy .fb-pet.companion'); await shot('home');
         assert.equal(await page.locator('.fb-root').count(),1);
+        assert.deepEqual(await buddy.evaluate(el=>[el.offsetLeft,el.offsetTop]),[8,44]);
         await page.reload(); await tap('.launcher'); await wait('.selene-buddy .fb-avatar');
         await checkPet('.selene-buddy .fb-pet.companion');
         assert.deepEqual(await read('saved_avatars_v1'),wardrobe);

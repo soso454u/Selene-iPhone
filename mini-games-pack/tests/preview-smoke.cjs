@@ -25,7 +25,7 @@ async function smoke(browser) {
     }
     await session.detach();
   };
-  assert.equal(await page.evaluate(()=>Object.keys(MG_GAMES).length),17);
+  assert.equal(await page.evaluate(()=>Object.keys(MG_GAMES).length),18);
   await tap('#launchFarm');
   await tap('[data-close-modal]');
   await tap('[data-modal-signin]');
@@ -164,6 +164,7 @@ async function smoke(browser) {
     await lobby(); console.log('通过：',id,'操作、暂停恢复、退出');
   }
   for (const [id,actions] of Object.entries({
+    'moon-keys':['#mkPractice','#mkPause','#mkResume','#mkPause','#mkReset'],
     'pixel-cars':['#pcHelpOk','.pc-front.ready','#pcSpeedBtn','#pcRestartBtn'],
     'suika':['#suCanvas','Space','#suReset'],
     'merge2048':['ArrowLeft','ArrowRight','#m2ResetBtn'], 'jigsaw':['#jgCanvas','ArrowDown','#jgReset'],

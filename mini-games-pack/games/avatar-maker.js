@@ -128,7 +128,7 @@
   const HAND_ITEMS = [
     '无', '魔法棒', '草莓奶茶', '小熊玩偶', '掌上游戏机', '发光星星',
     '粉色讨伐棒', '小花束', '冰美式咖啡', '复古相机', '电吉他', '小篮球',
-    '街头滑板', '星光魔法书', '草莓大蛋糕', '应援荧光棒',
+    '街头滑板', '星光魔法书', '草莓大蛋糕', '应援荧光棒', '薄荷拍立得',
   ];
   const BG_DECO = ['星光泡泡', '樱花爱心', '奶油纯白', '梦境紫云', '透明底'];
 
@@ -554,6 +554,13 @@
     else if (item === 14) itemSvg = `<rect x="136" y="154" width="28" height="18" rx="4" fill="#fff" stroke="#332840" stroke-width="2.5"/><rect x="136" y="154" width="28" height="6" rx="3" fill="#fbcfe8"/><circle cx="150" cy="150" r="5" fill="#ef4444" stroke="#332840" stroke-width="2"/>`;
     else if (item === 15) itemSvg = `<rect x="148" y="130" width="8" height="34" rx="4" transform="rotate(14 152 147)" fill="#f472b6" stroke="#332840" stroke-width="2.2"/><rect x="144" y="160" width="8" height="14" rx="2" transform="rotate(14 148 167)" fill="#1e2028"/>`;
 
+    else if (item === 16) itemSvg = `<g transform="translate(128 141) rotate(9 19 14)" stroke="#30273e" stroke-width="2.3">
+      <rect x="6" width="14" height="8" rx="3" fill="#8cddcb"/><rect x="27" y="1" width="7" height="6" rx="2" fill="#ffdb73"/>
+      <rect y="4" width="38" height="27" rx="6" fill="#88d7bf"/><path d="M1 11H37V23H1Z" fill="#fff7df" stroke="none"/>
+      <circle cx="16" cy="17" r="9" fill="#fffdf6"/><circle cx="16" cy="17" r="6" fill="#4974a0"/>
+      <circle cx="14" cy="15" r="2.2" fill="#cbf8ff" stroke="none"/><path d="M29 15h5m-5 4h5" stroke="#ff879d"/>
+      <path d="M10 28h18v12H10z" fill="#fffdf6"/><path d="M13 30h12v6H13z" fill="#f699ac" stroke="none"/></g>`;
+
     const tall = sp.ear === 'rabbit' || [8,17].includes(acc);
     const frame = portrait ? (tall ? '21 0 158 158' : '26 9 148 148') : '0 0 200 200';
     const face = headSvg + eyesSvg + noseSvg + group('translate(100 120) scale(.84) translate(-100 -118)',mouthSvg) + glassesSvg;
@@ -828,6 +835,8 @@
           ['amInk','午夜街头',{hairStyle:26,hairColor:6,outfit:25,outfitColor:4,glasses:10}],
           ['amSea','海盐制服',{hairStyle:3,hairColor:6,outfit:0,outfitColor:2,headAcc:1}],
           ['amSummer','夏日取景',{hairStyle:3,bangsStyle:4,hairColor:3,eyeColor:2,eyeStyle:3,outfit:26,outfitColor:10,headAcc:1,handItem:canWear('handItem',9)?9:0}],
+          ['amSunbeam','晴光小葵',{artStyle:state.artStyle,hairStyle:24,bangsStyle:6,hairColor:2,faceShape:2,
+            eyeStyle:11,eyeColor:20,noseStyle:1,mouthStyle:8,outfit:23,outfitColor:11,handItem:16,bg:0}],
           ['amSunny','奶油金卷',{hairStyle:24,bangsStyle:5,hairColor:2,outfit:0,outfitColor:2}]
         ];
         for(const [id,label,look] of styles){
@@ -860,7 +869,7 @@
         panelEl.appendChild(optionGroup('36 套男女穿搭', 'outfit', OUTFITS, state.outfit, (i) => { state.outfit = i; }));
         panelEl.appendChild(optionGroup('14 种服装配色', 'outfitColor', OUTFIT_COLORS.map((c) => c.name), state.outfitColor, (i) => { state.outfitColor = i; }, OUTFIT_COLORS.map((c) => c.main)));
       } else {
-        panelEl.appendChild(optionGroup('16 种手持小物', 'handItem', HAND_ITEMS, state.handItem, (i) => { state.handItem = i; }));
+        panelEl.appendChild(optionGroup('17 种手持小物', 'handItem', HAND_ITEMS, state.handItem, (i) => { state.handItem = i; }));
         panelEl.appendChild(optionGroup('展示背景（导出无白边，推箱子自动透明）', 'bg', BG_DECO, state.bg, (i) => { state.bg = i; }));
       }
     }

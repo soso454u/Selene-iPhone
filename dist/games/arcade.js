@@ -81,7 +81,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
 })(window);
 
 ;
-// Selene 小手机 · 游戏厅主控制器（15款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
+// Selene 小手机 · 游戏厅主控制器（16款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
 (function (root) {
   'use strict';
 
@@ -105,6 +105,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
     'sokoban',
     'tetris',
     'pacman',
+    'moon-keys',
   ];
 
   const CATEGORIES = [
@@ -118,6 +119,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
     'subway-runner': 'action',
     tetris: 'action',
     pacman: 'action',
+    'moon-keys': 'action',
     'dungeon-tactics': 'pixel',
     'bullet-survivor': 'pixel',
     'rhythm-dungeon': 'pixel',
@@ -782,6 +784,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
 
       activeInstance = game.create({
         container: bodyEl,
+        music: options.music,
         getRecord: () => records[id] || {},
         onSaveRecord: (patch) => {
           const prev = records[id] || {};
@@ -789,6 +792,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
           if (Object.keys(patch).every(key => prev[key] === patch[key])) return;
           records[id] = next;
           scheduleWrite();
+          if (document.hidden) flushRecords();
 
           // 检测通关或高阶里程碑，按概率掉落奇迹盲盒（带冷却与保底，避免刷屏）
           let droppedBox = false;
@@ -926,6 +930,14 @@ window.MG_GAMES['merge2048'] = {
     gradient: 'linear-gradient(145deg, #fbbf24, #f97316)',
     icon: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="18" height="18" rx="4" opacity=".25"/><text x="12" y="15.5" text-anchor="middle" font-size="8.5" font-weight="900">2048</text></svg>',
     formatStat: (rec) => (rec?.bestScore ? `最高分 ${rec.bestScore} · 最大 ${rec.maxTile || 2}` : '4×4进阶 / 石块极难 / 3×3极限'),};
+window.MG_GAMES['moon-keys'] = {
+    id: 'moon-keys',
+    name: '月光琴阶',
+    badge: '音乐',
+    desc: '跟随 Selene 当前曲目 · 四轨点奏 · 避开白色琴键',
+    gradient: 'linear-gradient(145deg,#958ae9,#35345e)',
+    icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 2a10 10 0 1 0 12 13A9 9 0 0 1 10 2"/><path d="m17 2 1.5 4L23 7.5 18.5 9 17 13l-1.5-4L11 7.5 15.5 6z"/></svg>',
+    formatStat: rec => rec?.bestScore ? `最高 ${rec.bestScore} 分 · ${rec.bestCombo} 连击` : '四轨点奏 · Selene 音乐',};
 window.MG_GAMES['pacman'] = {
     id: 'pacman',
     name: '迷宫吃豆人',

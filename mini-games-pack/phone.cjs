@@ -135,7 +135,7 @@ function mount(phone, view, detail) {
         .buddy-settings .mg-buddy-bar{flex-wrap:wrap;justify-content:center}.buddy-settings p{margin:0;color:#625976;line-height:1.7}
         .buddy-settings .scene{position:relative;min-height:180px;flex:1;border-radius:20px;background:linear-gradient(#dcecff,#fff5dc 69%,#d2edcb 70%)}
     `), container);
-    let instance, runtime, dead = false, title = GAME_APPS[view]?.[0];
+    let instance, runtime, music, dead = false, title = GAME_APPS[view]?.[0];
     const go = (key, next = null) => { if (!dead) phone.navigate(key, next); };
     function back() {
         const close = shadow.querySelector('#mgCloseDrops, #faCloseDrops, .mg-lobby2 ~ #mgBadgeOverlay #mgCloseBadges');
@@ -173,7 +173,8 @@ function mount(phone, view, detail) {
         const root = runtime.env.window;
         for (const install of chunks) install(runtime.env);
         container.replaceChildren();
-        const options = { initialGame: game, initialTab: detail, badgesOnly: view === 'nameplates',
+        if (game === 'moon-keys') music = phone.musicIsland.gamePlayer();
+        const options = { music, initialGame: game, initialTab: detail, badgesOnly: view === 'nameplates',
             onExit: () => go('home'), onFarm: () => go('farm'), onOpenFarm: () => go('farm'),
             onOpenAvatarApp: () => go('atelier'), onOpenKitchen: () => go('kitchen'),
             onOpenBlindBoxApp: tab => go('blindbox', tab), onOpenGameCenter: id => go('arcade', id),
@@ -203,6 +204,7 @@ function mount(phone, view, detail) {
     }
     function failed(error) {
         if (dead) return;
+        music?.release(); music = null;
         runtime?.dispose();
         phone.host.console.error('Selene 游戏加载失败', error);
         if (!desktop) container.replaceChildren(phone.button('加载失败，点此重试', () => go(view, detail)));
@@ -213,7 +215,7 @@ function mount(phone, view, detail) {
         runtime?.visibility();
     }, destroy() {
         dead = true;
-        try { instance?.destroy?.(); } finally { runtime?.dispose(); node.remove(); }
+        try { instance?.destroy?.(); } finally { music?.release(); runtime?.dispose(); node.remove(); }
     } };
 }
 

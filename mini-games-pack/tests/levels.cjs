@@ -91,7 +91,7 @@ for(const f of ['shared/scenery','games/jigsaw','shared/doll-parts','shared/doll
 const {THEMES,DIFFS}=win.gallery;
 assert.equal(new Set(THEMES.flatMap(th=>DIFFS.map(d=>th.id+'_'+d.n))).size,300);
 const cfg={artStyle:'pixel',hairStyle:3,skin:0,bg:4,hairColor:3};
-for(const [key,n] of Object.entries({outfit:36,headAcc:20,handItem:16,glasses:12,hairStyle:27,eyeStyle:16,species:10,faceShape:5,earStyle:8,noseStyle:7,mouthStyle:14,blush:6})){
+for(const [key,n] of Object.entries({outfit:36,headAcc:20,handItem:17,glasses:12,hairStyle:27,eyeStyle:16,species:10,faceShape:5,earStyle:8,noseStyle:7,mouthStyle:14,blush:6})){
   const set=new Set();
   for(let i=0;i<n;i++) {
     const svg=win.SeleneAvatarMaker.renderAvatarSVG({...cfg,[key]:i});assert(!/NaN|undefined/.test(svg));set.add(svg);

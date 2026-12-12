@@ -22,6 +22,7 @@
     baton:'...ppp.../..pwwwp../..pwpwp../..pwpwp../..pwpwp../..pwpwp../..pwwwp../..rrrrr../....w..../....p..../....p..../....r....',
     flowers:'..ww...pp../.wyw.ppyp../..wwyypppw./ggppwywwwyw/.gpypwwggw./..gppgggg../..awwwwwa../...awwwa.../...rrrrr.../....aaa....',
     coffee:'...d..../...d..../.ddddddd/kkkkkkkk/.twttttd/.twaaaad/.twggggd/.twggggd/.twttttd/.ddddddd',
+    instant:'..ggggg..yy../.gwwwwwggwwg./ggggggggggggg/gwwwwwwwwwwwg/gwwdddddwwypg/gwdklbbkdwprg/gwdkblbkdwwwg/ggdkbbbkdgggg/.ggdddddgggg./..ggkkkkkgg../....wwwww..../....wpppw..../....wwwww....',
     camera:'...ddd..yy./dddwwddddd./wwwwwwwwwww/dkkddkkkddd/dddkblbkddd/dddkbbdkddd/ddddkkkdddd/.ddddddddd.',
     guitar:'......yyy/......kty/......tk./.....tk../.....tk../....tk.../...rtkr../..rwwrr../..rkwr.../.rwwrrr../rrwddrr../rrwwrrr../.rrrrr...',
     ball:'...ktkk.../..tykyyt../.ykkykyyt./tyyykykktt/tkkkyyyykt/tyyykyykkk/.tyykykkt./..ttkkkt../...tttt...',
@@ -30,7 +31,7 @@
     cake:'....g..../...prr.../..wrrrw../.wwwwwww./wwppwppww/wpppppppw/waaaaaaaw/wrrrrrrrw/aaaaaaaaa/ddddddddd',
     stick:'..bbb../.blllb./.blwlb./.blwlb./.blwlb./.blwlb./.blwlb./.blllb./..ddd../..www../..ddd../..ddd..'
   };
-  const items=['','wand','milk','bear','game','glow','baton','flowers','coffee','camera','guitar','ball','board','book','cake','stick'];
+  const items=['','wand','milk','bear','game','glow','baton','flowers','coffee','camera','guitar','ball','board','book','cake','stick','instant'];
   const sprites={};
   for(const [id,raw] of Object.entries(motifs)) {
     const cells=[];

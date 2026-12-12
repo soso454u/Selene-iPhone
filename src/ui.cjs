@@ -75,15 +75,15 @@ class Phone {
         this.toastBanner=this.el('div','ios-toast-banner');this.toastBanner.hidden=true;
         this.shadow.append(this.launch,this.toastBanner,this.panel);
         this.doc.body.append(this.root);
-        this.shadow.addEventListener('focusin', event => {
+        // Keyboard dismissal can finish after focusout, without a final resize in WKWebView.
+        this.onInputBlur = event => {
             if (!this.visible || !this.textInput(event.target)) return;
-            this.keyboardLayout ??= { viewport: this.restingViewport || this.viewport(), layoutHeight: this.doc.documentElement.clientHeight, scale: this.displayScale || 1, height: this.panel.offsetHeight, position: this.position?.slice() };
-            this.bound();
-        });
-        this.shadow.addEventListener('focusout', () => {
+            this.scheduleBound();
             this.host.clearTimeout(this.keyboardTimer);
-            this.keyboardTimer = this.host.setTimeout(() => this.bound(), 0);
-        });
+            this.keyboardTimer = this.host.setTimeout(() => this.scheduleBound(), 400);
+        };
+        this.shadow.addEventListener('focusout', this.onInputBlur, true);
+        this.doc.addEventListener('focusout', this.onInputBlur, true);
         this.resize = () => this.scheduleBound();
         host.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('resize', this.resize);
@@ -2400,6 +2400,8 @@ class Phone {
         this.releaseGames();
         this.hideIncomingBanner();
         this.callIsland.dispose();
+        this.shadow.removeEventListener('focusout', this.onInputBlur, true);
+        this.doc.removeEventListener('focusout', this.onInputBlur, true);
         this.host.clearTimeout(this.keyboardTimer);
         if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);
         if (this.wandFrame != null) this.host.cancelAnimationFrame(this.wandFrame);

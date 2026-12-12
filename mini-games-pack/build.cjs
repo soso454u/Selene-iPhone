@@ -45,7 +45,7 @@ module.exports = function buildGames(dir) {
     chunk('controls', ['shared/pixel-kit','shared/swipe'], ['casual-games','pixel-games']);
     for (const id of gameIds) {
         const deps = id === 'subway-runner' ? ['shared/runner-art'] : id === 'jigsaw' ? ['shared/scenery'] : [];
-        chunk(id, [...deps, `games/${id}`], id === 'subway-runner' ? ['runner'] : []);
+        chunk(id, [...deps, `games/${id}`], id === 'subway-runner' ? ['runner'] : id === 'moon-keys' ? ['moon-keys'] : []);
     }
     mkdirSync(join(dir, 'assets'), { recursive: true });
     const data = {}, assets = [];

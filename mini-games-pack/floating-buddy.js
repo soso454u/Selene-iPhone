@@ -35,6 +35,7 @@
       const raw = JSON.parse(localStorage.getItem(BUDDY_CFG_KEY) || 'null');
       if (raw && typeof raw === 'object') {
         return {
+          ...raw,
           enabled: Boolean(raw.enabled),
           mode: ['both', 'avatar', 'pet'].includes(raw.mode) ? raw.mode : 'both',
           x: typeof raw.x === 'number' ? raw.x : null,
@@ -77,6 +78,24 @@
   let elRoot = null;
   let bubbleTimer = null;
   let ctrlTimer = null;
+  let observer, drag;
+
+  function bounds() {
+    return {
+      maxX: Math.max(8, mountedHost.clientWidth - elRoot.offsetWidth - 8),
+      maxY: Math.max(44, mountedHost.clientHeight - elRoot.offsetHeight - 12),
+    };
+  }
+
+  // Legacy x/y stay readable. Map new drags between the preview and the taller home screen.
+  function position(cfg = loadCfg()) {
+    if (!elRoot || drag || !cfg.enabled) return;
+    const {maxX, maxY} = bounds();
+    const x = Number.isFinite(cfg.rx) ? 8 + cfg.rx * (maxX - 8) : cfg.x ?? maxX;
+    const y = Number.isFinite(cfg.ry) ? 44 + cfg.ry * (maxY - 44) : cfg.y ?? maxY - 56;
+    elRoot.style.left = `${Math.max(8, Math.min(maxX, x))}px`;
+    elRoot.style.top = `${Math.max(44, Math.min(maxY, y))}px`;
+  }
 
   function revealControlsTemporarily() {
     if (!elRoot) return;
@@ -114,16 +133,7 @@
       modeBtn.title = cfg.mode === 'both' ? '双人同框（点此切换）' : cfg.mode === 'avatar' ? '仅Q版小人（点此切换）' : '仅小宠物（点此切换）';
     }
 
-    // 定位到上次拖拽的位置（默认右下角）
-    const rect = { width: mountedHost.clientWidth, height: mountedHost.clientHeight };
-    const bw = elRoot.offsetWidth || 92;
-    const bh = elRoot.offsetHeight || 82;
-    const maxX = Math.max(8, rect.width - bw - 8);
-    const maxY = Math.max(44, rect.height - bh - 12);
-    const x = cfg.x === null ? maxX : Math.max(8, Math.min(maxX, cfg.x));
-    const y = cfg.y === null ? maxY - 56 : Math.max(44, Math.min(maxY, cfg.y));
-    elRoot.style.left = `${x}px`;
-    elRoot.style.top = `${y}px`;
+    position(cfg);
   }
 
   function showBubble(text) {
@@ -188,9 +198,9 @@
     };
 
     // 自由拖拽 + 轻点戳一戳互动
-    let drag = null;
+    const handle = elRoot;
     elRoot.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.fb-mini-btn')) return;
+      if (drag || e.button !== 0 || e.isPrimary === false || e.target.closest('.fb-mini-btn')) return;
       const hostRect = mountedHost.getBoundingClientRect();
 
       drag = {
@@ -198,19 +208,18 @@
         startX: e.clientX,
         startY: e.clientY,
         origX: elRoot.offsetLeft, origY: elRoot.offsetTop,
-        scale: hostRect.width / mountedHost.clientWidth || 1,
-        maxX: Math.max(8, mountedHost.clientWidth - elRoot.offsetWidth - 8),
-        maxY: Math.max(44, mountedHost.clientHeight - elRoot.offsetHeight - 10),
+        scale: hostRect.width / mountedHost.offsetWidth || 1,
+        ...bounds(),
         moved: false,
       };
-      try { elRoot.setPointerCapture(e.pointerId); } catch {}
+      try { handle.setPointerCapture(e.pointerId); } catch { drag = null; }
     });
 
-    elRoot.addEventListener('pointermove', (e) => {
-      if (!drag) return;
+    function move(e) {
+      if (drag?.pid !== e.pointerId || handle !== elRoot) return;
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
-      if (Math.hypot(dx, dy) > 6) {
+      if (!drag.moved && Math.hypot(dx, dy) > 6) {
         drag.moved = true;
         elRoot.classList.add('fb-dragging');
         elRoot.classList.remove('fb-show-ctrl');
@@ -221,24 +230,28 @@
       const ny = Math.max(44, Math.min(maxY, drag.origY + dy / drag.scale));
       elRoot.style.left = `${nx}px`;
       elRoot.style.top = `${ny}px`;
-    });
+    }
+    handle.addEventListener('pointermove', move);
 
-    const finishDrag = () => {
-      if (!drag) return;
-      const wasMoved = drag.moved;
+    function finishDrag(event) {
+      if (drag?.pid !== event.pointerId || handle !== elRoot) return;
+      const commit = event.type === 'pointerup';
+      if (commit) move(event);
+      const {moved, maxX, maxY} = drag;
       drag = null;
-      elRoot.classList.remove('fb-dragging');
-      if (wasMoved) {
-        const cfg = loadCfg();
-        cfg.x = parseFloat(elRoot.style.left) || 0;
-        cfg.y = parseFloat(elRoot.style.top) || 0;
-        saveCfg(cfg);
-      } else {
-        triggerTapFeedback();
-      }
-    };
-    elRoot.addEventListener('pointerup', finishDrag);
-    elRoot.addEventListener('pointercancel', finishDrag);
+      handle.classList.remove('fb-dragging');
+      if (!commit) return position();
+      if (!moved) return triggerTapFeedback();
+      const cfg = loadCfg();
+      cfg.x = parseFloat(handle.style.left);
+      cfg.y = parseFloat(handle.style.top);
+      if (maxX > 8) cfg.rx = (cfg.x - 8) / (maxX - 8);
+      if (maxY > 44) cfg.ry = (cfg.y - 44) / (maxY - 44);
+      // A move changes no artwork or controls. Keep the existing image nodes alive.
+      try { localStorage.setItem(BUDDY_CFG_KEY, JSON.stringify(cfg)); } catch {}
+      position(cfg);
+    }
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(type, finishDrag);
   }
 
   function destroy() {
@@ -247,6 +260,8 @@
     window.removeEventListener('selene:floating-buddy-changed', render);
     clearTimeout(ctrlTimer);
     clearTimeout(bubbleTimer);
+    observer?.disconnect();
+    observer = drag = null;
     elRoot?.remove();
     mountedHost = elRoot = null;
   }
@@ -255,6 +270,10 @@
     if (mountedHost) destroy();
     mountedHost = hostEl;
     render();
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(() => position());
+      observer.observe(hostEl);
+    }
     window.addEventListener('selene:avatar-changed', render);
     window.addEventListener('selene:pet-changed', render);
     window.addEventListener('selene:floating-buddy-changed', render);

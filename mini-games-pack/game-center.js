@@ -1,4 +1,4 @@
-// Selene 小手机 · 游戏厅主控制器（15款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
+// Selene 小手机 · 游戏厅主控制器（16款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
 (function (root) {
   'use strict';
 
@@ -22,6 +22,7 @@
     'sokoban',
     'tetris',
     'pacman',
+    'moon-keys',
   ];
 
   const CATEGORIES = [
@@ -35,6 +36,7 @@
     'subway-runner': 'action',
     tetris: 'action',
     pacman: 'action',
+    'moon-keys': 'action',
     'dungeon-tactics': 'pixel',
     'bullet-survivor': 'pixel',
     'rhythm-dungeon': 'pixel',
@@ -699,6 +701,7 @@
 
       activeInstance = game.create({
         container: bodyEl,
+        music: options.music,
         getRecord: () => records[id] || {},
         onSaveRecord: (patch) => {
           const prev = records[id] || {};
@@ -706,6 +709,7 @@
           if (Object.keys(patch).every(key => prev[key] === patch[key])) return;
           records[id] = next;
           scheduleWrite();
+          if (document.hidden) flushRecords();
 
           // 检测通关或高阶里程碑，按概率掉落奇迹盲盒（带冷却与保底，避免刷屏）
           let droppedBox = false;

@@ -22,7 +22,7 @@
     glasses: [0],
     outfit: [0, 2, 11, 22, 23, 24, 25, 26, 34],
     outfitColor: [0, 2, 4, 10, 11],
-    handItem: [0],
+    handItem: [0, 16],
     bg: [0, 2, 4],
   };
 

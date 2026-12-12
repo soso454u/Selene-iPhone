@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.55',date:'2026-12-13',changes:[
+        '游戏厅新增「月光琴阶」，支持 Selene 播放器 2.10.152 的整曲自动拍点、手动跟拍和无音乐练习。',
+        '修复手机端酒馆发送消息、键盘收起时悬浮手机突然缩小的问题。',
+        '桌宠位置随预览和主屏尺寸换算，修复取消拖动误触与手机状态栏轻触吸边。',
+        '形象工坊新增「晴光小葵」和薄荷拍立得，支持半身 Q 版和全身像素。',
+    ]},
     {version:'0.1.54',date:'2026-12-13',changes:[
         '修复「我的桌宠」和主屏上小人旁边的宠物显示成渐变色块的问题。',
         '暮光海桥的低栏只在经过时判定一次，跳过后落地不会再撞上同一根栏杆。',

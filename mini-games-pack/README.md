@@ -16,6 +16,9 @@
 
 ### 联动与玩法
 
+- 月光琴阶进入游戏后才请求 Selene 播放器 2.10.152+ 的 `getBeatMap`。自动模式在金边键经过金线时点击。旧版播放器、音频不可读或识别失败时可手动设置 BPM 或轻点跟拍。无音乐也能练习。
+- 本地联调在项目根目录运行 `SELENE_PLAYER_DIR=/播放器解压目录 node mini-games-pack/tests/player.cjs`，需要 Chrome、playwright-core 和 jquery。测试页只加载本地构建和临时合成音频。
+
 - 农场点农夫可单独切换矢量、像素或跟随衣橱。20 种作物的基础成熟时间为 1 至 12 小时，每季收获 5 至 18 份。1 级可种小白菜和玉米。天气、照料、宠物和再生季会影响时间，旧地块保留原倒计时。12 种田间奇遇不会连续重复，错过不扣收成。
 - 食堂可从桌面或农场打开。来客根据现有库存和练习菜随机点单，吃完后离开，队伍自动前移。按订单加料，翻炒三次，指针进入绿区时出锅，再点餐盘上菜。20 种作物对应 20 道菜，上菜时才消耗一份库存。查看菜谱不会更换订单。在菜谱里勾选金色食材后，下一单起客人也可能点到金色食材。空仓可做葱花蛋炒饭、奶香布丁或黄油煎蛋。
 - 暮光海桥可横拖自由移动、上划跳跃、下划滑铲。局内选角时暂停。沿用 `subway-runner` 记录。
@@ -32,10 +35,11 @@
 - `farm-app.js`、`games/homestead.js`、`shared/farm-activities.js` 负责农场与食材结算。`kitchen-app.js`、`shared/bistro-orders.js`、`shared/bistro-art.js` 和 `shared/bistro-dishes.js` 负责食堂流程与插画。
 - `blindbox-app.js`、`drops.js`、`badges.js`、`floating-buddy.js`、`anticheat.js` 负责盲盒、铭牌、桌宠与游戏记录联动。
 
-## 游戏厅（15 款）
+## 游戏厅（16 款）
 
 | 分类 | 游戏 | 文件 |
 | --- | --- | --- |
+| 动作街机 | 月光琴阶（Selene 当前曲目或无音乐练习） | `games/moon-keys.js`、`styles/moon-keys.css` |
 | 动作街机 | 暮光海桥 | `games/subway-runner.js` |
 | 动作街机 | 水晶俄罗斯方块 | `games/tetris.js` |
 | 动作街机 | 迷宫吃豆人 | `games/pacman.js` |
@@ -68,7 +72,7 @@ node tests/dungeon.cjs --preview
 node tests/screenshots.cjs
 ```
 
-`wardrobe.cjs` 检查两种取景、试穿和 PNG，带 `--preview` 时输出 `tests/expressions.png`。`preview-smoke.cjs` 检查 15 款游戏和各 App 跳转，`mobile.cjs` 测试 320×568 的布局与运动，`screenshots.cjs` 输出 `tests/preview.png`。
+`wardrobe.cjs` 检查两种取景、试穿和 PNG，带 `--preview` 时输出 `tests/expressions.png`。`preview-smoke.cjs` 检查 16 款游戏和各 App 跳转，`mobile.cjs` 测试 320×568 的布局与运动，`screenshots.cjs` 输出 `tests/preview.png`。
 
 `tests/fox.html` 可放大观察狐尾和投影，支持暂停、慢放和逐帧查看，不读写存档。`layers.cjs` 检查动作投影，`controls.cjs` 检查触控、键盘和点击。
 
