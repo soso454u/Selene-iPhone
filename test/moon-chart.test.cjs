@@ -30,7 +30,8 @@ test('Moon Keys maps tempo changes, gaps and playback rates for all chapter sett
             const out=chart.arrange(points,{gap:.76-chapter*.035},speed,mode);
             assert(out.every((t,i)=>!i || (t-out[i-1])/speed >= .22-1e-8));
             assert(!out.some(t=>t>points[31] && t<points[32]));
-            assert(out.every(t=>points.includes(t) || mode===hard));
+            assert(out.every(t=>points.includes(t) || ((!mode || mode===hard) &&
+                points.some((n,i)=>n+(points[i+1]-n)/2===t))));
         }
     }
 });
@@ -41,4 +42,22 @@ test('a late beat map keeps the active note in place and picks up future media b
     assert.equal(result.chart[result.target],3*.6);
     assert.deepEqual(Array.from(result.chart.slice(-3)),[2.6,3.1,3.6]);
     assert.equal(chart.join(points,5,1,9,t=>t/.6,i=>i*.6),null);
+});
+
+test('free play keeps every beat of a 120 BPM song even in the first chapter',()=>{
+    const beats = Array.from({length:32},(_,i)=>.1+i*.5);
+    assert.deepEqual(Array.from(chart.arrange(beats,{gap:.76},1,false)),beats);
+});
+
+test('free speed presets add half beats on regular slow passages, without filling rests',()=>{
+    const slow=[0,.75,1.5,2.25,6,6.75,7.5];
+    const level={gap:.76};
+    const [standard,quick,turbo]=chart.speeds;
+    assert.deepEqual(Array.from(chart.arrange(slow,level,1,false,standard)),slow);
+    const out=chart.arrange(slow,level,1,false,quick);
+    assert(out.includes(.375) && out.includes(7.125));
+    assert(!out.some(t=>t>2.25 && t<6));
+    const song=[0,.5,1,1.5,2,2.5];
+    assert.equal(chart.arrange(song,level,1,false,turbo).length,11);
+    assert.equal(chart.arrange(song,null,1,false,turbo).length,11);
 });

@@ -152,7 +152,22 @@ async function run(browser, entry) {
         // Free mode accepts the first visible row before it reaches the guide.
         await first('#mkRetry').waitFor({state:'visible',timeout:9500});
         assert.equal((await state()).playing,false);
+        // One WebView restores the old position after the first seek. The
+        // other accepts the command but reports the change asynchronously.
+        await page.evaluate(ignoreFirst=>{
+            const seek = api.seekTo;
+            window.seeks = 0;
+            api.seekTo = seconds=>{
+                if (++window.seeks === 1) {
+                    if (!ignoreFirst) setTimeout(()=>seek(seconds),210);
+                    return api.getPlaybackState();
+                }
+                return seek(seconds);
+            };
+        },entry==='index.js');
         await tap('#mkRetry'); await wait('#mkPause:enabled');
+        const seeks = await page.evaluate(()=>window.seeks);
+        assert(entry==='index.js' ? seeks===2 : seeks>=1 && seeks<=2);
         assert.equal((await state()).trackId,'stage');
         assert((await state()).currentTime < 1);
         assert.equal(await first('.mk-note[data-next]').getAttribute('data-lane'),lane);

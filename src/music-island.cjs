@@ -317,6 +317,8 @@ class MusicIsland {
         };
         return {
             current, time: () => this.estimatedTime(),
+            // Seeking can finish before the next playback event reaches a WebView.
+            refresh: () => { this.readCurrent(); return current(); },
             cancelSearch,
             findSong: async (title, artist) => {
                 cancelSearch();

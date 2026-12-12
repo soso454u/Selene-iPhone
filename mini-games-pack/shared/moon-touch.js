@@ -59,18 +59,26 @@
   // before completion leaves the note available for a second attempt.
   function createGesture(board, complete) {
     let active;
+    // Keep one overlapping tap from a different finger. The chart always
+    // follows a gesture with a tap. Only commit it if this gesture succeeds.
+    function follow(event, delta) {
+      if (!active || active.follow || active.id === (event.pointerId ?? event.code)) return false;
+      active.follow = {delta, at:performance.now()};
+      return true;
+    }
     function cancel() {
       if (!active) return;
       const {id, pad, progress} = active;
       active = null;
       progress?.cancel();
       pad.classList.remove('pressed');
+      delete pad.dataset.slide;
       if (typeof id === 'number' && board.hasPointerCapture?.(id)) board.releasePointerCapture(id);
     }
     function finish() {
-      const delta = active.delta;
+      const {delta,follow} = active;
       cancel();
-      complete(delta);
+      complete(delta,follow && performance.now()-follow.at <= 180 ? follow.delta : null);
     }
     function start(event, pad, kind, delta, duration) {
       const id = event.pointerId ?? event.code;
@@ -82,11 +90,18 @@
       if (kind === 'hold') {
         active.progress = pad.animate?.([{backgroundSize:'0% 100%'},{backgroundSize:'100% 100%'}],
           {duration,fill:'forwards'});
-      } else active.distance = board.getBoundingClientRect().width*.075;
+      } else {
+        active.distance = Math.max(9,Math.min(16,board.getBoundingClientRect().width*.04));
+        active.y = event.clientY;
+        pad.dataset.slide = kind;
+      }
     }
     function move(event) {
       if (!active || active.id !== event.pointerId || active.kind === 'hold') return;
-      if ((event.clientX-active.x)*(active.kind === 'right' ? 1 : -1) >= active.distance) finish();
+      const dx = (event.clientX-active.x)*(active.kind === 'right' ? 1 : -1);
+      const dy = Math.abs(event.clientY-active.y);
+      const flick = performance.now()-active.start < 140;
+      if (dx >= active.distance*(flick ? .7 : 1) && dx >= dy*.55) finish();
     }
     function tick(now) {
       if (!active) return;
@@ -98,7 +113,11 @@
     function release(event) {
       if (active?.id !== (event.pointerId ?? event.code)) return;
       if (event.type === 'pointerup') move(event);
-      if (event.type === 'pointerup' || event.type === 'keyup') tick(performance.now());
+      if (event.type === 'pointerup' || event.type === 'keyup') {
+        const now = performance.now();
+        if (active?.kind === 'hold' && now-active.start >= active.duration*.8) return finish();
+        tick(now);
+      }
       cancel();
     }
     function arrow(code) {
@@ -107,8 +126,36 @@
       if (active.kind === (code === 'ArrowLeft' ? 'left' : 'right')) finish();
       return true;
     }
-    return {start, move, tick, cancel, release, arrow, busy:() => !!active};
+    return {start, move, tick, cancel, release, arrow, follow, busy:() => !!active};
   }
 
-  root.SeleneMoonTouch = {createTones, createGesture};
+  // Reuse a beam and a small star per lane. No layout reads or frame loop.
+  function createEffects(board, reduced) {
+    const lanes = [...board.querySelectorAll('.mk-fx i')];
+    const running = new Map();
+    function play(node, frames, duration) {
+      running.get(node)?.cancel();
+      const effect = node.animate?.(frames,{duration,easing:'ease-out'});
+      if (effect) running.set(node,effect);
+    }
+    function touch(lane, strength=.25) {
+      play(lanes[lane].firstElementChild,[{opacity:strength},{opacity:0}],reduced?.matches ? 85 : 190);
+    }
+    function strike(lane,perfect) {
+      touch(lane,perfect ? .85 : .6);
+      if (reduced?.matches) return;
+      play(lanes[lane].lastElementChild,[
+        {opacity:1,transform:'scale(.55)'},
+        {opacity:.95,transform:'translateY(-4px) scale(1)',offset:.35},
+        {opacity:0,transform:'translateY(-16px) scale(1.14)'},
+      ],perfect ? 265 : 195);
+    }
+    function clear() {
+      for (const effect of running.values()) effect.cancel();
+      running.clear();
+    }
+    return {touch,strike,clear};
+  }
+
+  root.SeleneMoonTouch = {createTones, createGesture, createEffects};
 })(window);
