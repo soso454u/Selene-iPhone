@@ -2308,6 +2308,13 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 /* Default launcher: unified optical size, solid color fields, no translucent gaps. */
 .phone[data-skin="default"] .springboard .app-icon { color:#fff; box-shadow:inset 0 1px 0 #ffffff30,0 3px 8px #19334c18; }
 .phone[data-skin="default"] .springboard .app-icon > svg { width:62%; height:62%; fill:none; stroke-width:1.7; filter:none; }
+.phone[data-skin="default"] .springboard .app-icon.app-arcade { background:linear-gradient(150deg,#9d8cef,#6a56c1); }
+.phone[data-skin="default"] .springboard .app-icon.app-farm { background:linear-gradient(150deg,#81ca8d,#388965); }
+.phone[data-skin="default"] .springboard .app-icon.app-kitchen { background:linear-gradient(150deg,#f3b468,#d58049); }
+.phone[data-skin="default"] .springboard .app-icon.app-atelier { background:linear-gradient(150deg,#ea99b2,#be6284); }
+.phone[data-skin="default"] .springboard .app-icon.app-blindbox { background:linear-gradient(150deg,#87b6ef,#4a7ec5); }
+.phone[data-skin="default"] .springboard .app-icon.app-nameplates { background:linear-gradient(150deg,#edc365,#c69032); }
+.phone[data-skin="default"] .springboard .app-icon.app-buddy { background:linear-gradient(150deg,#b499e2,#8861b6); }
 .phone[data-skin="default"] .springboard .app-icon.app-notes { background:linear-gradient(150deg,#e2b75d,#ca963b); }
 .phone[data-skin="default"] .springboard .app-icon.app-fortune { background:linear-gradient(150deg,#d77d74,#b95359); }
 .phone[data-skin="default"] .springboard .app-icon.app-sleep { background:linear-gradient(150deg,#6c79b1,#495382); }

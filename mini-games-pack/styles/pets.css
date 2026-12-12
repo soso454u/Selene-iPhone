@@ -1,0 +1,61 @@
+/* 萌宠图鉴：实色展台、清晰锁定剪影、轻量稀有度标签 */
+.mg-pet-grid { gap: 10px; }
+.mg-pet-card {
+  border: 1px solid #e4e2dc;
+  border-radius: 12px;
+  padding: 9px;
+  background: #fff;
+  box-shadow: 0 2px 7px rgba(47, 40, 34, 0.05);
+}
+.mg-pet-card.equipped {
+  border: 1.5px solid #6558b8;
+  background: #f5f3fc;
+  box-shadow: 0 3px 10px rgba(77, 65, 139, 0.1);
+}
+.mg-pet-card.locked { opacity: 1; }
+.mg-pet-card.locked .mg-pet-art svg,
+.mg-pet-card.locked .mg-pet-art img {
+  filter: grayscale(1);
+  opacity: 0.2;
+}
+.mg-pet-art {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  border: 1px solid rgba(70, 56, 48, 0.07);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.mg-pet-card.locked .mg-pet-art { background: #eeeae4 !important; }
+.mg-pet-name { margin-top: 7px; font-size: 12.5px; color: #332d2a; }
+.mg-pet-desc { color: #77706b; line-height: 1.4; }
+.mg-pet-lock-tip { color: #8a817a; font-weight: 700; }
+.mg-pet-card .mg-btn {
+  border-radius: 8px;
+  background: #4f467f;
+  box-shadow: 0 2px 0 #332d52;
+}
+.mg-pet-card .mg-btn.soft {
+  background: #e5e1f1;
+  color: #4f467f;
+  box-shadow: 0 2px 0 #cbc4dc;
+}
+.mg-rarity-pill { border-radius: 5px; padding: 2px 6px; }
+.mg-rarity-pill.R { background: #4879a8; }
+.mg-rarity-pill.SR { background: #7953a6; }
+.mg-rarity-pill.SSR { background: #a56824; }
+.mg-rarity-pill.SP { background: #9b4973; box-shadow: none; }
+.mg-mystery-box {
+  border-radius: 9px;
+  background: #403856;
+  color: #e7dbaf;
+  text-shadow: none;
+  box-shadow: none;
+}
+.mg-pet-info-box {
+  border: 1px solid #e4e0d8;
+  border-radius: 10px;
+  background: #faf8f4;
+  color: #655e58;
+}

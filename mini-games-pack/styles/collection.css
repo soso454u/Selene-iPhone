@@ -1,0 +1,73 @@
+/* 形象工坊与盲盒：以内容为主，导航和筛选保持安静 */
+.avatar-app-root .mg-topbar,
+.blindbox-app-topbar {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 1px solid #e8e5e0;
+}
+.avatar-app-root .fa-right-group,
+.blindbox-app-root .fa-right-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.avatar-app-root .fa-right-group .mg-nav-btn,
+.blindbox-app-root .fa-right-group .mg-nav-btn {
+  color: #6558a0;
+  padding: 5px;
+}
+.avatar-app-root .am-preview-card {
+  border: 1px solid #e5e0eb;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgba(54, 43, 73, 0.06);
+}
+.avatar-app-root .am-side-btns .mg-btn {
+  border-radius: 8px;
+  box-shadow: 0 2px 0 rgba(55, 45, 80, 0.14);
+}
+.avatar-app-root .am-tab.active,
+.blindbox-app-root .am-tab.active {
+  background: #554a86;
+  border-color: #554a86;
+}
+.blindbox-app-root .mg-badge-tabs { gap: 6px; }
+.blindbox-app-root .am-tab { border-radius: 8px; }
+.blindbox-app-root .bb-filter-chip { border-radius: 7px; }
+.blindbox-app-root .bb-filter-chip.active {
+  background: #554a86;
+  border-color: #554a86;
+}
+.blindbox-app-root .bb-exchange-card {
+  border: 1px solid #e5d7ae;
+  border-radius: 10px;
+  background: #fffaf0;
+}
+.blindbox-app-root .mg-gift-btn {
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(70, 56, 105, 0.1);
+}
+.am-presets {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin-bottom:10px}
+.am-presets .am-chip {padding:8px 0;min-height:36px;justify-content:center;font-size:11px;color:#5d3d50;background:#fff0ed;border-color:#edcbd2}
+.am-presets .am-chip:nth-child(even) {background:#edf1fd;color:#514364;border-color:#cfdbed}
+.avatar-app-root .am-avatar-box {width:min(48vw,190px);height:auto;aspect-ratio:1;border-radius:14px;box-shadow:none}
+
+/* 取景和兑换共用一行。提示浮在预览下缘，避免保存后挤动标签和衣橱。 */
+.am-avatar-box { -webkit-tap-highlight-color:transparent; appearance:none; background:transparent; padding:0; border:0; cursor:pointer; touch-action:manipulation; }
+.am-view-tools { display:flex; justify-content:space-between; width:100%; margin:-6px 0; }
+.am-view-tools button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  min-height:36px; padding:0 10px; background:transparent; color:#665885; border:none;
+  font-size:12px; font-weight:650; cursor:pointer; touch-action:manipulation;
+}
+.am-view-tools svg { width:17px; height:17px; stroke:currentColor; stroke-width:1.7; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.am-view-tools button.active { color:#8d4c20; }
+.am-view-tools button:active { color:#322659; }
+.am-preview-card .am-toast { position:absolute; bottom:8px; z-index:1; max-width:95%; text-align:center; }
+.am-trial { width:min(310px,90vw); max-height:90dvh; border:none; border-radius:18px; color:#362945; background:#fffdfa; padding:22px; box-shadow:0 14px 48px #22132e33; }
+.am-trial::backdrop { background:#231e3c77; }
+.am-trial h2 { font-size:18px; margin:0; }
+.am-trial p { font-size:13px; line-height:1.6; color:#675d73; margin:10px 0 16px; }
+.am-trial input { width:100%; padding:11px; font-size:16px; color:inherit; border:1px solid #cac0dc; border-radius:9px; outline-color:#67558c; user-select:text; -webkit-user-select:text; }
+.am-trial [role=alert] { color:#b63746; font-size:12px; margin-top:6px; }
+.am-trial footer { display:grid; grid-template-columns:1fr 1.5fr; gap:10px; margin-top:16px; }
+.am-trial footer button { min-height:42px; border-radius:10px; }
+.am-trial [type=submit] { background:#554a86; }

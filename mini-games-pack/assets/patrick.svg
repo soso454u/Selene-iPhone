@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- 派大星 Q版萌宠皮肤 -->
+  <ellipse cx="60" cy="108" rx="30" ry="6" fill="#000" opacity="0.14"/>
+  <!-- 胖乎乎海星身体（含头顶、双手、双脚） -->
+  <path d="M60 12 C69 12 75 34 80 46 C94 46 107 52 105 62 C103 70 90 71 84 72 C86 84 86 98 78 103 C70 107 65 98 60 93 C55 98 50 107 42 103 C34 98 34 84 36 72 C30 71 17 70 15 62 C13 52 26 46 40 46 C45 34 51 12 60 12 Z" fill="#ff9494" stroke="#9e3d42" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- 肚子高光与肚脐 -->
+  <ellipse cx="60" cy="70" rx="16" ry="11" fill="#ffb3b3" opacity="0.55"/>
+  <!-- 绿色紫花沙滩短裤 -->
+  <path d="M35 76 Q60 80 85 76 L84 92 Q72 95 62 91 L60 87 L58 91 Q48 95 36 92 Z" fill="#a3e635" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- 短裤紫花花纹 -->
+  <circle cx="44" cy="84" r="3.6" fill="#a855f7"/>
+  <circle cx="44" cy="84" r="1.4" fill="#fde047"/>
+  <circle cx="75" cy="85" r="3.8" fill="#a855f7"/>
+  <circle cx="75" cy="85" r="1.5" fill="#fde047"/>
+  <circle cx="57" cy="86" r="2.6" fill="#c084fc"/>
+  <!-- 呆萌眉毛与大眼睛 -->
+  <path d="M44 33 Q49 30 53 33" fill="none" stroke="#4a1d20" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M67 33 Q71 30 76 33" fill="none" stroke="#4a1d20" stroke-width="2.6" stroke-linecap="round"/>
+  <ellipse cx="52" cy="43" rx="6.5" ry="8.5" fill="#fff" stroke="#4a1d20" stroke-width="2.1"/>
+  <ellipse cx="68" cy="43" rx="6.5" ry="8.5" fill="#fff" stroke="#4a1d20" stroke-width="2.1"/>
+  <circle cx="53" cy="44" r="3" fill="#1e1b2e"/>
+  <circle cx="67" cy="44" r="3" fill="#1e1b2e"/>
+  <circle cx="51.8" cy="42.4" r="1.2" fill="#fff"/>
+  <circle cx="65.8" cy="42.4" r="1.2" fill="#fff"/>
+  <!-- 腮红与开心大笑 -->
+  <circle cx="42" cy="54" r="4.2" fill="#f43f5e" opacity="0.4"/>
+  <circle cx="78" cy="54" r="4.2" fill="#f43f5e" opacity="0.4"/>
+  <path d="M47 56 Q60 68 73 56" fill="#7a2429" stroke="#4a1d20" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="60" cy="61.5" rx="5.5" ry="2.6" fill="#fb7185"/>
+</svg>

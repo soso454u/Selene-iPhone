@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Selene 小手机 · 小游戏、农场、食堂、形象与盲盒独立预览</title>
+  <link rel="stylesheet" href="./games.css" />
+  <link rel="stylesheet" href="./styles/arcade-lobby.css" />
+  <link rel="stylesheet" href="./styles/casual-games.css" />
+  <link rel="stylesheet" href="./styles/pets.css" />
+  <link rel="stylesheet" href="./styles/collection.css" />
+  <link rel="stylesheet" href="./styles/farm.css" />
+  <link rel="stylesheet" href="./styles/kitchen.css" />
+  <link rel="stylesheet" href="./styles/runner.css" />
+  <link rel="stylesheet" href="./styles/pixel-games.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: radial-gradient(circle at 20% 20%, #2f2c48, #141521 70%);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .phone-frame {
+      position: relative;
+      width: min(390px, 100%);
+      height: min(780px, calc(100dvh - 36px));
+      min-height: 640px;
+      border-radius: 44px;
+      border: 10px solid #090a0f;
+      background: #090a0f;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .phone-notch {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 118px;
+      height: 26px;
+      border-radius: 0 0 18px 18px;
+      background: #090a0f;
+      z-index: 40;
+      pointer-events: none;
+    }
+    .phone-status {
+      flex: 0 0 auto;
+      height: 34px;
+      padding: 0 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 800;
+      background: #fff;
+      color: #1e2028;
+    }
+    #appMount {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+    }
+
+    /* 独立 App 桌面预览 */
+    .ph-home {
+      width: 100%;
+      height: 100%;
+      padding: 20px 16px 24px;
+      background: linear-gradient(160deg, #e0e7ff 0%, #f5f3ff 38%, #dcfce7 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .ph-widget {
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      border-radius: 22px;
+      padding: 14px 16px;
+      box-shadow: 0 10px 26px rgba(48, 36, 92, 0.08);
+    }
+    .ph-widget-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ph-widget-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: #1e2028;
+    }
+    .ph-widget-sub {
+      margin-top: 3px;
+      font-size: 11px;
+      color: #6b7280;
+    }
+    .ph-sync-row {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(24, 28, 42, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      font-weight: 800;
+      color: #374151;
+    }
+    .ph-sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #f3f4f6;
+      color: #1f2937;
+    }
+    .ph-sync-pill.farm {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .ph-app-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .ph-app-tile {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(10px);
+      padding: 14px 8px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(24, 28, 48, 0.08);
+      transition: transform 0.14s ease;
+    }
+    .ph-app-tile:active { transform: scale(0.96); }
+    .ph-app-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 17px;
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.16);
+      overflow: hidden;
+    }
+    .ph-app-icon { position: relative; }
+    .ph-app-icon.arcade { background: linear-gradient(145deg, #6366f1, #8b5cf6); }
+    .ph-app-icon.farm { background: linear-gradient(145deg, #4ade80, #16a34a); }
+    .ph-app-icon.avatar { background: linear-gradient(145deg, #c084fc, #f472b6); }
+    .ph-app-icon.blindbox { background: linear-gradient(145deg, #fb7185, #f59e0b); }
+    .ph-app-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      border: 2px solid #fff;
+      box-shadow: 0 3px 8px rgba(239, 68, 68, 0.4);
+    }
+    .ph-app-icon img {
+      width: 52px;
+      height: 52px;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18));
+    }
+    .ph-app-name {
+      font-size: 13px;
+      font-weight: 900;
+      color: #1e2028;
+      white-space: nowrap;
+    }
+    .ph-app-desc {
+      font-size: 10px;
+      color: #6b7280;
+      text-align: center;
+      line-height: 1.3;
+    }
+    .ph-foot-tip {
+      margin-top: auto;
+      text-align: center;
+      font-size: 11px;
+      color: #6b7280;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 440px) {
+      body { padding: 0; background: #f6f4ef; }
+      .phone-frame {
+        width: 100vw;
+        height: 100dvh;
+        min-height: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .phone-notch, .phone-status { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <div class="phone-notch"></div>
+    <div class="phone-status">
+      <span id="clockText">23:58</span>
+      <span>5G · 92%</span>
+    </div>
+    <div id="appMount"></div>
+  </div>
+
+  <script src="./shared/ui-icons.js"></script>
+  <script src="./shared/pixel-kit.js"></script>
+  <script src="./shared/swipe.js"></script>
+  <script src="./badges.js"></script>
+  <script src="./drops.js"></script>
+  <script src="./floating-buddy.js"></script>
+  <script src="./anticheat.js"></script>
+  <script src="./shared/dungeon-campaign.js"></script>
+  <script src="./games/dungeon-tactics.js"></script>
+  <script src="./games/bullet-survivor.js"></script>
+  <script src="./games/rhythm-dungeon.js"></script>
+  <script src="./games/trap-tower.js"></script>
+  <script src="./games/dorm-defense.js"></script>
+  <script src="./games/pixel-cars.js"></script>
+  <script src="./games/match3.js"></script>
+  <script src="./shared/scenery.js"></script>
+  <script src="./games/jigsaw.js"></script>
+  <script src="./games/merge2048.js"></script>
+  <script src="./games/suika.js"></script>
+  <script src="./games/tile-match.js"></script>
+  <script src="./games/sokoban.js"></script>
+  <script src="./games/tetris.js"></script>
+  <script src="./games/pacman.js"></script>
+  <script src="./shared/runner-art.js"></script>
+  <script src="./games/subway-runner.js"></script>
+  <script src="./shared/doll-parts.js"></script>
+  <script src="./shared/doll-hair.js"></script>
+  <script src="./shared/pixel-doll.js"></script>
+  <script src="./shared/wardrobe-roll.js"></script>
+  <script src="./shared/vector-doll.js"></script>
+  <script src="./games/avatar-maker.js"></script>
+  <script src="./shared/farm-activities.js"></script>
+  <script src="./games/homestead.js"></script>
+  <script src="./game-center.js"></script>
+  <script src="./shared/bistro-art.js"></script>
+  <script src="./shared/bistro-dishes.js"></script>
+  <script src="./shared/bistro-orders.js"></script>
+  <script src="./kitchen-app.js"></script>
+  <script src="./farm-app.js"></script>
+  <script src="./avatar-app.js"></script>
+  <script src="./blindbox-app.js"></script>
+  <script>
+    (function () {
+      const now = new Date();
+      const clockEl = document.getElementById('clockText');
+      if (clockEl) clockEl.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+
+      const mountEl = document.getElementById('appMount');
+      let currentApp = null;
+
+      function unmountCurrent() {
+        if (currentApp && typeof currentApp.destroy === 'function') currentApp.destroy();
+        currentApp = null;
+      }
+
+      function readFarmQuick() {
+        try {
+          const raw = JSON.parse(localStorage.getItem('selene_phone_homestead_v2') || 'null');
+          if (raw) return `Lv.${raw.level || 1} · 💰${raw.coins || 0}`;
+        } catch {}
+        return 'Lv.1 · 💰120';
+      }
+
+      function readCustomAvatarUri() {
+        try {
+          if(localStorage.getItem('selene_phone_custom_avatar_v1')) return SeleneAntiCheat.getPlayerAvatarInfo().uri;
+          return localStorage.getItem('selene_phone_custom_avatar_svg_v1') || ''; 
+        } catch {
+          return '';
+        }
+      }
+
+      function showDesktop() {
+        unmountCurrent();
+        const B = window.SeleneBadges;
+        const D = window.SeleneDrops;
+        const equippedBadge = B ? B.getEquipped() : null;
+        const eqPet = D ? D.getEquippedPet() : null;
+        const boxes = D ? (D.loadState().boxes || 0) : 0;
+        const avUri = readCustomAvatarUri();
+
+        mountEl.innerHTML = `
+          <div class="ph-home">
+            <div class="ph-widget">
+              <div class="ph-widget-top">
+                <div>
+                  <div class="ph-widget-title">Selene 小手机 · 联动桌面</div>
+                  <div class="ph-widget-sub">农场收获、食堂下厨、游戏厅赢盲盒</div>
+                </div>
+                ${B ? B.renderPillHTML(equippedBadge, 'sm') : ''}
+              </div>
+              <div class="ph-sync-row">
+                <span class="ph-sync-pill farm">🏡 农场 ${readFarmQuick()}</span>
+                <span class="ph-sync-pill">🐾 ${eqPet ? eqPet.name : '未带萌宠'}</span>
+                <span class="ph-sync-pill">🎁 盲盒 ${boxes}</span>
+              </div>
+            </div>
+
+            <div class="ph-app-grid">
+              <button type="button" class="ph-app-tile" id="launchArcade">
+                <div class="ph-app-icon arcade">🎮</div>
+                <div class="ph-app-name">摸鱼游戏厅</div>
+                <div class="ph-app-desc">15款小游戏 · 暮光海桥</div>
+              </button>
+              <button type="button" class="ph-app-tile" id="launchFarm">
+                <div class="ph-app-icon farm">🏡</div>
+                <div class="ph-app-name">萌宠农场</div>
+                <div class="ph-app-desc">2.5D QQ农场</div>
+              </button>
+              <button type="button" class="ph-app-tile" id="launchAvatar">
+                <div class="ph-app-icon avatar">${avUri ? `<img src="${avUri}" alt="Q版形象" />` : '🎨'}</div>
+                <div class="ph-app-name">Q版形象</div>
+                <div class="ph-app-desc">捏人 · 换装衣橱</div>
+              </button>
+              <button type="button" class="ph-app-tile" id="launchBlindBox">
+                <div class="ph-app-icon blindbox">🎁</div>
+                <div class="ph-app-name">奇迹盲盒</div>
+                <div class="ph-app-desc">隐藏皮肤 · 萌宠馆</div>
+              </button>
+            </div>
+
+            <button type="button" class="ph-app-tile" id="launchKitchen">${SeleneBistroArt.guest(0)}<div><div class="ph-app-name">小熊食堂</div><div class="ph-app-desc">接单 · 下厨 · 招待小动物</div></div></button>
+            <div class="ph-foot-tip">
+              食堂和农场共用一个仓库，出餐收入会回到农场。
+            </div>
+          </div>
+        `;
+
+        mountEl.querySelector('#launchArcade').onclick = () => openGameCenter();
+        mountEl.querySelector('#launchKitchen').onclick = openKitchen;
+        mountEl.querySelector('#launchFarm').onclick = () => openFarmApp();
+        mountEl.querySelector('#launchAvatar').onclick = () => openAvatarApp();
+        mountEl.querySelector('#launchBlindBox').onclick = () => openBlindBoxApp();
+      }
+
+      function openGameCenter(initialGame) {
+        unmountCurrent();
+        currentApp = window.SeleneGameCenter.mount(mountEl, {
+          initialGame: initialGame || null,
+          onOpenAvatarApp: openAvatarApp,
+          onExit: showDesktop,
+          onOpenFarm: openFarmApp,
+          onOpenBlindBoxApp: openBlindBoxApp,
+        });
+      }
+
+      function openKitchen() {
+        unmountCurrent();
+        currentApp = window.SeleneKitchenApp.mount(mountEl, {onExit:showDesktop,onFarm:openFarmApp});
+      }
+
+      function openFarmApp() {
+        unmountCurrent();
+        currentApp = window.SeleneFarmApp.mount(mountEl, {
+          onOpenKitchen:openKitchen,
+          onExit: showDesktop,
+          onOpenGameCenter: openGameCenter,
+          onOpenAvatarApp: openAvatarApp,
+          onOpenBlindBoxApp: openBlindBoxApp,
+        });
+      }
+
+      function openAvatarApp() {
+        unmountCurrent();
+        currentApp = window.SeleneAvatarApp.mount(mountEl, {
+          onExit: showDesktop,
+          onOpenFarm: openFarmApp,
+          onOpenGameCenter: openGameCenter,
+          onOpenBlindBoxApp: openBlindBoxApp,
+        });
+      }
+
+      function openBlindBoxApp(initialTab) {
+        unmountCurrent();
+        currentApp = window.SeleneBlindBoxApp.mount(mountEl, {
+          initialTab: initialTab || 'box',
+          onExit: showDesktop,
+          onOpenFarm: openFarmApp,
+          onOpenAvatarApp: openAvatarApp,
+          onOpenGameCenter: openGameCenter,
+        });
+      }
+
+      showDesktop();
+      if (window.SeleneFloatingBuddy) window.SeleneFloatingBuddy.mount(document.querySelector('.phone-frame'));
+    })();
+  </script>
+</body>
+</html>

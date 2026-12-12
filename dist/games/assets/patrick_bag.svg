@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- 纸袋头派大星（透明底） -->
+  <ellipse cx="60" cy="110" rx="28" ry="5.5" fill="#000" opacity="0.14"/>
+  <!-- 胖乎乎珊瑚粉身体与手臂 -->
+  <path d="M30 62 C22 68 20 82 26 85 C30 87 34 82 36 78 L36 92 L84 92 L84 78 C86 82 90 87 94 85 C100 82 98 68 90 62 Z" fill="#ff8f8f" stroke="#5e3a28" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- 肚脐 -->
+  <circle cx="60" cy="80" r="1.8" fill="#7a3e3a"/>
+  <!-- 绿色紫花沙滩短裤 + 双脚 -->
+  <path d="M36 96 L38 107 Q44 109 48 106 L48 97 Z" fill="#ff8f8f" stroke="#5e3a28" stroke-width="2.2"/>
+  <path d="M84 96 L82 107 Q76 109 72 106 L72 97 Z" fill="#ff8f8f" stroke="#5e3a28" stroke-width="2.2"/>
+  <path d="M34 84 Q60 88 86 84 L86 102 Q72 104 62 100 L60 96 L58 100 Q48 104 34 102 Z" fill="#a3e635" stroke="#4d7c0f" stroke-width="2.3" stroke-linejoin="round"/>
+  <circle cx="44" cy="93" r="4" fill="#a855f7"/>
+  <circle cx="76" cy="94" r="4.2" fill="#a855f7"/>
+  <circle cx="58" cy="95" r="3" fill="#c084fc"/>
+  <!-- 牛皮纸袋头套 -->
+  <path d="M22 25 L34 14 L92 14 L98 25 L98 68 L22 68 Z" fill="#c89457" stroke="#4f3521" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- 纸袋左侧折痕 -->
+  <polygon points="22,25 34,14 34,68 22,68" fill="#b37f44" stroke="#4f3521" stroke-width="2.2" stroke-linejoin="round"/>
+  <polyline points="22,25 28,36 22,68" fill="none" stroke="#4f3521" stroke-width="1.6"/>
+  <polyline points="34,14 28,36 34,68" fill="none" stroke="#4f3521" stroke-width="1.6"/>
+  <!-- 右上角三个小透气孔 -->
+  <circle cx="82" cy="24" r="2.2" fill="#4f3521"/>
+  <circle cx="88" cy="24" r="2.2" fill="#4f3521"/>
+  <circle cx="85" cy="29" r="2.2" fill="#4f3521"/>
+  <!-- 挖空窥视窗 + 呆萌大眼 -->
+  <rect x="44" y="34" width="38" height="22" rx="9" fill="#5e3a28" stroke="#4f3521" stroke-width="2.4"/>
+  <rect x="48" y="37" width="30" height="16" rx="7" fill="#ff8f8f"/>
+  <ellipse cx="57" cy="45" rx="6" ry="7.5" fill="#fff" stroke="#1e1b2e" stroke-width="2"/>
+  <ellipse cx="69" cy="45" rx="6" ry="7.5" fill="#fff" stroke="#1e1b2e" stroke-width="2"/>
+  <circle cx="58" cy="45.5" r="2.7" fill="#1e1b2e"/>
+  <circle cx="70" cy="45.5" r="2.7" fill="#1e1b2e"/>
+  <circle cx="56.8" cy="44" r="1" fill="#fff"/>
+  <circle cx="68.8" cy="44" r="1" fill="#fff"/>
+</svg>

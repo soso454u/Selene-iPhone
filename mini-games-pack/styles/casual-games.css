@@ -1,0 +1,326 @@
+/* 各休闲/益智游戏的独立界面主题。仅作用于存在对应游戏画布的页面，避免互相污染。 */
+
+/* 甜点消消乐：甜品店操作台，工具做成小号烘焙模具 */
+.mg-body:has(#m3Canvas) {
+  background: #fff8f3;
+  color: #553a43;
+}
+.mg-body:has(#m3Canvas) .m3-top-card {
+  border: 1px solid #f0d9d3;
+  border-radius: 12px;
+  background: #fffdfb;
+  box-shadow: 0 3px 10px rgba(118, 69, 73, 0.06);
+}
+.mg-body:has(#m3Canvas) .m3-moves-badge {
+  border-radius: 10px;
+  background: #6f3948;
+  box-shadow: none;
+}
+.mg-body:has(#m3Canvas) .m3-goal-tag,
+.mg-body:has(#m3Canvas) .pc-level-pill {
+  border: 1px solid #eccbc5;
+  background: #fff1ec;
+  color: #854757;
+  box-shadow: none;
+}
+.mg-body:has(#m3Canvas) .m3-progress {
+  background: #f2e4df;
+}
+.mg-body:has(#m3Canvas) .m3-canvas-wrap {
+  border-radius: 12px;
+  box-shadow: 0 5px 16px rgba(118, 69, 73, 0.1);
+}
+.mg-body:has(#m3Canvas) .pc-orb-bar {
+  gap: 7px;
+}
+.mg-body:has(#m3Canvas) .pc-orb-btn {
+  border-radius: 10px;
+  border: 1px solid #ead8d2;
+  background: #fff;
+  box-shadow: 0 2px 0 #e8d5cf;
+}
+.mg-body:has(#m3Canvas) .pc-orb-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* 水晶俄罗斯方块：深色街机框体，信息面板和按键强调功能性 */
+.tetris-ui {
+  --tetris-line: #34415e;
+  --tetris-text: #dce8ff;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--tetris-text);
+}
+.mg-body:has(.tetris-ui) { background: #111827; }
+.tetris-ui .mg-chip {
+  border-color: var(--tetris-line);
+  background: #1b2538;
+  color: #f3f7ff;
+  box-shadow: none;
+}
+.tetris-ui .mg-chip .label { color: #8fa3c7; }
+.tetris-ui .mg-btn.soft {
+  border: 1px solid #3b4c6c;
+  background: #22304a;
+  color: #c8d8f5;
+  box-shadow: 0 2px 0 #0b1220;
+}
+.tetris-ui .mg-btn.dark {
+  background: #2563eb;
+  box-shadow: 0 3px 0 #173c91;
+}
+.tetris-ui .tt-box {
+  border: 1px solid var(--tetris-line);
+  border-radius: 6px;
+  background: #182235;
+  box-shadow: none;
+}
+.tetris-ui .tt-box-label { color: #8fa3c7; }
+.tetris-ui .tt-canvas {
+  border: 2px solid #3b82f6;
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px #182235;
+}
+.tetris-ui .tt-guide { color:#a8bcdf; font-size:11px; text-align:center; line-height:1.7 }
+@container (max-height:460px) { .tetris-ui .tt-guide { display:none } }
+
+/* 迷宫吃豆人：街机迷宫，黄色只用于方向和关键操作 */
+.mg-body:has(#pmCanvas) { background: #090e1d; }
+.mg-body:has(#pmCanvas) .mg-chip {
+  border-color: #25345d;
+  background: #111b36;
+  color: #f5f7ff;
+  box-shadow: none;
+}
+.mg-body:has(#pmCanvas) .mg-chip .label { color: #7f91bd; }
+.mg-body:has(#pmCanvas) .mg-btn.soft {
+  border: 1px solid #35446c;
+  background: #17213e;
+  color: #d7e0fa;
+  box-shadow: 0 2px 0 #050914;
+}
+.mg-body:has(#pmCanvas) .pm-wrap {
+  flex: 0 0 auto;
+  border-radius: 6px;
+  background: #050914;
+  box-shadow: 0 0 0 1px #263661;
+}
+.mg-body:has(#pmCanvas) .pm-canvas { border-radius: 4px; }
+.mg-body:has(#pmCanvas) .tt-key {
+  border: 1px solid #806c1c;
+  border-radius: 6px;
+  background: #272713;
+  color: #f8d94a;
+  box-shadow: 0 3px 0 #050914;
+}
+.mg-body:has(#pmCanvas) .mg-tip { color: #8190b5; }
+
+/* 2048：纸质数字棋盘，暖灰与棕色，不使用彩色渐变 */
+.mg-body:has(#m2Canvas) { background: #f4f0e9; }
+.mg-body:has(#m2Canvas) .mg-chip {
+  border-color: #ddd4c8;
+  background: #fffdfa;
+  color: #554c43;
+  box-shadow: none;
+}
+.mg-body:has(#m2Canvas) .mg-chip .label { color: #9a8e81; }
+.mg-body:has(#m2Canvas) .mg-btn.soft {
+  border: 1px solid #d8cec1;
+  background: #e9e1d7;
+  color: #65594d;
+  box-shadow: 0 2px 0 #c8bcae;
+}
+.mg-body:has(#m2Canvas) .jg-wrap {
+  flex: 0 0 auto;
+  padding: 7px;
+  border-radius: 8px;
+  background: #a89684;
+  box-shadow: 0 4px 12px rgba(79, 64, 49, 0.15);
+}
+.mg-body:has(#m2Canvas) .jg-canvas { border: 0 !important; border-radius: 4px; }
+.mg-body:has(#m2Canvas) .tt-key {
+  border: 1px solid #c9bcac;
+  border-radius: 7px;
+  background: #fffaf2;
+  color: #766453;
+  box-shadow: 0 3px 0 #b8aa99;
+}
+.mg-body:has(#m2Canvas) .mg-tip { color: #8a7b6b; }
+
+/* 合成大西瓜：水果铺台面，浅青色背景与橙色边框 */
+.mg-body:has(#suCanvas) { background: #eff9f5; }
+.mg-body:has(#suCanvas) .mg-chip {
+  border-color: #c9e3d7;
+  background: #fff;
+  color: #285f4a;
+  box-shadow: none;
+}
+.mg-body:has(#suCanvas) .mg-chip .label { color: #6e9b88; }
+.mg-body:has(#suCanvas) .mg-btn.soft {
+  border: 1px solid #bcdacb;
+  background: #fff;
+  color: #32765b;
+  box-shadow: 0 2px 0 #c3dcd0;
+}
+.mg-body:has(#suCanvas) .jg-wrap {
+  flex: 0 0 auto;
+  padding: 7px;
+  border: 1px solid #e6b887;
+  border-radius: 10px;
+  background: #fff6e8;
+  box-shadow: 0 4px 12px rgba(108, 99, 65, 0.1);
+}
+.mg-body:has(#suCanvas) .jg-canvas { border: 0 !important; border-radius: 6px; }
+.mg-body:has(#suCanvas) .mg-tip { color: #668776; }
+
+/* 软萌叠叠乐：薄荷桌面，牌槽与道具更像桌游配件 */
+.mg-body:has(#tmBoard) { background: #f1f7f3; }
+.mg-body:has(#tmBoard) .mg-chip,
+.mg-body:has(#tmBoard) .pc-level-pill {
+  border: 1px solid #d2e2d8;
+  background: #fff;
+  color: #426453;
+  box-shadow: none;
+}
+.mg-body:has(#tmBoard) .mg-btn.soft {
+  border: 1px solid #cbded2;
+  background: #fff;
+  color: #426453;
+  box-shadow: 0 2px 0 #c5d8cc;
+}
+.mg-body:has(#tmBoard) .tm-stage {
+  border: 1px solid #d6e5dc;
+  border-radius: 12px;
+  background: #e8f1eb;
+}
+.mg-body:has(#tmBoard) .tm-tile {
+  border-radius: 8px;
+  box-shadow: 0 2px 0 rgba(63, 88, 71, 0.18);
+}
+.mg-body:has(#tmBoard) .tm-reserve,
+.mg-body:has(#tmBoard) .tm-dock {
+  border-color: #cbdcd1;
+  background: #fbfdfb;
+}
+.mg-body:has(#tmBoard) .pc-orb-btn {
+  border: 1px solid #d1e0d6;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 2px 0 #c5d8cc;
+}
+
+/* 华容道拼图：手账图册，画布像照片卡纸 */
+.mg-body:has(#jgCanvas) { background: #f7f3f8; }
+.mg-body:has(#jgCanvas) .mg-chip,
+.mg-body:has(#jgCanvas) .pc-level-pill {
+  border: 1px solid #ded4e4;
+  background: #fff;
+  color: #65546f;
+  box-shadow: none;
+}
+.mg-body:has(#jgCanvas) .mg-btn.soft {
+  border: 1px solid #d8cbe0;
+  background: #fff;
+  color: #70597e;
+  box-shadow: 0 2px 0 #d9cede;
+}
+.mg-body:has(#jgCanvas) .jg-wrap {
+  flex: 0 0 auto;
+  padding: 9px;
+  border: 1px solid #e0d6e4;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(78, 57, 87, 0.1);
+}
+.mg-body:has(#jgCanvas) .jg-canvas { border-radius: 2px; }
+.mg-body:has(#jgCanvas) .pc-orb-btn {
+  border: 1px solid #ddd2e2;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 0 #d9cede;
+}
+
+/* 暖木推箱子：木工作坊，控件用布面与木色，棋盘保持原绘制 */
+.mg-body:has(#skCanvas) { background: #f2eee7; }
+.mg-body:has(#skCanvas) .mg-chip,
+.mg-body:has(#skCanvas) .pc-level-pill {
+  border: 1px solid #d5c7b4;
+  background: #fffaf0;
+  color: #655342;
+  box-shadow: none;
+}
+.mg-body:has(#skCanvas) .mg-btn.soft {
+  border: 1px solid #cdbba4;
+  background: #fffaf0;
+  color: #6c5540;
+  box-shadow: 0 2px 0 #bfae97;
+}
+.mg-body:has(#skCanvas) .sk-board-wrap {
+  padding: 7px;
+  border: 1px solid #b8a188;
+  border-radius: 6px;
+  background: #79634c;
+  box-shadow: 0 4px 12px rgba(62, 46, 31, 0.16);
+}
+.mg-body:has(#skCanvas) .sk-canvas { border-radius: 2px; }
+.mg-body:has(#skCanvas) .tt-key {
+  border: 1px solid #bfae97;
+  border-radius: 6px;
+  background: #fffaf0;
+  color: #6c5540;
+  box-shadow: 0 3px 0 #aa967c;
+}
+.mg-body:has(#skCanvas) .mg-tip { color: #85725e; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-body .pc-orb-btn,
+  .mg-body .tt-key { transition: none; }
+}
+
+/* 逻辑坐标与实际显示尺寸分开，留出底部按键与选关空间。 */
+.mg-body:has(:is(.tetris-ui,#pmCanvas,#m2Canvas,#jgCanvas,#suCanvas,#skCanvas,#tmBoard)) {
+  container-type:size;
+  padding:8px;
+}
+.mg-body .mg-modal { max-height:100%; overflow:auto; overscroll-behavior:contain }
+.mg-body :is(.tt-key,.pc-orb-btn,.tm-tile,.mg-btn) { touch-action:manipulation }
+.tetris-ui #ttCanvas { width:min(250px,calc(100% - 86px),calc(50cqh - 50px)) !important; height:auto !important; aspect-ratio:1/2 }
+.tetris-ui .tt-main { align-items:center; margin:auto 0 }
+.tetris-ui #ttDrop { min-height:40px; flex:none }
+.mg-body #pmCanvas { width:min(100%,345px,calc((100cqh - 184px) * .882)) !important; height:auto !important; flex:none }
+.mg-body:has(#pmCanvas) .mg-hud { gap:4px; flex-wrap:nowrap }
+.mg-body:has(#pmCanvas) .mg-stat-group { flex-wrap:nowrap; min-width:0; gap:3px }
+.mg-body:has(#pmCanvas) .mg-chip { padding:5px; flex:none }
+.mg-body:has(#pmCanvas) #pmLvlBtn { min-width:0; flex:auto; overflow:hidden }
+#pmLvl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.mg-body:has(#pmCanvas) .mg-btn { padding:6px 8px; flex:none }
+.mg-body :is(#jgCanvas,#m2Canvas,#suCanvas,#skCanvas) { width:100% !important; height:auto !important; box-shadow:none; flex:none }
+.mg-body #suCanvas { aspect-ratio:348/438 }
+.mg-body:has(#suCanvas) .jg-wrap { width:min(100%,calc((100cqh - 108px) * .795)); margin:auto }
+.mg-body:has(#m2Canvas) .jg-wrap { width:min(100%,100cqh - 178px); margin:auto }
+.mg-body:has(#jgCanvas) .jg-wrap { width:min(100%,100cqh - 135px); margin:auto }
+.mg-body #skCanvas { max-width:min(354px,100cqh - 200px); aspect-ratio:1 }
+.mg-body:has(#skCanvas) .mg-hud { display:grid; grid-template-columns:1fr auto auto auto; gap:4px }
+#skLvlPill { grid-column:span 3; height:30px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+.mg-body:has(#skCanvas) .mg-hud button { min-height:30px }
+#tmBoard { max-width:100%; aspect-ratio:332/338; height:auto !important; max-height:100%; flex:0 1 auto; min-height:0 }
+#tmBoard .tm-tile { padding:0; font-size:clamp(18px,6.5cqw,24px) }
+.mg-body:has(#tmBoard) .tm-dock { flex:none }
+.mg-body:has(#tmBoard) .tm-reserve:empty { display:none }
+.mg-body:has(:is(#jgCanvas,#m3Canvas,#tmBoard)) .pc-orb-icon { background:none; box-shadow:none; width:auto; height:25px; font-size:17px; color:inherit }
+.mg-body:has(:is(#jgCanvas,#m3Canvas,#tmBoard)) .pc-orb-label { color:inherit; background:none; box-shadow:none; padding:1px 3px; white-space:nowrap }
+.mg-body:has(#m3Canvas) .pc-orb-btn { color:#854757 }
+.mg-body:has(#jgCanvas) .pc-orb-btn { color:#70597e }
+.mg-body:has(#tmBoard) .pc-orb-btn { color:#326652 }
+@container (max-height:570px) {
+  .mg-body:has(#pmCanvas) .mg-tip,.mg-body:has(#skCanvas) .mg-tip { display:none }
+  .mg-body #pmCanvas { width:min(100%,calc((100cqh - 159px) * .882)) !important }
+  .mg-body #skCanvas { max-width:min(354px,100cqh - 178px) }
+}
+.mg-body:has(#suCanvas) .mg-hud { flex-wrap:wrap; justify-content:center; gap:5px }
+.mg-body:has(#suCanvas) .mg-stat-group { flex-wrap:nowrap }
+.mg-body:has(#suCanvas) .mg-chip { padding:4px 6px }
+.mg-body:has(#suCanvas) .mg-btn { padding:6px 7px }

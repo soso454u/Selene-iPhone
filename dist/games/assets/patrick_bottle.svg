@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- 水桶头派大星（透明底） -->
+  <ellipse cx="60" cy="110" rx="28" ry="5.5" fill="#000" opacity="0.14"/>
+  <!-- 胖乎乎海星身体与招手 -->
+  <path d="M38 46 C26 42 20 50 24 62 C27 68 33 70 37 68 C35 76 35 88 37 96 L83 96 C85 88 86 78 85 68 C88 73 94 76 96 72 C99 66 93 52 84 46 Z" fill="#ff9494" stroke="#5e3a28" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- 肚脐 -->
+  <path d="M57 79 Q60 82 63 79" fill="none" stroke="#7a3e3a" stroke-width="2" stroke-linecap="round"/>
+  <!-- 双脚与绿短裤 -->
+  <path d="M38 96 L40 107 Q45 109 49 106 L50 97 Z" fill="#ff9494" stroke="#5e3a28" stroke-width="2.2"/>
+  <path d="M82 96 L80 107 Q75 109 71 106 L70 97 Z" fill="#ff9494" stroke="#5e3a28" stroke-width="2.2"/>
+  <path d="M36 83 Q60 87 84 83 L84 100 Q71 103 62 99 L60 95 L58 99 Q49 103 36 100 Z" fill="#a3e635" stroke="#4d7c0f" stroke-width="2.3" stroke-linejoin="round"/>
+  <circle cx="45" cy="92" r="3.8" fill="#a855f7"/>
+  <circle cx="75" cy="93" r="4" fill="#a855f7"/>
+  <!-- 蓝色透明塑料水桶头盔 -->
+  <path d="M34 48 C34 26 46 21 60 21 C74 21 86 26 86 48 Q73 56 60 51 Q47 56 34 48 Z" fill="#38bdf8" fill-opacity="0.88" stroke="#1e40af" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- 瓶盖顶部 -->
+  <rect x="52" y="11" width="16" height="11" rx="3" fill="#0ea5e9" stroke="#1e40af" stroke-width="2.2"/>
+  <line x1="56" y1="12" x2="56" y2="21" stroke="#1e40af" stroke-width="1.3"/>
+  <line x1="60" y1="12" x2="60" y2="21" stroke="#1e40af" stroke-width="1.3"/>
+  <line x1="64" y1="12" x2="64" y2="21" stroke="#1e40af" stroke-width="1.3"/>
+  <!-- 水桶反光 -->
+  <path d="M40 42 Q41 29 50 25" fill="none" stroke="#e0f2fe" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- 眉毛、大眼与惊讶 O 型嘴 -->
+  <path d="M47 32 Q50 30 53 31" fill="none" stroke="#1e1b2e" stroke-width="2" stroke-linecap="round"/>
+  <path d="M67 31 Q70 30 73 32" fill="none" stroke="#1e1b2e" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="52" cy="41" rx="6.5" ry="7.8" fill="#fff" stroke="#1e1b2e" stroke-width="2.1"/>
+  <ellipse cx="68" cy="41" rx="6.5" ry="7.8" fill="#fff" stroke="#1e1b2e" stroke-width="2.1"/>
+  <circle cx="52.5" cy="41.5" r="2.8" fill="#1e1b2e"/>
+  <circle cx="67.5" cy="41.5" r="2.8" fill="#1e1b2e"/>
+  <circle cx="51" cy="40" r="1.1" fill="#fff"/>
+  <circle cx="66" cy="40" r="1.1" fill="#fff"/>
+  <ellipse cx="60" cy="59" rx="4" ry="5.5" fill="#7a2429" stroke="#1e1b2e" stroke-width="2"/>
+  <ellipse cx="60" cy="61.5" rx="2.5" ry="2" fill="#fb7185"/>
+</svg>

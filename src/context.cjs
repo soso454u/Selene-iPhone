@@ -1,4 +1,5 @@
 const { HOME_LAYOUT_VERSION, PRIMARY_APPS, SECONDARY_APPS, HOME_DOCK } = require('./home-layout.cjs');
+const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
 const { EXTRA_APPS } = require('./extra-data.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { imageRules: resolveImageRules, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
@@ -47,7 +48,8 @@ function phoneSettings(input) {
     settings.extraApps = settings.extraApps === true;
     settings.notifyBanner = settings.notifyBanner === true;
     settings.lockWallpaper = wallpaperImage(settings.lockWallpaper);
-    const homeApps = new Set([...HOME_LAYOUT.flat(), ...EXTRA_APPS]);
+    const games = Object.keys(GAME_APPS);
+    const homeApps = new Set([...HOME_LAYOUT.flat(), ...EXTRA_APPS, ...games]);
     settings.homeIcons = Object.fromEntries(Object.entries(settings.homeIcons || {}).filter(([key, value]) => homeApps.has(key) && stickerSource(value)));
     settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
     settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
@@ -64,11 +66,17 @@ function phoneSettings(input) {
         return source.filter(key => { if (!homeApps.has(key) || placed.has(key)) return false; placed.add(key); return true; });
     });
     const overflow = settings.homeLayout[2].splice(4);
-    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !LIFE_APPS.includes(key) && !EXTRA_APPS.includes(key)));
+    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !games.includes(key) && !LIFE_APPS.includes(key) && !EXTRA_APPS.includes(key)));
     // New life apps join page two; existing placements and Dock stay intact.
     settings.homeLayout[1].push(...LIFE_APPS.filter(key => !placed.has(key)));
     const missingExtra = EXTRA_APPS.filter(key => !placed.has(key));
     if (settings.extraApps && missingExtra.length) settings.homeLayout[1].unshift(...missingExtra);
+    // Append once, keeping custom pages, the Dock (slot 2) and later moves intact.
+    const missingGames = games.filter(key => !placed.has(key));
+    if (missingGames.length) {
+        if (settings.homeLayout.length < 26) settings.homeLayout.push(missingGames);
+        else settings.homeLayout.at(-1).push(...missingGames);
+    }
     const widgetIds = new Set();
     settings.homeWidgets = (Array.isArray(settings.homeWidgets) ? settings.homeWidgets : []).filter(item => {
         if (!item || typeof item.id !== 'string' || widgetIds.has(item.id) || !['clock', 'note', 'photo', 'shortcut', 'countdown'].includes(item.type)) return false;

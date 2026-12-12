@@ -1,0 +1,337 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 740" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- Sunlit Storybook Sky -->
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4fb2f5"/>
+      <stop offset="45%" stop-color="#8fd6ff"/>
+      <stop offset="82%" stop-color="#d7f3f7"/>
+      <stop offset="100%" stop-color="#f6f9dc"/>
+    </linearGradient>
+    <radialGradient id="sunHalo" cx="18%" cy="8%" r="52%">
+      <stop offset="0%" stop-color="#fffbe0" stop-opacity="0.78"/>
+      <stop offset="45%" stop-color="#fff7c2" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#fff7c2" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Atmospheric Mountains -->
+    <linearGradient id="mtnFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7ebccf"/>
+      <stop offset="100%" stop-color="#b4e0cc"/>
+    </linearGradient>
+    <linearGradient id="mtnMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#58a799"/>
+      <stop offset="100%" stop-color="#8dd095"/>
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a8e468"/>
+      <stop offset="100%" stop-color="#7fc947"/>
+    </linearGradient>
+
+    <!-- Sunlit Meadow -->
+    <linearGradient id="meadowGrad" x1="0.1" y1="0" x2="0.15" y2="1">
+      <stop offset="0%" stop-color="#bfe973"/>
+      <stop offset="28%" stop-color="#9dde58"/>
+      <stop offset="65%" stop-color="#84ce47"/>
+      <stop offset="100%" stop-color="#65b234"/>
+    </linearGradient>
+    <radialGradient id="meadowLight" cx="50%" cy="54%" r="48%">
+      <stop offset="0%" stop-color="#e9fc9c" stop-opacity="0.65"/>
+      <stop offset="62%" stop-color="#a8e461" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#78c441" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Lotus Pond -->
+    <radialGradient id="pondGrad" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#a8f5ff"/>
+      <stop offset="52%" stop-color="#53c7eb"/>
+      <stop offset="88%" stop-color="#2e96c0"/>
+      <stop offset="100%" stop-color="#1f769d"/>
+    </radialGradient>
+
+    <!-- Cozy Cottage Materials -->
+    <linearGradient id="thatchMain" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0%" stop-color="#ffef9e"/>
+      <stop offset="42%" stop-color="#f7c448"/>
+      <stop offset="82%" stop-color="#dc9326"/>
+      <stop offset="100%" stop-color="#b97015"/>
+    </linearGradient>
+    <linearGradient id="thatchShade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e39a2b"/>
+      <stop offset="100%" stop-color="#a86214"/>
+    </linearGradient>
+    <linearGradient id="plasterL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbf2"/>
+      <stop offset="100%" stop-color="#ead7b5"/>
+    </linearGradient>
+    <linearGradient id="plasterR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0dfbe"/>
+      <stop offset="100%" stop-color="#d5bc92"/>
+    </linearGradient>
+    <linearGradient id="timber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c47d3d"/>
+      <stop offset="100%" stop-color="#7c471b"/>
+    </linearGradient>
+    <linearGradient id="woodFence" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e2a862"/>
+      <stop offset="100%" stop-color="#a36228"/>
+    </linearGradient>
+    <linearGradient id="winGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff6b8"/>
+      <stop offset="100%" stop-color="#f6b94c"/>
+    </linearGradient>
+
+    <!-- Painterly Tree Foliage -->
+    <radialGradient id="leafLight" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#daf984"/>
+      <stop offset="48%" stop-color="#78ca4e"/>
+      <stop offset="88%" stop-color="#439638"/>
+      <stop offset="100%" stop-color="#2f752b"/>
+    </radialGradient>
+    <radialGradient id="leafDeep" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#a6e062"/>
+      <stop offset="58%" stop-color="#52a440"/>
+      <stop offset="100%" stop-color="#2d712c"/>
+    </radialGradient>
+
+    <filter id="softSh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#264f16" flood-opacity="0.25"/>
+    </filter>
+    <filter id="blurSm" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2"/>
+    </filter>
+  </defs>
+
+  <!-- Sky + Sunlight -->
+  <rect width="400" height="225" fill="url(#skyGrad)"/>
+  <rect width="400" height="270" fill="url(#sunHalo)"/>
+
+  <!-- Painterly Multi-Puff Clouds -->
+  <g>
+    <g opacity="0.96">
+      <ellipse cx="82" cy="70" rx="40" ry="13" fill="#dceefa"/>
+      <ellipse cx="64" cy="64" rx="22" ry="13" fill="#ffffff"/>
+      <ellipse cx="88" cy="56" rx="26" ry="16" fill="#ffffff"/>
+      <ellipse cx="114" cy="65" rx="22" ry="11" fill="#ffffff"/>
+      <ellipse cx="88" cy="52" rx="18" ry="8" fill="#fffef5"/>
+    </g>
+    <g opacity="0.96">
+      <ellipse cx="298" cy="62" rx="44" ry="14" fill="#dceefa"/>
+      <ellipse cx="278" cy="56" rx="26" ry="14" fill="#ffffff"/>
+      <ellipse cx="308" cy="48" rx="28" ry="17" fill="#ffffff"/>
+      <ellipse cx="336" cy="58" rx="24" ry="12" fill="#ffffff"/>
+      <ellipse cx="308" cy="44" rx="18" ry="8" fill="#fffef5"/>
+    </g>
+    <ellipse cx="192" cy="94" rx="28" ry="8" fill="#ffffff" opacity="0.62"/>
+  </g>
+
+  <!-- Layered Distant Mountains & Pine Ridges -->
+  <path d="M-12,158 Q66,86 144,132 T294,112 T414,148 L414,210 L-12,210 Z" fill="url(#mtnFar)"/>
+  <path d="M-12,174 Q94,108 188,148 T348,126 T414,162 L414,220 L-12,220 Z" fill="url(#mtnMid)"/>
+  <!-- Soft valley mist -->
+  <ellipse cx="190" cy="166" rx="150" ry="18" fill="#e9f9e4" opacity="0.48" filter="url(#blurSm)"/>
+
+  <!-- Distant Pine Forest -->
+  <g fill="#46906c" opacity="0.82">
+    <path d="M6,166 L16,136 L26,166 L36,130 L48,166 L58,142 L68,168 Z"/>
+    <path d="M102,168 L112,144 L122,168 L134,138 L146,170 Z"/>
+    <path d="M270,158 L284,120 L298,158 L314,114 L330,160 L346,120 L362,162 L378,128 L394,164 Z"/>
+  </g>
+
+  <!-- Rolling Meadow & Sunlit Field -->
+  <path d="M-12,174 Q112,144 218,166 T414,158 L414,740 L-12,740 Z" fill="url(#meadowGrad)"/>
+  <path d="M-12,190 Q100,164 206,184 T414,178 L414,242 L-12,242 Z" fill="url(#hillBack)" opacity="0.55"/>
+  <ellipse cx="196" cy="445" rx="205" ry="235" fill="url(#meadowLight)"/>
+
+  <!-- Warm Dirt Country Lane curving behind farm -->
+  <path d="M88,218 Q154,188 228,196 Q268,202 288,230 Q228,224 146,238 Z" fill="#ecd9a2" opacity="0.58"/>
+
+  <!-- Left Storybook Trees -->
+  <g filter="url(#softSh)">
+    <rect x="33" y="186" width="10" height="24" rx="3" fill="#824f24"/>
+    <ellipse cx="38" cy="170" rx="24" ry="20" fill="url(#leafDeep)"/>
+    <circle cx="24" cy="176" r="14" fill="url(#leafLight)"/>
+    <circle cx="50" cy="176" r="14" fill="url(#leafDeep)"/>
+    <circle cx="38" cy="154" r="16" fill="url(#leafLight)"/>
+    <ellipse cx="32" cy="148" rx="9" ry="5" fill="#ecfc9e" opacity="0.55"/>
+
+    <rect x="86" y="182" width="8" height="18" rx="3" fill="#824f24"/>
+    <circle cx="88" cy="168" r="17" fill="url(#leafLight)"/>
+    <circle cx="77" cy="174" r="11" fill="#5fb445"/>
+    <circle cx="99" cy="175" r="11" fill="#4f9e3d"/>
+  </g>
+
+  <!-- Upper-Left Sparkling Lotus Pond -->
+  <g transform="translate(0,-18)" filter="url(#softSh)">
+    <ellipse cx="44" cy="258" rx="68" ry="33" fill="#e0c78d"/>
+    <ellipse cx="44" cy="256" rx="61" ry="28" fill="url(#pondGrad)"/>
+    <!-- Water sparkle & ripples -->
+    <ellipse cx="30" cy="248" rx="24" ry="7" fill="#e0fcff" opacity="0.5"/>
+    <ellipse cx="48" cy="262" rx="24" ry="8" fill="none" stroke="#d8faff" stroke-width="1.3" opacity="0.72"/>
+    <circle cx="18" cy="254" r="1.8" fill="#ffffff" opacity="0.85"/>
+    <circle cx="58" cy="248" r="1.5" fill="#ffffff" opacity="0.8"/>
+    <!-- Lily pads + blooming pink lotus -->
+    <ellipse cx="26" cy="254" rx="11" ry="5.5" fill="#48a340"/>
+    <ellipse cx="62" cy="264" rx="10" ry="5" fill="#5ec252"/>
+    <path d="M21,252 Q26,243 31,252 Q26,255 21,252 Z" fill="#ffc4dd"/>
+    <path d="M23,252 Q26,246 29,252 Z" fill="#fff0f6"/>
+    <circle cx="26" cy="251" r="1.8" fill="#fde047"/>
+    <!-- Mossy pond rocks -->
+    <ellipse cx="86" cy="238" rx="11" ry="6" fill="#9ca8b0"/>
+    <ellipse cx="84" cy="236" rx="7" ry="3" fill="#c2ccd4" opacity="0.7"/>
+    <ellipse cx="78" cy="274" rx="12" ry="6" fill="#8f9ca6"/>
+    <ellipse cx="94" cy="268" rx="7" ry="4" fill="#aeb8c0"/>
+  </g>
+
+  <!-- Pond Wooden Fence + Cute Red-Flag Mailbox -->
+  <g transform="translate(0,-18)" stroke="#744118" stroke-width="1.1">
+    <rect x="4" y="214" width="90" height="4.5" rx="2" fill="url(#woodFence)"/>
+    <rect x="4" y="224" width="90" height="4.5" rx="2" fill="url(#woodFence)"/>
+    <rect x="12" y="208" width="7" height="27" rx="2" fill="url(#woodFence)"/>
+    <rect x="34" y="208" width="7" height="27" rx="2" fill="url(#woodFence)"/>
+    <rect x="56" y="208" width="7" height="27" rx="2" fill="url(#woodFence)"/>
+    <rect x="78" y="208" width="7" height="27" rx="2" fill="url(#woodFence)"/>
+    <!-- Cute Mailbox -->
+    <rect x="94" y="242" width="4" height="18" fill="#854f20"/>
+    <rect x="88" y="232" width="16" height="11" rx="4" fill="#d9944e" stroke="#744118" stroke-width="1.2"/>
+    <circle cx="101" cy="233" r="2.6" fill="#ef4444" stroke="none"/>
+  </g>
+
+  <!-- Lush Trees Framing the Cottage -->
+  <g filter="url(#softSh)">
+    <rect x="202" y="168" width="11" height="26" rx="3" fill="#7c4b22"/>
+    <circle cx="206" cy="148" r="26" fill="url(#leafLight)"/>
+    <circle cx="188" cy="158" r="18" fill="url(#leafDeep)"/>
+    <circle cx="224" cy="158" r="18" fill="#52a540"/>
+    <ellipse cx="198" cy="136" rx="12" ry="7" fill="#e4fc9a" opacity="0.52"/>
+
+    <rect x="366" y="176" width="12" height="28" rx="3" fill="#7c4b22"/>
+    <circle cx="372" cy="150" r="30" fill="url(#leafLight)"/>
+    <circle cx="352" cy="166" r="20" fill="url(#leafDeep)"/>
+    <circle cx="386" cy="172" r="18" fill="#419137"/>
+  </g>
+
+  <!-- Detailed Storybook Golden Thatched-Roof Farmhouse (Upper Right) -->
+  <g transform="translate(218, 114)" filter="url(#softSh)">
+    <!-- Soft curling chimney smoke -->
+    <g fill="#ffffff" opacity="0.82" filter="url(#blurSm)">
+      <circle cx="106" cy="10" r="6"/>
+      <circle cx="115" cy="0" r="8" opacity="0.68"/>
+      <circle cx="126" cy="-10" r="10" opacity="0.45"/>
+    </g>
+
+    <!-- Stone Brick Chimney -->
+    <rect x="96" y="14" width="17" height="28" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1.3"/>
+    <line x1="96" y1="22" x2="113" y2="22" stroke="#94a3b8" stroke-width="1"/>
+    <line x1="96" y1="30" x2="113" y2="30" stroke="#94a3b8" stroke-width="1"/>
+    <rect x="94" y="11" width="21" height="5.5" rx="1.8" fill="#94a3b8" stroke="#64748b" stroke-width="1.2"/>
+
+    <!-- Cozy Wooden Pet House right beside cottage -->
+    <g transform="translate(-28, 90)">
+      <polygon points="4,14 22,22 22,36 4,28" fill="#e7be7c" stroke="#854f20" stroke-width="1.2"/>
+      <polygon points="22,22 36,16 36,30 22,36" fill="#d4a059" stroke="#854f20" stroke-width="1.2"/>
+      <path d="M9,30 L9,21 Q13,17 17,22 L17,33 Z" fill="#522c10"/>
+      <polygon points="0,14 14,2 39,14 22,22" fill="#f2b844" stroke="#9a5c14" stroke-width="1.3"/>
+    </g>
+
+    <!-- House Main Walls -->
+    <polygon points="20,66 94,100 94,144 20,110" fill="url(#plasterL)" stroke="#8b5524" stroke-width="1.5"/>
+    <polygon points="94,100 144,76 144,120 94,144" fill="url(#plasterR)" stroke="#8b5524" stroke-width="1.5"/>
+
+    <!-- Half-Timber Framing Beams -->
+    <g stroke="#8a5223" stroke-width="2.6" stroke-linecap="round">
+      <line x1="20" y1="66" x2="94" y2="100"/>
+      <line x1="94" y1="100" x2="94" y2="144"/>
+      <line x1="20" y1="66" x2="20" y2="110"/>
+      <line x1="144" y1="76" x2="144" y2="120"/>
+      <line x1="94" y1="100" x2="144" y2="76"/>
+      <!-- Gable diagonal timber on right wall -->
+      <line x1="119" y1="88" x2="119" y2="132" stroke-width="2"/>
+    </g>
+
+    <!-- Stone Cobble Foundation -->
+    <polygon points="20,101 94,135 94,144 20,110" fill="#b4a89a" stroke="#7d7267" stroke-width="1"/>
+    <polygon points="94,135 144,111 144,120 94,144" fill="#998e82" stroke="#7d7267" stroke-width="1"/>
+
+    <!-- Arched Wooden Door + Porch Step + Red Lucky Plaque -->
+    <polygon points="44,126 68,137 64,141 40,130" fill="#d9c6a3" stroke="#9a825c" stroke-width="1"/>
+    <path d="M47,122 L47,94 Q58,85 69,98 L69,132 Z" fill="url(#timber)" stroke="#683812" stroke-width="1.6"/>
+    <polygon points="58,103 62.5,108 58,113 53.5,108" fill="#ef4444" stroke="#fef08a" stroke-width="0.7"/>
+    <circle cx="65" cy="116" r="1.6" fill="#fde047"/>
+
+    <!-- Warm Glowing Paned Windows + Flower Boxes -->
+    <g>
+      <polygon points="26,84 41,91 41,106 26,99" fill="url(#winGlow)" stroke="#7c471b" stroke-width="1.6"/>
+      <line x1="33.5" y1="87.5" x2="33.5" y2="102.5" stroke="#7c471b" stroke-width="1.2"/>
+      <line x1="26" y1="91.5" x2="41" y2="98.5" stroke="#7c471b" stroke-width="1.2"/>
+
+      <polygon points="74,106 88,112 88,127 74,121" fill="url(#winGlow)" stroke="#7c471b" stroke-width="1.6"/>
+      <line x1="81" y1="109" x2="81" y2="124" stroke="#7c471b" stroke-width="1.2"/>
+      <line x1="74" y1="113.5" x2="88" y2="119.5" stroke="#7c471b" stroke-width="1.2"/>
+
+      <polygon points="103,103 116,97 116,112 103,118" fill="url(#winGlow)" stroke="#7c471b" stroke-width="1.5"/>
+      <polygon points="124,93 137,87 137,102 124,108" fill="url(#winGlow)" stroke="#7c471b" stroke-width="1.5"/>
+    </g>
+
+    <!-- Thick Rounded Golden Thatched Roof with Eaves -->
+    <path d="M8,63 Q38,32 68,14 L152,55 Q124,80 94,101 Q52,82 8,63 Z" fill="url(#thatchMain)" stroke="#a86214" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M94,101 L152,55 L156,70 Q126,94 97,109 Z" fill="url(#thatchShade)" stroke="#8c4e0e" stroke-width="1.5"/>
+    <!-- Straw ridges & highlights -->
+    <g stroke="#fff7cc" stroke-width="1.6" opacity="0.72" stroke-linecap="round">
+      <path d="M32,50 Q50,36 68,24"/>
+      <path d="M48,60 Q68,44 86,32"/>
+      <path d="M66,70 Q88,52 106,40"/>
+      <path d="M84,80 Q106,62 126,50"/>
+    </g>
+    <!-- Roof Ridge Cap -->
+    <path d="M66,15 L150,55" stroke="#ffe78c" stroke-width="4" stroke-linecap="round"/>
+    <path d="M66,15 L150,55" stroke="#c47b1c" stroke-width="1.2" stroke-dasharray="4 5" stroke-linecap="round"/>
+
+    <!-- Potted Flowers & Climbing Ivy -->
+    <rect x="74" y="130" width="12" height="9" rx="2" fill="#d96b38" stroke="#923e18" stroke-width="1"/>
+    <circle cx="77" cy="128" r="3.6" fill="#fb7185"/>
+    <circle cx="82" cy="127" r="3.6" fill="#fde047"/>
+    <rect x="28" y="109" width="11" height="8" rx="2" fill="#d96b38" stroke="#923e18" stroke-width="1"/>
+    <circle cx="33" cy="107" r="3.6" fill="#f472b6"/>
+    <circle cx="94" cy="104" r="4" fill="#52b042"/>
+    <circle cx="99" cy="112" r="3.5" fill="#68c44e"/>
+    <circle cx="94" cy="120" r="3.2" fill="#52b042"/>
+  </g>
+
+  <!-- Curved Flagstone Garden Path -->
+  <g fill="#f1e1b2" stroke="#c9b07a" stroke-width="1.1" opacity="0.92">
+    <ellipse cx="272" cy="276" rx="13" ry="6.5" transform="rotate(-14 272 276)"/>
+    <ellipse cx="296" cy="292" rx="12" ry="6" transform="rotate(-10 296 292)"/>
+    <ellipse cx="322" cy="310" rx="14" ry="6.5" transform="rotate(-12 322 310)"/>
+    <ellipse cx="348" cy="328" rx="14" ry="6.5" transform="rotate(-8 348 328)"/>
+    <ellipse cx="352" cy="510" rx="14" ry="7" transform="rotate(-18 352 510)"/>
+    <ellipse cx="326" cy="540" rx="15" ry="7.5" transform="rotate(-16 326 540)"/>
+    <ellipse cx="298" cy="570" rx="16" ry="8" transform="rotate(-14 298 570)"/>
+    <ellipse cx="268" cy="600" rx="17" ry="8.5" transform="rotate(-12 268 600)"/>
+  </g>
+
+  <!-- Framing Bushes & Wildflower Clusters -->
+  <g filter="url(#softSh)">
+    <ellipse cx="386" cy="348" rx="24" ry="18" fill="#59b444"/>
+    <circle cx="378" cy="342" r="3.2" fill="#fef08a"/>
+    <ellipse cx="394" cy="482" rx="22" ry="30" fill="#469e38"/>
+  </g>
+  <g>
+    <circle cx="42" cy="312" r="3.2" fill="#ffffff"/><circle cx="42" cy="312" r="1.4" fill="#facc15"/>
+    <circle cx="54" cy="322" r="2.8" fill="#fef08a"/>
+    <circle cx="340" cy="442" r="3.2" fill="#ffffff"/><circle cx="340" cy="442" r="1.4" fill="#facc15"/>
+    <circle cx="354" cy="452" r="2.8" fill="#fef08a"/>
+    <circle cx="316" cy="590" r="3.4" fill="#fde047"/>
+    <circle cx="330" cy="600" r="3.2" fill="#ffffff"/><circle cx="330" cy="600" r="1.4" fill="#f59e0b"/>
+    <circle cx="88" cy="570" r="3.4" fill="#fde047"/>
+    <circle cx="102" cy="580" r="3" fill="#ffffff"/><circle cx="102" cy="580" r="1.3" fill="#f59e0b"/>
+  </g>
+
+  <!-- Bottom-Left Isometric Wooden Fence -->
+  <g stroke="#744118" stroke-width="1.2" filter="url(#softSh)">
+    <polygon points="-8,528 118,592 118,600 -8,536" fill="url(#woodFence)"/>
+    <polygon points="-8,546 118,610 118,618 -8,554" fill="url(#woodFence)"/>
+    <rect x="8" y="520" width="10" height="44" rx="3" fill="url(#woodFence)"/>
+    <rect x="48" y="540" width="10" height="44" rx="3" fill="url(#woodFence)"/>
+    <rect x="88" y="560" width="10" height="44" rx="3" fill="url(#woodFence)"/>
+  </g>
+</svg>

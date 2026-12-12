@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120">
+  <defs>
+    <radialGradient id="gShadow" cx="50%" cy="52%" r="48%">
+      <stop offset="0%" stop-color="#5a7a32" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#6b8e3e" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#6b8e3e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gWallL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fdf5e4"/>
+      <stop offset="100%" stop-color="#eedab8"/>
+    </linearGradient>
+    <linearGradient id="gWallR" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ebd6b3"/>
+      <stop offset="100%" stop-color="#d4b78c"/>
+    </linearGradient>
+    <linearGradient id="gRoofFront" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#fae08c"/>
+      <stop offset="55%" stop-color="#e3ad4b"/>
+      <stop offset="100%" stop-color="#c2832c"/>
+    </linearGradient>
+    <linearGradient id="gRoofSide" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f2cf72"/>
+      <stop offset="100%" stop-color="#bc7d2a"/>
+    </linearGradient>
+    <linearGradient id="gWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b98653"/>
+      <stop offset="100%" stop-color="#8b5c31"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 柔和草地投影 -->
+  <ellipse cx="72" cy="98" rx="52" ry="15" fill="url(#gShadow)"/>
+
+  <!-- 左侧小石阶 -->
+  <g fill="#dfd2b8" stroke="#6a4e35" stroke-width="1.2" stroke-linejoin="round">
+    <polygon points="35,91 49,98 41,102 27,95"/>
+    <ellipse cx="32" cy="102" rx="6" ry="2.8" transform="rotate(-14 32 102)"/>
+    <ellipse cx="23" cy="105" rx="4.2" ry="2" transform="rotate(-10 23 105)"/>
+  </g>
+
+  <!-- 石基座 -->
+  <path d="M27,84 L68,103 L112,83 L112,88 L68,108 L27,89 Z" fill="#b7aa94" stroke="#624732" stroke-width="1.3" stroke-linejoin="round"/>
+
+  <!-- 左侧正面墙体 -->
+  <polygon points="28,51 48,32 68,59 68,102 28,84" fill="url(#gWallL)" stroke="#624732" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- 右侧山墙体 -->
+  <polygon points="68,59 111,45 111,83 68,102" fill="url(#gWallR)" stroke="#624732" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- 墙角露出几块水彩小石砖 -->
+  <g fill="#c9b89c" stroke="#7d6046" stroke-width="0.9" opacity="0.85">
+    <polygon points="73,93 80,90 80,94 73,97"/>
+    <polygon points="81,90 87,87 87,91 81,94"/>
+    <polygon points="102,79 109,76 109,81 102,84"/>
+  </g>
+
+  <!-- 半木构横梁与斜撑 -->
+  <g fill="url(#gWood)" stroke="#5b3b22" stroke-width="1.2" stroke-linejoin="round">
+    <!-- 左墙垂直木柱与斜梁 -->
+    <polygon points="28,50 32,52 32,86 28,84"/>
+    <polygon points="64,58 68,60 68,102 64,100"/>
+    <polygon points="29,51 67,67 67,71 29,55"/>
+    <polygon points="46,35 50,36 50,58 46,56"/>
+    <polygon points="34,47 46,57 44,59 32,49"/>
+    <polygon points="61,55 50,58 51,61 63,58"/>
+    <!-- 右墙木构框架 -->
+    <polygon points="68,60 72,58 72,100 68,102"/>
+    <polygon points="88,52 92,51 92,91 88,92"/>
+    <polygon points="107,46 111,45 111,83 107,84"/>
+    <polygon points="68,77 111,60 111,64 68,81"/>
+    <polygon points="92,79 107,65 107,69 92,83"/>
+  </g>
+
+  <!-- 拱形木门洞 + 室内暖垫 + 半掩木门 -->
+  <path d="M40,89 L40,68 Q48,57 56,66 L56,96 Z" fill="#5e3a21" stroke="#4f311b" stroke-width="1.3"/>
+  <!-- 室内地板与小软垫 -->
+  <polygon points="42,89 55,95 55,83 45,79" fill="#d9a870"/>
+  <ellipse cx="49" cy="88" rx="6.2" ry="3.2" transform="rotate(14 49 88)" fill="#f7c89c" stroke="#7c4f2b" stroke-width="0.9"/>
+  <path d="M45,86 Q49,89 53,87" fill="none" stroke="#e48b67" stroke-width="1.2" stroke-linecap="round"/>
+  <!-- 半开的拱门板 -->
+  <path d="M40,89 L40,68 Q43,63 46,64 L46,85 Z" fill="#a87342" stroke="#5b3b22" stroke-width="1.1"/>
+  <line x1="40" y1="73" x2="45" y2="74" stroke="#4f311b" stroke-width="1.2"/>
+  <line x1="40" y1="81" x2="45" y2="82" stroke="#4f311b" stroke-width="1.2"/>
+
+  <!-- 右侧拱形格子窗 + 木窗台 -->
+  <path d="M78,79 L78,70 Q83,63 88,68 L88,75 Z" fill="#89a6b5" stroke="#5b3b22" stroke-width="1.2"/>
+  <path d="M80,78 L80,71 Q83,66 86,69 L86,75 Z" fill="#ffe7a6" opacity="0.65"/>
+  <line x1="83" y1="65" x2="83" y2="77" stroke="#5b3b22" stroke-width="1"/>
+  <line x1="78" y1="73" x2="88" y2="70" stroke="#5b3b22" stroke-width="1"/>
+  <polygon points="75,79 90,74 91,77 76,82" fill="#b47e49" stroke="#5b3b22" stroke-width="1"/>
+
+  <!-- 屋檐投影 -->
+  <polygon points="27,54 68,69 112,49 112,53 68,73 27,58" fill="#5e3a21" opacity="0.24"/>
+
+  <!-- 蓬松金黄茅草屋顶（分左侧坡面与右侧主坡面） -->
+  <path d="M18,54 Q31,37 47,26 L68,62 Q43,58 18,54 Z" fill="url(#gRoofSide)" stroke="#5b3b22" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M47,26 Q72,18 93,14 Q109,28 122,42 Q96,55 68,64 Q56,43 47,26 Z" fill="url(#gRoofFront)" stroke="#5b3b22" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- 屋顶蓬松小老虎窗 -->
+  <g>
+    <polygon points="84,32 95,28 95,38 84,42" fill="#ebd6b3" stroke="#5b3b22" stroke-width="1.1"/>
+    <rect x="87" y="32" width="5" height="6" rx="1" fill="#4f311b" transform="skewY(-18)"/>
+    <path d="M80,33 Q89,23 99,27 Q93,32 80,33 Z" fill="#e5af4d" stroke="#5b3b22" stroke-width="1.2"/>
+  </g>
+
+  <!-- 茅草质感笔触 -->
+  <g fill="none" stroke="#8f5a1e" stroke-width="1.1" stroke-linecap="round" opacity="0.72">
+    <path d="M56,28 L66,46"/>
+    <path d="M64,25 L75,47"/>
+    <path d="M73,22 L83,44"/>
+    <path d="M82,19 L91,37"/>
+    <path d="M92,18 L104,35"/>
+    <path d="M100,26 L112,41"/>
+    <path d="M68,48 L74,59"/>
+    <path d="M77,46 L84,56"/>
+    <path d="M87,42 L94,52"/>
+    <path d="M97,38 L104,48"/>
+    <path d="M36,36 L27,49"/>
+    <path d="M42,35 L36,51"/>
+    <path d="M48,38 L47,54"/>
+  </g>
+  <!-- 屋顶亮色高光草束 -->
+  <g fill="none" stroke="#fff4c4" stroke-width="1.2" stroke-linecap="round" opacity="0.75">
+    <path d="M58,25 L63,34"/>
+    <path d="M70,21 L76,33"/>
+    <path d="M84,17 L89,27"/>
+    <path d="M71,46 L76,54"/>
+  </g>
+
+  <!-- 门前两盆水彩小雏菊花盆 -->
+  <g>
+    <!-- 左花盆 -->
+    <polygon points="27,82 35,82 34,90 28,90" fill="#cf764e" stroke="#5b3b22" stroke-width="1.1" stroke-linejoin="round"/>
+    <ellipse cx="31" cy="82" rx="4.2" ry="1.4" fill="#b35c36" stroke="#5b3b22" stroke-width="0.9"/>
+    <circle cx="31" cy="79" r="4" fill="#6aa34e" stroke="#3f662b" stroke-width="0.9"/>
+    <g fill="#fffdf2" stroke="#9e8755" stroke-width="0.5">
+      <circle cx="28.5" cy="77" r="2.1"/>
+      <circle cx="33.5" cy="77.5" r="2"/>
+      <circle cx="31" cy="74.8" r="2.1"/>
+    </g>
+    <g fill="#f5b82e">
+      <circle cx="28.5" cy="77" r="0.9"/>
+      <circle cx="33.5" cy="77.5" r="0.8"/>
+      <circle cx="31" cy="74.8" r="0.9"/>
+    </g>
+    <!-- 右花盆 -->
+    <polygon points="56,94 64,94 63,102 57,102" fill="#cf764e" stroke="#5b3b22" stroke-width="1.1" stroke-linejoin="round"/>
+    <ellipse cx="60" cy="94" rx="4.2" ry="1.4" fill="#b35c36" stroke="#5b3b22" stroke-width="0.9"/>
+    <circle cx="60" cy="91" r="4" fill="#6aa34e" stroke="#3f662b" stroke-width="0.9"/>
+    <g fill="#fffdf2" stroke="#9e8755" stroke-width="0.5">
+      <circle cx="57.5" cy="89" r="2.1"/>
+      <circle cx="62.5" cy="89.5" r="2"/>
+      <circle cx="60" cy="86.8" r="2.1"/>
+    </g>
+    <g fill="#f5b82e">
+      <circle cx="57.5" cy="89" r="0.9"/>
+      <circle cx="62.5" cy="89.5" r="0.8"/>
+      <circle cx="60" cy="86.8" r="0.9"/>
+    </g>
+  </g>
+</svg>

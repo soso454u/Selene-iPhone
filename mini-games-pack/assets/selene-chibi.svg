@@ -1,0 +1,34 @@
+<svg viewBox="0 0 54 58" width="216" height="232" xmlns="http://www.w3.org/2000/svg">
+  <g stroke="#694b78" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 紫色长发后层 -->
+    <path fill="#dbc6fa" d="M31 3C17 2 8 11 8 24c0 10-1 15-5 19 3 4 8 3 12 1 3 5 9 6 14 2l13-2c4-2 7-7 7-13C53 17 45 4 31 3Z"/>
+    <path fill="#bfa1e6" stroke="none" d="M10 32c5 5 14 8 23 7 7-1 12-4 15-9-1 10-5 15-15 16l-4-1c-5 4-11 4-14-2-4 3-9 3-11 0 3-2 5-6 6-11Z"/>
+    <!-- 站立小脚与紫色连衣裙 -->
+    <path fill="#ffe4dd" d="M24 49v4c0 3 5 3 5 0v-4m6 0 1 4c0 3 5 2 5-1l-1-4"/>
+    <path fill="#ad91de" d="M25 38c-2 4-5 7-5 10 3 4 17 5 23 0-2-3-5-5-6-10Z"/>
+    <path fill="none" stroke="#f7e8ff" d="M22 47c5 2 13 3 19 0"/>
+    <!-- 脸部与刘海 -->
+    <path fill="#fff0e8" d="M13 22c2-7 9-12 17-12 11 0 18 7 17 17-1 8-7 14-17 14-10 1-18-4-18-13 0-2 0-4 1-6Z"/>
+    <path fill="#eadcff" d="M10 26c-2-9 2-17 10-21 10-5 25-1 29 9 2 4 2 8 0 12-3-6-7-10-13-12-1 4-5 8-10 9 1-2 2-4 2-6-4 5-10 8-18 9Z"/>
+    <path fill="none" stroke="#fff4ff" stroke-width="1.6" d="M13 20c1-4 4-8 8-10m20-1 3 2"/>
+    <!-- 弯月发饰与星光发夹 -->
+    <path fill="#ffe9a3" stroke-width="1.05" d="M25 6c-4 0-7 3-7 6s3 6 6 6c2 0 4-1 5-2-6 0-8-5-4-10Z"/>
+    <path fill="#ffd9ee" stroke-width=".8" d="M45 9c1-3 2-3 3 0 3 1 3 2 0 3-1 3-2 3-3 0-3-1-3-2 0-3Z"/>
+    <!-- 紫色大眼睛 -->
+    <g stroke="none">
+      <ellipse cx="22.5" cy="29.4" rx="3.5" ry="4.6" fill="#59406f"/>
+      <ellipse cx="37" cy="28.8" rx="3.5" ry="4.6" fill="#59406f"/>
+      <path fill="#a87dc7" d="M20 31a2.7 2.7 0 0 0 5 0 5 5 0 0 1-5 0Zm14.5-.6a2.7 2.7 0 0 0 5 0 5 5 0 0 1-5 0Z"/>
+      <circle cx="21.7" cy="28" r="1.15" fill="#fff"/>
+      <circle cx="36.2" cy="27.4" r="1.15" fill="#fff"/>
+    </g>
+    <!-- 腮红与猫猫嘴 -->
+    <g fill="#f4a8bb" stroke="none">
+      <ellipse cx="17.3" cy="34.7" rx="2.7" ry="1.35"/>
+      <ellipse cx="42" cy="34.1" rx="2.7" ry="1.35"/>
+    </g>
+    <path fill="none" stroke="#9b5777" stroke-width="1.1" d="M27.7 34.3q1 1.5 2.3 0 1.3 1.5 2.4-.2"/>
+    <!-- 胸前捧手 -->
+    <path fill="#fff0e8" d="M26 43q4-2 5 1 2-3 5-1 2 3-2 4h-5q-4 0-3-4Z"/>
+  </g>
+</svg>

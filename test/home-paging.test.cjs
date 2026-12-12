@@ -12,7 +12,13 @@ test('upgrade places extra apps on the second page and later cross-page moves su
  assert.equal(settings.homeLayoutVersion,HOME_LAYOUT_VERSION);
  assert.deepEqual(settings.homeLayout[0],PRIMARY_APPS);
  assert(EXTRA_APPS.every(key=>homeBoard(settings).pages[1].includes(key)));
- assert.equal(homeBoard(settings).pages.length,2);
+ const games=Object.keys(require('../mini-games-pack/apps.cjs').GAME_APPS);
+ assert.equal(homeBoard(settings).pages.length,3);
+ assert.deepEqual(homeBoard(settings).pages[2],games);
+ const withGame=moveTile(homeBoard(settings),'farm',0,'album');
+ const arranged=phoneSettings({...settings,...boardPatch(withGame,settings.homeWidgets,settings)});
+ assert(arranged.homeLayout[0].includes('farm'));
+ assert.equal(arranged.homeLayout.flat().filter(key=>key==='farm').length,1);
  assert.equal(settings.homeWidgets[0].text,'保留');assert.equal(settings.homeNames.notes,'留言');
  const moved=moveTile(homeBoard(settings),'notes',0,'album');
  const saved=phoneSettings({...settings,...boardPatch(moved,settings.homeWidgets,settings)});

@@ -1,0 +1,109 @@
+/* 以游戏容器高度计算画板上限，桌面模拟器和手机共用。 */
+.mg-body:has(> :is(.dtx-root,.rhx-root,.bs-root,.tt-root,.ddv2,.pcv2)) { container-type:size; padding:8px; background:#10121c; overflow:hidden; overscroll-behavior:contain }
+.mg-body :is(.dtx-root,.rhx-root,.bs-root,.tt-root,.ddv2) { --tone:#4abf99; --shade:#253d3b; margin:auto 0; padding:0; border:none; background:none; box-shadow:none; gap:6px; flex:none }
+.mg-body .rhx-root { --tone:#f19ec7; --shade:#542847 }
+.mg-body .tt-root { --tone:#b9a3fb; --shade:#443669 }
+.mg-body .ddv2 { --tone:#ffcb73; --shade:#543f28 }
+.mg-body .bs-root { --tone:#8edbef; --shade:#234c60 }
+.mg-body :is(.dtx-stage,.rhx-stage,.tt-stage,.bs-stage,.ddv2 .dd-stage) { margin-inline:auto; border-radius:4px; box-shadow:0 0 0 2px #34384a; flex:none; overflow:hidden }
+.mg-body .dtx-stage { max-width:calc((100cqh - 173px) * .875) }
+.mg-body .rhx-stage { max-width:calc((100cqh - 116px) * .792) }
+.mg-body .bs-stage { max-width:calc((100cqh - 70px) * .6667) }
+.mg-body .tt-stage { max-width:calc((100cqh - 72px) * .7778) }
+.mg-body .ddv2 .dd-stage { max-width:min(320px,calc((100cqh - 267px) * .914)) }
+.mg-body :is(.ddv2,.tt-root,.bs-root) canvas { image-rendering:pixelated; touch-action:none }
+.mg-body :is(.rhx-bar,.dtx-bar,.ddv2 .dd-topbar,.bs-bar,.tt-bar) { flex-wrap:nowrap; gap:3px }
+.mg-body :is(.rhx-seg,.dtx-seg,.bs-seg,.tt-seg) { border:0; padding:0; border-radius:4px; background:transparent; gap:3px }
+.mg-body :is(.rhx-tool,.rhx-pill,.dtx-tool,.dtx-pill,.tt-chip,.bs-chip,.ddv2 .dd-chip) { min-height:34px; min-width:34px; padding:4px 8px; color:#cbd3e9; font-size:11px; border:0; border-radius:4px; background:#25293d; box-shadow:none; white-space:nowrap; touch-action:manipulation }
+.mg-body :is(.rhx-tool,.rhx-pill,.dtx-tool,.dtx-pill,.tt-chip,.bs-chip,.ddv2 .dd-chip).on { background:var(--tone); color:#11131c; box-shadow:none }
+.mg-body :is(.dtx-cell,.rhx-cell,.ddv2 .dd-hud) { border-radius:4px; border:0; background:#1a1d2c; box-shadow:none }
+.mg-body :is(.dtx-panel,.rhx-panel,.tt-panel,.bs-panel,.ddv2 .dd-card) { background:#181b2c; padding:12px; border:2px solid var(--tone); border-radius:3px; box-shadow:5px 5px 0 #090b12; max-height:96%; overflow:auto; overscroll-behavior:contain }
+.mg-body :is(.dtx-ov,.rhx-ov,.tt-ov,.bs-ov) { background:#080b16ad }
+.mg-body :is(.dtx-title,.rhx-title,.tt-title,.bs-title) { color:var(--tone); text-shadow:2px 2px var(--shade); font-size:21px }
+.mg-body :is(.bs-how div,.tt-how div,.dtx-how,.rhx-how) { background:#0f1220; border-radius:3px; line-height:1.55; border:0 }
+.mg-body :is(.dtx-btn,.rhx-bigbtn,.tt-go,.bs-go,.ddv2 .dd-card .go) { background:var(--tone); color:#10121c; box-shadow:0 3px 0 var(--shade); border-radius:4px; min-height:38px }
+.mg-body :is(.dtx-key,.ddv2 .dd-up,.ddv2 .dd-skill) { border-radius:5px; box-shadow:0 3px 0 #080b12; border:1px solid #424862; background:#262c43; color:#edf1ff; touch-action:manipulation }
+.mg-body :is(.dtx-key,.ddv2 .dd-up,.ddv2 .dd-skill):active { background:var(--shade); border-color:var(--tone); transform:translateY(2px) }
+.mg-body .dtx-key.on { border-color:var(--tone); background:var(--shade) }
+.mg-body .ddv2 .dd-skill.emp { color:#8ad9f8 }
+.mg-body .ddv2 .dd-skill.over { color:#ffbd8c }
+.mg-body :is(.rhx-notice,.tt-tip,.ddv2 .dd-tip,.bs-tip) { color:#a8b1ce }
+.mg-body .bs-dash { background:#1c4561; border:2px solid var(--tone); box-shadow:0 3px 0 #111827 }
+.mg-body .rhx-pill { padding-inline:5px }
+.mg-body .ac-pause-veil { border-radius:3px !important }
+@container (max-width:360px) {
+  .mg-body :is(.rhx-tool,.rhx-pill,.dtx-tool,.dtx-pill,.tt-chip,.bs-chip,.ddv2 .dd-chip) { padding-inline:5px }
+}
+@container (max-height:620px) {
+  .mg-body :is(.rhx-notice,.tt-tip,.ddv2 .dd-tip,.bs-tip) { display:none }
+  .mg-body .rhx-stage { max-width:calc((100cqh - 96px) * .792) }
+  .mg-body .ddv2 .dd-stage { max-width:min(320px,calc((100cqh - 232px) * .914)) }
+  .mg-body .tt-stage { max-width:calc((100cqh - 52px) * .7778) }
+  .mg-body .bs-stage { max-width:calc((100cqh - 48px) * .6667) }
+  .mg-body :is(.dtx-panel,.rhx-panel,.tt-panel,.bs-panel) { padding:8px; width:96% }
+  .mg-body :is(.bs-how,.tt-how,.dtx-how,.rhx-how) { font-size:11px; margin:5px auto; gap:3px }
+  .mg-body :is(.tt-how div,.bs-how div) { padding:4px 5px }
+  .mg-body .tt-tower { display:none }
+}
+/* 针织画保留暖色织物和绣框，线轴留足手指空间。 */
+.mg-body:has(> .pcv2) { background:#f6eadc }
+.mg-body .pc-stage.pcv2 { border-radius:5px; box-shadow:none; background:radial-gradient(#e2cfc6 1px,transparent 1px) 0 0/9px 9px, #f6eadc }
+.mg-body .pcv2 .pc-hoop-ring { max-width:clamp(140px,100cqh - 388px,300px); border-radius:10px }
+.mg-body .pcv2 :is(.pc-dock2,.pc-garage2,.pc-card) { background:#fffbf4; border:1px solid #d4bba9; border-radius:9px; box-shadow:0 2px #ccb39f }
+.mg-body .pcv2 .pc-card { max-height:95%; overflow:auto }
+.mg-body .pcv2 .pc-tool { background:#874461; box-shadow:0 2px #66314d; border-radius:5px; text-shadow:none }
+.mg-body .pcv2 .pc-tool.blue { background:#3f658c }
+.mg-body .pcv2 .pc-tool.green { background:#386a59 }
+.mg-body .pcv2 .pc-tool.orange { background:#985427 }
+.mg-body .pcv2 .pc-round { background:#874461; box-shadow:none; border-radius:6px; min-width:36px; height:36px }
+@container (max-height:650px) {
+  .mg-body .pcv2 .pc-queue { flex-direction:row; justify-content:center; margin-top:0 }
+  .mg-body .pcv2 .pc-queue .pc-ball { width:19px; height:19px; margin:0 -2px }
+}
+.mg-body .pcv2 .pc-lane2 { min-height:0; background:#e9dcce; border-radius:6px; box-shadow:none }
+.mg-body .pcv2 :is(.pc-more,.pc-lane-empty) { color:#684f46 }
+.mg-body .pcv2 .pc-garage2 { gap:5px; padding-block:6px; outline:none }
+.mg-body .pcv2 .pc-round.help { background:#695b82; box-shadow:none }
+@container (max-height:650px) {
+  .mg-body .pcv2 .pc-hoop-ring { max-width:clamp(126px,100cqh - 349px,295px) }
+  .mg-body .pcv2 .pc-more { position:absolute; bottom:0; right:0; background:#fff; border-radius:2px }
+  .mg-body .pcv2 .pc-lane2 { position:relative }
+}
+
+/* 对局页固定，提示悬在顶部，不占用棋盘、方向键的高度。 */
+.mg-body.no-scroll { overflow:clip; overscroll-behavior:none }
+.mg-body :is(.dtx-root,.tt-root,.bs-root,.ddv2,.sr-root) { position:relative }
+.mg-body :is(.dtx-warn,.dd-pen,.mg-run-notice) { position:absolute; inset:0 0 auto; z-index:50; pointer-events:none; animation:mgNotice 4s forwards; background:#542534; color:#ffebdf; font-size:11px; padding:7px; border-radius:6px }
+@keyframes mgNotice { 0%,80% {opacity:1} 100% {opacity:0;visibility:hidden} }
+
+.rhx-bar [hidden] { display:none !important }
+.rhx-live { display:flex; gap:6px; align-items:center }
+.rhx-live button { display:grid; place-items:center }
+#rdTempo { font:700 12px ui-monospace,monospace; padding-inline:5px; color:#f4accf }
+:is(.rhx-stage,.tt-stage,.tetris-ui) canvas { cursor:pointer; -webkit-tap-highlight-color:transparent }
+/* 地牢主线按章选择，固定画板内完成续玩。 */
+.dtx-chapter { display:grid;grid-template-columns:38px 1fr 38px;align-items:center;margin-top:9px;background:#242a3d;border-block:1px solid #3b4859 }
+.dtx-chapter button,.dtx-return { appearance:none;border:0;background:transparent;cursor:pointer;color:var(--tone);touch-action:manipulation }
+.dtx-chapter button { min-height:48px;font-size:27px }
+.dtx-chapter button:disabled { opacity:.2;cursor:default }
+.dtx-chapter strong { color:#fff2d1;font-size:14px }
+.dtx-chapter small { display:block;color:#b5c2df;font-size:11px;margin-top:3px }
+.dtx-return { margin-top:7px;min-height:32px;font-size:12px }
+.dtx-intro .dtx-how div { display:block }
+.dtx-intro .dtx-best { color:#aec6cd }
+@container (max-height:550px){
+  .dtx-intro .dtx-chapter{ margin-top:5px }
+  .dtx-intro .dtx-how{ padding:4px 6px;font-size:10.5px }
+  .dtx-intro .dtx-best{ margin-bottom:5px }
+}
+.dtx-chapter strong { position:relative;display:grid;align-content:center;min-height:48px }
+.dtx-chapter strong:has(select)::after { content:'▾';position:absolute;right:3px;top:5px;color:var(--tone) }
+.dtx-chapter strong:focus-within { outline:1px solid var(--tone) }
+#dtChapter { position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px }
+.dtx-intro { animation:none }
+@container (max-height:550px) {
+  .mg-body .dtx-stats { margin:6px 0;gap:3px }
+  .mg-body .dtx-stat { padding:3px 2px }
+  .mg-body .dtx-note { margin:0 0 5px }
+  .mg-body .dtx-return { margin-top:4px }
+}

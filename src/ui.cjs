@@ -1,3 +1,5 @@
+const { GAME_APPS, GAME_ICONS } = require('../mini-games-pack/apps.cjs');
+const games = require('../mini-games-pack/phone.cjs');
 const { imageAdapter } = require('./image-adapter.cjs');
 const { LAUNCHER_ART } = require('./launcher-icons.cjs');
 const { EXTRA_APPS, extraItems } = require('./extra-data.cjs');
@@ -31,6 +33,7 @@ const { SOCIAL: BATCH_SOCIAL, LABELS: BATCH_LABELS } = require('./batch-phone.cj
 const { newId: batchId } = require('./domain.cjs');
 
 const ICONS = {
+    ...GAME_ICONS,
     notes: '<path d="M5 4h14v11l-5 5H5V4Z"/><path d="M14 15v5M8 9h8M8 13h5"/>',
     fortune: '<path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2Z"/><path d="M12 18v4"/>',
     sleep: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
@@ -143,6 +146,7 @@ const APP_ART = {
     ...LAUNCHER_ART,
 };
 const APPS = {
+    ...GAME_APPS,
     notes: ['冰箱贴', 'sunset', '共享备忘录与桌面便利贴'],
     fortune: ['抽签馆', 'rose', '每日运势、宜忌与开场白'],
     sleep: ['作息', 'violet', '早安晚安打卡与熬夜警告'],
@@ -298,11 +302,21 @@ class Phone {
         this.visible = false; this.panel.hidden = true; this.launch.hidden = this.settings.showLauncher === false;
         this.musicIsland.visibility();
         this.boundLauncher();
+        this.gamePage?.visibility();
+        this.desktopBuddy?.destroy(); this.desktopBuddy = null;
         this.content.replaceChildren(); this.state = null; this.navChatKey = null; this.chatMenu = null; this.onMinimize?.();
         if (!this.launch.hidden) this.launch.focus();
     }
 
+    releaseGames() {
+        this.gamePage?.destroy(); this.gamePage = null;
+        this.desktopBuddy?.destroy(); this.desktopBuddy = null;
+    }
+
     navigate(view, thread = null, notify = true) {
+        this.releaseGames();
+        this.gameDetail = games.isGame(view) ? thread : null;
+        if (games.isGame(view)) thread = null;
         if (EXTRA_APPS.includes(view) && !this.settings.extraApps) view='home';
         this.homeEditing = false;
         this.flushAutosaves();
@@ -317,13 +331,14 @@ class Phone {
         }
         this.chatMenu = null;
         this.view = view; this.thread = thread;
-        if (view === 'music') { this.render(this.state); return; }
+        if (view === 'music' || games.isGame(view)) { this.render(this.state); return; }
         this.content.replaceChildren(this.el('p', 'empty', view === 'lock' ? '' : '正在读取…'));
         if (view === 'lock') { this.render(this.state); return; }
         if (notify) this.action('refresh');
     }
 
     reset() {
+        this.releaseGames();
         this.hideIncomingBanner();
         this.callIsland.cancel();
         this.closeDialog();
@@ -649,7 +664,10 @@ class Phone {
             const title = this.nav.querySelector('.nav-title');
             if (title.textContent !== header) title.textContent = header;
         }
-        if (!reuseHome && !reuseNav) {
+        if (games.isGame(this.view)) {
+            this.gamePage ||= games.mount(this, this.view, this.gameDetail);
+            this.gamePage.nav();
+        } else if (!reuseHome && !reuseNav) {
             const back = inApp ? this.iconButton('back', '返回', () => this.view === 'characterPhone' ? this.characterPhone.back() : this.view === 'settings' && this.settingsSection ? this.backSettings() : this.navigate(this.view === 'chat' ? 'messages' : 'home')) : this.iconButton('lock', this.view === 'lock' ? '解锁' : '锁屏', () => this.navigate(this.view === 'lock' ? 'home' : 'lock'));
 
             this.nav.replaceChildren(back, this.el('span', 'nav-title', inApp ? header : ''), this.view === 'chat'
@@ -657,7 +675,8 @@ class Phone {
                 : this.el('div', 'nav-actions', !inApp && this.view === 'home' ? this.iconButton('spark', '一键更新手机', () => this.batchPhoneEditor(this.state)) : null, inApp ? this.iconButton('palette', '更换本页背景', () => this.backgroundEditor(state, { type: 'page', page: this.view })) : null, this.iconButton('close', '最小化手机', () => this.minimize())));
         }
         let node;
-        if (this.view === 'home') node = reuseHome ? this.updateHomeView(this.content.firstElementChild, state) : this.homeView(state);
+        if (this.gamePage) node = this.gamePage.node;
+        else if (this.view === 'home') node = reuseHome ? this.updateHomeView(this.content.firstElementChild, state) : this.homeView(state);
         else if (this.view === 'music') { node = this.musicApp.root; this.musicApp.setActive(true); }
         else if (this.view === 'lock') node = this.lockView();
         else if (this.view === 'settings') node = this.settingsView(state);
@@ -675,6 +694,8 @@ class Phone {
         else node = this.debug(state);
         if (this.content.firstElementChild !== node || this.content.childElementCount !== 1) this.content.replaceChildren(node);
         if (this.view !== 'music') this.musicApp.setActive(false);
+        this.gamePage?.visibility();
+        games.syncDesktop(this);
         if (this.view === 'home') { if (!reuseHome) this.restoreHomePage?.(); }
         else this.restoreHomePage = null;
         if (this.view === 'chat') {
@@ -1165,7 +1186,7 @@ class Phone {
         const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
         const enterEditing=()=>{
             if(root.classList.contains('home-editing'))return;
-            this.homeEditing=true;root.classList.add('home-editing');
+            this.homeEditing=true;games.syncDesktop(this);root.classList.add('home-editing');
             if(board.pages.length<MAX_HOME_PAGES&&board.pages.at(-1).length){
                 const index=board.pages.length;board.pages.push([]);
                 const page=this.el('section','home-page');page.dataset.boardPage=String(index);pages.append(page);
@@ -3752,6 +3773,7 @@ class Phone {
     closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }
 
     close() {
+        this.releaseGames();
         this.hideIncomingBanner();
         this.callIsland.dispose();
         this.host.clearTimeout(this.keyboardTimer);
