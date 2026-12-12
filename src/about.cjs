@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.57',date:'2026-12-13',changes:[
+        '月光琴阶新增 12 章共 120 首曲目，支持选曲开局、三秒倒数、三心容错和从曲头重试。',
+        '跟歌时使用连续滚动动画，整列都能点，点偏可补。保留当前播放跟拍和无音乐练习。',
+    ]},
     {version:'0.1.56',date:'2026-12-13',changes:[
         '月光琴阶优化连续点按和练习模式的落键动画，减少跟随音乐播放时的抖动。',
     ]},

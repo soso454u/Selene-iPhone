@@ -288,11 +288,17 @@ class MusicIsland {
     }
 
     // Keep the playback bridge available even with the island switched off.
-    // Games only receive transport controls and timing, never library or artwork data.
+    // Keep track references, search pages and artwork inside the bridge.
     gamePlayer() {
         this.gameActive = this.enabled = true;
         this.visibility();
         let pending, cancelWait, lastApi, lastTrack, actualSource, generation = 0;
+        const channel = 'selene-moon-keys';
+        let search;
+        const cancelSearch = () => {
+            search?.abort();
+            search = null;
+        };
         const current = () => {
             if (lastApi !== this.api || lastTrack !== this.state?.trackId) {
                 lastApi = this.api;
@@ -311,6 +317,33 @@ class MusicIsland {
         };
         return {
             current, time: () => this.estimatedTime(),
+            cancelSearch,
+            findSong: async (title, artist) => {
+                cancelSearch();
+                const controller = search = new this.host.AbortController();
+                try {
+                    const normalize = text => String(text || '').toLowerCase().replace(/[\s’'.·-]/g,'');
+                    // Queue references and media playback IDs are different namespaces.
+                    const matches = item => !!item && normalize(item.title) === normalize(title) &&
+                        normalize(item.artist).includes(normalize(artist));
+                    const match = page => page.items?.find(item => item.playable !== false && item.trackRef && matches(item));
+                    const queue = await this.request('getQueueState', {limit:100}).catch(() => null);
+                    if (controller.signal.aborted) return;
+                    const item = (queue && match(queue)) || match(await this.request('searchMusic', title + ' ' + artist,
+                        {channel, signal:controller.signal, limit:20}));
+                    if (!item || controller.signal.aborted) return;
+                    const ref = item.trackRef;
+                    return {matches, play:async () => {
+                        await this.request('playTrack', ref);
+                        this.readCurrent();
+                    }};
+                } finally { if (search === controller) search = null; }
+            },
+            rewind: async id => {
+                if (current()?.id !== id) throw Error('歌曲已切换');
+                await this.request('seekTo', 0);
+                this.readCurrent();
+            },
             beatMap: trackId => this.has('getBeatMap') && this.request('getBeatMap', {trackId}),
             subscribe: fn => this.subscribe((type, detail) => {
                 if (type === 'playback') fn(current());
@@ -358,6 +391,7 @@ class MusicIsland {
             },
             pause: () => this.call('pause'),
             release: () => {
+                cancelSearch();
                 this.gameActive = false;
                 this.enabled = this.islandEnabled || this.appActive;
                 if (!this.enabled) { this.api = this.apiRoot = null; this.accept(null); }

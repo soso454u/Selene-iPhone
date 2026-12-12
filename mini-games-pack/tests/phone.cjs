@@ -106,15 +106,20 @@ async function run(browser, standalone) {
             if (steps.includes('#mkPractice')) {
                 const note = page.locator('.mk-note[data-next]');
                 const key = async () => page.keyboard.press('dfjk'[Number(await note.getAttribute('data-lane'))]);
+                await wait('.mk-count');
+                assert.equal(await page.locator('.mk-roll').isVisible(),false);
+                await wait('#mkPause:enabled');
+                await page.waitForTimeout(1450);
                 const box = await note.boundingBox();
                 await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
-                await key();
+                await page.waitForTimeout(700); await key();
                 assert.equal(await page.locator('#mkCombo').innerText(),'2');
                 await tap('#mkPause'); await tap('#mkResume');
                 const board = await page.locator('.mk-board').boundingBox();
-                await page.touchscreen.tap(board.x+board.width/2,board.y+board.height-16);
-                await wait('#mkPractice');
-                assert.match(await page.locator('.mk h2').innerText(),/白色/);
+                const wrong = (Number(await note.getAttribute('data-lane'))+2)%4;
+                await page.touchscreen.tap(board.x+board.width*(wrong+.5)/4,board.y+board.height-16);
+                assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
+                await tap('#mkPause'); await tap('#mkReset');
                 await page.evaluate(() => {
                     const state = window.songState = {protocolVersion:1, trackId:'demo', loaded:true, title:'测试曲', artist:'Selene', duration:180, playing:true, currentTime:0};
                     window.emitSong = patch => window.dispatchEvent(new CustomEvent('selene-music-playback-state',{detail:Object.assign(state,patch)}));
@@ -126,14 +131,24 @@ async function run(browser, standalone) {
                         seekTo(){},togglePlayback(){},previousTrack(){},nextTrack(){},
                         async getBeatMap({trackId}) {
                             calls.push(trackId);
-                            return {ok:true, protocolVersion:1,trackId,beats:[.1,.6,1.1,1.6,2.05,2.5,2.95,3.4,3.85,4.3],confidence:.95};
+                            return {ok:true, protocolVersion:1,trackId,beats:Array.from({length:90},(_,i)=>.1+i*.5),confidence:.95};
                         },
                     };
                     emitSong({});
                 });
                 await wait('#mkTap');
                 assert.equal(await page.locator('#mkTempo b').innerText(),'自动拍点');
-                await shot('keys'); await tap('#mkPlay'); await key(); await tap('#mkPause');
+                // Searching a level must not start or interrupt the current song.
+                await page.evaluate(()=>{
+                    __SELENE_MUSIC_PLAYER__.searchMusic = async query => {
+                        window.stageQuery = query;
+                        return {ok:true,items:[{title:'稻香',artist:'周杰伦',trackRef:{kind:'search'}}]};
+                    };
+                });
+                await tap('[data-level="0"]'); await wait('#mkStart');
+                assert.equal(await page.evaluate(()=>stageQuery),'稻香 周杰伦');
+                await tap('#mkReset');
+                await shot('keys'); await tap('#mkPlay'); await wait('#mkPause:enabled'); await key(); await tap('#mkPause');
                 assert.deepEqual(await page.evaluate(()=>calls),['demo']);
                 await page.locator('#mkTap').evaluate(button=>{
                     for(let n=0;n<4;n++) {
@@ -172,7 +187,7 @@ async function run(browser, standalone) {
             emitSong({playing:true,trackId:'slow', currentTime:0});
             __SELENE_MUSIC_PLAYER__.getBeatMap = () => new Promise(resolve=>window.finishAnalysis=resolve);
         });
-        await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap(); await tap('#mkPlay');
+        await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap(); await tap('#mkPlay'); await wait('#mkPause:enabled');
         await page.evaluate(()=>finishAnalysis({ok:true,protocolVersion:1,trackId:'slow',confidence:1,beats:[1,1.5,2,2.5]}));
         assert.match(await page.locator('.mk-track b').innerText(),/BPM/);
         await tap('#mkPause'); assert.equal(await page.locator('#mkTempo b').innerText(),'自动拍点');

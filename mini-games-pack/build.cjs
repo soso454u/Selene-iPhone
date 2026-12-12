@@ -44,7 +44,7 @@ module.exports = function buildGames(dir) {
     chunk('blindbox', ['blindbox-app']);
     chunk('controls', ['shared/pixel-kit','shared/swipe'], ['casual-games','pixel-games']);
     for (const id of gameIds) {
-        const deps = id === 'subway-runner' ? ['shared/runner-art'] : id === 'jigsaw' ? ['shared/scenery'] : [];
+        const deps = id === 'moon-keys' ? ['shared/moon-songs'] : id === 'subway-runner' ? ['shared/runner-art'] : id === 'jigsaw' ? ['shared/scenery'] : [];
         chunk(id, [...deps, `games/${id}`], id === 'subway-runner' ? ['runner'] : id === 'moon-keys' ? ['moon-keys'] : []);
     }
     mkdirSync(join(dir, 'assets'), { recursive: true });

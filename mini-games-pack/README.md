@@ -16,7 +16,7 @@
 
 ### 联动与玩法
 
-- 月光琴阶进入游戏后才请求 Selene 播放器 2.10.152+ 的 `getBeatMap`。自动模式在金边键经过金线时点击。旧版播放器、音频不可读或识别失败时可手动设置 BPM 或轻点跟拍。无音乐也能练习。
+- 月光琴阶按章节选曲，通过 Selene 的队列和搜索接口匹配歌曲。点击开始后倒数三秒，点金边键所在列，漏三键后可从曲头重试。进入游戏后才请求 Selene 播放器 2.10.152+ 的 `getBeatMap`。自动模式在金边键经过金线时点击。旧版播放器、音频不可读或识别失败时可手动设置 BPM 或轻点跟拍。无音乐也能练习。
 - 本地联调在项目根目录运行 `SELENE_PLAYER_DIR=/播放器解压目录 node mini-games-pack/tests/player.cjs`，需要 Chrome、playwright-core 和 jquery。测试页只加载本地构建和临时合成音频。
 
 - 农场点农夫可单独切换矢量、像素或跟随衣橱。20 种作物的基础成熟时间为 1 至 12 小时，每季收获 5 至 18 份。1 级可种小白菜和玉米。天气、照料、宠物和再生季会影响时间，旧地块保留原倒计时。12 种田间奇遇不会连续重复，错过不扣收成。
@@ -39,7 +39,7 @@
 
 | 分类 | 游戏 | 文件 |
 | --- | --- | --- |
-| 动作街机 | 月光琴阶（Selene 当前曲目或无音乐练习） | `games/moon-keys.js`、`styles/moon-keys.css` |
+| 动作街机 | 月光琴阶（选曲闯关、当前曲目或无音乐练习） | `shared/moon-songs.js`、`games/moon-keys.js`、`styles/moon-keys.css` |
 | 动作街机 | 暮光海桥 | `games/subway-runner.js` |
 | 动作街机 | 水晶俄罗斯方块 | `games/tetris.js` |
 | 动作街机 | 迷宫吃豆人 | `games/pacman.js` |

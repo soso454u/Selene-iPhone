@@ -15,3 +15,34 @@
 .mk #mkTempo button{width:42px;font-size:18px}.mk #mkTempo b{font-size:14px}.mk #mkPlay,.mk #mkResume{background:#ffe0a3;color:#493654}.mk #mkTap{border:1px dashed #b3b3e8;font-size:13px;color:#f8e8c4;background:none}.mk #mkTap:active{background:#ffdb862b}
 .mk-track{padding:0 5px 2px}.mk-track div{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.mk-track b{font-size:11px}
 @media(max-height:610px){.mk-cover svg{display:none}.mk-cover section{gap:6px;padding:12px}.mk-cover button{min-height:36px}}
+
+/* Keep the hit area stationary even when a key is between rows. */
+.mk-board {contain:layout paint;user-select:none;-webkit-user-select:none}
+.mk footer {bottom:0;gap:3px;padding:4px;height:14%;align-items:stretch}
+.mk footer span {display:grid;place-items:center;flex:1;border-radius:10px;background:#51447722;color:#514477}
+.mk footer .active {background:#ffda8e;color:#533652;box-shadow:inset 0 0 0 2px #fff0bd}
+#mkLives {color:#ffb4bd;font-size:13px;letter-spacing:1px}
+.mk-count {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;color:#403660;background:linear-gradient(#f0ecff99,#fff4ddca)}
+.mk-count strong {font-size:68px;line-height:1}
+.mk-count span {font-size:14px;font-weight:650}
+.mk-cover {display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:8px}
+.mk-cover section {margin:auto 0;flex:none;gap:7px;width:min(100%,322px);padding:14px;grid-template-columns:minmax(0,1fr)}
+.mk-cover svg {height:32px;width:42px}
+.mk-cover section:has(#mkLibrary:not([hidden])) svg {display:none}
+.mk #mkStart,.mk #mkRetry,.mk #mkNext {background:#ffe0a3;color:#493654}
+#mkLibrary {background:#15163377;border-radius:15px;padding:4px}
+#mkLibrary nav {display:flex;align-items:center;gap:4px}
+#mkLibrary nav button {font-size:21px;min-height:34px;width:36px;padding:0}
+#mkLibrary select {flex:1;min-width:0;appearance:none;border:0;text-align:center;text-align-last:center;color:#ffe0a3;font:inherit;font-weight:700;background:transparent;min-height:36px}
+#mkLibrary option {color:#272644}
+#mkLevels {max-height:clamp(112px,22vh,202px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#mkLevels button {display:flex;gap:9px;align-items:center;text-align:left;width:100%;background:transparent;padding:6px 9px;min-height:46px;border-radius:9px}
+#mkLevels button:nth-child(odd) {background:#ffffff0d}
+#mkLevels button:active {background:#ffffff26}
+#mkLevels i,#mkLevels em {font-style:normal;font-size:12px;color:#ffdb99}
+#mkLevels span {min-width:0;flex:1;display:grid;gap:1px}
+#mkLevels strong,#mkLevels small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mkLevels strong {font-size:14px}
+#mkLevels small {font-size:11px;font-weight:450;color:#c5c6ec}
+.mk-feedback {pointer-events:none;position:absolute;top:6%;left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:14px;color:#ffe7b3;background:#32284ce6;font-weight:700;font-size:13px;white-space:nowrap}
+.mk-feedback:empty {display:none}

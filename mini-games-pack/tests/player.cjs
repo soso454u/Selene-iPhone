@@ -70,6 +70,7 @@ async function run(browser, entry) {
         await page.addScriptTag({path:jquery});
         await page.evaluate(async ({entry,ids})=>{
             const songs=ids.map(id=>{const url=location.origin+'/'+id+'.wav';return {id,source:'direct',title:id,artist:'Selene QA',customAudio:url,audio:url}});
+            songs.push({...songs[0],id:'stage',title:'稻香',artist:'周杰伦'});
             localStorage.setItem('safe-music-player-v1',JSON.stringify({playlists:[{id:'qa',name:'测试',songs}],floatingLyrics:false}));
             await import('/'+entry);
         },{entry,ids:Object.keys(audio)});
@@ -109,7 +110,8 @@ async function run(browser, entry) {
             // the guide, then use the independent media clock for all six taps.
             const first=game.querySelector('[data-next]');
             const centerOf=note=>(note.getBoundingClientRect().top+note.getBoundingClientRect().height/2-roll.parentNode.getBoundingClientRect().top)/roll.getBoundingClientRect().height;
-            while(centerOf(first)<.72 && now()<5 && api.getPlaybackState().playing) await new Promise(requestAnimationFrame);
+            const deadline=now()+4;
+            while(centerOf(first)<.72 && now()<deadline && api.getPlaybackState().playing) await new Promise(requestAnimationFrame);
             const time=now();
             const start=beats.reduce((best,t,i)=>Math.abs(t-time)<Math.abs(beats[best]-time)?i:best,0);
             for(const beat of beats.slice(start,start+6)) {
@@ -128,6 +130,34 @@ async function run(browser, entry) {
         await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         assert((await state()).playing);
         assert.deepEqual(analysis,['intro','silent','tempo']);
+        // A queue fixture uses synthetic pulses, no search provider or real song required.
+        await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap();
+        await wait('#mkLevels');
+        assert.equal(await page.locator('#mkLibrary option').count(),12);
+        await first('#mkLibrary select').selectOption('11');
+        await wait('[data-level="119"]');
+        await first('#mkLibrary select').selectOption('0');
+        await tap('[data-level="0"]'); await wait('#mkStart');
+        assert.equal((await state()).trackId,'tempo');
+        await tap('#mkStart'); await wait('.mk-count');
+        assert.equal((await state()).trackId,'tempo');
+        await wait('#mkPause:enabled');
+        assert.equal((await state()).trackId,'stage');
+        assert.equal(await first('.mk-roll').evaluate(el=>el.getAnimations().length),1);
+        const lane = await first('.mk-note[data-next]').getAttribute('data-lane');
+        await page.waitForTimeout(1350);
+        const board = await first('.mk-board').boundingBox();
+        await page.touchscreen.tap(board.x+board.width*(Number(lane)+.5)/4,board.y+board.height*.94);
+        assert.equal(await first('#mkCombo').innerText(),'1');
+        await wait('#mkRetry');
+        assert.equal((await state()).playing,false);
+        await tap('#mkRetry'); await wait('#mkPause:enabled');
+        assert.equal((await state()).trackId,'stage');
+        assert((await state()).currentTime < 1);
+        assert.equal(await first('.mk-note[data-next]').getAttribute('data-lane'),lane);
+        assert.equal(await first('#mkLives').innerText(),'♥♥♥');
+        await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
+        await page.waitForFunction(()=>!api.getPlaybackState().playing);
         assert.deepEqual(errors,[]);
         console.log(entry,'音乐 App、灵动岛、自动对拍、暂停/恢复、切歌、静音回退、1.5 倍速、退出通过');
     } catch (e) {
