@@ -171,6 +171,14 @@ async function run(page) {
                 for (let step=1;step<=2;step++) {
                     await page.waitForTimeout(310);
                     await send('touchMove',point(lane+sign*(step-.5)));
+                    // Halfway across the lane the light must already be under
+                    // the finger, without waiting for the scoring gate.
+                    await page.waitForFunction(([lane,offset])=>{
+                        const el=document.querySelectorAll('.mk-contact')[lane];
+                        const x=new DOMMatrix(getComputedStyle(el).transform).m41;
+                        return Math.abs(x/el.offsetWidth-offset)<.04;
+                    },[lane,sign*(step-.5)],{timeout:240});
+                    assert.equal(await combo(),String(expected));
                     await atKey('.mk-trail:not([hidden]) '+(step===1?'span':'b'));
                     await send('touchMove',point(lane+sign*step));
                     const light=page.locator('.mk-contact').nth(lane);

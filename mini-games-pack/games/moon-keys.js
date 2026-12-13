@@ -138,12 +138,12 @@
       pad.classList.toggle('pressed',!!kind);
       // Keep the last tint on the fading overlay while the label returns.
       if (kind) pad.dataset.glow = kind;
-      if (kind || !note.held) effects.contact(note,lane,completed);
+      if (!note.held || (kind && lane===note.lane)) effects.contact(note,completed);
       if (!kind && !note.held && !completed) {
         note.node.classList.remove('held');
         if (note.end>note.time) view.hold(note);
       }
-    });
+    },effects.follow);
     function tempoLabel() {
       tempo.querySelector('b').textContent = speed.textContent = beats && (track || phase !== 'playing') ? '自动拍点' : `${bpm} BPM`;
     }
@@ -572,14 +572,15 @@
       }
       view.lights(notes,time,early(),!rhythm);
     }
-    function scoreNote(note,delta) {
+    function scoreNote(note,delta,earlyRelease) {
       if (note.done) return;
       note.done = true;
-      view.consume(note);
+      view.consume(note,earlyRelease);
       combo++;
       longest = Math.max(longest,combo);
       const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
-      effects.strike(note.path?.[2] ?? note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
+      // Long gestures already have a release ring and a fading key.
+      if (note.end===note.time) effects.strike(note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
       hits++;
       if (perfect) perfects++;
       score += perfect ? 150 : 100;
@@ -607,8 +608,14 @@
       if (!gesture.has(event.pointerId)) return;
       const samples = event.getCoalescedEvents?.();
       if (samples?.length) {
-        for (const sample of samples) gesture.move(event.pointerId,eventTime(sample),column(sample),height(sample));
-      } else gesture.move(event.pointerId,eventTime(event),column(event),height(event));
+        for (const sample of samples) {
+          gesture.move(event.pointerId,eventTime(sample),column(sample),height(sample));
+          if (!gesture.has(event.pointerId)) return;
+        }
+        const last = samples[samples.length-1];
+        if (last.clientX===event.clientX && last.clientY===event.clientY && last.timeStamp===event.timeStamp) return;
+      }
+      gesture.move(event.pointerId,eventTime(event),column(event),height(event));
     }
     function release(event) {
       const id = event.pointerId ?? event.code;

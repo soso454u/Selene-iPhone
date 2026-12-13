@@ -46,7 +46,7 @@
   --mist-edge:linear-gradient(#000 calc(100% - 20px),transparent);
   -webkit-mask-image:var(--mist-edge);mask-image:var(--mist-edge);
 }
-.mk-sustain.releasing {opacity:0;transition:opacity 145ms ease-out}
+.mk-sustain.fading>div {opacity:0;transition:opacity 145ms ease-out}
 .mk-sustain>div {position:absolute;inset:0}
 .mk-trail {pointer-events:none;position:absolute;width:75%;color:#ffa9df}
 .mk-trail.hold {width:25%;color:#71f5eb}
@@ -134,10 +134,8 @@
   color:#75fff0;opacity:0;transition:opacity 190ms ease-in;
 }
 .mk-contact.slide {color:#ff95db}
-.mk-contact.moving {transition:transform 110ms cubic-bezier(.2,.65,.3,1),opacity 195ms ease-in}
-.mk-contact.on {opacity:1;transition-duration:45ms}
-.mk-contact.on:not(.moving) {transition:opacity 45ms ease-out -18ms}
-.mk-contact.on.moving {transition-duration:110ms,45ms}
+.mk-contact.on {opacity:1;transition:opacity 45ms ease-out -18ms}
+.mk-contact.settling {transition:transform 55ms ease-out,opacity 190ms ease-in}
 .mk-contact::before,.mk-contact::after {
   content:'';position:absolute;left:50%;top:0;border-radius:50%;
   transform:translate(-50%,-50%);pointer-events:none;
@@ -154,7 +152,7 @@
 .mk-contact.on::after {opacity:.85;transform:translate(-50%,-50%);transition:none}
 @media (prefers-reduced-motion:reduce) {
   .mk .rhythm footer span::before,.mk .mk-contact,
-  .mk-contact::after,.mk-sustain.releasing {transition:none!important}
+  .mk-contact::after,.mk-sustain.fading>div {transition:none!important}
 }
 
 /* A fixed set of four beams and four starbursts. */

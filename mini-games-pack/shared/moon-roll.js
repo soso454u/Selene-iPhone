@@ -51,12 +51,12 @@
       }
     }
     function release(state) {
-      state.note.trail.hidden = state.note.done;
+      if (!state.note.done) state.note.trail.hidden = false;
       state.note = null;
       holds.delete(state);
       state.motion?.cancel();
       state.mask.hidden = state.trail.hidden = true;
-      state.mask.classList.remove('releasing');
+      state.mask.classList.remove('releasing','fading');
     }
     function hold(note,time,rate,now) {
       const state = ribbons[note.lane];
@@ -129,13 +129,14 @@
       node.style.top = 'calc(var(--strike) - '+(note.time-current.base)*velocity+'%)';
       if (!trail.hidden) trail.style.top = 'calc(var(--strike) - '+(note.end-current.base)*velocity+'%)';
     }
-    function consume(note) {
+    function consume(note,earlyRelease) {
       const state = ribbons[note.lane];
       if (state.note===note) {
         // Early releases still have visible geometry. Let the same strip
         // keep moving under the mask as it fades, then retire it normally.
         note.node.hidden = true;
         state.mask.classList.add('releasing');
+        if (earlyRelease) state.mask.classList.add('fading');
         note.retire = performance.now()+(reduced?.matches ? 0 : 160);
         return;
       }
@@ -149,9 +150,10 @@
     }
     function remove(note) {
       if (ribbons[note.lane].note===note) release(ribbons[note.lane]);
-      if (note.retire) note.fade?.cancel();
+      if (note.retire && (note.kind==='tap' || note.kind==='free')) note.fade?.cancel();
       const {node,trail} = note;
-      node.hidden = trail.hidden = true;
+      if (!node.hidden) node.hidden = true;
+      if (!trail.hidden) trail.hidden = true;
       node.removeAttribute('data-next');
       node.removeAttribute('data-lit');
       node.removeAttribute('data-slide');
@@ -215,7 +217,10 @@
     function sync(time,now,rate) {
       const correct = now >= check || rate !== lastRate;
       if (holds.size && (!current.motion || correct)) {
-        for (const state of holds) syncHold(state,time,rate);
+        for (const state of holds) {
+          // A fading WAAPI strip can finish on its own clock. Never seek it back.
+          if (!state.note.done || !state.motion) syncHold(state,time,rate);
+        }
       }
       if (!correct && current.motion) return;
       lastRate = rate;

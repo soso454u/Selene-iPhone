@@ -114,6 +114,46 @@ test('independent fingers, hold cancellation, wrong-way and skipped slide nodes'
     assert.deepEqual(hits,[1,1,3,2,0,2]);
 });
 
+test('only a successful early hold release needs a tail fade',()=>{
+    const releases=[];
+    const g=window.SeleneMoonTouch.createGesture((n,delta,early)=>releases.push(early),()=>{});
+    const hold={time:0,end:1,lane:1,kind:'hold'};
+    g.start(1,hold,0,1,0,1);
+    g.release(1,.90);
+    g.start(2,hold,0,1,0,1);
+    g.release(2,.96);
+    g.tick(1);
+    g.start(3,hold,0,1,0,1);
+    g.tick(1);
+    g.release(3,1.01);
+    assert.deepEqual(releases,[true,false]);
+});
+
+test('slide light follows the latest sample each tick without advancing the gates',()=>{
+    for (const dir of [-1,1]) {
+        const lane=dir>0 ? 0 : 3;
+        const slide={time:1,turn:1.5,end:2,path:[lane,lane+dir,lane+2*dir],lane,kind:dir>0?'right':'left'};
+        const hits=[], offsets=[];
+        const g=window.SeleneMoonTouch.createGesture(n=>hits.push(n),()=>{},(_,x)=>offsets.push(x));
+        g.start(1,slide,1,lane,0,1);
+        g.move(1,1.41,lane+dir*.25,0);
+        g.move(1,1.42,lane+dir*.5,0);
+        g.tick(1.43);
+        g.tick(1.44);
+        assert.deepEqual(offsets,[dir*.5]);
+        g.move(1,1.5,lane+dir,0);
+        g.move(1,1.9,lane+dir*1.5,0);
+        g.tick(1.91);
+        assert.deepEqual(offsets,[dir*.5,dir*1.5]);
+        assert.equal(hits.length,0);
+        g.move(1,2,lane+dir*2,0);
+        g.release(1,2);
+        g.tick(2.1);
+        assert.deepEqual(hits,[slide]);
+        assert.equal(offsets.length,2);
+    }
+});
+
 test('free play keeps every beat of a 120 BPM song even in the first chapter',()=>{
     const beats = Array.from({length:32},(_,i)=>.1+i*.5);
     assert.deepEqual(Array.from(chart.arrange(beats,{gap:.76},1,false)),beats);
