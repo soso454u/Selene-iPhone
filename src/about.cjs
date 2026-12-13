@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.74',date:'2026-12-13',changes:[
+        '月光琴阶优化长按收尾和连续滑轨，提前滑到相邻轨后保持按住也能判定。新增月景曲封、难度标识和转弯反馈，调整倒数、连击与结算动效。',
+    ]},
     {version:'0.1.73',date:'2026-12-13',changes:[
         '月光琴阶在 Selene 验证音源时继续等待，确认歌曲播放后自动开局。等待期间可返回选曲，加载失败可重新加载，不显示零分结算。',
     ]},

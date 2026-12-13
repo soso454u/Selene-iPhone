@@ -23,6 +23,13 @@
       note.held = true;
       highlight(g.pad,note.kind,note);
     }
+    function cross(g,time) {
+      g.waiting = false;
+      if (g.leg) return finish(g,time);
+      highlight(g.pad,null,g.note);
+      g.pad = g.note.path[++g.leg];
+      highlight(g.pad,g.note.kind,g.note);
+    }
     function move(id,time,x,y) {
       const g = fingers.get(id);
       if (!g) return;
@@ -43,11 +50,15 @@
       // the beat and a gradual transition must pass the same two gates.
       const target = g.leg ? note.end : note.turn;
       if (dx < g.leg-.78 || dx > g.leg+1.45 || Math.abs(y-g.y)>1.25) return drop(g);
-      if (dx < g.leg+.65 || Math.abs(time-target) > .19*rate) return;
-      if (g.leg) return finish(g,time);
-      highlight(g.pad,null,g.note);
-      g.pad = note.path[++g.leg];
-      highlight(g.pad,note.kind,note);
+      // A finger can settle before the window opens. Keep only the latest
+      // position, never buffer a key press or a swipe that has moved back.
+      g.waiting = false;
+      if (dx < g.leg+.65 || time > target+.19*rate) return;
+      if (time < target-.19*rate) {
+        g.waiting = typeof id === 'number';
+        return;
+      }
+      cross(g,time);
     }
     function arrow(code,time) {
       const direction = code === 'ArrowLeft' ? 'left' : code === 'ArrowRight' ? 'right' : null;
@@ -66,7 +77,10 @@
           if (time >= note.end) finish(g,time);
         } else if (time > (note.path ? (g.leg ? note.end : note.turn)+.19*rate : note.time+.32*rate)) {
           drop(g);
-        } else if (g.offset != null) {
+        } else if (g.waiting && time >= (g.leg ? note.end : note.turn)-.19*rate) {
+          cross(g,time);
+        }
+        if (note.held && g.offset != null) {
           follow?.(note,g.offset);
           g.offset = null;
         }
@@ -107,6 +121,21 @@
         animation.play();
       }
     }
+    const panel = board.parentNode;
+    const pulse = effect(panel.querySelector('#mkCombo'),[
+      {transform:'scale(1.14)'},{transform:'scale(1)'}],145);
+    const points = effect(panel.querySelector('#mkScore'),[
+      {transform:'translateY(-2px)'},{transform:'translateY(0)'}],135);
+    const verdict = effect(board.querySelector('.mk-feedback'),[
+      {opacity:1,transform:'translate(-50%,3px)'},
+      {opacity:1,transform:'translate(-50%,0)',offset:.28},
+      {opacity:1,offset:.7},{opacity:0,transform:'translate(-50%,-3px)'}],460);
+    function reward() {
+      if (reduced?.matches) return;
+      play(pulse);
+      play(points);
+      play(verdict);
+    }
     function touch(lane) {
       play(lanes[lane][0]);
       if (!reduced?.matches) play(lanes[lane][2]);
@@ -145,6 +174,9 @@
       }
     }
     function clear() {
+      pulse?.cancel();
+      points?.cancel();
+      verdict?.cancel();
       positions.length = 0;
       for (const light of contacts) {
         light.className = 'mk-contact';
@@ -153,7 +185,7 @@
       }
       for (const lane of lanes) for (const animation of lane) animation?.cancel();
     }
-    return {touch,strike,contact,follow,clear};
+    return {touch,reward,strike,contact,follow,clear};
   }
 
   root.SeleneMoonTouch = {createGesture, createEffects};

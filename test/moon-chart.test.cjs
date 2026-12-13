@@ -171,3 +171,30 @@ test('free speed presets add half beats on regular slow passages, without fillin
     assert.equal(chart.arrange(song,level,1,false,turbo).length,11);
     assert.equal(chart.arrange(song,null,1,false,turbo).length,11);
 });
+
+test('resting touches cross each slide gate only while still in position',()=>{
+    for (const rate of [.75,1,1.5]) {
+        const hits=[], pads=[];
+        const g=window.SeleneMoonTouch.createGesture(n=>hits.push(n), (lane,kind)=>{if(kind) pads.push(lane);});
+        const slide={time:0,turn:rate,end:2*rate,path:[0,1,2],lane:0,kind:'right'};
+        g.start(1,slide,0,0,0,rate);
+        g.move(1,.7*rate,1,0);
+        g.move(1,.8*rate,.3,0);
+        g.tick(.9*rate);
+        assert.deepEqual(pads,[0]);
+        g.release(1,.91*rate,true);
+        g.start(2,slide,0,0,0,rate);
+        g.move(2,.75*rate,1,0);
+        g.tick(.8*rate);
+        assert.deepEqual(pads,[0,0]);
+        g.tick(.82*rate);
+        assert.deepEqual(pads,[0,0,1]);
+        g.move(2,1.75*rate,2,0);
+        g.tick(1.8*rate);
+        assert.equal(hits.length,0);
+        g.tick(1.82*rate);
+        g.release(2,2*rate);
+        g.tick(2.1*rate);
+        assert.deepEqual(hits,[slide]);
+    }
+});

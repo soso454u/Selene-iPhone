@@ -33,22 +33,11 @@
       roll.parentNode.insertBefore(mask,roll);
       return {mask,strip,trail};
     });
-    function syncHold(state,time,rate,start) {
-      const {strip,end,span,motion} = state;
-      const progress = Math.min(1,Math.max(0,1-(end-time)/span));
-      if (!motion) {
-        strip.style.transform = 'translateY('+progress*100+'%)';
-        return;
-      }
-      const speed = rate/span;
-      const target = progress*1000;
-      if (!start && motion.playbackRate===speed && Math.abs(motion.currentTime-target)<40*speed) return;
-      motion.playbackRate = speed;
-      motion.currentTime = target;
-      if (start!=null) {
-        if (motion.timeline?.currentTime!=null) motion.startTime = start-target/speed;
-        else motion.play();
-      }
+    // Use media seconds for both strips and sheets. Small corrections
+    // change speed instead of seeking the ribbon at a corner.
+    function syncHold(state,time,rate) {
+      if (state.motion) correctMotion(state.motion,time-state.base,rate);
+      else state.strip.style.transform = 'translateY('+Math.min(1,(time-state.base)/state.span)*100+'%)';
     }
     function release(state) {
       if (!state.note.done) state.note.trail.hidden = false;
@@ -68,9 +57,9 @@
       if (state.note) release(state);
       const {mask,strip,trail} = state;
       state.note = note;
-      state.end = note.end;
-      state.span = note.end-Math.min(time,note.time);
-      // Limit the soft mask to the occupied lanes, especially at high DPR.
+      state.base = Math.min(time,note.time);
+      state.span = note.end-state.base;
+      // Limit the clip to the occupied lanes, especially at high DPR.
       mask.style.left = note.trail.style.left;
       mask.style.width = note.path ? '75%' : '25%';
       mask.style.height = state.span*velocity+'%';
@@ -83,7 +72,17 @@
           {duration:1000,fill:'both',easing:'linear'});
       }
       holds.add(state);
-      syncHold(state,time,rate,now);
+      if (state.motion) {
+        const motion = state.motion;
+        motion.effect.updateTiming({duration:state.span*1000});
+        motion.playbackRate = rate;
+        const elapsed = (time-state.base)*1000;
+        if (motion.timeline?.currentTime!=null) motion.startTime = now-elapsed/rate;
+        else {
+          motion.currentTime = elapsed;
+          motion.play();
+        }
+      } else syncHold(state,time,rate);
     }
 
     let current, velocity, check, lastRate, active = 0, first;
@@ -134,7 +133,7 @@
       if (state.note===note) {
         // Early releases still have visible geometry. Let the same strip
         // keep moving under the mask as it fades, then retire it normally.
-        note.node.hidden = true;
+        // The held head is already invisible. Retire it with the strip.
         state.mask.classList.add('releasing');
         if (earlyRelease) state.mask.classList.add('fading');
         note.retire = performance.now()+(reduced?.matches ? 0 : 160);
@@ -234,9 +233,12 @@
         layer.style.transform = transform(time-base);
         return;
       }
-      const error = time-base-motion.currentTime/1000;
+      correctMotion(motion,time-base,rate);
+    }
+    function correctMotion(motion,elapsed,rate) {
+      const error = elapsed-motion.currentTime/1000;
       if (Math.abs(error)>.25*rate) {
-        motion.currentTime = (time-base)*1000;
+        motion.currentTime = elapsed*1000;
         motion.playbackRate = rate;
         return;
       }

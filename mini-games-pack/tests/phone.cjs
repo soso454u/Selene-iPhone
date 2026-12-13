@@ -125,7 +125,10 @@ async function run(browser, standalone) {
                     window.emitSong = patch => window.dispatchEvent(new CustomEvent('selene-music-playback-state',{detail:Object.assign(state,patch)}));
                     window.calls = [];
                     window.__SELENE_MUSIC_PLAYER__ = {
-                        getPlaybackState:()=>state,
+                        // The countdown refreshes the snapshot before the first note.
+                        // Keep it on the same clock as the delayed progress event below.
+                        getPlaybackState:()=>window.startedAt == null ? state :
+                            {...state,currentTime:(performance.now()-startedAt)/1000},
                         play(){calls.push('play'); emitSong({playing:true});},
                         pause(){calls.push('pause'); emitSong({playing:false});},
                         seekTo(){},togglePlayback(){},previousTrack(){},nextTrack(){},
@@ -156,6 +159,7 @@ async function run(browser, standalone) {
                     const frame = () => new Promise(requestAnimationFrame);
                     await frame();
                     emitSong({currentTime:(performance.now()-startedAt)/1000-.22});
+                    delete window.startedAt;
                     await frame();
                     const end = performance.now()+540;
                     while (performance.now()<end) {}

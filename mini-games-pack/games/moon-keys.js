@@ -7,6 +7,11 @@
     title, artist, chapter, id:chapter*10+i, bpm:76+chapter*4, gap:.76-chapter*.035,
   })));
 
+  // Stable chapter palettes and moon positions, independent of the music provider.
+  function jacket(id) {
+    return '--tone:'+(198+(id*37)%114)+';--moon:'+(58+id*13%24)+'%';
+  }
+
   function createMoonKeys({ container, getRecord, onSaveRecord, music }) {
     const {arrange,difficulties,speeds} = root.SeleneMoonChart;
     let difficulty = difficulties[1], flow = speeds[1];
@@ -37,6 +42,7 @@
         <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方深色键</span><button id="mkCancelLoad" hidden>返回选曲</button></div>
         <div class="mk-cover"><section>
           <svg viewBox="0 0 80 64" aria-hidden="true"><path fill="#ffe2a4" d="M41 4a27 27 0 1 0 25 36A25 25 0 0 1 41 4"/><path fill="#fff" d="M54 6l3 10 9 3-9 3-3 10-3-10-9-3 9-3zM17 7l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM68 27l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg>
+          <i class="mk-jacket" hidden aria-hidden="true"></i>
           <h2>月光琴阶</h2><p></p>
           <div id="mkModes" role="group" aria-label="玩法">
             <button aria-pressed="true">自由点按</button><button aria-pressed="false">节奏演奏</button>
@@ -73,7 +79,8 @@
     const feedback = $('.mk-feedback'), nextLevel = $('#mkNext');
     const modes = $('#mkModes');
     const difficultyBar = $('#mkDifficulty');
-    const effects = root.SeleneMoonTouch.createEffects(board,root.matchMedia?.('(prefers-reduced-motion: reduce)'));
+    const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const effects = root.SeleneMoonTouch.createEffects(board,reduced);
     let rhythm = false;
     const instructions = () => rhythm ? (difficulty.id === 'easy'
       ? '慢速 · 只需点按，落到键面时点'
@@ -119,6 +126,7 @@
     let flash, checkpoint;
     function hint(message) {
       if (feedback.textContent !== message) feedback.textContent = message;
+      effects.reward();
       clearTimeout(flash);
       flash = setTimeout(() => { feedback.textContent = ''; },460);
     }
@@ -139,6 +147,7 @@
       pad.classList.toggle('pressed',!!kind);
       // Keep the last tint on the fading overlay while the label returns.
       if (kind) pad.dataset.glow = kind;
+      if (kind && lane!==note.lane) effects.strike(lane,false,true);
       if (!note.held || (kind && lane===note.lane)) effects.contact(note,completed);
       if (!kind && !note.held && !completed) {
         note.node.classList.remove('held');
@@ -225,7 +234,7 @@
       const rec = getRecord();
       const records = (rhythm ? rec.rhythmLevels?.[difficulty.id] : rec.levels) || {};
       list.innerHTML = levels.filter(item=>item.chapter === chapter).map(({id,title,artist}) =>
-        `<button data-level="${id}"><i>${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[id]?.score || records[id]?.clear) ? (records[id].clear ? '✓ ' : '') + Number(records[id].score) : '›'}</em></button>`).join('');
+        `<button data-level="${id}"><i class="mk-jacket" style="${jacket(id)}">${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[id]?.score || records[id]?.clear) ? (records[id].clear ? '✓ ' : '') + Number(records[id].score) : '›'}</em></button>`).join('');
       list.scrollTop = 0;
     }
     chapterSelect.onchange = () => { chapter = Number(chapterSelect.value); renderChapter(); };
@@ -247,6 +256,11 @@
       cover.hidden = false;
       roll.hidden = !paused;
       cover.scrollTop = 0;
+      const art = $('.mk-cover section > .mk-jacket');
+      art.hidden = !level;
+      if (level) art.style.cssText = jacket(level.id);
+      $('.mk-cover section > svg').toggleAttribute('hidden',!!level);
+      cover.dataset.phase = next;
       $('.mk-cover h2').textContent = ready ? '月光琴阶' : picking ? level.title : paused ? '已暂停' : reason;
       $('.mk-cover p').textContent = ready ? (reason || instructions()) :
         unavailable ? '请检查 Selene 的音源，或返回选曲换一首。' :
@@ -548,7 +562,11 @@
       function step() {
         if (operation !== token) return;
         if (!remaining) return connect(token,false,rewind);
-        $('.mk-count strong').textContent = remaining--;
+        const number = $('.mk-count strong');
+        number.textContent = remaining--;
+        if (!reduced?.matches) number.animate?.([
+          {opacity:.55,transform:'scale(1.22)'},{opacity:1,transform:'scale(1)'}
+        ],{duration:210,easing:'ease-out'});
         countdown = setTimeout(step,1000);
       }
       step();
@@ -611,12 +629,13 @@
       combo++;
       longest = Math.max(longest,combo);
       const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
-      // Long gestures already have a release ring and a fading key.
-      if (note.end===note.time) effects.strike(note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
+      // Let the contact ring carry sustained hits, with one short lane pulse.
+      effects.strike(note.path?.[2] ?? note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
       hits++;
       if (perfect) perfects++;
       score += perfect ? 150 : 100;
-      hint((note.kind === 'hold' ? '长按完成 · ' : '')+(perfect ? '完美 +150' : '+100')+(combo>=5 ? ' · '+combo+' 连击' : ''));
+      feedback.classList.toggle('perfect',perfect);
+      hint((note.kind === 'hold' ? '长按 · ' : note.path ? '滑轨 · ' : '')+(perfect ? '完美 +150' : '命中 +100'));
       comboEl.textContent = combo;
       scoreEl.textContent = score;
       // Keep the original reward checkpoints, outside the input handler.
