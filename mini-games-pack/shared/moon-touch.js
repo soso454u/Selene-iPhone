@@ -37,10 +37,10 @@
         if (dx >= .23 && dx > Math.abs(y-g.y)*.65 && time <= note.time+.32*rate) finish(g);
         return;
       }
-      const progress = time < note.turn ? Math.max(0,(time-note.time)/(note.turn-note.time))
-        : 1+(time-note.turn)/(note.end-note.turn);
-      if (Math.abs(dx-progress) > .85 || Math.abs(y-g.y) > 1.25) return drop(g);
+      // Hold the current lane up to the corner. Both a quick flick at
+      // the beat and a gradual transition must pass the same two gates.
       const target = g.leg ? note.end : note.turn;
+      if (dx < g.leg-.78 || dx > g.leg+1.45 || Math.abs(y-g.y)>1.25) return drop(g);
       if (dx < g.leg+.65 || Math.abs(time-target) > .19*rate) return;
       if (g.leg) return finish(g);
       highlight(g.pad,null,g.note);

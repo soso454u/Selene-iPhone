@@ -11,95 +11,62 @@
       return {layer,pool:[],count:0};
     });
     const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const light = `<svg viewBox="0 0 60 400" preserveAspectRatio="none" aria-hidden="true">
-      <path fill="#50dfed" opacity=".38" d="M30 4C-23 168 69 208 30 400C105 229 14 177 30 4"/>
-      <path fill="#b3a1ff" opacity=".48" d="M30 4C91 100 -23 266 30 400C3 242 103 125 30 4"/>
-      <path fill="#8ffff5" opacity=".82" d="M30 4C-20 176 69 211 30 400C84 212 -12 174 30 4"/>
-      <path fill="none" stroke="#bffff9" stroke-width="1.6" d="M30 4C-18 154 92 264 30 400M30 4C88 138 -17 264 30 400"/>
-      <path fill="#fff" d="M30 -6Q31 7 43 8Q31 9 30 23Q29 9 17 8Q29 7 30 -6M29 146l2 9 7 2-7 2-2 9-2-9-7-2 7-2zM48 285l1 6 5 1-5 1-1 6-1-6-5-1 5-1z"/>
-    </svg>`;
-    // The live ribbon shares the perspective of the notes but stays anchored
-    // to the pad. Only its remaining length changes, including on rate changes.
+    // Move the original, full-size trail past the key. The stationary mask
+    // consumes played portions without squeezing the cap or either corner.
     const holds = new Set();
-    function shrink(element,axis) {
-      const animation = element.animate?.([
-        {transform:axis+'(1)'},{transform:axis+'(0)'},
-      ],{duration:1000,fill:'both',easing:'linear'});
-      animation?.cancel();
-      return animation;
-    }
-    const ribbons = pads.map((pad,lane)=>{
-      const ribbon = document.createElement('div');
-      ribbon.className = 'mk-sustain';
-      ribbon.innerHTML = light;
-      ribbon.hidden = true;
-      ribbon.style.left = lane*25+'%';
-      roll.parentNode.insertBefore(ribbon,roll);
-      const meter = document.createElement('em');
-      pad.appendChild(meter);
-      return {ribbon,meter};
+    const ribbons = pads.map(()=>{
+      const mask = document.createElement('div');
+      const strip = document.createElement('div');
+      mask.className = 'mk-sustain';
+      mask.hidden = true;
+      mask.appendChild(strip);
+      roll.parentNode.insertBefore(mask,roll);
+      return {mask,strip};
     });
     function syncHold(state,time,rate,start=false) {
-      const {ribbon,meter,end,span,animations} = state;
-      const remaining = Math.min(1,Math.max(0,(end-time)/span));
-      if (!animations) {
-        ribbon.style.transform = 'scaleY('+remaining+')';
-        meter.style.transform = 'scaleX('+remaining+')';
+      const {strip,end,span,motion} = state;
+      const progress = Math.min(1,Math.max(0,1-(end-time)/span));
+      if (!motion) {
+        strip.style.transform = 'translateY('+progress*100+'%)';
         return;
       }
-      const target = (1-remaining)*1000;
       const speed = rate/span;
-      if (!start && speed === animations[0].playbackRate &&
-          Math.abs(animations[0].currentTime-target)<40*speed) return;
-      for (const animation of animations) {
-        animation.playbackRate = speed;
-        animation.currentTime = target;
-        if (start) animation.play();
-      }
+      const target = progress*1000;
+      if (!start && motion.playbackRate===speed && Math.abs(motion.currentTime-target)<40*speed) return;
+      motion.playbackRate = speed;
+      motion.currentTime = target;
+      if (start) motion.play();
     }
     function hold(note,time,rate) {
       const state = ribbons[note.lane];
-      const {ribbon,meter} = state;
-      ribbon.hidden = !note.held;
-      note.trail.hidden = note.held;
+      const {mask,strip} = state;
+      const trail = note.trail;
+      mask.hidden = !note.held;
       if (!note.held) {
         holds.delete(state);
-        state.animations?.forEach(animation=>animation.cancel());
+        state.motion?.cancel();
+        trail.style.top = state.top;
+        trail.style.height = state.height;
+        if (note.path) trail.style.setProperty('--turn',state.turn);
+        note.sheet.layer.appendChild(trail);
         return;
       }
-      // Reuse two compositor transforms per lane. No per-frame style writes
-      // on WebKit with Web Animations, even when the main thread is busy.
-      if (!state.animations && ribbon.animate) {
-        state.animations = [shrink(ribbon,'scaleY'),shrink(meter,'scaleX')];
-      }
+      if (note.path) state.turn = trail.style.getPropertyValue('--turn');
+      state.top = trail.style.top;
+      state.height = trail.style.height;
       state.end = note.end;
-      state.span = Math.max(.001,note.end-Math.min(time,note.time));
-      ribbon.style.height = state.span*velocity+'%';
+      state.span = note.end-Math.min(time,note.time);
+      mask.style.height = state.span*velocity+'%';
+      strip.appendChild(trail);
+      trail.style.top = '0';
+      trail.style.height = '100%';
+      if (note.path) trail.style.setProperty('--turn',(note.end-note.turn)/state.span*100+'%');
+      if (!state.motion && strip.animate) {
+        state.motion = strip.animate([{transform:'translateY(0)'},{transform:'translateY(100%)'}],
+          {duration:1000,fill:'both',easing:'linear'});
+      }
       holds.add(state);
       syncHold(state,time,rate,true);
-    }
-    // Two curves meet exactly on the middle beat even on uneven pulses.
-    function slide(trail,turn) {
-      let svg = trail.querySelector('.mk-arc');
-      if (!svg) {
-        trail.insertAdjacentHTML('beforeend',`<svg class="mk-arc" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true">
-          <path fill="#ee77ff" opacity=".36"/>
-          <path fill="#ffcbec" opacity=".48"/>
-          <path fill="none" stroke="#ffeaff" stroke-width="2.4"/>
-          <path fill="none" stroke="#efacff" stroke-width="1.8"/>
-        </svg>`);
-        svg = trail.lastElementChild;
-      }
-      const mid = turn*400, rest = 400-mid;
-      const arc = (a,b)=>`M250 0 C${250+a} ${mid*.42} ${172+b} ${mid*.68} 150 ${mid}
-        S${50-a} ${400-rest*.42} 50 400`;
-      const [body,glint,edge,core] = svg.children;
-      const strip = width=>arc(width,0)+`C${72+width} ${400-rest*.42} 160 ${mid+rest*.32} 150 ${mid}
-        C140 ${mid*.68} ${228-width} ${mid*.42} 250 0Z`;
-      body.setAttribute('d',strip(32));
-      glint.setAttribute('d',strip(4));
-      edge.setAttribute('d',arc(21,-5));
-      core.setAttribute('d',arc(-23,7));
     }
 
     let current, velocity, check, lastRate, active = 0, first;
@@ -108,7 +75,7 @@
       node.className = 'mk-note';
       const trail = document.createElement('div');
       trail.className = 'mk-trail';
-      trail.innerHTML = '<span></span><b>◆</b>';
+      trail.innerHTML = '<i><u></u><span></span></i><i><u></u><b></b></i>';
       layer.appendChild(trail);
       layer.appendChild(node);
       const fade = node.animate?.([
@@ -135,15 +102,12 @@
       trail.hidden = note.end === note.time;
       if (!trail.hidden) {
         const path = note.path;
-        if (!path && !trail.querySelector('svg:not(.mk-arc)')) trail.insertAdjacentHTML('beforeend',light);
         trail.className = 'mk-trail '+note.kind;
         trail.style.left = (path ? Math.min(...path) : note.lane)*25+'%';
         trail.style.height = (note.end-note.time)*velocity+'%';
         if (path) {
           const turn = (note.end-note.turn)/(note.end-note.time);
-          slide(trail,turn);
           trail.style.setProperty('--turn',turn*100+'%');
-          trail.firstElementChild.textContent = note.kind==='left' ? '‹‹' : '››';
           node.dataset.slide = 'linked';
         }
       }

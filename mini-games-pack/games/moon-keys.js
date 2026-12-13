@@ -138,9 +138,9 @@
       pad.classList.toggle('pressed',!!kind);
       if (kind && kind !== 'hold') pad.dataset.slide = kind;
       else delete pad.dataset.slide;
-      if (!kind) {
+      if (!kind && !note.held) {
         note.node.classList.remove('held');
-        if (note.kind === 'hold') view.hold(note);
+        if (note.end>note.time) view.hold(note);
       }
     });
     function tempoLabel() {
@@ -554,7 +554,7 @@
       if (best.held) {
         effects.touch(lane);
         best.node.classList.add('held');
-        if (best.kind === 'hold') view.hold(best,time,rate);
+        if (best.end>best.time) view.hold(best,time,rate);
         if (typeof id === 'number') {
           try { board.setPointerCapture(id); } catch { /* pointer already lifted */ }
         }

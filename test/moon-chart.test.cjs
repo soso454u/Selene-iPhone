@@ -107,7 +107,9 @@ test('independent fingers, hold cancellation, wrong-way and skipped slide nodes'
     g.release(5,2);
     assert.equal(hits.length,5);
     g.start(6,slide,1,2,0,1);
+    g.move(6,1.48,2.02,0); // Finger still on the straight portion.
     g.move(6,1.5,1,0);
+    g.move(6,1.99,1,0);
     g.move(6,2,0,0);
     assert.deepEqual(hits,[1,1,3,2,0,2]);
 });

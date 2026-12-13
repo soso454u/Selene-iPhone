@@ -123,15 +123,17 @@ async function run(page) {
             held=point(lane,4);
             await send('touchStart',held);
             const ribbon=page.locator('.mk-sustain:not([hidden])');
-            const pad=page.locator('.mk footer .pressed');
-            const progress=()=>pad.evaluate(el=>el.querySelector('em').getBoundingClientRect().width);
-            const initial=await progress();
-            const before=await ribbon.boundingBox();
+            const offset=()=>ribbon.locator(':scope > div').evaluate(el=>{
+                const matrix=new DOMMatrix(getComputedStyle(el).transform);
+                return {y:matrix.m42,scale:matrix.m22};
+            });
+            const before=await offset();
             await page.waitForTimeout(260);
-            const after=await ribbon.boundingBox();
-            assert(after.height<before.height && await progress()<initial);
-            assert(Math.abs(after.y+after.height-held.y)<2,'hold ends at the pad centre');
-            assert.equal(await page.locator('.mk-trail.hold:not([hidden])').count(),0);
+            const after=await offset();
+            assert(after.y>before.y && after.scale===1 && before.scale===1);
+            const mask=await ribbon.boundingBox();
+            assert(Math.abs(mask.y+mask.height-held.y)<2,'hold ends at the pad centre');
+            assert.equal(await ribbon.locator('.mk-trail.hold').count(),1);
             if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-hold62.png'});
         } else if (kind==='tap') {
             if (held) {

@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.67',date:'2026-12-13',changes:[
+        '月光琴阶长按光带从键面逐渐消失，连续滑键改为直角路线，横段抵达键面时滑向相邻轨道。',
+    ]},
     {version:'0.1.66',date:'2026-12-13',changes:[
         '月光琴阶横屏轨道收进琴键底座，去掉两侧突出的亮边和穿过按键的横线，细化两种模式的键面。',
     ]},
