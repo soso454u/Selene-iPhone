@@ -1,14 +1,15 @@
-// One compositor animation for the whole stave. Only new notes need layout.
-// Keep the layer bounded by moving its origin occasionally, never on a hit.
 (function (root) {
   'use strict';
 
   function createRoll(roll,pads) {
-    // Derive the pad height, perspective origin, flash and note centres from
-    // the same percentage, including in a scaled phone or rotated WebView.
-    const strike = 93;
-    roll.closest('.mk-board').style.setProperty('--strike',strike+'%');
-    const pool = [];
+    // Alternate two short rolls. A roll is reset only after every note on
+    // it has retired. Visible notes never have to be repositioned in bulk.
+    const sheets = [0,1].map(()=>{
+      const layer = document.createElement('div');
+      layer.className = 'mk-sheet';
+      roll.appendChild(layer);
+      return {layer,pool:[],count:0};
+    });
     const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
     const light = `<svg viewBox="0 0 60 400" preserveAspectRatio="none" aria-hidden="true">
       <path fill="#50dfed" opacity=".38" d="M30 4C-23 168 69 208 30 400C105 229 14 177 30 4"/>
@@ -101,15 +102,15 @@
       core.setAttribute('d',arc(-23,7));
     }
 
-    let base, velocity, motion, check, lastRate, active = 0, first;
-    function allocate() {
+    let current, velocity, check, lastRate, active = 0, first;
+    function allocate(layer) {
       const node = document.createElement('div');
       node.className = 'mk-note';
       const trail = document.createElement('div');
       trail.className = 'mk-trail';
       trail.innerHTML = '<span></span><b>◆</b>';
-      roll.appendChild(trail);
-      roll.appendChild(node);
+      layer.appendChild(trail);
+      layer.appendChild(node);
       const fade = node.animate?.([
         {opacity:1,transform:'translateY(-50%) scale(1)'},
         {opacity:0,transform:'translateY(-50%) scale(.76,.55)'},
@@ -117,18 +118,19 @@
       fade?.cancel();
       return {node,trail,fade};
     }
-    function position(note) {
-      const center = strike-(note.time-base)*velocity;
-      note.node.style.top = center+'%';
-      if (note.end > note.time) note.trail.style.top = (center-(note.end-note.time)*velocity)+'%';
-    }
-    function add(note) {
-      const {node,trail} = Object.assign(note,pool.pop() || allocate());
+    function add(note,time,rate) {
+      if (time-current.base >= Math.min(7,400/velocity)) {
+        const spare = sheets.find(sheet=>sheet!==current && !sheet.count);
+        if (spare) startSheet(spare,time,rate);
+      }
+      const {node,trail} = Object.assign(note,current.pool.pop() || allocate(current.layer));
+      note.sheet = current;
+      current.count++;
       node.hidden = false;
       node.dataset.lane = note.lane;
       node.dataset.kind = note.kind;
       node.style.left = note.lane*25+'%';
-      node.style.backgroundImage = root.SeleneMoonArt[note.kind];
+      node.style.backgroundImage = note.kind==='free' ? '' : root.SeleneMoonArt[note.kind];
       node.textContent = note.kind==='hold' ? '按住' : '';
       trail.hidden = note.end === note.time;
       if (!trail.hidden) {
@@ -145,7 +147,8 @@
           node.dataset.slide = 'linked';
         }
       }
-      position(note);
+      node.style.top = 'calc(var(--strike) - '+(note.time-current.base)*velocity+'%)';
+      if (!trail.hidden) trail.style.top = 'calc(var(--strike) - '+(note.end-current.base)*velocity+'%)';
     }
     function consume(note) {
       note.trail.hidden = true;
@@ -164,7 +167,9 @@
       node.removeAttribute('data-lit');
       node.removeAttribute('data-slide');
       node.className = 'mk-note';
-      pool.push({node,trail,fade:note.fade});
+      const sheet = note.sheet;
+      sheet.pool.push({node,trail,fade:note.fade});
+      if (!--sheet.count && sheet!==current) park(sheet);
     }
     function lights(notes,time,early,free) {
       let mask = 0, next;
@@ -189,34 +194,47 @@
       active = mask;
     }
     const transform = seconds => 'translate3d(0,'+seconds*velocity+'%,0)';
+    function park(sheet) {
+      sheet.motion?.cancel();
+      sheet.layer.style.willChange = '';
+    }
+    function startSheet(sheet,time,rate) {
+      current = sheet;
+      sheet.base = time;
+      sheet.layer.style.willChange = 'transform';
+      sheet.layer.style.transform = transform(0);
+      if (sheet.motion && sheet.velocity === velocity) {
+        sheet.motion.currentTime = 0;
+        sheet.motion.play();
+      } else {
+        sheet.velocity = velocity;
+        const frames = [{transform:transform(0)},{transform:transform(24)}];
+        sheet.motion = sheet.layer.animate?.(frames,{duration:24000,easing:'linear',fill:'both'});
+      }
+      if (sheet.motion) sheet.motion.playbackRate = rate;
+    }
     function begin(time,speed,rate) {
-      base = time;
       velocity = speed/rate;
       check = 0;
-      roll.style.willChange = 'transform';
-      roll.style.transform = transform(0);
-      motion = roll.animate?.([{transform:transform(0)},{transform:transform(16)}],
-        {duration:16000,easing:'linear',fill:'both'});
-      if (motion) motion.playbackRate = rate;
+      startSheet(sheets[0],time,rate);
     }
-    function sync(notes,time,now,rate) {
-      if (holds.size && (!motion || now >= check || rate !== lastRate)) {
+    function sync(time,now,rate) {
+      const correct = now >= check || rate !== lastRate;
+      if (holds.size && (!current.motion || correct)) {
         for (const state of holds) syncHold(state,time,rate);
       }
-      if ((time-base)*velocity >= 700 || time-base >= 12 || time < base) {
-        const elapsed = time-base;
-        const offset = motion ? motion.currentTime-elapsed*1000 : 0;
-        base = time-1;
-        for (const note of notes) position(note);
-        if (motion) motion.currentTime = 1000+(Math.abs(offset)<250*rate ? offset : 0);
-      }
-      if (!motion) {
-        roll.style.transform = transform(time-base);
-        return;
-      }
-      if (now < check && rate === lastRate) return;
+      if (!correct && current.motion) return;
       lastRate = rate;
       check = now+200;
+      for (const sheet of sheets) {
+        if (sheet.count) correctSheet(sheet,time,rate);
+      }
+    }
+    function correctSheet({motion,layer,base},time,rate) {
+      if (!motion) {
+        layer.style.transform = transform(time-base);
+        return;
+      }
       const error = time-base-motion.currentTime/1000;
       if (Math.abs(error)>.25*rate) {
         motion.currentTime = (time-base)*1000;
@@ -232,10 +250,10 @@
       }
     }
     function stop(time) {
-      if (motion) roll.style.transform = transform(time-base);
-      motion?.cancel();
-      motion = null;
-      roll.style.willChange = '';
+      for (const sheet of sheets) {
+        if (sheet.count) sheet.layer.style.transform = transform(time-sheet.base);
+        park(sheet);
+      }
     }
     return {begin,add,consume,remove,lights,sync,stop,hold};
   }

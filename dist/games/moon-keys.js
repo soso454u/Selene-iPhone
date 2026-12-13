@@ -1,6 +1,6 @@
 const asset=file=>new URL('./assets/'+file,import.meta.url).href;
 export default function({window,document,performance,localStorage,Image,CustomEvent,ResizeObserver,FileReader,requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,setInterval,clearInterval,addStyle}){
-addStyle("/* Moonlight and aurora share the same four touch lanes and key centres. */\n.mk {\n  --gold:#ffdf9f;--ink:#392844;--mist:#d9cff0;--line:#ffffff29;--shine:#ffd688;\n  display:flex;flex-direction:column;height:100%;min-height:0;padding:9px;gap:8px;\n  border-radius:22px;color:#fffaf2;font-variant-numeric:tabular-nums;\n  background:radial-gradient(ellipse at 10% 0,#685480,transparent 55%),linear-gradient(150deg,#30284c,#191832);\n}\n.mk.mk-night {--gold:#90f6fa;--ink:#152746;--mist:#c9cfef;--shine:#7dfaff;background:radial-gradient(ellipse at 85% 0,#42387a,transparent 50%),linear-gradient(155deg,#202653,#0b102a)}\n.mk [hidden]{display:none!important}\n.mk button {appearance:none;cursor:pointer;touch-action:manipulation;border:0;border-radius:12px;min-height:40px;padding:0 12px;font:inherit;font-weight:650;color:inherit;background:#ffffff16;-webkit-tap-highlight-color:transparent}\n.mk button:active {background:#ffffff38}\n.mk button:disabled {opacity:.45;cursor:default}\n.mk header,.mk-track,.mk #mkTempo {display:flex;align-items:center;justify-content:space-between;gap:6px}\n.mk header {display:grid;grid-template-columns:1fr .78fr 1fr 34px;padding:0 2px 0 7px}\n.mk header div {display:grid;gap:2px}\n.mk header small,.mk-track {color:var(--mist);font-size:11px}\n.mk header strong {font-size:19px;line-height:1.12}\n.mk #mkCombo,.mk-track b {color:var(--gold)}\n#mkPause {border:1px solid var(--line);min-height:34px;min-width:34px;padding:0;border-radius:50%}\n.mk-track {padding:3px 5px;font-size:12px}\n.mk-track div {flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}\n.mk-track b {font-size:11px}\n\n.mk-board {\n  position:relative;flex:1;min-height:0;overflow:hidden;outline:none;border-radius:17px;\n  isolation:isolate;contain:layout paint;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;\n  background:radial-gradient(ellipse at 40% var(--strike),#ffdfa6,transparent 45%),linear-gradient(#ccc8ed,#fae8e4 65%,#f7cdbc);\n}\n.mk-sky {position:absolute;inset:0;pointer-events:none;color:#fff9d9;opacity:.84;\n  background:radial-gradient(circle at 40% 20%,#fff 0 1px,transparent 1.5px) 0 0/87px 79px,\n    radial-gradient(circle at 20% 40%,#fff9 0 1px,transparent 1.4px) 0 0/49px 61px}\n.mk-sky svg {width:100%;display:block}\n.mk-depth {\n  position:absolute;inset:0;transform-origin:50% var(--strike);pointer-events:none;transform:perspective(1050px) rotateX(13deg);\n  --rail:#65568335;--wash:#fff9ef47;\n}\n.rhythm .mk-depth {transform:perspective(var(--depth,800px)) rotateX(36deg);--rail:#9dacf255;--wash:#ffffff09}\n.mk-depth::before {content:'';position:absolute;inset:-120% 0 calc(200% - var(--strike) - var(--strike));pointer-events:none;\n  background:repeating-linear-gradient(90deg,var(--wash),transparent calc(25% - 2px),var(--rail) calc(25% - 1px),var(--rail) 25%);\n  box-shadow:inset 1px 0 var(--rail)}\n.mk-roll {position:absolute;inset:0}\n.mk-trail {pointer-events:none;position:absolute;width:75%;color:#ffe5ff;z-index:0}\n.mk-trail .mk-arc {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}\n.mk-trail.left .mk-arc {transform:scaleX(-1)}\n.mk-trail span,.mk-trail b {\n  position:absolute;z-index:1;left:50%;top:var(--turn);transform:translate(-50%,-50%);\n  display:grid;place-items:center;width:38px;height:34px;border-radius:50%;font:bold 30px/1 system-ui;\n  color:white;text-shadow:0 0 3px #aa3ab9;background:radial-gradient(ellipse at 52% 30%,#ffcaeb,#bc53c4 76%);\n  box-shadow:inset 0 0 0 2px #ffe9fb,0 0 11px #ff8bda;\n}\n.mk-trail b {left:83.333%;top:0;width:28px;height:28px;font-size:16px}\n.mk-trail.left b {left:16.667%}\n/* Both phases share the same tapered ribbons. Their crossing moves down\n   with the music as the held strip contracts toward the key. */\n.mk-trail.hold,.mk-sustain {\n  width:18%;margin-left:3.5%;pointer-events:none;\n  background:radial-gradient(ellipse closest-side,#77fff766,transparent);\n}\n.mk-trail.hold .mk-arc,.mk-trail.hold>span,.mk-trail.hold>b {display:none}\n.mk-sustain {\n  position:absolute;bottom:calc(100% - var(--strike));transform-origin:50% 100%;\n  background:radial-gradient(ellipse closest-side,#77fff799,transparent);\n}\n.mk-sustain svg,.mk-trail.hold svg {display:block;width:100%;height:100%;overflow:visible}\n.mk-trail:not(.hold) svg:not(.mk-arc) {display:none}\n.mk-trail.hold svg {opacity:.78}\n.mk-note.held {opacity:0;pointer-events:none}\n\n.mk-note {\n  position:absolute;box-sizing:border-box;width:25%;height:15%;pointer-events:auto;transform:translateY(-50%);\n  z-index:1;display:grid;place-items:center;background:no-repeat center / 100% 100%;\n  color:#fff;line-height:1;font-size:12px;font-weight:750;text-shadow:0 1px 3px #005275;\n}\n.mk-note.resolved {pointer-events:none}\n.mk-note::after {\n  content:'';position:absolute;inset:0;pointer-events:none;opacity:0;\n  background:radial-gradient(ellipse closest-side,#fff5,transparent);\n}\n.mk-note[data-lit]::after {opacity:1}\n.mk-board:not(.rhythm) .mk-note[data-lit]::after {\n  inset:6% 4%;border-radius:24%;box-shadow:inset 0 0 0 2px #ffdf95,0 0 10px #ffcf78;\n}\n.mk footer {pointer-events:none;position:absolute;inset:auto 0 0;display:flex;box-sizing:border-box;height:calc(200% - var(--strike) - var(--strike));padding:3px 0;align-items:stretch;font-weight:750;font-size:12px}\n.mk footer span {margin:0 2px;min-width:0;pointer-events:auto;display:grid;place-items:center;flex:1;border-radius:11px;background:#fff9ed9e;color:#765673;box-shadow:inset 0 0 0 1px #ffffff87,inset 0 -4px #6e45651c}\n.mk footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055;box-shadow:inset 0 0 0 2px #fffae6,inset 0 -4px #cd813c55,0 0 12px #ffc172}\n\n.mk .rhythm {\n  background:radial-gradient(ellipse at 50% 100%,#9953de77,transparent 60%),linear-gradient(#0d1031,#222558 74%,#131329);\n}\n.rhythm .mk-sky {opacity:.24;color:#a4befc}\n.rhythm .mk-note {height:10%}\n.mk .rhythm footer span {color:#dee7ff;background:linear-gradient(#373a746e,#201f4ace);box-shadow:inset 0 0 0 1px #abb1ff73,inset 0 2px 6px #afaef333}\n.mk .rhythm footer .active {color:#dfffff;background:linear-gradient(#235178,#273464);box-shadow:inset 0 0 0 1px #9dffff,0 0 9px #51e4ff77}\n.mk .rhythm footer .pressed:not([data-slide]) {\n  position:relative;font-size:0;color:#efffff;\n  background:radial-gradient(ellipse at 50% 40%,#85fff0,#168fa9 52%,#264782);\n  box-shadow:inset 0 0 0 2px #baffff,inset 0 -4px 8px #11326588,0 0 14px #57e9ff99;\n}\n.mk .rhythm footer .pressed:not([data-slide])::before {\n  content:'✦';position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);\n  font-size:25px;line-height:1;text-shadow:0 0 5px #fff,0 0 10px #00cdff;\n}\n.mk footer em {display:none;pointer-events:none}\n.mk .rhythm footer .pressed:not([data-slide]) em {\n  display:block;position:absolute;bottom:10%;left:12%;width:76%;height:3px;border-radius:4px;\n  background:#f0ffff;box-shadow:0 0 4px #5ff;\n}\n.mk .rhythm footer [data-slide] {background:radial-gradient(ellipse at 50% 35%,#f3a2df,#853886);color:white;font-size:0;box-shadow:inset 0 0 0 2px #ffe3fa,0 0 12px #ff95e599}\n.mk footer [data-slide]::before {content:'››';font:bold 28px/1 system-ui}\n.mk footer [data-slide=left]::before {content:'‹‹'}\n\n/* A fixed set of four beams and four starbursts. */\n.mk-fx {pointer-events:none;position:absolute;inset:0;display:flex}\n.mk-fx i {flex:1;position:relative;color:var(--shine)}\n.mk-fx b,.mk-fx svg {position:absolute;width:100%;opacity:0}\n.mk-fx b {bottom:0;height:70%;background:radial-gradient(ellipse 58% 14% at 50% 90%,#fff 10%,currentColor 48%,transparent 95%),\n  linear-gradient(transparent,color-mix(in srgb,currentColor 40%,transparent) 88%,transparent)}\n@supports not (color:color-mix(in srgb,red,blue)) {\n  .mk-fx b {background:radial-gradient(ellipse 62% 15% at 50% 90%,#fff,currentColor,transparent)}\n}\n.mk-fx svg {top:var(--strike);left:0;translate:0 -62.5%;}\n.mk-feedback {pointer-events:none;position:absolute;top:3%;left:50%;transform:translateX(-50%);padding:4px 11px;border-radius:14px;color:var(--gold);background:#251c41d9;font-weight:700;font-size:12px;white-space:nowrap}\n.rhythm .mk-feedback {top:13%;padding:3px 8px;color:#ffdf99;background:#17103985;text-shadow:0 1px 3px #221946}\n.mk-feedback:empty {display:none}\n.mk-count {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;background:linear-gradient(#221938aa,#171536ec);color:var(--gold)}\n.mk-count strong {font-size:68px;line-height:1}\n.mk-count span {font-size:14px;font-weight:650;color:white}\n\n.mk-cover {position:absolute;inset:0;display:flex;align-items:center;flex-direction:column;padding:6px;overflow-y:auto;touch-action:pan-y;background:#1c173d9c}\n.mk-cover section {margin:auto 0;flex:none;display:grid;grid-template-columns:minmax(0,1fr);text-align:center;gap:7px;width:min(100%,322px);padding:14px;border:1px solid var(--line);border-radius:21px;background:linear-gradient(155deg,#524468,#241f3e 75%);box-shadow:0 12px 30px #12132a50}\n.rhythm .mk-cover section {background:linear-gradient(155deg,#343566,#191b42 75%)}\n.mk-cover svg {height:36px;width:46px;justify-self:center}\n.mk-cover h2 {font-size:21px;line-height:1.25;margin:0;letter-spacing:2px;overflow-wrap:anywhere}\n.mk-cover p {font-size:12px;color:var(--mist);line-height:1.5;white-space:pre-line;margin:0}\n.mk-cover section:has(#mkLibrary:not([hidden])) {padding:10px;gap:5px}\n.mk-cover section:has(#mkLibrary:not([hidden])) svg {display:none}\n.mk #mkStart,.mk #mkRetry,.mk #mkNext,.mk #mkPlay,.mk #mkResume,#mkModes [aria-pressed=true] {background:var(--gold);color:var(--ink)}\n.mk #mkTempo button {width:42px;font-size:18px}\n.mk #mkTempo b {font-size:14px}\n.mk #mkTap {border:1px dashed #b3b3e8;font-size:13px;color:#f8e8c4;background:none}\n#mkActions,#mkDifficulty,#mkModes {display:flex;gap:5px}\n#mkModes {padding:3px;background:#12112d88;border-radius:14px}\n#mkModes button,#mkActions button,#mkDifficulty button {flex:1;min-width:0;padding:0 2px;font-size:13px}\n#mkModes button {min-height:34px;background:transparent;color:var(--mist)}\n#mkModes button[aria-pressed=true] {background:var(--gold);color:var(--ink)}\n#mkDifficulty button {min-height:30px;font-size:12px}\n#mkDifficulty [aria-pressed=true] {background:#ffffff21;box-shadow:inset 0 0 0 1px var(--gold);color:var(--gold)}\n#mkLibrary {background:#12132e80;border-radius:15px;padding:4px}\n#mkLibrary nav {display:flex;align-items:center;gap:4px}\n#mkLibrary nav button {font-size:21px;min-height:34px;width:36px;padding:0}\n#mkLibrary select {flex:1;min-width:0;appearance:none;border:0;text-align:center;text-align-last:center;color:var(--gold);font:inherit;font-weight:700;background:transparent;min-height:36px}\n#mkLibrary option {color:#272644}\n#mkLevels {max-height:clamp(100px,19vh,152px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}\n#mkLevels button {display:flex;gap:9px;align-items:center;text-align:left;width:100%;background:transparent;padding:6px 9px;min-height:46px;border-radius:9px}\n#mkLevels button:nth-child(odd) {background:#ffffff0d}\n#mkLevels button:active {background:#ffffff26}\n#mkLevels i,#mkLevels em {font-style:normal;font-size:12px;color:var(--gold)}\n#mkLevels span {min-width:0;flex:1;display:grid;gap:1px}\n#mkLevels strong,#mkLevels small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n#mkLevels strong {font-size:14px}\n#mkLevels small {font-size:11px;font-weight:450;color:var(--mist)}\n@media(max-height:610px){.mk-cover svg{display:none}.mk-cover button{min-height:36px}}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
+addStyle("/* Moonlight and aurora share the same four touch lanes and key centres. */\n.mk {\n  --gold:#ffdf9f;--ink:#392844;--mist:#d9cff0;--line:#ffffff29;--shine:#ffd688;\n  display:flex;flex-direction:column;height:100%;min-height:0;padding:9px;gap:8px;\n  border-radius:22px;color:#fffaf2;font-variant-numeric:tabular-nums;\n  background:radial-gradient(ellipse at 10% 0,#685480,transparent 55%),linear-gradient(150deg,#30284c,#191832);\n}\n.mk.mk-night {--gold:#90f6fa;--ink:#152746;--mist:#c9cfef;--shine:#7dfaff;background:radial-gradient(ellipse at 85% 0,#42387a,transparent 50%),linear-gradient(155deg,#202653,#0b102a)}\n.mk [hidden]{display:none!important}\n.mk button {appearance:none;cursor:pointer;touch-action:manipulation;border:0;border-radius:12px;min-height:40px;padding:0 12px;font:inherit;font-weight:650;color:inherit;background:#ffffff16;-webkit-tap-highlight-color:transparent}\n.mk button:active {background:#ffffff38}\n.mk button:disabled {opacity:.45;cursor:default}\n.mk header,.mk-track,.mk #mkTempo {display:flex;align-items:center;justify-content:space-between;gap:6px}\n.mk header {display:grid;grid-template-columns:1fr .78fr 1fr 36px 36px;padding:0 2px 0 7px}\n.mk header div {display:grid;gap:2px}\n.mk header small,.mk-track {color:var(--mist);font-size:11px}\n.mk header strong {font-size:19px;line-height:1.12}\n.mk #mkCombo,.mk-track b {color:var(--gold)}\n.mk header button {width:36px;height:36px;min-height:36px;border:1px solid var(--line);padding:0;border-radius:50%;display:grid;place-items:center}\n.mk header svg {width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}\n#mkExpand[aria-pressed=false] path:last-child,#mkExpand[aria-pressed=true] path:first-child {display:none}\n.mk-track {padding:3px 5px;font-size:12px}\n.mk-track div {flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}\n.mk-track b {font-size:11px}\n\n.mk-board {\n  --strike:93%;position:relative;flex:1;min-height:0;overflow:hidden;outline:none;border-radius:17px;\n  isolation:isolate;contain:layout paint;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;\n  background:radial-gradient(ellipse at 40% var(--strike),#ffdfa6,transparent 45%),linear-gradient(#ccc8ed,#fae8e4 65%,#f7cdbc);\n}\n.mk-sky {position:absolute;inset:0;pointer-events:none;color:#fff9d9;opacity:.84;\n  background:radial-gradient(circle at 40% 20%,#fff 0 1px,transparent 1.5px) 0 0/87px 79px,\n    radial-gradient(circle at 20% 40%,#fff9 0 1px,transparent 1.4px) 0 0/49px 61px}\n.mk-sky svg {width:100%;display:block}\n.mk-depth {\n  position:absolute;inset:0;transform-origin:50% var(--strike);pointer-events:none;transform:perspective(1050px) rotateX(13deg);\n  --rail:#65568335;--wash:#fff9ef47;\n}\n.rhythm .mk-depth {transform:perspective(var(--depth,800px)) rotateX(36deg);--rail:#9dacf255;--wash:#ffffff09}\n.mk-depth::before {content:'';position:absolute;inset:-120% 0 calc(200% - var(--strike) - var(--strike));pointer-events:none;\n  background:repeating-linear-gradient(90deg,var(--wash),transparent calc(25% - 2px),var(--rail) calc(25% - 1px),var(--rail) 25%);\n  box-shadow:inset 1px 0 var(--rail)}\n.mk-roll,.mk-sheet {position:absolute;inset:0}\n.mk-trail {pointer-events:none;position:absolute;width:75%;color:#ffe5ff;z-index:0}\n.mk-trail .mk-arc {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}\n.mk-trail.left .mk-arc {transform:scaleX(-1)}\n.mk-trail span,.mk-trail b {\n  position:absolute;z-index:1;left:50%;top:var(--turn);transform:translate(-50%,-50%);\n  display:grid;place-items:center;width:38px;height:34px;border-radius:50%;font:bold 30px/1 system-ui;\n  color:white;text-shadow:0 0 3px #aa3ab9;background:radial-gradient(ellipse at 52% 30%,#ffcaeb,#bc53c4 76%);\n  box-shadow:inset 0 0 0 2px #ffe9fb,0 0 11px #ff8bda;\n}\n.mk-trail b {left:83.333%;top:0;width:28px;height:28px;font-size:16px}\n.mk-trail.left b {left:16.667%}\n/* Both phases share the same tapered ribbons. Their crossing moves down\n   with the music as the held strip contracts toward the key. */\n.mk-trail.hold,.mk-sustain {\n  width:18%;margin-left:3.5%;pointer-events:none;\n  background:radial-gradient(ellipse closest-side,#77fff766,transparent);\n}\n.mk-trail.hold .mk-arc,.mk-trail.hold>span,.mk-trail.hold>b {display:none}\n.mk-sustain {\n  position:absolute;bottom:calc(100% - var(--strike));transform-origin:50% 100%;\n  background:radial-gradient(ellipse closest-side,#77fff799,transparent);\n}\n.mk-sustain svg,.mk-trail.hold svg {display:block;width:100%;height:100%;overflow:visible}\n.mk-trail:not(.hold) svg:not(.mk-arc) {display:none}\n.mk-trail.hold svg {opacity:.78}\n.mk-note.held {opacity:0;pointer-events:none}\n\n.mk-note {\n  position:absolute;box-sizing:border-box;width:25%;height:15%;pointer-events:auto;transform:translateY(-50%);\n  z-index:1;display:grid;place-items:center;background:no-repeat center / 100% 100%;\n  color:#fff;line-height:1;font-size:12px;font-weight:750;text-shadow:0 1px 3px #005275;\n}\n.mk-note[data-kind=free] {background-image:var(--free-face)}\n.mk-wide .mk-note[data-kind=free] {background-image:var(--moonlit)}\n.mk-note.resolved {pointer-events:none}\n.mk-note::after {\n  content:'';position:absolute;inset:0;pointer-events:none;opacity:0;\n  background:radial-gradient(ellipse closest-side,#fff5,transparent);\n}\n.mk-note[data-lit]::after {opacity:1}\n.mk-board:not(.rhythm) .mk-note[data-lit]::after {\n  inset:6% 4%;border-radius:24%;box-shadow:inset 0 0 0 2px #ffdf95,0 0 10px #ffcf78;\n}\n.mk footer {pointer-events:none;position:absolute;inset:auto 0 0;display:flex;box-sizing:border-box;height:calc(200% - var(--strike) - var(--strike));padding:3px 0;align-items:stretch;font-weight:750;font-size:12px}\n.mk footer span {margin:0 2px;min-width:0;pointer-events:auto;display:grid;place-items:center;flex:1;border-radius:11px;background:#fff9ed9e;color:#765673;box-shadow:inset 0 0 0 1px #ffffff87,inset 0 -4px #6e45651c}\n.mk footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055;box-shadow:inset 0 0 0 2px #fffae6,inset 0 -4px #cd813c55,0 0 12px #ffc172}\n\n.mk .rhythm {\n  background:radial-gradient(ellipse at 50% 100%,#9953de77,transparent 60%),linear-gradient(#0d1031,#222558 74%,#131329);\n}\n.rhythm .mk-sky {opacity:.24;color:#a4befc}\n.rhythm .mk-note {height:10%}\n.mk .rhythm footer span {color:#dee7ff;background:linear-gradient(#373a746e,#201f4ace);box-shadow:inset 0 0 0 1px #abb1ff73,inset 0 2px 6px #afaef333}\n.mk .rhythm footer .active {color:#dfffff;background:linear-gradient(#235178,#273464);box-shadow:inset 0 0 0 1px #9dffff,0 0 9px #51e4ff77}\n.mk .rhythm footer .pressed:not([data-slide]) {\n  position:relative;font-size:0;color:#efffff;\n  background:radial-gradient(ellipse at 50% 40%,#85fff0,#168fa9 52%,#264782);\n  box-shadow:inset 0 0 0 2px #baffff,inset 0 -4px 8px #11326588,0 0 14px #57e9ff99;\n}\n.mk .rhythm footer .pressed:not([data-slide])::before {\n  content:'✦';position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);\n  font-size:25px;line-height:1;text-shadow:0 0 5px #fff,0 0 10px #00cdff;\n}\n.mk footer em {display:none;pointer-events:none}\n.mk .rhythm footer .pressed:not([data-slide]) em {\n  display:block;position:absolute;bottom:10%;left:12%;width:76%;height:3px;border-radius:4px;\n  background:#f0ffff;box-shadow:0 0 4px #5ff;\n}\n.mk .rhythm footer [data-slide] {background:radial-gradient(ellipse at 50% 35%,#f3a2df,#853886);color:white;font-size:0;box-shadow:inset 0 0 0 2px #ffe3fa,0 0 12px #ff95e599}\n.mk footer [data-slide]::before {content:'››';font:bold 28px/1 system-ui}\n.mk footer [data-slide=left]::before {content:'‹‹'}\n\n/* A fixed set of four beams and four starbursts. */\n.mk-fx {pointer-events:none;position:absolute;inset:0;display:flex}\n.mk-fx i {flex:1;position:relative;color:var(--shine)}\n.mk-fx b,.mk-fx svg {position:absolute;width:100%;opacity:0}\n.mk-fx b {bottom:0;height:70%;background:radial-gradient(ellipse 58% 14% at 50% 90%,#fff 10%,currentColor 48%,transparent 95%),\n  linear-gradient(transparent,color-mix(in srgb,currentColor 40%,transparent) 88%,transparent)}\n@supports not (color:color-mix(in srgb,red,blue)) {\n  .mk-fx b {background:radial-gradient(ellipse 62% 15% at 50% 90%,#fff,currentColor,transparent)}\n}\n.mk-fx svg {top:var(--strike);left:0;translate:0 -62.5%;}\n.mk-feedback {pointer-events:none;position:absolute;top:3%;left:50%;transform:translateX(-50%);padding:4px 11px;border-radius:14px;color:var(--gold);background:#251c41d9;font-weight:700;font-size:12px;white-space:nowrap}\n.rhythm .mk-feedback {top:13%;padding:3px 8px;color:#ffdf99;background:#17103985;text-shadow:0 1px 3px #221946}\n.mk-feedback:empty {display:none}\n.mk-count {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;background:linear-gradient(#221938aa,#171536ec);color:var(--gold)}\n.mk-count strong {font-size:68px;line-height:1}\n.mk-count span {font-size:14px;font-weight:650;color:white}\n\n.mk-cover {position:absolute;inset:0;display:flex;align-items:center;flex-direction:column;padding:6px;overflow-y:auto;touch-action:pan-y;background:#1c173d9c}\n.mk-cover section {margin:auto 0;flex:none;display:grid;grid-template-columns:minmax(0,1fr);text-align:center;gap:7px;width:min(100%,322px);padding:14px;border:1px solid var(--line);border-radius:21px;background:linear-gradient(155deg,#524468,#241f3e 75%);box-shadow:0 12px 30px #12132a50}\n.rhythm .mk-cover section {background:linear-gradient(155deg,#343566,#191b42 75%)}\n.mk-cover svg {height:36px;width:46px;justify-self:center}\n.mk-cover h2 {font-size:21px;line-height:1.25;margin:0;letter-spacing:2px;overflow-wrap:anywhere}\n.mk-cover p {font-size:12px;color:var(--mist);line-height:1.5;white-space:pre-line;margin:0}\n.mk-cover section:has(#mkLibrary:not([hidden])) {padding:10px;gap:5px}\n.mk-cover section:has(#mkLibrary:not([hidden])) svg {display:none}\n.mk #mkStart,.mk #mkRetry,.mk #mkNext,.mk #mkPlay,.mk #mkResume,#mkModes [aria-pressed=true] {background:var(--gold);color:var(--ink)}\n.mk #mkTempo button {width:42px;font-size:18px}\n.mk #mkTempo b {font-size:14px}\n.mk #mkTap {border:1px dashed #b3b3e8;font-size:13px;color:#f8e8c4;background:none}\n#mkActions,#mkDifficulty,#mkModes {display:flex;gap:5px}\n#mkModes {padding:3px;background:#12112d88;border-radius:14px}\n#mkModes button,#mkActions button,#mkDifficulty button {flex:1;min-width:0;padding:0 2px;font-size:13px}\n#mkModes button {min-height:34px;background:transparent;color:var(--mist)}\n#mkModes button[aria-pressed=true] {background:var(--gold);color:var(--ink)}\n#mkDifficulty button {min-height:30px;font-size:12px}\n#mkDifficulty [aria-pressed=true] {background:#ffffff21;box-shadow:inset 0 0 0 1px var(--gold);color:var(--gold)}\n#mkLibrary {background:#12132e80;border-radius:15px;padding:4px}\n#mkLibrary nav {display:flex;align-items:center;gap:4px}\n#mkLibrary nav button {font-size:21px;min-height:34px;width:36px;padding:0}\n#mkLibrary select {flex:1;min-width:0;appearance:none;border:0;text-align:center;text-align-last:center;color:var(--gold);font:inherit;font-weight:700;background:transparent;min-height:36px}\n#mkLibrary option {color:#272644}\n#mkLevels {max-height:clamp(100px,19vh,152px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}\n#mkLevels button {display:flex;gap:9px;align-items:center;text-align:left;width:100%;background:transparent;padding:6px 9px;min-height:46px;border-radius:9px}\n#mkLevels button:nth-child(odd) {background:#ffffff0d}\n#mkLevels button:active {background:#ffffff26}\n#mkLevels i,#mkLevels em {font-style:normal;font-size:12px;color:var(--gold)}\n#mkLevels span {min-width:0;flex:1;display:grid;gap:1px}\n#mkLevels strong,#mkLevels small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n#mkLevels strong {font-size:14px}\n#mkLevels small {font-size:11px;font-weight:450;color:var(--mist)}\n@media(max-height:610px){.mk-cover svg{display:none}.mk-cover button{min-height:36px}}\n\n/* The expanded game lives inside Selene's existing shadow tree. */\n:host([data-moon-stage]) {\n  position:fixed;inset:0;z-index:2147483600;pointer-events:auto;background:#111430;\n  overscroll-behavior:none;\n}\n.mk.mk-full {\n  position:fixed;z-index:100;box-sizing:border-box;overflow:hidden;margin:0;border-radius:0;\n  --top:env(safe-area-inset-top,0px);--right:env(safe-area-inset-right,0px);\n  --bottom:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px);\n  padding:max(10px,var(--top)) max(9px,var(--right)) max(8px,var(--bottom)) max(9px,var(--left));\n  overscroll-behavior:contain;pointer-events:auto;\n}\n.mk-full.mk-turned {\n  transform-origin:0 0;transform:rotate(90deg);\n  padding:max(5px,var(--right)) max(10px,var(--bottom)) max(5px,var(--left)) max(10px,var(--top));\n}\n.mk-full>header,.mk-full>.mk-board,.mk-full>.mk-track {width:100%;max-width:1060px;margin-inline:auto}\n.mk-full header {grid-template-columns:1fr .76fr 1fr 42px 42px 42px;padding:0}\n.mk-full header button {width:42px;height:42px}\n.mk-full header strong {font-size:clamp(16px,4.5vw,23px)}\n.mk-full .mk-cover {overscroll-behavior:contain}\n.mk-full .mk-cover section {width:100%;max-width:440px}\n.mk-full #mkLevels {max-height:clamp(126px,34vh,365px)}\n.mk-full footer span {font-size:15px;border-radius:15px}\n.mk-full .mk-note[data-kind=hold] {font-size:15px}\n/* Landscape uses the entire height for the approach. Scores and controls\n   sit in the open sky beside the narrow end of the projected lanes. */\n.mk-full.mk-wide {\n  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);isolation:isolate;\n  padding-top:var(--top);\n  background:var(--horizon) center / 100% 100% no-repeat,\n    radial-gradient(#fff9 .65px,transparent 1px) 0 0/49px 47px,\n    radial-gradient(#fdeaff77 .7px,transparent 1px) 0 0/83px 63px,\n    radial-gradient(ellipse at 87% 32%,#ffe5b86b,transparent 19%),\n    linear-gradient(#1a193e,#5d5193 34%,#eba7a9 61%,#342958);\n}\n.mk-wide.mk-turned {padding-top:var(--right)}\n.mk-wide.mk-night {\n  background-color:#4096db;background-blend-mode:normal,normal,normal,normal,luminosity;\n}\n.mk-wide>header,.mk-wide>.mk-track,.mk-wide>.mk-board {grid-area:1/1}\n.mk-wide>header {\n  display:grid;align-self:start;grid-template-columns:auto 1fr auto auto auto;\n  grid-template-rows:auto auto auto;gap:4px 7px;pointer-events:none;z-index:2;\n  padding:9px 5px;text-shadow:0 1px 4px #201337;\n}\n.mk-wide header button {pointer-events:auto;background:#181b41ae;grid-row:1}\n.mk-wide #mkRotate {grid-column:3}\n.mk-wide #mkExpand {grid-column:4}\n.mk-wide #mkPause {grid-column:5}\n.mk-wide header div {grid-column:1;align-self:center;display:flex;align-items:baseline;gap:6px}\n.mk-wide header div:first-child {grid-row:1}\n.mk-wide header div:nth-child(2) {grid-row:2}\n.mk-wide header div:last-of-type {grid-row:3}\n.mk-wide header strong {font-size:18px}\n.mk-wide header #mkScore {font-size:26px}\n.mk-wide header small {color:#ede4ff}\n.mk-wide>.mk-track {\n  z-index:1;align-self:end;justify-self:start;margin:0 0 14% 0;padding:3px;max-width:12%;\n  pointer-events:none;display:grid;gap:5px;color:#fff;font-size:11px;text-shadow:0 1px 4px #140e31;\n}\n.mk-wide .mk-track div {max-width:100%;min-width:0}\n.mk-wide>.mk-board {\n  --strike:90%;width:79%;height:100%;border-radius:0;background:transparent;\n  --surface:#171330;--edge:#f2c7a0;\n}\n.mk-wide>.rhythm {--surface:#111631;--edge:#86e9ff}\n/* Project the static lane surface behind the pads, leaving the moving\n   notes in front so that the note centre reaches the key centre. */\n.mk-wide .mk-sky svg,.mk-wide .mk-depth::before {display:none}\n.mk-wide .mk-sky {\n  opacity:1;background:none;transform-origin:50% var(--strike);\n  --rail:#e3dbff45;--wash:#e3dbff13;\n}\n.mk-wide .mk-sky,.mk-wide .mk-depth {\n  /* Both speeds enter from the same horizon without rescheduling notes. */\n  transform:perspective(var(--depth)) rotateX(29deg) scaleY(2);\n}\n.mk-wide .rhythm .mk-sky,.mk-wide .rhythm .mk-depth {transform:perspective(var(--depth)) rotateX(29deg) scaleY(1.05)}\n.mk-wide .mk-sky::before {\n  content:'';position:absolute;inset:-190% 0 9%;border-inline:3px solid var(--edge);\n  background:repeating-linear-gradient(90deg,var(--wash),transparent calc(25% - 2px),var(--rail) calc(25% - 1px),var(--rail) 25%),\n    linear-gradient(#10112c,transparent 80%,#9775ec20),var(--surface);\n  box-shadow:inset 0 0 0 4px #100e23,inset 0 0 0 5px #ffeaff69,0 0 0 4px #17152d;\n}\n.mk-wide footer {padding:3px 5px}\n.mk-wide footer span {\n  color:#ffeacd;background:linear-gradient(#76628b,#40355d 86%,#27213e 87%);\n  box-shadow:inset 0 1px 0 1px #ffeac699,inset 0 -3px 0 #ad7990;\n}\n.mk-wide footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055}\n.mk-wide .mk-feedback {\n  top:29%;font-size:17px;font-weight:800;background:transparent;\n  color:#ffe9ae;text-shadow:0 2px 2px #271733,0 0 7px #67304e;\n}\n.mk-wide .mk-cover,.mk-wide .mk-count {z-index:3;border-radius:16px}\n.mk-wide .mk-fx {z-index:2}\n.mk-wide .mk-cover {padding:4px}\n.mk-wide .mk-cover svg {display:none}\n.mk-wide .mk-cover section {max-width:460px;gap:5px;padding:9px}\n.mk-wide .mk-cover h2 {font-size:17px}\n.mk-wide .mk-cover button {min-height:34px}\n.mk-wide .mk-cover section:has(#mkLibrary:not([hidden])) {\n  width:100%;max-width:790px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;\n}\n.mk-wide .mk-cover section:has(#mkLibrary:not([hidden]))>* {grid-column:1}\n.mk-wide .mk-cover section:has(#mkLibrary:not([hidden])) #mkLibrary {\n  grid-column:2;grid-row:1 / span 7;align-self:stretch;display:flex;flex-direction:column;\n}\n.mk-wide #mkLevels {flex:1 0 0;min-height:120px;max-height:310px}\n.mk-wide .mk-note {height:12%;background-size:min(100%,calc(var(--depth) * .32)) 100%}\n.mk-wide .mk-board:not(.rhythm) .mk-note[data-lit]::after {\n  inset-inline:0;margin:auto;width:min(92%,calc(var(--depth) * .294));\n}\n.mk-wide .rhythm .mk-note {height:17%;background-size:min(100%,calc(var(--depth) * .39)) 100%}\n.mk-wide .mk-fx svg {height:25%}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
 // Only song metadata ships with the game. Resolve one selection through Selene.
 window.SeleneMoonChapters = [
   {name:"月亮初升", songs:[
@@ -486,23 +486,24 @@ window.SeleneMoonChapters = [
 })(window);
 
 ;
-// One cached SVG image per note type. All art stays local to the game chunk.
+// Cached SVG faces and aspect-preserving symbols. All art stays local to the game chunk.
 // No paths are parsed or rebuilt in the input or animation loops.
 (function (root) {
   'use strict';
-  const image = (height,art) => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${height}" preserveAspectRatio="none">${art}</svg>`;
+  const image = (height,art,fit='none') => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${height}" preserveAspectRatio="${fit}">${art}</svg>`;
     return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
   };
   const star = 'M0-10Q1-1 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10';
   const glint = (x,y,size) => `<path transform="translate(${x} ${y}) scale(${size})" d="${star}"/>`;
-  const free = image(76,`
+  // Stretch the glass face to fill the lane, never the moon or arrows.
+  const face = (height,plate,mark) => mark
+    ? image(height,mark,'xMidYMid meet')+','+image(height,plate)
+    : image(height,plate);
+  const moonKey = (top,middle,base) => face(76,`
     <defs>
       <linearGradient id="ink" x2=".35" y2="1">
-        <stop stop-color="#7866a0"/><stop offset=".48" stop-color="#443665"/><stop offset="1" stop-color="#231e42"/>
-      </linearGradient>
-      <linearGradient id="gold" x2=".3" y2="1">
-        <stop stop-color="#fffce9"/><stop offset="1" stop-color="#ffc875"/>
+        <stop stop-color="${top}"/><stop offset=".48" stop-color="${middle}"/><stop offset="1" stop-color="${base}"/>
       </linearGradient>
     </defs>
     <path fill="url(#ink)" stroke="#fcf3ff" stroke-opacity=".65" stroke-width="1.5"
@@ -510,13 +511,18 @@ window.SeleneMoonChapters = [
     <path fill="#efdfff" opacity=".12" d="M6 30Q5 10 24 7Q67 0 89 13Q59 10 6 42Z"/>
     <path fill="none" stroke="#dfd2ff" stroke-opacity=".52" stroke-width="1.4"
       d="M12 21Q17 9 46 9M13 58Q49 78 87 55"/>
+    `,`<defs>
+      <linearGradient id="gold" x2=".3" y2="1">
+        <stop stop-color="#fffce9"/><stop offset="1" stop-color="#ffc875"/>
+      </linearGradient>
+    </defs>
     <g fill="url(#gold)">
       <path d="M52 19A18 18 0 1 0 68 40A16 16 0 0 1 52 19Z"/>
       ${glint(60,28,.85)}${glint(70,20,.37)}${glint(24,46,.35)}
     </g>
     <path fill="#fff" opacity=".8" d="M21 30h2v2h-2zM76 44h2v2h-2zM60 55h2v2h-2z"/>`);
   function crystal(top,middle,base,mark) {
-    return image(48,`
+    return face(48,`
       <defs>
         <linearGradient id="gem" x2="0" y2="1">
           <stop stop-color="${top}"/><stop offset=".52" stop-color="${middle}"/><stop offset="1" stop-color="${base}"/>
@@ -529,11 +535,26 @@ window.SeleneMoonChapters = [
         <path d="M15 13Q24 9 40 9" stroke-width="2.2" opacity=".9"/>
         <path d="M19 35Q50 46 81 34" stroke-width="1.3" opacity=".47"/>
       </g>
-      <g fill="#fff">${mark}</g>`);
+      `,mark && `<g fill="#fff">${mark}</g>`);
   }
   const arrow = '<path d="M33 15L45 24 33 33M52 15L64 24 52 33" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+  // A single still backdrop behind the two moving note layers.
+  const horizon = image(50,`
+    <g fill="#fff1c7">
+      <path d="M85 12a5.2 5.2 0 1 0 6 6 5 5 0 0 1-6-6"/>
+      ${glint(89,13,.133)}${glint(92,16,.069)}${glint(79,10,.068)}${glint(19,18,.125)}${glint(10,26,.07)}
+    </g>
+    <g fill="none" stroke="#ffe0ca" stroke-width=".09" opacity=".55">
+      <path d="M0 20Q12 27 30 11M0 21Q12 27 26 15M77 12Q90 28 100 20M77 13Q90 28 100 21"/>
+    </g>
+    <path fill="#7263a0" opacity=".7" d="M0 31L5 30L11 27L20 30L28 25L53 31L77 28L84 24L94 29L100 27V50H0Z"/>
+    <path fill="#443c79" d="M0 29L6 31L10 30L21 34L79 35L89 31L94 30L100 32V50H0Z"/>
+    <path fill="#26244e" d="M0 32Q6 36 11 35L23 39H80L92 35L100 33V50H0Z"/>
+    <path fill="#151736" d="M0 36Q9 40 19 40L86 43Q92 38 100 37V50H0Z"/>`);
   root.SeleneMoonArt = {
-    free,
+    horizon,
+    moonlit:moonKey('#dfbdff','#8269ce','#4f348d'),
+    free:moonKey('#7866a0','#443665','#231e42'),
     tap:crystal('#ede6ff','#a18bf9','#5840c7',glint(50,24,1.4)+glint(33,25,.41)+glint(67,23,.41)),
     hold:crystal('#bdfff9','#24bcbf','#086698',''),
     right:crystal('#ffe0f4','#ed85c6','#963784',arrow),
@@ -542,17 +563,123 @@ window.SeleneMoonChapters = [
 })(window);
 
 ;
-// One compositor animation for the whole stave. Only new notes need layout.
-// Keep the layer bounded by moving its origin occasionally, never on a hit.
+// Page-sized play surface. Do not lock the device orientation, request native
+// fullscreen or change the tavern's document, keyboard or scroll settings.
+(function (root) {
+  'use strict';
+
+  function create(panel,board) {
+    const expand = panel.querySelector('#mkExpand');
+    const rotate = panel.querySelector('#mkRotate');
+    const viewport = panel.ownerDocument.defaultView.visualViewport;
+    let full = false, sideways = false, turned = false, rect, queued;
+
+    function measure() {
+      rect = board.getBoundingClientRect();
+      // Projection uses local CSS pixels. Touch coordinates are in the
+      // potentially scaled, rotated viewport.
+      const depth = Math.max(1,board.clientHeight)*(panel.classList.contains('mk-wide') ? 1.04 : 1.65)+'px';
+      if (board.style.getPropertyValue('--depth') !== depth) board.style.setProperty('--depth',depth);
+    }
+    function layout() {
+      queued = null;
+      if (full) {
+        const v = root.moonStage?.viewport() || {
+          left:viewport?.offsetLeft || 0, top:viewport?.offsetTop || 0,
+          width:viewport?.width || root.innerWidth, height:viewport?.height || root.innerHeight,
+        };
+        const portrait = v.height>v.width;
+        turned = portrait && sideways;
+        rotate.hidden = !portrait;
+        rotate.setAttribute('aria-label',turned ? '恢复竖屏' : '切换横屏');
+        rotate.setAttribute('aria-pressed',String(turned));
+        panel.classList.toggle('mk-turned',turned);
+        panel.classList.toggle('mk-wide',!portrait || turned);
+        Object.assign(panel.style,{
+          left:(v.left+(turned ? v.width : 0))+'px', top:v.top+'px',
+          width:(turned ? v.height : v.width)+'px', height:(turned ? v.width : v.height)+'px',
+        });
+      }
+      measure();
+    }
+    function resize() {
+      if (!queued) queued = requestAnimationFrame(layout);
+    }
+    function toggle(value) {
+      if (value===full) return;
+      full = value;
+      sideways = turned = false;
+      root.moonStage?.expand(full);
+      panel.classList.toggle('mk-full',full);
+      expand.setAttribute('aria-label',full ? '退出全屏' : '全屏演奏');
+      expand.setAttribute('aria-pressed',String(full));
+      if (!full) {
+        panel.classList.remove('mk-turned','mk-wide');
+        rotate.hidden = true;
+        for (const key of ['left','top','width','height']) panel.style.removeProperty(key);
+      }
+      layout();
+    }
+    function refocus(event) {
+      // Buttons such as "back to songs" disappear on click. Keep Escape
+      // scoped to this game, never listen for it on the tavern document.
+      if (full && event.target.closest('button:disabled,button[hidden]')) board.focus({preventScroll:true});
+    }
+    function key(event) {
+      if (full && event.key==='Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        toggle(false);
+        expand.focus({preventScroll:true});
+      }
+    }
+    expand.onclick = () => {
+      toggle(!full);
+      board.focus({preventScroll:true});
+    };
+    rotate.onclick = () => {
+      sideways = !sideways;
+      layout();
+      board.focus({preventScroll:true});
+    };
+    const observer = typeof ResizeObserver==='function' ? new ResizeObserver(measure) : null;
+    observer?.observe(board);
+    root.addEventListener('resize',resize);
+    viewport?.addEventListener('resize',resize);
+    panel.addEventListener('keydown',key);
+    panel.addEventListener('click',refocus);
+    return {
+      measure,
+      column:e=>4*(turned ? (e.clientY-rect.top)/rect.height : (e.clientX-rect.left)/rect.width)-.5,
+      height:e=>4*(turned ? -e.clientX/rect.height : e.clientY/rect.width),
+      collapse:()=>toggle(false),
+      destroy() {
+        observer?.disconnect();
+        root.removeEventListener('resize',resize);
+        viewport?.removeEventListener('resize',resize);
+        panel.removeEventListener('keydown',key);
+        panel.removeEventListener('click',refocus);
+        if (queued) cancelAnimationFrame(queued);
+        toggle(false);
+      },
+    };
+  }
+  root.SeleneMoonStage = {create};
+})(window);
+
+;
 (function (root) {
   'use strict';
 
   function createRoll(roll,pads) {
-    // Derive the pad height, perspective origin, flash and note centres from
-    // the same percentage, including in a scaled phone or rotated WebView.
-    const strike = 93;
-    roll.closest('.mk-board').style.setProperty('--strike',strike+'%');
-    const pool = [];
+    // Alternate two short rolls. A roll is reset only after every note on
+    // it has retired. Visible notes never have to be repositioned in bulk.
+    const sheets = [0,1].map(()=>{
+      const layer = document.createElement('div');
+      layer.className = 'mk-sheet';
+      roll.appendChild(layer);
+      return {layer,pool:[],count:0};
+    });
     const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
     const light = `<svg viewBox="0 0 60 400" preserveAspectRatio="none" aria-hidden="true">
       <path fill="#50dfed" opacity=".38" d="M30 4C-23 168 69 208 30 400C105 229 14 177 30 4"/>
@@ -645,15 +772,15 @@ window.SeleneMoonChapters = [
       core.setAttribute('d',arc(-23,7));
     }
 
-    let base, velocity, motion, check, lastRate, active = 0, first;
-    function allocate() {
+    let current, velocity, check, lastRate, active = 0, first;
+    function allocate(layer) {
       const node = document.createElement('div');
       node.className = 'mk-note';
       const trail = document.createElement('div');
       trail.className = 'mk-trail';
       trail.innerHTML = '<span></span><b>◆</b>';
-      roll.appendChild(trail);
-      roll.appendChild(node);
+      layer.appendChild(trail);
+      layer.appendChild(node);
       const fade = node.animate?.([
         {opacity:1,transform:'translateY(-50%) scale(1)'},
         {opacity:0,transform:'translateY(-50%) scale(.76,.55)'},
@@ -661,18 +788,19 @@ window.SeleneMoonChapters = [
       fade?.cancel();
       return {node,trail,fade};
     }
-    function position(note) {
-      const center = strike-(note.time-base)*velocity;
-      note.node.style.top = center+'%';
-      if (note.end > note.time) note.trail.style.top = (center-(note.end-note.time)*velocity)+'%';
-    }
-    function add(note) {
-      const {node,trail} = Object.assign(note,pool.pop() || allocate());
+    function add(note,time,rate) {
+      if (time-current.base >= Math.min(7,400/velocity)) {
+        const spare = sheets.find(sheet=>sheet!==current && !sheet.count);
+        if (spare) startSheet(spare,time,rate);
+      }
+      const {node,trail} = Object.assign(note,current.pool.pop() || allocate(current.layer));
+      note.sheet = current;
+      current.count++;
       node.hidden = false;
       node.dataset.lane = note.lane;
       node.dataset.kind = note.kind;
       node.style.left = note.lane*25+'%';
-      node.style.backgroundImage = root.SeleneMoonArt[note.kind];
+      node.style.backgroundImage = note.kind==='free' ? '' : root.SeleneMoonArt[note.kind];
       node.textContent = note.kind==='hold' ? '按住' : '';
       trail.hidden = note.end === note.time;
       if (!trail.hidden) {
@@ -689,7 +817,8 @@ window.SeleneMoonChapters = [
           node.dataset.slide = 'linked';
         }
       }
-      position(note);
+      node.style.top = 'calc(var(--strike) - '+(note.time-current.base)*velocity+'%)';
+      if (!trail.hidden) trail.style.top = 'calc(var(--strike) - '+(note.end-current.base)*velocity+'%)';
     }
     function consume(note) {
       note.trail.hidden = true;
@@ -708,7 +837,9 @@ window.SeleneMoonChapters = [
       node.removeAttribute('data-lit');
       node.removeAttribute('data-slide');
       node.className = 'mk-note';
-      pool.push({node,trail,fade:note.fade});
+      const sheet = note.sheet;
+      sheet.pool.push({node,trail,fade:note.fade});
+      if (!--sheet.count && sheet!==current) park(sheet);
     }
     function lights(notes,time,early,free) {
       let mask = 0, next;
@@ -733,34 +864,47 @@ window.SeleneMoonChapters = [
       active = mask;
     }
     const transform = seconds => 'translate3d(0,'+seconds*velocity+'%,0)';
+    function park(sheet) {
+      sheet.motion?.cancel();
+      sheet.layer.style.willChange = '';
+    }
+    function startSheet(sheet,time,rate) {
+      current = sheet;
+      sheet.base = time;
+      sheet.layer.style.willChange = 'transform';
+      sheet.layer.style.transform = transform(0);
+      if (sheet.motion && sheet.velocity === velocity) {
+        sheet.motion.currentTime = 0;
+        sheet.motion.play();
+      } else {
+        sheet.velocity = velocity;
+        const frames = [{transform:transform(0)},{transform:transform(24)}];
+        sheet.motion = sheet.layer.animate?.(frames,{duration:24000,easing:'linear',fill:'both'});
+      }
+      if (sheet.motion) sheet.motion.playbackRate = rate;
+    }
     function begin(time,speed,rate) {
-      base = time;
       velocity = speed/rate;
       check = 0;
-      roll.style.willChange = 'transform';
-      roll.style.transform = transform(0);
-      motion = roll.animate?.([{transform:transform(0)},{transform:transform(16)}],
-        {duration:16000,easing:'linear',fill:'both'});
-      if (motion) motion.playbackRate = rate;
+      startSheet(sheets[0],time,rate);
     }
-    function sync(notes,time,now,rate) {
-      if (holds.size && (!motion || now >= check || rate !== lastRate)) {
+    function sync(time,now,rate) {
+      const correct = now >= check || rate !== lastRate;
+      if (holds.size && (!current.motion || correct)) {
         for (const state of holds) syncHold(state,time,rate);
       }
-      if ((time-base)*velocity >= 700 || time-base >= 12 || time < base) {
-        const elapsed = time-base;
-        const offset = motion ? motion.currentTime-elapsed*1000 : 0;
-        base = time-1;
-        for (const note of notes) position(note);
-        if (motion) motion.currentTime = 1000+(Math.abs(offset)<250*rate ? offset : 0);
-      }
-      if (!motion) {
-        roll.style.transform = transform(time-base);
-        return;
-      }
-      if (now < check && rate === lastRate) return;
+      if (!correct && current.motion) return;
       lastRate = rate;
       check = now+200;
+      for (const sheet of sheets) {
+        if (sheet.count) correctSheet(sheet,time,rate);
+      }
+    }
+    function correctSheet({motion,layer,base},time,rate) {
+      if (!motion) {
+        layer.style.transform = transform(time-base);
+        return;
+      }
       const error = time-base-motion.currentTime/1000;
       if (Math.abs(error)>.25*rate) {
         motion.currentTime = (time-base)*1000;
@@ -776,10 +920,10 @@ window.SeleneMoonChapters = [
       }
     }
     function stop(time) {
-      if (motion) roll.style.transform = transform(time-base);
-      motion?.cancel();
-      motion = null;
-      roll.style.willChange = '';
+      for (const sheet of sheets) {
+        if (sheet.count) sheet.layer.style.transform = transform(time-sheet.base);
+        park(sheet);
+      }
     }
     return {begin,add,consume,remove,lights,sync,stop,hold};
   }
@@ -803,6 +947,10 @@ window.SeleneMoonChapters = [
       <header><div><small>得分</small><strong id="mkScore">0</strong></div>
         <div><small>连击</small><strong id="mkCombo">0</strong></div>
         <div><small>最高分</small><strong id="mkBest"></strong></div>
+        <button id="mkRotate" aria-label="切换横屏" hidden><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="11" rx="2"/><path d="M17 10v5M4 4h9l-2-2m2 2-2 2"/></svg></button>
+        <button id="mkExpand" aria-label="全屏演奏" aria-pressed="false"><svg viewBox="0 0 24 24">
+          <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+          <path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/></svg></button>
         <button id="mkPause" aria-label="暂停" disabled>Ⅱ</button></header>
       <div class="mk-board" tabindex="-1" aria-label="点击最下方深色键所在列，或按 D、F、J、K">
         <div class="mk-sky" aria-hidden="true">
@@ -845,6 +993,9 @@ window.SeleneMoonChapters = [
     </section>`;
     const $ = selector => container.querySelector(selector);
     const panel = $('.mk');
+    panel.style.setProperty('--horizon',root.SeleneMoonArt.horizon);
+    panel.style.setProperty('--moonlit',root.SeleneMoonArt.moonlit);
+    panel.style.setProperty('--free-face',root.SeleneMoonArt.free);
     const board = $('.mk-board'), roll = $('.mk-roll'), cover = $('.mk-cover');
     const scoreEl = $('#mkScore'), comboEl = $('#mkCombo'), bestEl = $('#mkBest');
     const tempo = $('#mkTempo'), play = $('#mkPlay'), practice = $('#mkPractice');
@@ -911,16 +1062,10 @@ window.SeleneMoonChapters = [
     const tap = $('#mkTap');
     let duration, source, generation, analyzed, beats, pendingBeats, anchor, taps = [], manual = false, requestId = 0;
 
-    let analyzing = false, chart, tempoBpm, timeline, rate = 1, travel, rect;
+    let analyzing = false, chart, tempoBpm, timeline, rate = 1, travel;
     const notes = [], view = root.SeleneMoonRoll.createRoll(roll,pads);
-    function measure() {
-      rect = board.getBoundingClientRect();
-      // The visual perspective uses *unscaled* CSS pixels. Pointer coordinates
-      // use the actual screen rect, even inside a scaled phone.
-      board.style.setProperty('--depth',Math.max(1,board.clientHeight)*1.65+'px');
-    }
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(board);
+    const stage = root.SeleneMoonStage.create(panel,board);
+    const {column,height,measure} = stage;
     const gesture = root.SeleneMoonTouch.createGesture(scoreNote,(lane,kind,note)=>{
       const pad = pads[lane];
       pad.classList.toggle('pressed',!!kind);
@@ -1104,7 +1249,7 @@ window.SeleneMoonChapters = [
       while (chart.peek() < duration && chart.peek() <= time+travel*1.48) {
         for (const note of chart.next()) {
           notes.push(note);
-          view.add(note);
+          view.add(note,time,rate);
         }
       }
       view.lights(notes,time,early(),!rhythm);
@@ -1134,7 +1279,7 @@ window.SeleneMoonChapters = [
       }
       refresh(time,now);
       // A beat map can end well before the outro. Only the player ends the song.
-      view.sync(notes,time,now,rate);
+      view.sync(time,now,rate);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
@@ -1380,8 +1525,6 @@ window.SeleneMoonChapters = [
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) lane < 0 ? pause.click() : hit(lane,event);
     }
-    const column = e => (e.clientX-rect.left)*4/rect.width-.5;
-    const height = e => e.clientY*4/rect.width;
     function move(event) {
       if (!gesture.has(event.pointerId)) return;
       const samples = event.getCoalescedEvents?.();
@@ -1433,6 +1576,7 @@ window.SeleneMoonChapters = [
       menu('ready');
     }
     function hide() {
+      if (document.hidden) stage.collapse();
       if (!document.hidden) showTrack(music?.current());
       else if (phase === 'playing') stop('paused','回到游戏后点继续');
       else if (phase === 'counting' || phase === 'starting') stop('over','准备已中断');
@@ -1463,7 +1607,7 @@ window.SeleneMoonChapters = [
     menu('ready');
     return {
       destroy() {
-        observer?.disconnect();
+        stage.destroy();
         unsubscribe?.();
         document.removeEventListener('visibilitychange', hide);
         window.removeEventListener('keydown', keydown);

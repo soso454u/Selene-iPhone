@@ -151,7 +151,7 @@ async function run(browser, entry) {
         assert.equal((await state()).trackId,'tempo');
         await wait('#mkPause:enabled');
         assert.equal((await state()).trackId,'stage');
-        assert.equal(await first('.mk-roll').evaluate(el=>el.getAnimations().length),1);
+        assert.equal(await first('.mk-sheet').evaluate(el=>el.getAnimations().length),1);
         const lane = await first('.mk-note[data-next]').getAttribute('data-lane');
         await wait('.mk-note[data-lit]');
         const board = await first('.mk-board').boundingBox();

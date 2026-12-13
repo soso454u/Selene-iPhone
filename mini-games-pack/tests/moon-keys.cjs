@@ -38,7 +38,7 @@ async function run(page) {
     const x=rect.x+(lane+.5+(adjacent==null ? 0 : Math.sign(adjacent-lane)*.56))*rect.width/4;
     await page.touchscreen.tap(x,rect.y+rect.height*.93);
     assert.equal(await combo(),'1');
-    assert.match(await page.locator('.mk-note[data-next]').evaluate(n=>n.style.backgroundImage),/svg/);
+    assert.match(await page.locator('.mk-note[data-next]').evaluate(n=>getComputedStyle(n).backgroundImage),/svg/);
     for (let i=1; i<6; i++) await tap('.mk footer .active');
     assert.equal(await combo(),'6');
     assert.equal(await page.evaluate(()=>keyAudio),0);
@@ -81,7 +81,25 @@ async function run(page) {
     }
     const counters={hold:0,slide:0,linked:0,chord:0,overlap:0};
     let held, expected=0;
-    await page.evaluate(()=>window.motion=document.querySelector('.mk-roll').getAnimations()[0]);
+    // Observe successive batches and sample live note positions across handoffs.
+    await page.evaluate(()=>{
+        const sheets=[...document.querySelectorAll('.mk-sheet')];
+        window.motion=new Set();
+        window.reversals=0;
+        let key,last,top;
+        function sample() {
+            if (!sheets[0]?.isConnected) return;
+            for(const sheet of sheets) for(const a of sheet.getAnimations()) motion.add(a);
+            const next=document.querySelector('.mk-note[data-next]');
+            if (next) {
+                const y=next.getBoundingClientRect().top;
+                if (next===key && last===next.style.top && y<top-1) reversals++;
+                key=next; last=next.style.top; top=y;
+            }
+            window.monitor=requestAnimationFrame(sample);
+        }
+        sample();
+    });
     for (let i=0;i<16;i++) {
         await atKey('.mk-note[data-next]');
         const lane=Number(await next.getAttribute('data-lane'));
@@ -155,7 +173,10 @@ async function run(page) {
     }
     assert.equal(await page.locator('.mk-sustain:not([hidden]),.mk footer .pressed').count(),0);
     assert(Object.values(counters).every(Boolean),JSON.stringify(counters));
-    assert(await page.evaluate(()=>motion===document.querySelector('.mk-roll').getAnimations()[0]));
+    assert.deepEqual(await page.evaluate(()=>{
+        cancelAnimationFrame(monitor);
+        return [motion.size,reversals];
+    }),[2,0]);
     assert.equal(await page.locator('#mkLives,#mkSound').count(),0);
     // Hard practice begins with a chord followed by a repeated lane.
     await tap('#mkPause');

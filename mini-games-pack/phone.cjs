@@ -122,6 +122,16 @@ function mount(phone, view, detail) {
     const game = view === 'arcade' ? detail : null;
     const node = phone.el('div', desktop ? 'selene-buddy' : 'selene-games');
     node.style.cssText = desktop ? 'position:absolute;inset:0 0 80px;pointer-events:none;z-index:8' : 'height:100%;overflow:hidden;outline:none';
+    // Keep a stable page in the phone during tavern renders. Only Moon Keys
+    // can lift its existing shadow host out of the scaled phone panel.
+    const page = game === 'moon-keys' ? phone.el('div','moon-page',node) : node;
+    if (page !== node) page.style.height = '100%';
+    function expandMoon(expand) {
+        const parent = expand ? phone.shadow : page;
+        if (node.parentNode === parent) return;
+        node.toggleAttribute('data-moon-stage',expand);
+        parent.appendChild(node);
+    }
     const shadow = node.attachShadow({ mode: 'closed' });
     const container = phone.el('div', 'mount', desktop ? '' : '正在加载…');
     shadow.append(phone.el('style', '', `:host{color-scheme:light;font:14px/normal -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
@@ -173,7 +183,10 @@ function mount(phone, view, detail) {
         const root = runtime.env.window;
         for (const install of chunks) install(runtime.env);
         container.replaceChildren();
-        if (game === 'moon-keys') music = phone.musicIsland.gamePlayer();
+        if (game === 'moon-keys') {
+            music = phone.musicIsland.gamePlayer();
+            root.moonStage = {expand:expandMoon, viewport:()=>phone.viewport()};
+        }
         const options = { music, initialGame: game, initialTab: detail, badgesOnly: view === 'nameplates',
             onExit: () => go('home'), onFarm: () => go('farm'), onOpenFarm: () => go('farm'),
             onOpenAvatarApp: () => go('atelier'), onOpenKitchen: () => go('kitchen'),
@@ -210,12 +223,12 @@ function mount(phone, view, detail) {
         if (!desktop) container.replaceChildren(phone.button('加载失败，点此重试', () => go(view, detail)));
     }
     start().catch(failed);
-    return { node, nav, visibility() {
+    return { node:page, nav, visibility() {
         if (deferred && phone.visible) { deferred = false; start().catch(failed); }
         runtime?.visibility();
     }, destroy() {
         dead = true;
-        try { instance?.destroy?.(); } finally { music?.release(); runtime?.dispose(); node.remove(); }
+        try { instance?.destroy?.(); } finally { music?.release(); runtime?.dispose(); node.remove(); if (page !== node) page.remove(); }
     } };
 }
 

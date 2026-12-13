@@ -14,6 +14,10 @@
       <header><div><small>得分</small><strong id="mkScore">0</strong></div>
         <div><small>连击</small><strong id="mkCombo">0</strong></div>
         <div><small>最高分</small><strong id="mkBest"></strong></div>
+        <button id="mkRotate" aria-label="切换横屏" hidden><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="11" rx="2"/><path d="M17 10v5M4 4h9l-2-2m2 2-2 2"/></svg></button>
+        <button id="mkExpand" aria-label="全屏演奏" aria-pressed="false"><svg viewBox="0 0 24 24">
+          <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+          <path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/></svg></button>
         <button id="mkPause" aria-label="暂停" disabled>Ⅱ</button></header>
       <div class="mk-board" tabindex="-1" aria-label="点击最下方深色键所在列，或按 D、F、J、K">
         <div class="mk-sky" aria-hidden="true">
@@ -56,6 +60,9 @@
     </section>`;
     const $ = selector => container.querySelector(selector);
     const panel = $('.mk');
+    panel.style.setProperty('--horizon',root.SeleneMoonArt.horizon);
+    panel.style.setProperty('--moonlit',root.SeleneMoonArt.moonlit);
+    panel.style.setProperty('--free-face',root.SeleneMoonArt.free);
     const board = $('.mk-board'), roll = $('.mk-roll'), cover = $('.mk-cover');
     const scoreEl = $('#mkScore'), comboEl = $('#mkCombo'), bestEl = $('#mkBest');
     const tempo = $('#mkTempo'), play = $('#mkPlay'), practice = $('#mkPractice');
@@ -122,16 +129,10 @@
     const tap = $('#mkTap');
     let duration, source, generation, analyzed, beats, pendingBeats, anchor, taps = [], manual = false, requestId = 0;
 
-    let analyzing = false, chart, tempoBpm, timeline, rate = 1, travel, rect;
+    let analyzing = false, chart, tempoBpm, timeline, rate = 1, travel;
     const notes = [], view = root.SeleneMoonRoll.createRoll(roll,pads);
-    function measure() {
-      rect = board.getBoundingClientRect();
-      // The visual perspective uses *unscaled* CSS pixels. Pointer coordinates
-      // use the actual screen rect, even inside a scaled phone.
-      board.style.setProperty('--depth',Math.max(1,board.clientHeight)*1.65+'px');
-    }
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(board);
+    const stage = root.SeleneMoonStage.create(panel,board);
+    const {column,height,measure} = stage;
     const gesture = root.SeleneMoonTouch.createGesture(scoreNote,(lane,kind,note)=>{
       const pad = pads[lane];
       pad.classList.toggle('pressed',!!kind);
@@ -315,7 +316,7 @@
       while (chart.peek() < duration && chart.peek() <= time+travel*1.48) {
         for (const note of chart.next()) {
           notes.push(note);
-          view.add(note);
+          view.add(note,time,rate);
         }
       }
       view.lights(notes,time,early(),!rhythm);
@@ -345,7 +346,7 @@
       }
       refresh(time,now);
       // A beat map can end well before the outro. Only the player ends the song.
-      view.sync(notes,time,now,rate);
+      view.sync(time,now,rate);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
@@ -591,8 +592,6 @@
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) lane < 0 ? pause.click() : hit(lane,event);
     }
-    const column = e => (e.clientX-rect.left)*4/rect.width-.5;
-    const height = e => e.clientY*4/rect.width;
     function move(event) {
       if (!gesture.has(event.pointerId)) return;
       const samples = event.getCoalescedEvents?.();
@@ -644,6 +643,7 @@
       menu('ready');
     }
     function hide() {
+      if (document.hidden) stage.collapse();
       if (!document.hidden) showTrack(music?.current());
       else if (phase === 'playing') stop('paused','回到游戏后点继续');
       else if (phase === 'counting' || phase === 'starting') stop('over','准备已中断');
@@ -674,7 +674,7 @@
     menu('ready');
     return {
       destroy() {
-        observer?.disconnect();
+        stage.destroy();
         unsubscribe?.();
         document.removeEventListener('visibilitychange', hide);
         window.removeEventListener('keydown', keydown);
