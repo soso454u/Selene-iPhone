@@ -245,17 +245,38 @@
 }
 .mk-wide .rhythm .mk-sky,.mk-wide .rhythm .mk-depth {transform:perspective(var(--depth)) rotateX(29deg) scaleY(1.05)}
 .mk-wide .mk-sky::before {
-  content:'';position:absolute;inset:-190% 0 9%;border-inline:3px solid var(--edge);
+  content:'';position:absolute;inset:-190% 0 14%;border-inline:3px solid var(--edge);
   background:repeating-linear-gradient(90deg,var(--wash),transparent calc(25% - 2px),var(--rail) calc(25% - 1px),var(--rail) 25%),
     linear-gradient(#10112c,transparent 80%,#9775ec20),var(--surface);
   box-shadow:inset 0 0 0 4px #100e23,inset 0 0 0 5px #ffeaff69,0 0 0 4px #17152d;
 }
-.mk-wide footer {padding:3px 5px}
-.mk-wide footer span {
-  color:#ffeacd;background:linear-gradient(#76628b,#40355d 86%,#27213e 87%);
-  box-shadow:inset 0 1px 0 1px #ffeac699,inset 0 -3px 0 #ad7990;
+/* The two projections end just under the opaque keybed, above the
+   strike point. Keep the four touch columns and the note layer unscaled. */
+.mk-wide .rhythm .mk-sky::before {bottom:18%}
+.mk-wide footer {
+  isolation:isolate;padding:6px 4px;
+  --cap:#715984;--base:#382b53;--rim:#ffd99b83;--lip:#946c88;
 }
-.mk-wide footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055}
+.mk-wide .rhythm footer {
+  --legend:#e1eaff;--cap:#39406a;--base:#1c2042;--rim:#a2ceff88;--lip:#546095;
+}
+.mk-wide footer::before {
+  content:'';position:absolute;inset:0;z-index:-1;border-radius:16px;
+  background:linear-gradient(180deg,#383551,#12132c 10%,#090c21 92%,#282844);
+  box-shadow:inset 0 1px 0 var(--rim),inset 0 -1px 0 #ada6e43d;
+}
+.mk-wide .mk-board footer span {
+  position:relative;border-radius:11px;color:var(--legend,#ffeacd);
+  background:radial-gradient(ellipse at 50% 0,#fff2,transparent 68%),
+    linear-gradient(var(--cap),var(--base) 87%);
+  box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 1px #ffffff21,
+    inset 0 -4px 0 #10102799,inset 0 -5px 0 var(--lip);
+}
+.mk-wide footer span:not(.pressed)::after {
+  content:'';position:absolute;bottom:12%;left:36%;right:36%;height:2px;
+  border-radius:2px;background:currentColor;opacity:.28;pointer-events:none;
+}
+.mk-wide .mk-board:not(.rhythm) footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055}
 .mk-wide .mk-feedback {
   top:29%;font-size:17px;font-weight:800;background:transparent;
   color:#ffe9ae;text-shadow:0 2px 2px #271733,0 0 7px #67304e;
