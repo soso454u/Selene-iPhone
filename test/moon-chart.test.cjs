@@ -5,7 +5,7 @@ const {join} = require('node:path');
 const {runInNewContext} = require('node:vm');
 
 const window = {};
-for (const module of ['moon-songs','moon-chart']) {
+for (const module of ['moon-songs','moon-chart','moon-touch']) {
     runInNewContext(readFileSync(join(__dirname,'../mini-games-pack/shared',module+'.js'),'utf8'),{window});
 }
 const chart = window.SeleneMoonChart;
@@ -36,12 +36,80 @@ test('Moon Keys maps tempo changes, gaps and playback rates for all chapter sett
     }
 });
 
-test('a late beat map keeps the active note in place and picks up future media beats',()=>{
-    const points=[.1,.6,1.1,1.6,2.1,2.6,3.1,3.6];
-    const result=chart.join(points,1.35,1,3,t=>t/.6,i=>i*.6);
-    assert.equal(result.chart[result.target],3*.6);
-    assert.deepEqual(Array.from(result.chart.slice(-3)),[2.6,3.1,3.6]);
-    assert.equal(chart.join(points,5,1,9,t=>t/.6,i=>i*.6),null);
+test('a late beat map only changes future notes and keeps a sustained tail intact',()=>{
+    const seq=chart.sequence({start:0,origin:0,bpm:100,rate:1,difficulty:normal,seed:1});
+    const emitted=Array.from({length:4},()=>seq.next()[0]);
+    const snapshot=JSON.stringify(emitted);
+    const points=[.1,.6,1.1,1.6,2.1,2.6,3.1,3.6,4.1];
+    assert.equal(seq.adopt(points),true);
+    assert.equal(seq.peek(),3.6);
+    assert.equal(JSON.stringify(emitted),snapshot);
+    assert.equal(seq.adopt([.1,.6]),false);
+});
+
+test('media clock slews jitter, keeps ordered input time and distinguishes stalls from seeks',()=>{
+    const clock=chart.clock(500,1,1.5);
+    for(let frame=1;frame<180;frame++) {
+        const now=500+frame*1000/60;
+        const before=clock.read(now-1000/60);
+        assert.equal(clock.update(now,1+frame/40-(frame%3)*.09),'ok');
+        const dt=clock.read(now)-before;
+        assert(dt>.0229 && dt<.0271);
+        assert(clock.read(now-8)<clock.read(now));
+    }
+    clock.change(3500,1);
+    assert.equal(clock.update(4050,6.05),'stall');
+    assert.equal(clock.update(4066,16),'seek');
+});
+
+test('timed rows support same-lane strikes, chords and playable holds without occupying a reserved lane',()=>{
+    const points=Array.from({length:72},(_,i)=>i*.4+(i>=32 ? 3 : 0));
+    function generate(difficulty) {
+        const seq=chart.sequence({points,start:0,rate:1,difficulty,seed:9});
+        const rows=[];
+        while (seq.peek()<Infinity) rows.push(seq.next());
+        return rows;
+    }
+    const rows=generate(hard);
+    assert.deepEqual(rows,generate(hard));
+    assert(rows.some(r=>r.length===2));
+    assert(rows.some((r,i)=>i && rows[i-1][0].lane===r[0].lane));
+    assert(rows.some(r=>r[0].path));
+    assert(generate(easy).every(r=>r.length===1 && r[0].kind==='tap'));
+    for(const row of rows) {
+        const note=row[0];
+        assert.equal(new Set(row.map(n=>n.lane)).size,row.length);
+        assert(points.includes(note.time) && points.includes(note.end));
+        assert(note.end-note.time<1.61);
+        for(const n of rows.flat()) {
+            if(n.time>note.time && n.time<=note.end) assert.notEqual(n.lane,note.lane);
+        }
+    }
+});
+
+test('independent fingers, hold cancellation, wrong-way and skipped slide nodes',()=>{
+    const hits=[];
+    const g=window.SeleneMoonTouch.createGesture(n=>hits.push(n.lane),()=>{});
+    const hold={time:0,end:1,lane:0,kind:'hold'};
+    g.start(1,hold,0,0,0,1);
+    for(const lane of [1,1,3,2]) g.start(2,{lane,kind:'tap',time:.4},.4,lane,0,1);
+    assert.deepEqual(hits,[1,1,3,2]);
+    g.tick(1);
+    assert.deepEqual(hits,[1,1,3,2,0]);
+    g.start(1,hold,0,0,0,1);
+    g.release(1,.98,true);
+    g.tick(1);
+    const slide={time:1,turn:1.5,end:2,path:[2,1,0],lane:2,kind:'left'};
+    g.start(4,slide,1,2,0,1);
+    g.move(4,1.5,3,0);
+    g.start(5,slide,1,2,0,1);
+    g.move(5,2,0,0);
+    g.release(5,2);
+    assert.equal(hits.length,5);
+    g.start(6,slide,1,2,0,1);
+    g.move(6,1.5,1,0);
+    g.move(6,2,0,0);
+    assert.deepEqual(hits,[1,1,3,2,0,2]);
 });
 
 test('free play keeps every beat of a 120 BPM song even in the first chapter',()=>{

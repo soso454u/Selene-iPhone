@@ -107,25 +107,26 @@ async function run(browser, entry) {
             const now=()=>api.getPlaybackState().currentTime;
             const samples=[];
             // The game skips beats too close to the start. Locate the first key near
-            // the guide, then use the independent media clock for all six taps.
+            // the key face, then use the independent media clock for all six taps.
             const first=game.querySelector('[data-next]');
-            const centerOf=note=>(note.getBoundingClientRect().top+note.getBoundingClientRect().height/2-roll.parentNode.getBoundingClientRect().top)/roll.getBoundingClientRect().height;
+            const centerOf=note=>(note.getBoundingClientRect().top+note.getBoundingClientRect().height/2-roll.closest('.mk-board').getBoundingClientRect().top)/roll.closest('.mk-board').getBoundingClientRect().height;
+            const keyCenter=centerOf(game.querySelector('footer span'));
             const deadline=now()+4;
-            while(centerOf(first)<.72 && now()<deadline && api.getPlaybackState().playing) await new Promise(requestAnimationFrame);
+            while(centerOf(first)<keyCenter-.03 && now()<deadline && api.getPlaybackState().playing) await new Promise(requestAnimationFrame);
             const time=now();
             const start=beats.reduce((best,t,i)=>Math.abs(t-time)<Math.abs(beats[best]-time)?i:best,0);
             for(const beat of beats.slice(start,start+6)) {
                 while(now()<beat && api.getPlaybackState().playing)await new Promise(requestAnimationFrame);
                 const note=game.querySelector('[data-next]');
                 const center=centerOf(note);
-                samples.push({beat,time:now(),center});
+                samples.push({beat,time:now(),center,keyCenter});
                 note.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true}));
             }
             return {samples,score:game.querySelector('#mkScore').innerText,combo:game.querySelector('#mkCombo').innerText};
         });
         console.log(entry,version,JSON.stringify(result));
         assert.equal(result.combo,'6');
-        assert(result.samples.every(s=>Math.abs(s.center-.75)<.05 && Math.abs(s.time-s.beat)<.12));
+        assert(result.samples.every(s=>Math.abs(s.center-s.keyCenter)<.04 && Math.abs(s.time-s.beat)<.12));
         assert.equal(result.score,'900');
         await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         assert((await state()).playing);
@@ -149,7 +150,7 @@ async function run(browser, entry) {
         const board = await first('.mk-board').boundingBox();
         await page.touchscreen.tap(board.x+board.width*(Number(lane)+.5)/4,board.y+board.height*.94);
         assert.equal(await first('#mkCombo').innerText(),'1');
-        // Free mode accepts the first visible row before it reaches the guide.
+        // Free mode accepts the first visible row before it reaches the key face.
         await first('#mkRetry').waitFor({state:'visible',timeout:9500});
         assert.equal((await state()).playing,false);
         // One WebView restores the old position after the first seek. The

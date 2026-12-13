@@ -29,9 +29,10 @@ async function run(page) {
     await tap('#mkPractice');
     await ready();
     assert.equal(await page.locator('.mk-track b').innerText(),'112 BPM');
+    assert.equal(await page.locator('.mk-guide').count(),0);
+    if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-free.png'});
     for (let i=0; i<6; i++) await tap('.mk footer .active');
     assert.equal(await combo(),'6');
-    if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-free.png'});
     assert.equal(await page.evaluate(()=>tones.length),6);
     await tap('#mkSound');
     await tap('.mk footer .active');
@@ -46,57 +47,117 @@ async function run(page) {
     assert.equal(await page.locator('.mk-track b').innerText(),'84 BPM');
     if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-rhythm.png'});
     const session = await page.context().newCDPSession(page);
-    const touch = (type,x,y)=>session.send('Input.dispatchTouchEvent',
-        {type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-    for (const i of Array.from({length:8},(_,i)=>i+1)) {
-        const current = page.locator('.mk-note[data-lit]');
-        await current.waitFor();
-        const kind = await current.getAttribute('data-kind');
-        const pad = await page.locator('.mk footer .active').boundingBox();
-        const x = pad.x+pad.width/2, y = pad.y+pad.height/2;
-        await touch('touchStart',x,y);
-        if (i===3 && process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-fx.png'});
-        if (i===4) {
-            assert.equal(kind,'hold');
-            assert.equal(await combo(),'3');
-            await page.waitForTimeout(470);
-        } else if (i===8) {
-            assert(['left','right'].includes(kind));
-            const sign = kind==='right'?1:-1;
-            await touch('touchMove',x-sign*16,y);
-            assert.equal(await combo(),'7');
-            await touch('touchMove',x+sign*14,y+4);
-        } else assert.equal(kind,'tap');
-        await touch('touchEnd');
-        assert.equal(await combo(),String(i));
+    const board = await page.locator('.mk-board').boundingBox();
+    const width = board.width/4;
+    const point = (lane,id=1)=>({id,x:board.x+width*(lane+.5),y:board.y+board.height*.93});
+    const send = (type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const end = ()=>send('touchEnd');
+    const next = page.locator('.mk-note[data-next]');
+    async function atKey(selector) {
+        await page.waitForFunction(selector=>{
+            const board=document.querySelector('.mk-board').getBoundingClientRect();
+            const el=document.querySelector(selector);
+            if (!el) return false;
+            const r=el.getBoundingClientRect();
+            const pad=document.querySelector('.mk footer span').getBoundingClientRect();
+            return r.top+r.height/2 >= pad.top+pad.height/2-board.height*.016;
+        },selector);
     }
-    // Two overlapping fingers: a tap on the next lane while finishing a hold.
-    for (let i=9;i<12;i++) await tap('.mk footer .active');
-    const hold = page.locator('.mk-note[data-lit][data-kind="hold"]');
-    await hold.waitFor();
-    await hold.evaluate(async key=>{
-        const board=key.closest('.mk-board');
-        const pads=board.querySelectorAll('footer span');
-        const rect=board.getBoundingClientRect();
-        const frame=()=>new Promise(requestAnimationFrame);
-        const center=()=>{const r=key.getBoundingClientRect();return (r.top+r.height/2-rect.top)/rect.height;};
-        const press=(node,id,type)=>node.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:id}));
-        const until=performance.now()+1800;
-        while(center()<.785 && performance.now()<until) await frame();
-        const next=[...board.querySelectorAll('.mk-note')].find(n=>Math.abs(n.offsetTop-key.offsetTop+rect.height*.2)<2);
-        press(key,41,'pointerdown');
-        await new Promise(resolve=>setTimeout(resolve,240));
-        press(pads[next.dataset.lane],42,'pointerdown');
-        press(pads[next.dataset.lane],42,'pointerup');
-        await new Promise(resolve=>setTimeout(resolve,130));
-        press(key,41,'pointerup');
-    });
-    assert.equal(await combo(),'13');
+    const counters={hold:0,slide:0,linked:0,chord:0,overlap:0};
+    let held, expected=0;
+    await page.evaluate(()=>window.motion=document.querySelector('.mk-roll').getAnimations()[0]);
+    for (let i=0;i<16;i++) {
+        await atKey('.mk-note[data-next]');
+        const lane=Number(await next.getAttribute('data-lane'));
+        const key=await page.locator('.mk footer span').nth(lane).boundingBox();
+        const note=await next.boundingBox();
+        assert(Math.abs((key.x+key.width/2)-(note.x+note.width/2))<4);
+        assert(Math.abs((key.y+key.height/2)-(note.y+note.height/2))<key.height/2);
+        if (process.env.SHOTS && i===0) await page.screenshot({path:'/tmp/selene-moon-landing.png'});
+        const kind=await next.getAttribute('data-kind');
+        const linked=await next.getAttribute('data-slide');
+        const chord=await page.locator('.mk-note[data-lit]:not(.held):not([hidden])').count()===2;
+        if (held && !await page.locator('.mk-note.held:not([hidden])').count()) {
+            await end();
+            held=null;
+            expected++;
+        }
+        if (held && i%8===5) {
+            await page.waitForFunction(()=>!document.querySelector('.mk-note.held:not([hidden])'));
+            await end();
+            held=null;
+            expected++;
+        }
+        if (kind==='hold') {
+            counters.hold++;
+            held=point(lane,4);
+            await send('touchStart',held);
+            if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-fx.png'});
+        } else if (kind==='tap') {
+            if (held) {
+                counters.overlap++;
+                await send('touchStart',held,point(lane));
+            } else if (chord) {
+                counters.chord++;
+                const other=await page.locator('.mk-note[data-lit]:not([data-next]):not([hidden])').getAttribute('data-lane');
+                await send('touchStart',point(Number(other),2),point(lane));
+                await end();
+                expected++;
+            } else {
+                await send('touchStart',point(lane));
+                await end();
+            }
+            expected++;
+        } else {
+            const sign=kind==='right'?1:-1;
+            await send('touchStart',point(lane));
+            if (linked) {
+                counters.linked++;
+                if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-slide.png'});
+                for (let step=1;step<=2;step++) {
+                    await page.waitForTimeout(310);
+                    await send('touchMove',point(lane+sign*(step-.5)));
+                    await atKey('.mk-trail:not([hidden]) '+(step===1?'span':'b'));
+                    await send('touchMove',point(lane+sign*step));
+                }
+            } else {
+                counters.slide++;
+                await send('touchMove',point(lane-sign*.3));
+                assert.equal(await combo(),String(expected));
+                await send('touchMove',point(lane+sign*.35));
+            }
+            await end();
+            expected++;
+        }
+        assert.equal(await combo(),String(expected),'row '+i+' '+kind);
+    }
+    assert(Object.values(counters).every(Boolean),JSON.stringify(counters));
+    assert(await page.evaluate(()=>motion===document.querySelector('.mk-roll').getAnimations()[0]));
     assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
+    // Hard practice begins with a chord followed by a repeated lane.
+    await tap('#mkPause');
+    await tap('#mkReset');
+    await tap('#mkDifficulty button:last-child');
+    await tap('#mkPractice');
+    await ready();
+    await atKey('.mk-note[data-next]');
+    await send('touchStart',point(Number(await next.getAttribute('data-lane'))));
+    await end();
+    await atKey('.mk-note[data-next]');
+    const repeat=Number(await next.getAttribute('data-lane'));
+    const second=Number(await page.locator('.mk-note[data-lit]:not([data-next]):not([hidden])').getAttribute('data-lane'));
+    await send('touchStart',point(second,2),point(repeat));
+    await end();
+    assert.equal(await combo(),'3');
+    assert.equal(Number(await next.getAttribute('data-lane')),repeat);
+    await atKey('.mk-note[data-next]');
+    await send('touchStart',point(repeat));
+    await end();
+    assert.equal(await combo(),'4');
     await tap('#mgBackBtn');
     await page.waitForFunction(()=>tones.every(t=>t.context.state==='closed'));
     assert.deepEqual(errors,[]);
-    console.log('自由连点、静音、节奏点按、长按、短滑、双指交替及音频回收通过');
+    console.log('自由连点、静音、按住期间点按、短滑、连续滑轨、双指同击、动画复用及音频回收通过');
 }
 (async()=>{
     const browser=await chromium.launch({channel:'chrome'});

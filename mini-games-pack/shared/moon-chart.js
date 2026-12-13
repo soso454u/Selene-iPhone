@@ -3,15 +3,16 @@
 (function (root) {
   'use strict';
 
+  // Travel in percent of the unprojected lane per real second.
   const difficulties = [
-    {id:'easy',name:'简单',step:16,window:.42,perfect:.19,density:.75},
-    {id:'normal',name:'普通',step:20,window:.32,perfect:.15,density:1},
-    {id:'hard',name:'困难',step:24,window:.22,perfect:.11,density:1.25},
+    {id:'easy',name:'简单',step:116,window:.27,perfect:.12,density:.75},
+    {id:'normal',name:'普通',step:160,window:.21,perfect:.095,density:1},
+    {id:'hard',name:'困难',step:192,window:.16,perfect:.075,density:1.25},
   ];
   const speeds = [
-    {name:'标准',step:20,bpm:84,extra:0,minimum:0,split:Infinity},
-    {name:'轻快',step:24,bpm:112,extra:24,minimum:.32,split:.66},
-    {name:'极速',step:28,bpm:144,extra:48,minimum:.24,split:.48},
+    {name:'标准',step:48,bpm:84,extra:0,minimum:0,split:Infinity},
+    {name:'轻快',step:58,bpm:112,extra:24,minimum:.32,split:.66},
+    {name:'极速',step:67,bpm:144,extra:48,minimum:.24,split:.48},
   ];
   function arrange(points, level, rate, difficulty, speed=speeds[1]) {
     if (!points) return points;
@@ -48,18 +49,118 @@
     return output.length >= 2 ? output : null;
   }
 
-  // Preserve the current fractional row, the active note and anything already
-  // close to the guide. Join the first real beat beyond this short prefix.
-  function join(points, time, rate, target, beatAt, rowTime) {
-    if (!points) return null;
-    const first = Math.min(target,Math.floor(beatAt(time)));
-    const last = Math.max(target,Math.ceil(beatAt(time+.32*rate)));
-    const boundary = rowTime(last)+.24*rate;
-    const from = points.findIndex(t=>t >= boundary);
-    if (from < 0 || last-first > 32) return null;
-    const prefix = Array.from({length:last-first+1},(_,i)=>rowTime(first+i));
-    return {chart:prefix.concat(points.slice(from)),target:target-first};
+  // Emit only a short look-ahead. Times are absolute media seconds. Changing
+  // the beat source or practice tempo never retimes an already emitted key.
+  function sequence({points, start, origin, bpm, rate, difficulty, seed, duration=Infinity}) {
+    let index = 0, row = 0, last = -Infinity, previous = -1, blocked = -1, until = -Infinity;
+    const hard = difficulty?.id === 'hard';
+    const gestures = difficulty && difficulty.id !== 'easy';
+    function random(n) {
+      seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+      return (seed >>> 8) % n;
+    }
+    function seek(time) {
+      if (points) {
+        while (index < points.length && points[index] < time) index++;
+      } else index = Math.max(0,Math.ceil((time-origin)*bpm/60));
+    }
+    seek(start);
+    const at = i => points ? points[i] ?? Infinity : origin+i*60/bpm;
+    function next() {
+      const time = at(index);
+      if (time >= duration) return [];
+      const gap = (at(index+1)-time)/rate, span = (at(index+2)-time)/rate;
+      const rest = (time-last)/rate > 1.2;
+      if (rest) row = 0;
+      if (time > until) blocked = -1;
+      // Alternate hands on subdivisions, with occasional repeated strikes on
+      // slower beats. Reserve the held lane through its release.
+      const repeat = hard && !rest && row%8 === 2 && time-last >= .28*rate;
+      const fast = time-last < .32*rate;
+      let lane = repeat ? previous : fast ? (previous<2 ? 2 : 0)+random(2) : random(4);
+      if (!repeat && lane === previous) lane = (lane+1+random(3))%4;
+      while (lane === blocked || (!repeat && lane === previous)) lane = (lane+1)%4;
+      const notes = [];
+      const note = {time,lane,kind:difficulty ? 'tap' : 'free',end:time};
+      notes.push(note);
+      const slot = row%8;
+      if (gestures && blocked < 0 && !rest) {
+        const accent = gap > (time-last)/rate*1.45;
+        if ((slot === 3 || (hard && (slot === 5 || (accent && slot === 2)))) && gap >= .25 && gap <= .92 &&
+            at(index+1) < duration) {
+          const sustain = span <= 1.55 && span-gap <= .86 && at(index+2) < duration;
+          note.kind = 'hold';
+          note.end = at(index+(sustain ? 2 : 1));
+          blocked = lane;
+          until = note.end;
+        } else if (slot === 7 && gap >= .24 && gap <= .93 && at(index+1) < duration) {
+          const dir = lane < 2 ? 1 : -1;
+          note.kind = dir > 0 ? 'right' : 'left';
+          // On alternating phrases draw a continuous, two-segment ribbon.
+          // Its turning point and tail each occupy a real beat.
+          if ((hard || row%16 === 15) && span <= 1.6 && span-gap <= .9 && at(index+2) < duration) {
+            note.turn = at(index+1);
+            note.end = at(index+2);
+            note.path = [lane,lane+dir,lane+dir*2];
+            index += 2;
+          }
+        } else if (slot === 1 && (hard || row%16 === 9) && gap >= .32 && time-last >= .32*rate) {
+          notes.push({...note,lane:(lane+2)%4});
+        }
+      }
+      previous = note.path?.[2] ?? lane;
+      last = at(index++);
+      row++;
+      return notes;
+    }
+    return {
+      peek:()=>Math.min(at(index),duration),
+      skip:seek,
+      next,
+      adopt(map,newRate=rate) {
+        const boundary = Math.max(last,until)+.22*newRate;
+        const from = map?.findIndex(t=>t>=boundary && t>=start);
+        if (from == null || from < 0) return false;
+        points = map;
+        rate = newRate;
+        index = from;
+        return true;
+      },
+      tempo(value) {
+        origin = at(index);
+        index = 0;
+        bpm = value;
+      },
+    };
   }
 
-  root.SeleneMoonChart = {arrange, join, difficulties, speeds};
+  // Integrate wall time between samples. Correct ordinary player jitter by
+  // slewing, never by stepping backwards or changing speed on a hit.
+  function clock(now,time,rate) {
+    let sample = time;
+    const read = stamp => time+(stamp-now)*rate/1000;
+    return {
+      read,
+      update(stamp,media) {
+        const elapsed = (stamp-now)/1000;
+        const expected = read(stamp);
+        const error = media-expected;
+        if (Math.abs(media-sample-elapsed*rate)>2) return 'seek';
+        const stalled = elapsed>.35 || Math.abs(error)>.55*rate;
+        const limit = elapsed*rate*.08;
+        time = stalled ? media : expected+Math.max(-limit,Math.min(limit,error));
+        sample = media;
+        now = stamp;
+        return stalled ? 'stall' : 'ok';
+      },
+      change(stamp,value) {
+        time = read(stamp);
+        now = stamp;
+        sample = time;
+        rate = value;
+      },
+    };
+  }
+
+  root.SeleneMoonChart = {arrange, sequence, clock, difficulties, speeds};
 })(window);

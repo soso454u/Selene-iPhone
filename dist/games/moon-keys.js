@@ -1,6 +1,6 @@
 const asset=file=>new URL('./assets/'+file,import.meta.url).href;
 export default function({window,document,performance,localStorage,Image,CustomEvent,ResizeObserver,FileReader,requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,setInterval,clearInterval,addStyle}){
-addStyle("/* Moonlight and aurora share the same four touch lanes and 75% guide. */\n.mk {\n  --gold:#ffdf9f;--ink:#392844;--mist:#d9cff0;--line:#ffffff29;--shine:#ffd688;\n  display:flex;flex-direction:column;height:100%;min-height:0;padding:9px;gap:8px;\n  border-radius:22px;color:#fffaf2;font-variant-numeric:tabular-nums;\n  background:radial-gradient(ellipse at 10% 0,#685480,transparent 55%),linear-gradient(150deg,#30284c,#191832);\n}\n.mk.mk-night {--gold:#90f6fa;--ink:#152746;--mist:#c9cfef;--shine:#7dfaff;background:radial-gradient(ellipse at 85% 0,#42387a,transparent 50%),linear-gradient(155deg,#202653,#0b102a)}\n.mk [hidden]{display:none!important}\n.mk button {appearance:none;cursor:pointer;touch-action:manipulation;border:0;border-radius:12px;min-height:40px;padding:0 12px;font:inherit;font-weight:650;color:inherit;background:#ffffff16;-webkit-tap-highlight-color:transparent}\n.mk button:active {background:#ffffff38}\n.mk button:disabled {opacity:.45;cursor:default}\n.mk header,.mk-track,.mk #mkTempo {display:flex;align-items:center;justify-content:space-between;gap:6px}\n.mk header {padding:0 2px 0 7px}\n.mk header div {display:grid;gap:2px}\n.mk header small,.mk-track {color:var(--mist);font-size:11px}\n.mk header strong {font-size:19px;line-height:1.12}\n.mk #mkCombo,.mk-track b {color:var(--gold)}\n#mkLives {color:#ffa9be;font-size:13px;letter-spacing:1px}\n#mkPause,#mkSound {border:1px solid var(--line);min-height:34px;min-width:34px;padding:0;border-radius:50%}\n#mkSound {position:relative;color:var(--gold);font-size:18px}\n#mkSound[aria-pressed=false]::after {content:'';position:absolute;inset:48% 19% auto;height:2px;transform:rotate(-45deg);background:currentColor}\n.mk-track {padding:0 4px 0 1px;font-size:12px}\n.mk-track div {flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}\n.mk-track b {font-size:11px}\n\n.mk-board {\n  position:relative;flex:1;min-height:0;overflow:hidden;outline:none;border-radius:17px;\n  isolation:isolate;contain:layout paint;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;\n  background:repeating-linear-gradient(90deg,#fff9ef47 0,transparent calc(25% - 2px),#65568330 calc(25% - 1px),#65568330 25%),\n    radial-gradient(ellipse at 40% 74%,#ffdfa6,transparent 45%),linear-gradient(#ccc8ed,#fae8e4 65%,#f7cdbc);\n}\n.mk-sky {position:absolute;inset:0;pointer-events:none;color:#fff9d9;opacity:.84;\n  background:radial-gradient(circle at 40% 20%,#fff 0 1px,transparent 1.5px) 0 0/87px 79px,\n    radial-gradient(circle at 20% 40%,#fff9 0 1px,transparent 1.4px) 0 0/49px 61px}\n.mk-sky svg {width:100%;display:block}\n.mk-guide {position:absolute;top:75%;width:100%;height:2px;background:#fffad8;box-shadow:0 0 0 1px #df944f88,0 0 12px 4px #ffbc54}\n.mk-roll {position:absolute;inset:0}\n.mk-note {\n  position:absolute;box-sizing:border-box;width:25%;height:20%;display:grid;place-items:center;\n  border:3px solid transparent;border-radius:14px;color:#e3d7ff;font-size:23px;\n  background:linear-gradient(155deg,#544a76,#25213e 67%,#383055) padding-box;\n  box-shadow:inset 0 0 0 1px #ffffff45,inset 0 -5px 0 #120d30a6;\n}\n.mk-board:not(.rhythm) .mk-note::after {content:'';position:absolute;bottom:12%;width:30%;height:2px;border-radius:4px;background:currentColor;opacity:.54}\n.mk-note[data-lit] {color:#ffde94;font-size:28px;box-shadow:inset 0 0 0 2px #ffdb8c,inset 0 -6px 0 #31233d}\n.mk footer {pointer-events:none;position:absolute;inset:auto 0 0;display:flex;height:14%;gap:4px;padding:4px;align-items:stretch;font-weight:750;font-size:12px}\n.mk footer span {pointer-events:auto;display:grid;place-items:center;flex:1;border-radius:11px;background:#fff9ed9e;color:#765673;box-shadow:inset 0 0 0 1px #ffffff87,inset 0 -4px #6e45651c}\n.mk footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055;box-shadow:inset 0 0 0 2px #fffae6,inset 0 -4px #cd813c55,0 0 12px #ffc172}\n\n.mk .rhythm {\n  background:repeating-linear-gradient(90deg,#ffffff03 0,transparent calc(25% - 1px),#9dacf244 calc(25% - 1px),#9dacf244 25%),\n    radial-gradient(ellipse at 50% 100%,#9953de77,transparent 60%),linear-gradient(#0d1031,#222558 74%,#131329);\n}\n.rhythm .mk-sky {opacity:.24;color:#a4befc}\n.rhythm .mk-guide {height:3px;background:#e3ffff;box-shadow:0 0 0 1px #7af9ff,0 0 15px 4px #30d8ff}\n.rhythm .mk-note {\n  --a:#cabfff;--b:#7250dc;height:10%;transform:translateY(50%);border-radius:12px;\n  color:white;font-size:16px;background:linear-gradient(var(--a),var(--b) 85%) padding-box;\n  box-shadow:inset 0 1px 0 1px #ffffffaa,inset 0 -4px #180c493d;\n}\n.rhythm .mk-note[data-lit] {box-shadow:inset 0 0 0 2px #fff,0 0 10px var(--a)}\n.rhythm .mk-note[data-kind=hold] {--a:#6affeb;--b:#087eab;font-size:13px;font-weight:750}\n.rhythm .mk-note[data-kind=hold]::before {content:'';position:absolute;bottom:100%;left:27%;width:46%;height:102%;border-radius:9px 9px 0 0;background:linear-gradient(#56f6ed33,#54e4e9);box-shadow:inset 0 0 0 1px #92fff6a6}\n.rhythm .mk-note:is([data-kind=left],[data-kind=right]) {--a:#ffb3d9;--b:#c13b9b;font-size:25px;font-weight:bold}\n.mk .rhythm footer span {color:#dee7ff;background:#202453db;box-shadow:inset 0 0 0 1px #abb1ff73,inset 0 -4px #11092c66}\n.mk .rhythm footer .active {color:#dfffff;background:#1b617d;box-shadow:inset 0 0 0 2px #9dffff,0 0 12px #51e4ff99}\n.mk .rhythm footer .pressed {background:linear-gradient(90deg,#79eae3,#bcfffa) no-repeat #2f99ac;color:#152c56}\n.mk .rhythm footer [data-slide] {background:#f4aef2;color:#4c2851;font-size:0}\n.mk footer [data-slide]::before {content:'→';font-size:23px}\n.mk footer [data-slide=left]::before {content:'←'}\n\n/* A fixed set of four beams and four starbursts. */\n.mk-fx {pointer-events:none;position:absolute;inset:0;display:flex}\n.mk-fx i {flex:1;position:relative;color:var(--shine)}\n.mk-fx b,.mk-fx svg {position:absolute;width:100%;opacity:0}\n.mk-fx b {bottom:0;height:70%;background:linear-gradient(transparent,currentColor 64%,#fff 65%,transparent)}\n.mk-fx svg {bottom:20%;left:0;filter:drop-shadow(0 0 3px #fff)}\n.mk-feedback {pointer-events:none;position:absolute;top:3%;left:50%;transform:translateX(-50%);padding:4px 11px;border-radius:14px;color:var(--gold);background:#251c41d9;font-weight:700;font-size:12px;white-space:nowrap}\n.mk-feedback:empty {display:none}\n.mk-count {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;background:linear-gradient(#221938aa,#171536ec);color:var(--gold)}\n.mk-count strong {font-size:68px;line-height:1}\n.mk-count span {font-size:14px;font-weight:650;color:white}\n\n.mk-cover {position:absolute;inset:0;display:flex;align-items:center;flex-direction:column;padding:6px;overflow-y:auto;touch-action:pan-y;background:#1c173d9c}\n.mk-cover section {margin:auto 0;flex:none;display:grid;grid-template-columns:minmax(0,1fr);text-align:center;gap:7px;width:min(100%,322px);padding:14px;border:1px solid var(--line);border-radius:21px;background:linear-gradient(155deg,#524468,#241f3e 75%);box-shadow:0 12px 30px #12132a50}\n.rhythm .mk-cover section {background:linear-gradient(155deg,#343566,#191b42 75%)}\n.mk-cover svg {height:36px;width:46px;justify-self:center}\n.mk-cover h2 {font-size:21px;line-height:1.25;margin:0;letter-spacing:2px;overflow-wrap:anywhere}\n.mk-cover p {font-size:12px;color:var(--mist);line-height:1.5;white-space:pre-line;margin:0}\n.mk-cover section:has(#mkLibrary:not([hidden])) {padding:10px;gap:5px}\n.mk-cover section:has(#mkLibrary:not([hidden])) svg {display:none}\n.mk #mkStart,.mk #mkRetry,.mk #mkNext,.mk #mkPlay,.mk #mkResume,#mkModes [aria-pressed=true] {background:var(--gold);color:var(--ink)}\n.mk #mkTempo button {width:42px;font-size:18px}\n.mk #mkTempo b {font-size:14px}\n.mk #mkTap {border:1px dashed #b3b3e8;font-size:13px;color:#f8e8c4;background:none}\n#mkActions,#mkDifficulty,#mkModes {display:flex;gap:5px}\n#mkModes {padding:3px;background:#12112d88;border-radius:14px}\n#mkModes button,#mkActions button,#mkDifficulty button {flex:1;min-width:0;padding:0 2px;font-size:13px}\n#mkModes button {min-height:34px;background:transparent;color:var(--mist)}\n#mkModes button[aria-pressed=true] {background:var(--gold);color:var(--ink)}\n#mkDifficulty button {min-height:30px;font-size:12px}\n#mkDifficulty [aria-pressed=true] {background:#ffffff21;box-shadow:inset 0 0 0 1px var(--gold);color:var(--gold)}\n#mkLibrary {background:#12132e80;border-radius:15px;padding:4px}\n#mkLibrary nav {display:flex;align-items:center;gap:4px}\n#mkLibrary nav button {font-size:21px;min-height:34px;width:36px;padding:0}\n#mkLibrary select {flex:1;min-width:0;appearance:none;border:0;text-align:center;text-align-last:center;color:var(--gold);font:inherit;font-weight:700;background:transparent;min-height:36px}\n#mkLibrary option {color:#272644}\n#mkLevels {max-height:clamp(100px,19vh,152px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}\n#mkLevels button {display:flex;gap:9px;align-items:center;text-align:left;width:100%;background:transparent;padding:6px 9px;min-height:46px;border-radius:9px}\n#mkLevels button:nth-child(odd) {background:#ffffff0d}\n#mkLevels button:active {background:#ffffff26}\n#mkLevels i,#mkLevels em {font-style:normal;font-size:12px;color:var(--gold)}\n#mkLevels span {min-width:0;flex:1;display:grid;gap:1px}\n#mkLevels strong,#mkLevels small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n#mkLevels strong {font-size:14px}\n#mkLevels small {font-size:11px;font-weight:450;color:var(--mist)}\n@media(max-height:610px){.mk-cover svg{display:none}.mk-cover button{min-height:36px}}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
+addStyle("/* Moonlight and aurora share the same four touch lanes and key centres. */\n.mk {\n  --gold:#ffdf9f;--ink:#392844;--mist:#d9cff0;--line:#ffffff29;--shine:#ffd688;\n  display:flex;flex-direction:column;height:100%;min-height:0;padding:9px;gap:8px;\n  border-radius:22px;color:#fffaf2;font-variant-numeric:tabular-nums;\n  background:radial-gradient(ellipse at 10% 0,#685480,transparent 55%),linear-gradient(150deg,#30284c,#191832);\n}\n.mk.mk-night {--gold:#90f6fa;--ink:#152746;--mist:#c9cfef;--shine:#7dfaff;background:radial-gradient(ellipse at 85% 0,#42387a,transparent 50%),linear-gradient(155deg,#202653,#0b102a)}\n.mk [hidden]{display:none!important}\n.mk button {appearance:none;cursor:pointer;touch-action:manipulation;border:0;border-radius:12px;min-height:40px;padding:0 12px;font:inherit;font-weight:650;color:inherit;background:#ffffff16;-webkit-tap-highlight-color:transparent}\n.mk button:active {background:#ffffff38}\n.mk button:disabled {opacity:.45;cursor:default}\n.mk header,.mk-track,.mk #mkTempo {display:flex;align-items:center;justify-content:space-between;gap:6px}\n.mk header {padding:0 2px 0 7px}\n.mk header div {display:grid;gap:2px}\n.mk header small,.mk-track {color:var(--mist);font-size:11px}\n.mk header strong {font-size:19px;line-height:1.12}\n.mk #mkCombo,.mk-track b {color:var(--gold)}\n#mkLives {color:#ffa9be;font-size:13px;letter-spacing:1px}\n#mkPause,#mkSound {border:1px solid var(--line);min-height:34px;min-width:34px;padding:0;border-radius:50%}\n#mkSound {position:relative;color:var(--gold);font-size:18px}\n#mkSound[aria-pressed=false]::after {content:'';position:absolute;inset:48% 19% auto;height:2px;transform:rotate(-45deg);background:currentColor}\n.mk-track {padding:0 4px 0 1px;font-size:12px}\n.mk-track div {flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}\n.mk-track b {font-size:11px}\n\n.mk-board {\n  position:relative;flex:1;min-height:0;overflow:hidden;outline:none;border-radius:17px;\n  isolation:isolate;contain:layout paint;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;\n  background:radial-gradient(ellipse at 40% var(--strike),#ffdfa6,transparent 45%),linear-gradient(#ccc8ed,#fae8e4 65%,#f7cdbc);\n}\n.mk-sky {position:absolute;inset:0;pointer-events:none;color:#fff9d9;opacity:.84;\n  background:radial-gradient(circle at 40% 20%,#fff 0 1px,transparent 1.5px) 0 0/87px 79px,\n    radial-gradient(circle at 20% 40%,#fff9 0 1px,transparent 1.4px) 0 0/49px 61px}\n.mk-sky svg {width:100%;display:block}\n.mk-depth {\n  position:absolute;inset:0;transform-origin:50% var(--strike);pointer-events:none;transform:perspective(1050px) rotateX(13deg);\n  --rail:#65568335;--wash:#fff9ef47;\n}\n.rhythm .mk-depth {transform:perspective(var(--depth,800px)) rotateX(36deg);--rail:#9dacf255;--wash:#ffffff09}\n.mk-depth::before {content:'';position:absolute;inset:-120% 0 calc(200% - var(--strike) - var(--strike));pointer-events:none;\n  background:repeating-linear-gradient(90deg,var(--wash),transparent calc(25% - 2px),var(--rail) calc(25% - 1px),var(--rail) 25%);\n  box-shadow:inset 1px 0 var(--rail)}\n.mk-roll {position:absolute;inset:0}\n.mk-trail {pointer-events:none;position:absolute;width:75%;color:#ffe5ff;z-index:0}\n.mk-trail::before {content:'';position:absolute;inset:0;\n  clip-path:polygon(78% 0,89% 0,56% var(--turn),22% 100%,11% 100%,44% var(--turn));\n  background:linear-gradient(#ffdefd,#eb79dc 30%,#ab57e2)}\n.mk-trail.left::before {transform:scaleX(-1)}\n.mk-trail span,.mk-trail b {position:absolute;left:50%;top:var(--turn);transform:translate(-50%,-50%);\n  font-size:20px;font-weight:800;text-shadow:0 1px 4px #52275f}\n.mk-trail b {left:83.333%;top:0}\n.mk-trail.left b {left:16.667%}\n.mk-trail.hold {width:11%;margin-left:7%;border-radius:9px 9px 0 0;background:linear-gradient(90deg,#33b5c1,#92fff7,#33b5c1);box-shadow:inset 0 3px #e3ffff}\n.mk-trail.hold::before,.mk-trail.hold>* {display:none}\n.mk-note.held {opacity:.45}\n\n.mk-note {\n  position:absolute;box-sizing:border-box;width:25%;height:14%;pointer-events:auto;transform:translateY(-50%);z-index:1;display:grid;place-items:center;\n  border:3px solid transparent;border-radius:14px;color:#e3d7ff;font-size:23px;\n  background:linear-gradient(155deg,#544a76,#25213e 67%,#383055) padding-box;\n  box-shadow:inset 0 0 0 1px #ffffff45,inset 0 -5px 0 #120d30a6;\n}\n.mk-board:not(.rhythm) .mk-note::after {content:'';position:absolute;bottom:12%;width:30%;height:2px;border-radius:4px;background:currentColor;opacity:.54}\n.mk-note[data-lit] {color:#ffde94;font-size:28px;box-shadow:inset 0 0 0 2px #ffdb8c,inset 0 -6px 0 #31233d}\n.mk footer {pointer-events:none;position:absolute;inset:auto 0 0;display:flex;box-sizing:border-box;height:calc(200% - var(--strike) - var(--strike));padding:3px 0;align-items:stretch;font-weight:750;font-size:12px}\n.mk footer span {margin:0 2px;min-width:0;pointer-events:auto;display:grid;place-items:center;flex:1;border-radius:11px;background:#fff9ed9e;color:#765673;box-shadow:inset 0 0 0 1px #ffffff87,inset 0 -4px #6e45651c}\n.mk footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055;box-shadow:inset 0 0 0 2px #fffae6,inset 0 -4px #cd813c55,0 0 12px #ffc172}\n\n.mk .rhythm {\n  background:radial-gradient(ellipse at 50% 100%,#9953de77,transparent 60%),linear-gradient(#0d1031,#222558 74%,#131329);\n}\n.rhythm .mk-sky {opacity:.24;color:#a4befc}\n.rhythm .mk-note {\n  --a:#cabfff;--b:#7250dc;height:9%;border-radius:12px;\n  color:white;font-size:16px;background:linear-gradient(var(--a),var(--b) 85%) padding-box;\n  box-shadow:inset 0 1px 0 1px #ffffffaa,inset 0 -4px #180c493d;\n}\n.rhythm .mk-note[data-lit] {box-shadow:inset 0 0 0 2px #fff,0 0 10px var(--a)}\n.rhythm .mk-note[data-kind=hold] {--a:#6affeb;--b:#087eab;font-size:13px;font-weight:750}\n.rhythm .mk-note:is([data-kind=left],[data-kind=right]) {--a:#ffb3d9;--b:#c13b9b;font-size:25px;font-weight:bold}\n.mk .rhythm footer span {color:#dee7ff;background:#202453db;box-shadow:inset 0 0 0 1px #abb1ff73,inset 0 -4px #11092c66}\n.mk .rhythm footer .active {color:#dfffff;background:linear-gradient(#235178,#273464);box-shadow:inset 0 0 0 1px #9dffff,0 0 9px #51e4ff77}\n.mk .rhythm footer .pressed {background:linear-gradient(90deg,#79eae3,#bcfffa) no-repeat #2f99ac;color:#152c56}\n.mk .rhythm footer [data-slide] {background:#f4aef2;color:#4c2851;font-size:0}\n.mk footer [data-slide]::before {content:'→';font-size:23px}\n.mk footer [data-slide=left]::before {content:'←'}\n\n/* A fixed set of four beams and four starbursts. */\n.mk-fx {pointer-events:none;position:absolute;inset:0;display:flex}\n.mk-fx i {flex:1;position:relative;color:var(--shine)}\n.mk-fx b,.mk-fx svg {position:absolute;width:100%;opacity:0}\n.mk-fx b {bottom:0;height:70%;background:radial-gradient(ellipse 58% 14% at 50% 90%,#fff 10%,currentColor 48%,transparent 95%),\n  linear-gradient(transparent,color-mix(in srgb,currentColor 40%,transparent) 88%,transparent)}\n@supports not (color:color-mix(in srgb,red,blue)) {\n  .mk-fx b {background:radial-gradient(ellipse 62% 15% at 50% 90%,#fff,currentColor,transparent)}\n}\n.mk-fx svg {top:var(--strike);left:0;translate:0 -62.5%;}\n.mk-feedback {pointer-events:none;position:absolute;top:3%;left:50%;transform:translateX(-50%);padding:4px 11px;border-radius:14px;color:var(--gold);background:#251c41d9;font-weight:700;font-size:12px;white-space:nowrap}\n.rhythm .mk-feedback {top:13%;padding:3px 8px;color:#ffdf99;background:#17103985;text-shadow:0 1px 3px #221946}\n.mk-feedback:empty {display:none}\n.mk-count {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;background:linear-gradient(#221938aa,#171536ec);color:var(--gold)}\n.mk-count strong {font-size:68px;line-height:1}\n.mk-count span {font-size:14px;font-weight:650;color:white}\n\n.mk-cover {position:absolute;inset:0;display:flex;align-items:center;flex-direction:column;padding:6px;overflow-y:auto;touch-action:pan-y;background:#1c173d9c}\n.mk-cover section {margin:auto 0;flex:none;display:grid;grid-template-columns:minmax(0,1fr);text-align:center;gap:7px;width:min(100%,322px);padding:14px;border:1px solid var(--line);border-radius:21px;background:linear-gradient(155deg,#524468,#241f3e 75%);box-shadow:0 12px 30px #12132a50}\n.rhythm .mk-cover section {background:linear-gradient(155deg,#343566,#191b42 75%)}\n.mk-cover svg {height:36px;width:46px;justify-self:center}\n.mk-cover h2 {font-size:21px;line-height:1.25;margin:0;letter-spacing:2px;overflow-wrap:anywhere}\n.mk-cover p {font-size:12px;color:var(--mist);line-height:1.5;white-space:pre-line;margin:0}\n.mk-cover section:has(#mkLibrary:not([hidden])) {padding:10px;gap:5px}\n.mk-cover section:has(#mkLibrary:not([hidden])) svg {display:none}\n.mk #mkStart,.mk #mkRetry,.mk #mkNext,.mk #mkPlay,.mk #mkResume,#mkModes [aria-pressed=true] {background:var(--gold);color:var(--ink)}\n.mk #mkTempo button {width:42px;font-size:18px}\n.mk #mkTempo b {font-size:14px}\n.mk #mkTap {border:1px dashed #b3b3e8;font-size:13px;color:#f8e8c4;background:none}\n#mkActions,#mkDifficulty,#mkModes {display:flex;gap:5px}\n#mkModes {padding:3px;background:#12112d88;border-radius:14px}\n#mkModes button,#mkActions button,#mkDifficulty button {flex:1;min-width:0;padding:0 2px;font-size:13px}\n#mkModes button {min-height:34px;background:transparent;color:var(--mist)}\n#mkModes button[aria-pressed=true] {background:var(--gold);color:var(--ink)}\n#mkDifficulty button {min-height:30px;font-size:12px}\n#mkDifficulty [aria-pressed=true] {background:#ffffff21;box-shadow:inset 0 0 0 1px var(--gold);color:var(--gold)}\n#mkLibrary {background:#12132e80;border-radius:15px;padding:4px}\n#mkLibrary nav {display:flex;align-items:center;gap:4px}\n#mkLibrary nav button {font-size:21px;min-height:34px;width:36px;padding:0}\n#mkLibrary select {flex:1;min-width:0;appearance:none;border:0;text-align:center;text-align-last:center;color:var(--gold);font:inherit;font-weight:700;background:transparent;min-height:36px}\n#mkLibrary option {color:#272644}\n#mkLevels {max-height:clamp(100px,19vh,152px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}\n#mkLevels button {display:flex;gap:9px;align-items:center;text-align:left;width:100%;background:transparent;padding:6px 9px;min-height:46px;border-radius:9px}\n#mkLevels button:nth-child(odd) {background:#ffffff0d}\n#mkLevels button:active {background:#ffffff26}\n#mkLevels i,#mkLevels em {font-style:normal;font-size:12px;color:var(--gold)}\n#mkLevels span {min-width:0;flex:1;display:grid;gap:1px}\n#mkLevels strong,#mkLevels small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n#mkLevels strong {font-size:14px}\n#mkLevels small {font-size:11px;font-weight:450;color:var(--mist)}\n@media(max-height:610px){.mk-cover svg{display:none}.mk-cover button{min-height:36px}}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
 // Only song metadata ships with the game. Resolve one selection through Selene.
 window.SeleneMoonChapters = [
   {name:"月亮初升", songs:[
@@ -155,15 +155,16 @@ window.SeleneMoonChapters = [
 (function (root) {
   'use strict';
 
+  // Travel in percent of the unprojected lane per real second.
   const difficulties = [
-    {id:'easy',name:'简单',step:16,window:.42,perfect:.19,density:.75},
-    {id:'normal',name:'普通',step:20,window:.32,perfect:.15,density:1},
-    {id:'hard',name:'困难',step:24,window:.22,perfect:.11,density:1.25},
+    {id:'easy',name:'简单',step:116,window:.27,perfect:.12,density:.75},
+    {id:'normal',name:'普通',step:160,window:.21,perfect:.095,density:1},
+    {id:'hard',name:'困难',step:192,window:.16,perfect:.075,density:1.25},
   ];
   const speeds = [
-    {name:'标准',step:20,bpm:84,extra:0,minimum:0,split:Infinity},
-    {name:'轻快',step:24,bpm:112,extra:24,minimum:.32,split:.66},
-    {name:'极速',step:28,bpm:144,extra:48,minimum:.24,split:.48},
+    {name:'标准',step:48,bpm:84,extra:0,minimum:0,split:Infinity},
+    {name:'轻快',step:58,bpm:112,extra:24,minimum:.32,split:.66},
+    {name:'极速',step:67,bpm:144,extra:48,minimum:.24,split:.48},
   ];
   function arrange(points, level, rate, difficulty, speed=speeds[1]) {
     if (!points) return points;
@@ -200,20 +201,120 @@ window.SeleneMoonChapters = [
     return output.length >= 2 ? output : null;
   }
 
-  // Preserve the current fractional row, the active note and anything already
-  // close to the guide. Join the first real beat beyond this short prefix.
-  function join(points, time, rate, target, beatAt, rowTime) {
-    if (!points) return null;
-    const first = Math.min(target,Math.floor(beatAt(time)));
-    const last = Math.max(target,Math.ceil(beatAt(time+.32*rate)));
-    const boundary = rowTime(last)+.24*rate;
-    const from = points.findIndex(t=>t >= boundary);
-    if (from < 0 || last-first > 32) return null;
-    const prefix = Array.from({length:last-first+1},(_,i)=>rowTime(first+i));
-    return {chart:prefix.concat(points.slice(from)),target:target-first};
+  // Emit only a short look-ahead. Times are absolute media seconds. Changing
+  // the beat source or practice tempo never retimes an already emitted key.
+  function sequence({points, start, origin, bpm, rate, difficulty, seed, duration=Infinity}) {
+    let index = 0, row = 0, last = -Infinity, previous = -1, blocked = -1, until = -Infinity;
+    const hard = difficulty?.id === 'hard';
+    const gestures = difficulty && difficulty.id !== 'easy';
+    function random(n) {
+      seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+      return (seed >>> 8) % n;
+    }
+    function seek(time) {
+      if (points) {
+        while (index < points.length && points[index] < time) index++;
+      } else index = Math.max(0,Math.ceil((time-origin)*bpm/60));
+    }
+    seek(start);
+    const at = i => points ? points[i] ?? Infinity : origin+i*60/bpm;
+    function next() {
+      const time = at(index);
+      if (time >= duration) return [];
+      const gap = (at(index+1)-time)/rate, span = (at(index+2)-time)/rate;
+      const rest = (time-last)/rate > 1.2;
+      if (rest) row = 0;
+      if (time > until) blocked = -1;
+      // Alternate hands on subdivisions, with occasional repeated strikes on
+      // slower beats. Reserve the held lane through its release.
+      const repeat = hard && !rest && row%8 === 2 && time-last >= .28*rate;
+      const fast = time-last < .32*rate;
+      let lane = repeat ? previous : fast ? (previous<2 ? 2 : 0)+random(2) : random(4);
+      if (!repeat && lane === previous) lane = (lane+1+random(3))%4;
+      while (lane === blocked || (!repeat && lane === previous)) lane = (lane+1)%4;
+      const notes = [];
+      const note = {time,lane,kind:difficulty ? 'tap' : 'free',end:time};
+      notes.push(note);
+      const slot = row%8;
+      if (gestures && blocked < 0 && !rest) {
+        const accent = gap > (time-last)/rate*1.45;
+        if ((slot === 3 || (hard && (slot === 5 || (accent && slot === 2)))) && gap >= .25 && gap <= .92 &&
+            at(index+1) < duration) {
+          const sustain = span <= 1.55 && span-gap <= .86 && at(index+2) < duration;
+          note.kind = 'hold';
+          note.end = at(index+(sustain ? 2 : 1));
+          blocked = lane;
+          until = note.end;
+        } else if (slot === 7 && gap >= .24 && gap <= .93 && at(index+1) < duration) {
+          const dir = lane < 2 ? 1 : -1;
+          note.kind = dir > 0 ? 'right' : 'left';
+          // On alternating phrases draw a continuous, two-segment ribbon.
+          // Its turning point and tail each occupy a real beat.
+          if ((hard || row%16 === 15) && span <= 1.6 && span-gap <= .9 && at(index+2) < duration) {
+            note.turn = at(index+1);
+            note.end = at(index+2);
+            note.path = [lane,lane+dir,lane+dir*2];
+            index += 2;
+          }
+        } else if (slot === 1 && (hard || row%16 === 9) && gap >= .32 && time-last >= .32*rate) {
+          notes.push({...note,lane:(lane+2)%4});
+        }
+      }
+      previous = note.path?.[2] ?? lane;
+      last = at(index++);
+      row++;
+      return notes;
+    }
+    return {
+      peek:()=>Math.min(at(index),duration),
+      skip:seek,
+      next,
+      adopt(map,newRate=rate) {
+        const boundary = Math.max(last,until)+.22*newRate;
+        const from = map?.findIndex(t=>t>=boundary && t>=start);
+        if (from == null || from < 0) return false;
+        points = map;
+        rate = newRate;
+        index = from;
+        return true;
+      },
+      tempo(value) {
+        origin = at(index);
+        index = 0;
+        bpm = value;
+      },
+    };
   }
 
-  root.SeleneMoonChart = {arrange, join, difficulties, speeds};
+  // Integrate wall time between samples. Correct ordinary player jitter by
+  // slewing, never by stepping backwards or changing speed on a hit.
+  function clock(now,time,rate) {
+    let sample = time;
+    const read = stamp => time+(stamp-now)*rate/1000;
+    return {
+      read,
+      update(stamp,media) {
+        const elapsed = (stamp-now)/1000;
+        const expected = read(stamp);
+        const error = media-expected;
+        if (Math.abs(media-sample-elapsed*rate)>2) return 'seek';
+        const stalled = elapsed>.35 || Math.abs(error)>.55*rate;
+        const limit = elapsed*rate*.08;
+        time = stalled ? media : expected+Math.max(-limit,Math.min(limit,error));
+        sample = media;
+        now = stamp;
+        return stalled ? 'stall' : 'ok';
+      },
+      change(stamp,value) {
+        time = read(stamp);
+        now = stamp;
+        sample = time;
+        rate = value;
+      },
+    };
+  }
+
+  root.SeleneMoonChart = {arrange, sequence, clock, difficulties, speeds};
 })(window);
 
 ;
@@ -229,6 +330,7 @@ window.SeleneMoonChapters = [
       try {
         const Audio = root.AudioContext || root.webkitAudioContext;
         if (!ctx && Audio) ctx = new Audio({latencyHint:'interactive'});
+        if (ctx && !samples.size) for (let i=0;i<4;i++) sample(i);
         if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
       } catch { /* Audio restrictions must not disable touch input. */ }
     }
@@ -274,109 +376,248 @@ window.SeleneMoonChapters = [
     };
   }
 
-  // One gesture owns one note. Holding completes automatically. A release
-  // before completion leaves the note available for a second attempt.
-  function createGesture(board, complete) {
-    let active;
-    // Keep one overlapping tap from a different finger. The chart always
-    // follows a gesture with a tap. Only commit it if this gesture succeeds.
-    function follow(event, delta) {
-      if (!active || active.follow || active.id === (event.pointerId ?? event.code)) return false;
-      active.follow = {delta, at:performance.now()};
-      return true;
+  // Positions use lane units, with the centre of D at 0 and K at 3.
+  function createGesture(complete, highlight) {
+    const fingers = new Map();
+    function drop(g) {
+      fingers.delete(g.id);
+      g.note.held = false;
+      highlight(g.pad,null,g.note);
     }
-    function cancel() {
-      if (!active) return;
-      const {id, pad, progress} = active;
-      active = null;
-      progress?.cancel();
-      pad.classList.remove('pressed');
-      delete pad.dataset.slide;
-      if (typeof id === 'number' && board.hasPointerCapture?.(id)) board.releasePointerCapture(id);
+    function finish(g) {
+      drop(g);
+      complete(g.note,g.delta);
     }
-    function finish() {
-      const {delta,follow} = active;
-      cancel();
-      complete(delta,follow && performance.now()-follow.at <= 180 ? follow.delta : null);
+    function start(id,note,time,x,y,rate) {
+      if (note.held || fingers.has(id)) return;
+      const delta = (time-note.time)/rate;
+      if (note.kind === 'free' || note.kind === 'tap') return complete(note,delta);
+      const g = {id,note,x,y,delta,rate,pad:note.lane,leg:0};
+      fingers.set(id,g);
+      note.held = true;
+      highlight(g.pad,note.kind);
     }
-    function start(event, pad, kind, delta, duration) {
-      const id = event.pointerId ?? event.code;
-      active = {id, pad, kind, delta, x:event.clientX, start:performance.now(), duration};
-      if (typeof id === 'number') {
-        try { board.setPointerCapture(id); } catch { /* synthetic input */ }
+    function move(id,time,x,y) {
+      const g = fingers.get(id);
+      if (!g) return;
+      const {note,rate} = g;
+      if (note.kind === 'hold') {
+        if (Math.abs(x-g.x) > .78) drop(g);
+        return;
       }
-      pad.classList.add('pressed');
-      if (kind === 'hold') {
-        active.progress = pad.animate?.([{backgroundSize:'0% 100%'},{backgroundSize:'100% 100%'}],
-          {duration,fill:'forwards'});
-      } else {
-        active.distance = Math.max(9,Math.min(16,board.getBoundingClientRect().width*.04));
-        active.y = event.clientY;
-        pad.dataset.slide = kind;
+      const dir = note.kind === 'right' ? 1 : -1;
+      const dx = (x-g.x)*dir;
+      if (!note.path) {
+        if (dx >= .23 && dx > Math.abs(y-g.y)*.65 && time <= note.time+.32*rate) finish(g);
+        return;
+      }
+      const progress = time < note.turn ? Math.max(0,(time-note.time)/(note.turn-note.time))
+        : 1+(time-note.turn)/(note.end-note.turn);
+      if (Math.abs(dx-progress) > .85 || Math.abs(y-g.y) > 1.25) return drop(g);
+      const target = g.leg ? note.end : note.turn;
+      if (dx < g.leg+.65 || Math.abs(time-target) > .19*rate) return;
+      if (g.leg) return finish(g);
+      highlight(g.pad,null,g.note);
+      g.pad = note.path[++g.leg];
+      highlight(g.pad,note.kind);
+    }
+    function arrow(code,time) {
+      const direction = code === 'ArrowLeft' ? 'left' : code === 'ArrowRight' ? 'right' : null;
+      if (!direction) return false;
+      for (const g of fingers.values()) {
+        if (typeof g.id !== 'string' || direction !== g.note.kind) continue;
+        move(g.id,time,g.x+(g.leg+1)*(direction==='left' ? -1 : 1),g.y);
+        return true;
+      }
+      return false;
+    }
+    function tick(time) {
+      for (const g of fingers.values()) {
+        const {note,rate} = g;
+        if (note.kind === 'hold') {
+          if (time >= note.end) finish(g);
+        } else if (time > (note.path ? (g.leg ? note.end : note.turn)+.19*rate : note.time+.32*rate)) {
+          drop(g);
+        }
       }
     }
-    function move(event) {
-      if (!active || active.id !== event.pointerId || active.kind === 'hold') return;
-      const dx = (event.clientX-active.x)*(active.kind === 'right' ? 1 : -1);
-      const dy = Math.abs(event.clientY-active.y);
-      const flick = performance.now()-active.start < 140;
-      if (dx >= active.distance*(flick ? .7 : 1) && dx >= dy*.55) finish();
+    function release(id,time,cancelled) {
+      const g = fingers.get(id);
+      if (!g) return;
+      if (!cancelled && g.note.kind === 'hold' && time >= g.note.end-.075*g.rate) finish(g);
+      else drop(g);
     }
-    function tick(now) {
-      if (!active) return;
-      if (now-active.start >= active.duration) {
-        if (active.kind === 'hold') finish();
-        else cancel();
-      }
-    }
-    function release(event) {
-      if (active?.id !== (event.pointerId ?? event.code)) return;
-      if (event.type === 'pointerup') move(event);
-      if (event.type === 'pointerup' || event.type === 'keyup') {
-        const now = performance.now();
-        if (active?.kind === 'hold' && now-active.start >= active.duration*.8) return finish();
-        tick(now);
-      }
-      cancel();
-    }
-    function arrow(code) {
-      if (!active || typeof active.id !== 'string') return false;
-      if (code !== 'ArrowLeft' && code !== 'ArrowRight') return false;
-      if (active.kind === (code === 'ArrowLeft' ? 'left' : 'right')) finish();
-      return true;
-    }
-    return {start, move, tick, cancel, release, arrow, follow, busy:() => !!active};
+    return {start,move,release,arrow,tick,has:id=>fingers.has(id),cancel(){ for (const g of fingers.values()) drop(g); }};
   }
 
-  // Reuse a beam and a small star per lane. No layout reads or frame loop.
-  function createEffects(board, reduced) {
-    const lanes = [...board.querySelectorAll('.mk-fx i')];
-    const running = new Map();
-    function play(node, frames, duration) {
-      running.get(node)?.cancel();
-      const effect = node.animate?.(frames,{duration,easing:'ease-out'});
-      if (effect) running.set(node,effect);
+  // Allocate animations once per board. Rewind the existing effect on a trill.
+  function createEffects(board,reduced) {
+    function effect(node,frames,duration) {
+      const animation = node.animate?.(frames,{duration,easing:'ease-out'});
+      animation?.cancel();
+      return animation;
     }
-    function touch(lane, strength=.25) {
-      play(lanes[lane].firstElementChild,[{opacity:strength},{opacity:0}],reduced?.matches ? 85 : 190);
+    const lanes = [...board.querySelectorAll('.mk-fx i')].map((lane,i)=>[
+      effect(lane.firstElementChild,[{opacity:.7},{opacity:0}],reduced?.matches ? 85 : 170),
+      effect(lane.lastElementChild,[
+        {opacity:1,transform:'scale(.55)'},
+        {opacity:.95,transform:'translateY(-7px) scale(1.05)',offset:.35},
+        {opacity:0,transform:'translateY(-26px) scale(1.2)'},
+      ],235),
+      effect(board.querySelectorAll('footer span')[i],[{transform:'scale(.94)'},{transform:'scale(1)'}],105),
+    ]);
+    function play(animation) {
+      if (!animation) return;
+      animation.currentTime = 0;
+      animation.play();
+    }
+    function touch(lane) {
+      play(lanes[lane][0]);
+      if (!reduced?.matches) play(lanes[lane][2]);
     }
     function strike(lane,perfect) {
-      touch(lane,perfect ? .85 : .6);
-      if (reduced?.matches) return;
-      play(lanes[lane].lastElementChild,[
-        {opacity:1,transform:'scale(.55)'},
-        {opacity:.95,transform:'translateY(-4px) scale(1)',offset:.35},
-        {opacity:0,transform:'translateY(-16px) scale(1.14)'},
-      ],perfect ? 265 : 195);
+      touch(lane);
+      if (!reduced?.matches) {
+        lanes[lane][1]?.effect?.target?.style.setProperty('color',perfect ? '#fffadc' : 'currentColor');
+        play(lanes[lane][1]);
+      }
     }
     function clear() {
-      for (const effect of running.values()) effect.cancel();
-      running.clear();
+      for (const lane of lanes) for (const animation of lane) animation?.cancel();
     }
     return {touch,strike,clear};
   }
 
   root.SeleneMoonTouch = {createTones, createGesture, createEffects};
+})(window);
+
+;
+// One compositor animation for the whole stave. Only new notes need layout.
+// Keep the layer bounded by moving its origin occasionally, never on a hit.
+(function (root) {
+  'use strict';
+
+  function createRoll(roll,pads) {
+    // Derive the pad height, perspective origin, flash and note centres from
+    // the same percentage, including in a scaled phone or rotated WebView.
+    const strike = 93;
+    roll.closest('.mk-board').style.setProperty('--strike',strike+'%');
+    const pool = [];
+    const symbols = {free:'✧',tap:'●',hold:'按住',left:'←',right:'→'};
+    let base, velocity, motion, check, active = 0, first;
+    function allocate() {
+      const node = document.createElement('div');
+      node.className = 'mk-note';
+      const trail = document.createElement('div');
+      trail.className = 'mk-trail';
+      trail.innerHTML = '<span></span><b>◆</b>';
+      roll.appendChild(trail);
+      roll.appendChild(node);
+      return {node,trail};
+    }
+    function position(note) {
+      const center = strike-(note.time-base)*velocity;
+      note.node.style.top = center+'%';
+      if (note.end > note.time) note.trail.style.top = (center-(note.end-note.time)*velocity)+'%';
+    }
+    function add(note) {
+      const {node,trail} = pool.pop() || allocate();
+      note.node = node;
+      note.trail = trail;
+      node.hidden = false;
+      node.dataset.lane = note.lane;
+      node.dataset.kind = note.kind;
+      node.style.left = note.lane*25+'%';
+      node.textContent = symbols[note.kind];
+      trail.hidden = note.end === note.time;
+      if (!trail.hidden) {
+        const path = note.path;
+        trail.className = 'mk-trail '+note.kind;
+        trail.style.left = (path ? Math.min(...path) : note.lane)*25+'%';
+        trail.style.height = (note.end-note.time)*velocity+'%';
+        if (path) {
+          const turn = (note.end-note.turn)/(note.end-note.time)*100+'%';
+          trail.style.setProperty('--turn',turn);
+          trail.firstElementChild.textContent = symbols[note.kind];
+          node.dataset.slide = 'linked';
+        }
+      }
+      position(note);
+    }
+    function remove(note) {
+      const {node,trail} = note;
+      node.hidden = trail.hidden = true;
+      node.removeAttribute('data-next');
+      node.removeAttribute('data-lit');
+      node.removeAttribute('data-slide');
+      node.className = 'mk-note';
+      pool.push({node,trail});
+    }
+    function lights(notes,time,early,free) {
+      let mask = 0, next;
+      for (const note of notes) {
+        if (note.done || note.held) continue;
+        next ??= note;
+        if (free && note !== next) continue;
+        if (note.time-time > early) break;
+        if (!note.lit) {
+          note.node.setAttribute('data-lit','');
+          note.lit = true;
+        }
+        mask |= 1<<note.lane;
+      }
+      if (next !== first) {
+        first?.node.removeAttribute('data-next');
+        first = next;
+        first?.node.setAttribute('data-next','');
+      }
+      if (mask === active) return;
+      for (let i=0;i<4;i++) if ((mask^active)&(1<<i)) pads[i].classList.toggle('active',!!(mask&(1<<i)));
+      active = mask;
+    }
+    const transform = seconds => 'translate3d(0,'+seconds*velocity+'%,0)';
+    function begin(time,speed,rate) {
+      base = time;
+      velocity = speed/rate;
+      check = 0;
+      roll.style.willChange = 'transform';
+      roll.style.transform = transform(0);
+      motion = roll.animate?.([{transform:transform(0)},{transform:transform(16)}],
+        {duration:16000,easing:'linear',fill:'both'});
+      if (motion) motion.playbackRate = rate;
+    }
+    function sync(notes,time,now,rate) {
+      if ((time-base)*velocity >= 700 || time-base >= 12 || time < base) {
+        const elapsed = time-base;
+        const offset = motion ? motion.currentTime-elapsed*1000 : 0;
+        base = time-1;
+        for (const note of notes) position(note);
+        if (motion) motion.currentTime = 1000+(Math.abs(offset)<250*rate ? offset : 0);
+      }
+      if (!motion) {
+        roll.style.transform = transform(time-base);
+        return;
+      }
+      if (now < check && Math.abs(motion.playbackRate-rate)<.1*rate) return;
+      check = now+120;
+      const error = time-base-motion.currentTime/1000;
+      if (Math.abs(error)>.25*rate) {
+        motion.currentTime = (time-base)*1000;
+        motion.playbackRate = rate;
+        return;
+      }
+      const speed = rate+Math.max(-.08*rate,Math.min(.08*rate,error*4));
+      if (Math.abs(speed-motion.playbackRate)>.005) motion.playbackRate = speed;
+    }
+    function stop(time) {
+      if (motion) roll.style.transform = transform(time-base);
+      motion?.cancel();
+      motion = null;
+      roll.style.willChange = '';
+    }
+    return {begin,add,remove,lights,sync,stop};
+  }
+  root.SeleneMoonRoll = {createRoll};
 })(window);
 
 ;
@@ -390,7 +631,7 @@ window.SeleneMoonChapters = [
   })));
 
   function createMoonKeys({ container, getRecord, onSaveRecord, music }) {
-    const {arrange,join,difficulties,speeds} = root.SeleneMoonChart;
+    const {arrange,difficulties,speeds} = root.SeleneMoonChart;
     let difficulty = difficulties[1], flow = speeds[1];
     container.innerHTML = `<section class="mk">
       <header><div><small>得分</small><strong id="mkScore">0</strong></div>
@@ -406,12 +647,12 @@ window.SeleneMoonChapters = [
             <path fill="currentColor" d="m144 22 2 8 7 2-7 2-2 8-2-8-7-2 7-2zM224 80l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM50 35l2 9 9 2-9 2-2 9-2-9-9-2 9-2z"/>
           </svg>
         </div>
-        <div class="mk-guide"></div><div class="mk-roll"></div>
+        <footer><span>D</span><span>F</span><span>J</span><span>K</span></footer>
+        <div class="mk-depth"><div class="mk-roll"></div></div>
         <div class="mk-fx" aria-hidden="true">${Array.from({length:4},()=>`<i><b></b><svg viewBox="0 0 80 48">
-          <path d="M8 30h64M24 18l-6-7m44 0-6 7M40 12V3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
+          <path d="M24 18l-6-7m44 0-6 7M40 12V3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
           <path fill="currentColor" d="M40 13l4 13 13 4-13 4-4 12-4-12-13-4 13-4zM13 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM67 7l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
         </svg></i>`).join('')}</div>
-        <footer><span>D</span><span>F</span><span>J</span><span>K</span></footer>
         <span class="mk-feedback"></span>
         <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方深色键</span></div>
         <div class="mk-cover"><section>
@@ -450,12 +691,11 @@ window.SeleneMoonChapters = [
     const difficultyBar = $('#mkDifficulty');
     const effects = root.SeleneMoonTouch.createEffects(board,root.matchMedia?.('(prefers-reduced-motion: reduce)'));
     const tones = root.SeleneMoonTouch.createTones();
-    const gesture = root.SeleneMoonTouch.createGesture(board, scoreNote);
-    let rhythm = false, noteNumber = 0;
+    let rhythm = false;
     const instructions = () => rhythm ? (difficulty.id === 'easy'
-      ? '慢速 · 只需点按，靠近金线时点'
-      : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长条按住，箭头滑动')
-      : '从最下方深色键开始，依次点按';
+      ? '慢速 · 只需点按，落到键面时点'
+      : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长条按住，沿箭头滑动')
+      : '深色键出现就能点，也可点下方对应列';
     function renderSpeeds() {
       difficultyBar.setAttribute('aria-label',rhythm ? '演奏难度' : '点按速度');
       [...difficultyBar.children].forEach((button,i) => {
@@ -499,49 +739,42 @@ window.SeleneMoonChapters = [
       sound.setAttribute('aria-label',muted ? '打开按键音' : '关闭按键音');
       if (!muted) tones.play(0,!!track);
     };
-    let flash;
+    let flash, checkpoint;
     function hint(message) {
       feedback.textContent = message;
       clearTimeout(flash);
       flash = setTimeout(() => { feedback.textContent = ''; },460);
     }
     const pads = [...board.querySelectorAll('footer span')], livesEl = $('#mkLives');
-    let chapter = 0, level = null, selection, replay, countdown, waitTimer, lives, longest, sequence, initialBpm;
+    let chapter = 0, level = null, selection, replay, countdown, waitTimer, lives, longest, initialBpm;
     let phase = 'ready', bpm = flow.bpm, score = 0, combo = 0, best = getRecord().bestScore || 0;
     let lastTime = 0, frame, track = null, startedHere = false, operation = 0;
     bestEl.textContent = best;
     const tap = $('#mkTap');
-    let duration, source, generation, analyzed, beats, pendingBeats, anchor, taps = [], manual = false, targetBeat = 0, requestId = 0;
+    let duration, source, generation, analyzed, beats, pendingBeats, anchor, taps = [], manual = false, requestId = 0;
 
-    let analyzing = false, chart, origin = 0, tempoBpm;
-    const rowTime = index => {
-      if (!chart) return origin + index * 60/tempoBpm;
-      const i = Math.max(0, Math.min(chart.length-2, index));
-      return chart[i] + (index-i) * (chart[i+1]-chart[i]);
-    };
-    // Convert media seconds to fractional beat numbers, also across tempo changes.
-    function beatAt(time) {
-      if (!chart) return (time-origin) * tempoBpm / 60;
-      let low = 0, high = chart.length - 1;
-      while (high - low > 1) {
-        const mid = (low + high) >> 1;
-        if (chart[mid] > time) high = mid;
-        else low = mid;
-      }
-      return low + (time - chart[low]) / (chart[high] - chart[low]);
+    let analyzing = false, chart, tempoBpm, timeline, rate = 1, travel, rect;
+    const notes = [], view = root.SeleneMoonRoll.createRoll(roll,pads);
+    function measure() {
+      rect = board.getBoundingClientRect();
+      // The visual perspective uses *unscaled* CSS pixels. Pointer coordinates
+      // use the actual screen rect, even inside a scaled phone.
+      board.style.setProperty('--depth',Math.max(1,board.clientHeight)*1.65+'px');
     }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(board);
+    const gesture = root.SeleneMoonTouch.createGesture(scoreNote,(lane,kind,note)=>{
+      const pad = pads[lane];
+      pad.classList.toggle('pressed',!!kind);
+      if (kind && kind !== 'hold') pad.dataset.slide = kind;
+      else delete pad.dataset.slide;
+      if (!kind) note.node.classList.remove('held');
+    });
     function tempoLabel() {
       tempo.querySelector('b').textContent = speed.textContent = beats && (track || phase !== 'playing') ? '自动拍点' : `${bpm} BPM`;
     }
     function adoptBeats(points) {
-      const time = playTime(performance.now());
-      const arranged = arrange(points,level,rate,rhythm && difficulty,flow);
-      const joined = join(arranged,time,rate,targetBeat,beatAt,rowTime);
-      if (!joined) return false;
-      chart = joined.chart;
-      targetBeat = joined.target;
-      scroll(time);
-      return true;
+      return chart.adopt(arrange(points,level,rate,rhythm && difficulty,flow),rate);
     }
     function selectSong(state) {
       if (document.hidden || phase === 'closed') return;
@@ -600,113 +833,6 @@ window.SeleneMoonChapters = [
       tap.textContent = `已对拍 · ${taps.length} 次 · 可继续`;
     };
 
-    // Only the incoming row changes on a hit. Rebase once per six rows.
-    const notes = Array.from({length:6}, () => {
-      const note = document.createElement('div');
-      note.className = 'mk-note';
-      roll.appendChild(note);
-      return note;
-    });
-    let offset = 0, motion, rate = 1, motionTime, motionRate, motionStart, rateAtStart;
-    let lastFrame, lastSample, nextCorrection, lit = false;
-    const laneOf = note => Number(note.dataset.lane);
-    const early = (beat=targetBeat) => Math.min((difficulty.window+.085)*rate,
-      (rowTime(beat)-rowTime(beat-1))*.98);
-    // Derive visibility from the 75% guide and the key's half height.
-    const stepSize = () => rhythm ? difficulty.step : flow.step;
-    const rowTop = index => `${65-(1.25+index)*stepSize()}%`;
-    const visible = time => (targetBeat-beatAt(time))*stepSize() < 85;
-    function lightPad(time) {
-      if (lit || (rhythm ? time < rowTime(targetBeat)-early() : !visible(time))) return;
-      lit = true;
-      notes[0].setAttribute('data-lit','');
-      pads[laneOf(notes[0])].classList.add('active');
-    }
-    function place(note, index, previous) {
-      // A level always deals the same sequence on retry.
-      if (level) sequence = (Math.imul(sequence,1664525)+1013904223) >>> 0;
-      const lane = level ? ((previous ?? level.id) + 1 + ((sequence >>> 16) % 3)) % 4
-        : previous == null ? Math.floor(Math.random()*4) : (previous + 1 + Math.floor(Math.random()*3)) % 4;
-      note.dataset.lane = lane;
-      note.style.left = `${lane*25}%`;
-      note.style.top = rowTop(index);
-      note.removeAttribute('data-next');
-      note.removeAttribute('data-lit');
-      const interval = difficulty.id === 'hard' ? 3 : 4;
-      const step = ++noteNumber % (interval*2);
-      let kind = rhythm ? 'tap' : 'free';
-      if (rhythm && difficulty.id !== 'easy') {
-        if (step === interval) kind = 'hold';
-        if (step === 0) kind = lane < 2 ? 'right' : 'left';
-      }
-      note.dataset.kind = kind;
-      note.textContent = {free:'✧',tap:'●',hold:'按住',left:'←',right:'→'}[kind];
-      return lane;
-    }
-    function highlight(time) {
-      lit = false;
-      notes[0].removeAttribute('data-lit');
-      notes[0].setAttribute('data-next','');
-      if (!rhythm) notes[0].textContent = '✦';
-      pads.forEach(pad => pad.classList.remove('active'));
-      if (time != null) lightPad(time);
-    }
-    function deal() {
-      let lane;
-      noteNumber = 0; offset = 0; sequence = (level?.id ?? 0)+1;
-      notes.forEach((note,i) => { lane = place(note,i,lane); });
-      highlight();
-    }
-
-    // Build a short piecewise-linear timeline. The compositor moves the entire
-    // roll independently of JS, with a keyframe at each real change of beat.
-    const translate = rows => `translate3d(0,${rows*stepSize()}%,0)`;
-    function scroll(time, push = 0) {
-      motion?.cancel();
-      motion = null;
-      const base = targetBeat - offset;
-      const start = 1.25 + beatAt(time) - base;
-      roll.style.transform = translate(start);
-      if (!roll.animate) return;
-      const endBeat = base + notes.length + 2;
-      const span = rowTime(endBeat) - time;
-      if (span <= 0) return;
-      const keys = [{transform:translate(start-push),offset:0}];
-      if (push) keys.push({transform:translate(start+.06*tempoBpm/60),offset:.06/span});
-      if (chart) {
-        for (let i = Math.max(base-5, Math.floor(beatAt(time))+1); i < endBeat; i++) {
-          const fraction = (rowTime(i)-time)/span;
-          if (fraction > 0 && fraction < 1) keys.push({transform:translate(1.25+i-base),offset:fraction});
-        }
-      }
-      keys.push({transform:translate(1.25+endBeat-base),offset:1});
-      motionTime = time;
-      motionRate = rateAtStart = rate;
-      motion = roll.animate(keys,{duration:span*1000/rate,fill:'both',easing:'linear'});
-      motion.startTime = motionStart = performance.now();
-      nextCorrection = motionStart + 180;
-    }
-    function advance(time) {
-      const note = notes.shift();
-      offset++;
-      place(note, offset + notes.length, Number(notes.at(-1).dataset.lane));
-      notes.push(note);
-      targetBeat++;
-      if (chart && targetBeat >= chart.length) return finish();
-      highlight(time);
-      // Rapid practice taps pull the next row into reach. Never move the
-      // media clock or alter a song's chart to accommodate an early hit.
-      let push = 0;
-      if (!track && !rhythm) {
-        push = Math.max(0,targetBeat-beatAt(time)-1.15);
-        origin -= push*60/tempoBpm;
-      }
-      if (offset === notes.length) {
-        offset = 0;
-        notes.forEach((key,i) => { key.style.top = rowTop(i); });
-        scroll(time,push);
-      } else if (push) scroll(time,push);
-    }
     function showTrack(state) {
       selectSong(state);
       tap.hidden = !state?.playing || state.loading || !!level || phase === 'over';
@@ -783,15 +909,13 @@ window.SeleneMoonChapters = [
       effects.clear();
       if (next !== 'over') tones.silence();
       clearTimeout(countdown);
+      clearTimeout(checkpoint);
       clearTimeout(flash);
       feedback.textContent = '';
       clearTimeout(waitTimer);
       music?.cancelSearch();
       cancelAnimationFrame(frame);
-      if (motion) roll.style.transform = translate(offset+1.25+beatAt(lastTime)-targetBeat);
-      motion?.cancel();
-      motion = null;
-      roll.style.willChange = '';
+      view.stop(lastTime);
       const owns = startedHere && music?.current()?.id === track && music.current().generation === generation;
       startedHere = false;
       phase = next;
@@ -808,95 +932,84 @@ window.SeleneMoonChapters = [
     }
     function finish() { stop('over',level ? '关卡完成' : '演奏完成',true); }
     const clock = () => track ? music.time() : performance.now()/1000;
-    const late = () => Math.min((difficulty.window+.06)*rate,(rowTime(targetBeat+1)-rowTime(targetBeat))*.98);
-    // Both rendering and input use this clock. Slew small media corrections
-    // instead of jumping back to a stale playback sample on every update.
-    const playTime = now => lastTime + (now-lastFrame)/1000*rate;
-    function syncMotion(time, now) {
-      if (!motion) {
-        roll.style.transform = translate(offset+1.25+beatAt(time)-targetBeat);
-        return;
+    const early = () => rhythm ? difficulty.window*rate : travel;
+    function refresh(time) {
+      // New keys enter above the viewport. Remove resolved notes individually,
+      // including chords hit in reverse order and taps inside a sustained note.
+      for (let i=notes.length-1;i>=0;i--) {
+        if (!notes[i].done) continue;
+        view.remove(notes[i]);
+        notes.splice(i,1);
       }
-      if (!track || now < nextCorrection) return;
-      nextCorrection = now + 180;
-      const displayed = motionTime + (now-motionStart)/1000*motionRate;
-      const error = time-displayed;
-      if (Math.abs(error) > .3) return scroll(time);
-      const speed = rate + Math.max(-.16*rate,Math.min(.16*rate,error*2));
-      if (Math.abs(speed-motionRate) < .015) return;
-      motionTime = displayed;
-      motionStart = now;
-      motionRate = speed;
-      motion.playbackRate = speed/rateAtStart;
+      while (chart.peek() < duration && chart.peek() <= time+travel*1.48) {
+        for (const note of chart.next()) {
+          notes.push(note);
+          view.add(note);
+        }
+      }
+      view.lights(notes,time,early(),!rhythm);
     }
     function tick() {
       if (phase !== 'playing') return;
-      const now = performance.now(), elapsed = (now-lastFrame)/1000;
-      const sample = clock(), expected = playTime(now);
-      // Compare media advance to elapsed wall time, not to a fixed frame length.
-      const jump = sample-lastSample-elapsed*rate;
-      if (track && Math.abs(jump) > 2) return stop('paused','播放位置已跳转，点继续接上');
-      if (track && sample >= duration) return finish();
-      const correction = Math.max(-.2*rate*elapsed,Math.min(.2*rate*elapsed,sample-expected));
-      let time = expected + correction;
-      if (elapsed > .35 || Math.abs(sample-expected) > .55*rate) {
+      const now = performance.now();
+      const status = timeline.update(now,clock());
+      if (status === 'seek') return stop('paused','播放位置已跳转，点继续接上');
+      const time = timeline.read(now);
+      if (status === 'stall') {
+        // A blocked main thread cannot deliver input. Skip only notes whose
+        // window was lost, leaving the score and the player's clock alone.
         gesture.cancel();
-        // A long frame should never cost hearts. Keep the current lane and combo.
-        time = sample;
-        if (!track) origin += elapsed;
-        else if (time > rowTime(targetBeat)-.15*rate || Math.abs(sample-expected) > .55*rate) {
-          targetBeat = Math.max(0,Math.ceil(beatAt(time+.55*rate)));
-          if (chart && targetBeat >= chart.length) return finish();
-        }
-        highlight(time);
-        scroll(time);
+        const recover = time+.12*rate;
+        for (const n of notes) if (n.time < recover) n.done = true;
+        if (chart.peek() < recover) chart.skip(recover);
       }
-      lastSample = sample;
-      lastFrame = now;
       lastTime = time;
-      lightPad(time);
-      gesture.tick(now);
-      if (phase !== 'playing') return;
-      if (!gesture.busy() && (rhythm ? time-rowTime(targetBeat) > late() : (beatAt(time)-targetBeat)*stepSize() > 35)) {
+      gesture.tick(time);
+      if (time >= duration) return finish();
+      const late = rhythm ? (difficulty.window+.045)*rate : travel*.15;
+      for (const note of notes) {
+        if (note.done || note.held || time-note.time <= late) continue;
+        note.done = true;
         comboEl.textContent = combo = 0;
         livesEl.textContent = '♥'.repeat(--lives);
         hint('漏键 −1 ♥');
         if (!lives) return stop('over','再试一次');
-        advance(time);
-        if (phase !== 'playing') return;
       }
-      syncMotion(time,now);
+      refresh(time);
+      if (!notes.length && chart.peek() >= duration) return finish();
+      view.sync(notes,time,now,rate);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
       phase = 'playing';
       count.hidden = cover.hidden = true;
       roll.hidden = false;
-      roll.style.willChange = 'transform';
       rate = state?.playbackRate || 1;
-      duration = state?.duration;
-      lastFrame = performance.now();
-      lastSample = lastTime = clock();
-      if (track) {
-        chart = arrange(beats,level,rate,rhythm && difficulty,flow);
-        origin = level ? 0 : anchor ?? 0;
-        const fallback = level ? level.bpm + (rhythm ? 0 : flow.extra) : bpm;
-        tempoBpm = fallback * (rhythm && !manual ? difficulty.density : 1);
-        const lead = continuing ? .8 : rhythm ? 1.4 : 1;
-        targetBeat = Math.max(0,Math.ceil(beatAt(lastTime + lead*rate)));
-        if (rowTime(targetBeat) >= duration || (chart && targetBeat >= chart.length)) {
-          return stop('over','已到曲尾');
-        }
-      } else {
-        chart = null;
-        tempoBpm = bpm * (rhythm ? difficulty.density : 1);
-        if (!continuing) targetBeat = 0;
-        origin = lastTime + (rhythm ? 1.8 : Math.min(1.15,69/bpm)) - targetBeat*60/tempoBpm;
-      }
-      highlight(lastTime);
-      scroll(lastTime);
+      duration = state?.duration || Infinity;
+      measure();
+      const now = performance.now();
+      lastTime = clock();
+      timeline = root.SeleneMoonChart.clock(now,lastTime,rate);
+      const points = track && arrange(beats,level,rate,rhythm && difficulty,flow);
+      const fallback = level ? level.bpm + (rhythm ? 0 : flow.extra) : bpm;
+      tempoBpm = fallback * (rhythm && (!track || !manual) ? difficulty.density : 1);
+      const lead = track ? (continuing ? .8 : rhythm ? 1.4 : 1) : rhythm ? 1.65 : Math.min(1.05,69/bpm);
+      const start = lastTime+lead*rate;
+      chart = root.SeleneMoonChart.sequence({
+        points:points || null, start, origin:track ? (level ? 0 : anchor ?? 0) : start,
+        bpm:tempoBpm, rate, difficulty:rhythm && difficulty, duration, seed:(level?.id ?? 0)+1,
+      });
+      if (chart.peek() >= duration) return stop('over','已到曲尾');
+      const velocity = rhythm ? difficulty.step : flow.step;
+      // Projected top edge at 36 degrees is ~1.95 lane heights above
+      // the keys. Leave a little headroom for the note cap.
+      travel = (rhythm ? 205 : 107)*rate/velocity;
+      for (const note of notes) view.remove(note);
+      notes.length = 0;
+      view.begin(lastTime,velocity,rate);
+      refresh(lastTime);
       tempoLabel();
-      if (!chart) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
+      if (!points) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
       board.focus({preventScroll:true});
       pause.disabled = false;
       showTrack(music?.current());
@@ -1024,8 +1137,10 @@ window.SeleneMoonChapters = [
       lives = 3;
       livesEl.textContent = '♥♥♥';
       phase = 'counting';
-      deal();
-      $('.mk-count span').textContent = rhythm ? difficulty.name+' · 跟随金线演奏' : '准备好，先点最下方深色键';
+      for (const note of notes) view.remove(note);
+      notes.length = 0;
+      view.lights(notes,0,0,true);
+      $('.mk-count span').textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方深色键';
       let remaining = 3;
       function step() {
         if (operation !== token) return;
@@ -1035,91 +1150,93 @@ window.SeleneMoonChapters = [
       }
       step();
     }
-    function hit(lane, event) {
-      if (phase !== 'playing') return;
-      const now = performance.now(), time = playTime(now);
-      // Use the finger-down instant when Safari delivers input after a busy frame.
+    function eventTime(event) {
+      const now = performance.now();
       const delay = now-event.timeStamp;
-      const pressed = delay >= 0 && delay < 180 ? playTime(event.timeStamp) : time;
-      if (gesture.busy()) {
-        const delta = pressed-rowTime(targetBeat+1);
-        if (lane === laneOf(notes[1]) && notes[1].dataset.kind === 'tap' &&
-            delta >= -early(targetBeat+1) && delta <= .18*rate && gesture.follow(event,delta)) {
-          tones.play(lane,!!track);
-          pulse(pads[lane]);
-        }
-        return;
+      return timeline.read(delay >= 0 && delay < 180 ? event.timeStamp : now);
+    }
+    function hit(lane,event,x=lane,y=0) {
+      const id = event.pointerId ?? event.code;
+      if (gesture.has(id)) return;
+      const time = eventTime(event);
+      let best, distance = Infinity;
+      for (const note of notes) {
+        if (note.done || note.held || note.lane !== lane) continue;
+        const delta = time-note.time;
+        if (delta < -early() && (rhythm || event.target !== note.node)) break;
+        if (delta > (rhythm ? difficulty.window*rate : travel*.15)) continue;
+        // A direct touch on a free key selects that exact key. Pads and
+        // keyboard take the bottom key, rhythm takes the nearest on this lane.
+        if (!rhythm && event.target === note.node) { best = note; break; }
+        if (best && !rhythm) continue;
+        if (Math.abs(delta) < distance) { best = note; distance = Math.abs(delta); }
       }
-      if (lane !== laneOf(notes[0])) return;
-      const delta = pressed-rowTime(targetBeat);
-      const kind = notes[0].dataset.kind;
-      const lead = kind === 'left' || kind === 'right' ? .12*rate : 0;
-      if (rhythm && delta < -early()-lead && !lit) return effects.touch(lane);
-      if (!rhythm && !visible(time) && !lit) return;
-      if (rhythm && delta > late()+.05*rate) return;
+      if (!best) return effects.touch(lane);
       tones.play(lane,!!track);
-      if (kind === 'hold' || kind === 'left' || kind === 'right') {
-        const duration = kind === 'hold' ? Math.min(340, (rowTime(targetBeat+1)-rowTime(targetBeat))*540/rate) : 420;
+      gesture.start(id,best,time,x,y,rate);
+      if (best.held) {
         effects.touch(lane);
-        gesture.start(event,pads[lane],kind,delta,duration);
-        return;
+        best.node.classList.add('held');
+        if (typeof id === 'number') {
+          try { board.setPointerCapture(id); } catch { /* pointer already lifted */ }
+        }
       }
-      scoreNote(delta);
+      view.lights(notes,time,early(),!rhythm);
     }
-    function pulse(pad) {
-      pad.animate?.([
-        {transform:'scale(.94)',opacity:.72},
-        {transform:'scale(1)',opacity:1}
-      ],{duration:110,easing:'ease-out'});
-    }
-    function scoreNote(delta, following = null, pulsed = false) {
-      const time = playTime(performance.now()), lane = laneOf(notes[0]);
-      if (!pulsed) pulse(pads[lane]);
+    function scoreNote(note,delta) {
+      if (note.done) return;
+      note.done = true;
+      note.node.hidden = note.trail.hidden = true;
       combo++;
       longest = Math.max(longest,combo);
-      const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15)*rate;
-      effects.strike(lane,perfect);
+      const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
+      effects.strike(note.path?.[2] ?? note.lane,perfect);
       score += perfect ? 150 : 100;
-      hint(perfect ? '完美 +150' : '+100');
+      hint((perfect ? '完美 +150' : '+100')+(combo>=5 ? ' · '+combo+' 连击' : ''));
       comboEl.textContent = combo;
       scoreEl.textContent = score;
-      advance(time);
-      if (phase !== 'playing') return;
-      if (combo%20 === 0) {
-        save();
-        if (!track && bpm < 200) {
-          const beat = beatAt(time);
-          bpm = Math.min(200,bpm+10);
-          tempoBpm = bpm * (rhythm ? difficulty.density : 1);
-          origin = time-beat*60/tempoBpm;
-          speed.textContent = Math.round(tempoBpm)+' BPM';
-          scroll(time);
-        }
+      // Keep the original reward checkpoints, outside the input handler.
+      if (combo%20 === 0) checkpoint = setTimeout(save,80);
+      if (!track && combo%20 === 0 && bpm < 200) {
+        bpm = Math.min(200,bpm+10);
+        tempoBpm = bpm * (rhythm ? difficulty.density : 1);
+        chart.tempo(tempoBpm);
+        speed.textContent = Math.round(tempoBpm)+' BPM';
       }
-      if (following != null) scoreNote(following,null,true);
     }
     function keydown(event) {
       if (phase !== 'playing' || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (!event.repeat && gesture.arrow(event.code)) { event.preventDefault(); event.stopPropagation(); return; }
+      if (!event.repeat && gesture.arrow(event.code,eventTime(event))) { event.preventDefault(); event.stopPropagation(); return; }
       const lane = ['KeyD','KeyF','KeyJ','KeyK'].indexOf(event.code);
       if (lane < 0 && event.code !== 'Space') return;
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) lane < 0 ? pause.click() : hit(lane,event);
     }
-    board.onkeyup = gesture.release;
-    board.onpointermove = gesture.move;
-    board.onpointerup = board.onpointercancel = gesture.release;
-    board.onlostpointercapture = event => { if (event.target === board) gesture.release(event); };
+    const column = e => (e.clientX-rect.left)*4/rect.width-.5;
+    const height = e => e.clientY*4/rect.width;
+    function move(event) {
+      if (!gesture.has(event.pointerId)) return;
+      const samples = event.getCoalescedEvents?.();
+      if (samples?.length) {
+        for (const sample of samples) gesture.move(event.pointerId,eventTime(sample),column(sample),height(sample));
+      } else gesture.move(event.pointerId,eventTime(event),column(event),height(event));
+    }
+    function release(event) {
+      const id = event.pointerId ?? event.code;
+      if (!gesture.has(id)) return;
+      if (event.type === 'pointerup') move(event);
+      gesture.release(id,eventTime(event),event.type !== 'keyup' && event.type !== 'pointerup');
+    }
+    board.onkeyup = board.onpointerup = board.onpointercancel = release;
+    board.onpointermove = move;
+    board.onlostpointercapture = event => { if (event.target === board) release(event); };
     board.onpointerdown = event => {
       if (event.button !== 0 || phase !== 'playing' || cover.contains(event.target)) return;
       event.preventDefault();
-      const index = gesture.busy() ? 1 : 0;
-      const lane = laneOf(notes[index]);
-      if (event.target === notes[index] || event.target === pads[lane]) return hit(lane,event);
-      const rect = board.getBoundingClientRect();
-      const x = (event.clientX-rect.left)*4/rect.width;
-      if (Math.abs(x-lane-.5) <= .65) hit(lane,event);
-      else if (x >= 0 && x < 4) effects.touch(Math.floor(x));
+      const x = column(event);
+      const pad = pads.indexOf(event.target);
+      const lane = pad >= 0 ? pad : event.target.dataset.lane != null ? Number(event.target.dataset.lane) : Math.round(x);
+      if (lane >= 0 && lane < 4) hit(lane,event,x,height(event));
     };
     const unsubscribe = music?.subscribe(state => {
       if (phase === 'closed') return;
@@ -1129,7 +1246,11 @@ window.SeleneMoonChapters = [
       if (track && ['playing','paused'].includes(phase)) {
         if (phase === 'playing' && lastTime >= duration-.35 && (state?.id !== track || !state?.playing)) return finish();
         if (state?.id !== track) return stop('ready',state ? '已切换歌曲' : '播放器已断开');
-        rate = state.playbackRate || 1;
+        const newRate = state.playbackRate || 1;
+        if (phase === 'playing' && rate !== newRate) {
+          timeline.change(performance.now(),newRate);
+          rate = newRate;
+        }
         if (state.generation !== generation) return stop('ready','播放源已更新，请重新开始');
         if (phase === 'playing' && (!state.playing || state.loading)) return stop('paused','播放器已暂停或缓冲中');
       }
@@ -1173,10 +1294,10 @@ window.SeleneMoonChapters = [
     reset.onclick = back;
     document.addEventListener('visibilitychange', hide);
     window.addEventListener('keydown', keydown);
-    deal();
     menu('ready');
     return {
       destroy() {
+        observer?.disconnect();
         unsubscribe?.();
         document.removeEventListener('visibilitychange', hide);
         window.removeEventListener('keydown', keydown);

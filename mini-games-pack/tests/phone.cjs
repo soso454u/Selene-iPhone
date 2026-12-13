@@ -254,7 +254,7 @@ async function run(browser, standalone) {
         await page.evaluate(()=>{sourceEvent('已确认'); analyses[3]({...testMap,beats:[2,3,4,5]});});
         await wait('#mkTempo b:text("自动拍点")');
         await tap('#mkPlay');
-        await page.locator('.mk-note[data-next]').dispatchEvent('pointerdown',{button:0});
+        await page.locator('.mk-board').dispatchEvent('pointerdown',{button:0});
         assert.equal(await page.locator('#mkScore').innerText(),'0');
         await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         await home(); await app('farm'); await wait('#hmStage'); await tap('[data-close-modal]'); await tap('[data-modal-signin]'); await shot('farm');

@@ -8,7 +8,7 @@
   })));
 
   function createMoonKeys({ container, getRecord, onSaveRecord, music }) {
-    const {arrange,join,difficulties,speeds} = root.SeleneMoonChart;
+    const {arrange,difficulties,speeds} = root.SeleneMoonChart;
     let difficulty = difficulties[1], flow = speeds[1];
     container.innerHTML = `<section class="mk">
       <header><div><small>得分</small><strong id="mkScore">0</strong></div>
@@ -24,12 +24,12 @@
             <path fill="currentColor" d="m144 22 2 8 7 2-7 2-2 8-2-8-7-2 7-2zM224 80l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM50 35l2 9 9 2-9 2-2 9-2-9-9-2 9-2z"/>
           </svg>
         </div>
-        <div class="mk-guide"></div><div class="mk-roll"></div>
+        <footer><span>D</span><span>F</span><span>J</span><span>K</span></footer>
+        <div class="mk-depth"><div class="mk-roll"></div></div>
         <div class="mk-fx" aria-hidden="true">${Array.from({length:4},()=>`<i><b></b><svg viewBox="0 0 80 48">
-          <path d="M8 30h64M24 18l-6-7m44 0-6 7M40 12V3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
+          <path d="M24 18l-6-7m44 0-6 7M40 12V3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
           <path fill="currentColor" d="M40 13l4 13 13 4-13 4-4 12-4-12-13-4 13-4zM13 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM67 7l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
         </svg></i>`).join('')}</div>
-        <footer><span>D</span><span>F</span><span>J</span><span>K</span></footer>
         <span class="mk-feedback"></span>
         <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方深色键</span></div>
         <div class="mk-cover"><section>
@@ -68,12 +68,11 @@
     const difficultyBar = $('#mkDifficulty');
     const effects = root.SeleneMoonTouch.createEffects(board,root.matchMedia?.('(prefers-reduced-motion: reduce)'));
     const tones = root.SeleneMoonTouch.createTones();
-    const gesture = root.SeleneMoonTouch.createGesture(board, scoreNote);
-    let rhythm = false, noteNumber = 0;
+    let rhythm = false;
     const instructions = () => rhythm ? (difficulty.id === 'easy'
-      ? '慢速 · 只需点按，靠近金线时点'
-      : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长条按住，箭头滑动')
-      : '从最下方深色键开始，依次点按';
+      ? '慢速 · 只需点按，落到键面时点'
+      : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长条按住，沿箭头滑动')
+      : '深色键出现就能点，也可点下方对应列';
     function renderSpeeds() {
       difficultyBar.setAttribute('aria-label',rhythm ? '演奏难度' : '点按速度');
       [...difficultyBar.children].forEach((button,i) => {
@@ -117,49 +116,42 @@
       sound.setAttribute('aria-label',muted ? '打开按键音' : '关闭按键音');
       if (!muted) tones.play(0,!!track);
     };
-    let flash;
+    let flash, checkpoint;
     function hint(message) {
       feedback.textContent = message;
       clearTimeout(flash);
       flash = setTimeout(() => { feedback.textContent = ''; },460);
     }
     const pads = [...board.querySelectorAll('footer span')], livesEl = $('#mkLives');
-    let chapter = 0, level = null, selection, replay, countdown, waitTimer, lives, longest, sequence, initialBpm;
+    let chapter = 0, level = null, selection, replay, countdown, waitTimer, lives, longest, initialBpm;
     let phase = 'ready', bpm = flow.bpm, score = 0, combo = 0, best = getRecord().bestScore || 0;
     let lastTime = 0, frame, track = null, startedHere = false, operation = 0;
     bestEl.textContent = best;
     const tap = $('#mkTap');
-    let duration, source, generation, analyzed, beats, pendingBeats, anchor, taps = [], manual = false, targetBeat = 0, requestId = 0;
+    let duration, source, generation, analyzed, beats, pendingBeats, anchor, taps = [], manual = false, requestId = 0;
 
-    let analyzing = false, chart, origin = 0, tempoBpm;
-    const rowTime = index => {
-      if (!chart) return origin + index * 60/tempoBpm;
-      const i = Math.max(0, Math.min(chart.length-2, index));
-      return chart[i] + (index-i) * (chart[i+1]-chart[i]);
-    };
-    // Convert media seconds to fractional beat numbers, also across tempo changes.
-    function beatAt(time) {
-      if (!chart) return (time-origin) * tempoBpm / 60;
-      let low = 0, high = chart.length - 1;
-      while (high - low > 1) {
-        const mid = (low + high) >> 1;
-        if (chart[mid] > time) high = mid;
-        else low = mid;
-      }
-      return low + (time - chart[low]) / (chart[high] - chart[low]);
+    let analyzing = false, chart, tempoBpm, timeline, rate = 1, travel, rect;
+    const notes = [], view = root.SeleneMoonRoll.createRoll(roll,pads);
+    function measure() {
+      rect = board.getBoundingClientRect();
+      // The visual perspective uses *unscaled* CSS pixels. Pointer coordinates
+      // use the actual screen rect, even inside a scaled phone.
+      board.style.setProperty('--depth',Math.max(1,board.clientHeight)*1.65+'px');
     }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(board);
+    const gesture = root.SeleneMoonTouch.createGesture(scoreNote,(lane,kind,note)=>{
+      const pad = pads[lane];
+      pad.classList.toggle('pressed',!!kind);
+      if (kind && kind !== 'hold') pad.dataset.slide = kind;
+      else delete pad.dataset.slide;
+      if (!kind) note.node.classList.remove('held');
+    });
     function tempoLabel() {
       tempo.querySelector('b').textContent = speed.textContent = beats && (track || phase !== 'playing') ? '自动拍点' : `${bpm} BPM`;
     }
     function adoptBeats(points) {
-      const time = playTime(performance.now());
-      const arranged = arrange(points,level,rate,rhythm && difficulty,flow);
-      const joined = join(arranged,time,rate,targetBeat,beatAt,rowTime);
-      if (!joined) return false;
-      chart = joined.chart;
-      targetBeat = joined.target;
-      scroll(time);
-      return true;
+      return chart.adopt(arrange(points,level,rate,rhythm && difficulty,flow),rate);
     }
     function selectSong(state) {
       if (document.hidden || phase === 'closed') return;
@@ -218,113 +210,6 @@
       tap.textContent = `已对拍 · ${taps.length} 次 · 可继续`;
     };
 
-    // Only the incoming row changes on a hit. Rebase once per six rows.
-    const notes = Array.from({length:6}, () => {
-      const note = document.createElement('div');
-      note.className = 'mk-note';
-      roll.appendChild(note);
-      return note;
-    });
-    let offset = 0, motion, rate = 1, motionTime, motionRate, motionStart, rateAtStart;
-    let lastFrame, lastSample, nextCorrection, lit = false;
-    const laneOf = note => Number(note.dataset.lane);
-    const early = (beat=targetBeat) => Math.min((difficulty.window+.085)*rate,
-      (rowTime(beat)-rowTime(beat-1))*.98);
-    // Derive visibility from the 75% guide and the key's half height.
-    const stepSize = () => rhythm ? difficulty.step : flow.step;
-    const rowTop = index => `${65-(1.25+index)*stepSize()}%`;
-    const visible = time => (targetBeat-beatAt(time))*stepSize() < 85;
-    function lightPad(time) {
-      if (lit || (rhythm ? time < rowTime(targetBeat)-early() : !visible(time))) return;
-      lit = true;
-      notes[0].setAttribute('data-lit','');
-      pads[laneOf(notes[0])].classList.add('active');
-    }
-    function place(note, index, previous) {
-      // A level always deals the same sequence on retry.
-      if (level) sequence = (Math.imul(sequence,1664525)+1013904223) >>> 0;
-      const lane = level ? ((previous ?? level.id) + 1 + ((sequence >>> 16) % 3)) % 4
-        : previous == null ? Math.floor(Math.random()*4) : (previous + 1 + Math.floor(Math.random()*3)) % 4;
-      note.dataset.lane = lane;
-      note.style.left = `${lane*25}%`;
-      note.style.top = rowTop(index);
-      note.removeAttribute('data-next');
-      note.removeAttribute('data-lit');
-      const interval = difficulty.id === 'hard' ? 3 : 4;
-      const step = ++noteNumber % (interval*2);
-      let kind = rhythm ? 'tap' : 'free';
-      if (rhythm && difficulty.id !== 'easy') {
-        if (step === interval) kind = 'hold';
-        if (step === 0) kind = lane < 2 ? 'right' : 'left';
-      }
-      note.dataset.kind = kind;
-      note.textContent = {free:'✧',tap:'●',hold:'按住',left:'←',right:'→'}[kind];
-      return lane;
-    }
-    function highlight(time) {
-      lit = false;
-      notes[0].removeAttribute('data-lit');
-      notes[0].setAttribute('data-next','');
-      if (!rhythm) notes[0].textContent = '✦';
-      pads.forEach(pad => pad.classList.remove('active'));
-      if (time != null) lightPad(time);
-    }
-    function deal() {
-      let lane;
-      noteNumber = 0; offset = 0; sequence = (level?.id ?? 0)+1;
-      notes.forEach((note,i) => { lane = place(note,i,lane); });
-      highlight();
-    }
-
-    // Build a short piecewise-linear timeline. The compositor moves the entire
-    // roll independently of JS, with a keyframe at each real change of beat.
-    const translate = rows => `translate3d(0,${rows*stepSize()}%,0)`;
-    function scroll(time, push = 0) {
-      motion?.cancel();
-      motion = null;
-      const base = targetBeat - offset;
-      const start = 1.25 + beatAt(time) - base;
-      roll.style.transform = translate(start);
-      if (!roll.animate) return;
-      const endBeat = base + notes.length + 2;
-      const span = rowTime(endBeat) - time;
-      if (span <= 0) return;
-      const keys = [{transform:translate(start-push),offset:0}];
-      if (push) keys.push({transform:translate(start+.06*tempoBpm/60),offset:.06/span});
-      if (chart) {
-        for (let i = Math.max(base-5, Math.floor(beatAt(time))+1); i < endBeat; i++) {
-          const fraction = (rowTime(i)-time)/span;
-          if (fraction > 0 && fraction < 1) keys.push({transform:translate(1.25+i-base),offset:fraction});
-        }
-      }
-      keys.push({transform:translate(1.25+endBeat-base),offset:1});
-      motionTime = time;
-      motionRate = rateAtStart = rate;
-      motion = roll.animate(keys,{duration:span*1000/rate,fill:'both',easing:'linear'});
-      motion.startTime = motionStart = performance.now();
-      nextCorrection = motionStart + 180;
-    }
-    function advance(time) {
-      const note = notes.shift();
-      offset++;
-      place(note, offset + notes.length, Number(notes.at(-1).dataset.lane));
-      notes.push(note);
-      targetBeat++;
-      if (chart && targetBeat >= chart.length) return finish();
-      highlight(time);
-      // Rapid practice taps pull the next row into reach. Never move the
-      // media clock or alter a song's chart to accommodate an early hit.
-      let push = 0;
-      if (!track && !rhythm) {
-        push = Math.max(0,targetBeat-beatAt(time)-1.15);
-        origin -= push*60/tempoBpm;
-      }
-      if (offset === notes.length) {
-        offset = 0;
-        notes.forEach((key,i) => { key.style.top = rowTop(i); });
-        scroll(time,push);
-      } else if (push) scroll(time,push);
-    }
     function showTrack(state) {
       selectSong(state);
       tap.hidden = !state?.playing || state.loading || !!level || phase === 'over';
@@ -401,15 +286,13 @@
       effects.clear();
       if (next !== 'over') tones.silence();
       clearTimeout(countdown);
+      clearTimeout(checkpoint);
       clearTimeout(flash);
       feedback.textContent = '';
       clearTimeout(waitTimer);
       music?.cancelSearch();
       cancelAnimationFrame(frame);
-      if (motion) roll.style.transform = translate(offset+1.25+beatAt(lastTime)-targetBeat);
-      motion?.cancel();
-      motion = null;
-      roll.style.willChange = '';
+      view.stop(lastTime);
       const owns = startedHere && music?.current()?.id === track && music.current().generation === generation;
       startedHere = false;
       phase = next;
@@ -426,95 +309,84 @@
     }
     function finish() { stop('over',level ? '关卡完成' : '演奏完成',true); }
     const clock = () => track ? music.time() : performance.now()/1000;
-    const late = () => Math.min((difficulty.window+.06)*rate,(rowTime(targetBeat+1)-rowTime(targetBeat))*.98);
-    // Both rendering and input use this clock. Slew small media corrections
-    // instead of jumping back to a stale playback sample on every update.
-    const playTime = now => lastTime + (now-lastFrame)/1000*rate;
-    function syncMotion(time, now) {
-      if (!motion) {
-        roll.style.transform = translate(offset+1.25+beatAt(time)-targetBeat);
-        return;
+    const early = () => rhythm ? difficulty.window*rate : travel;
+    function refresh(time) {
+      // New keys enter above the viewport. Remove resolved notes individually,
+      // including chords hit in reverse order and taps inside a sustained note.
+      for (let i=notes.length-1;i>=0;i--) {
+        if (!notes[i].done) continue;
+        view.remove(notes[i]);
+        notes.splice(i,1);
       }
-      if (!track || now < nextCorrection) return;
-      nextCorrection = now + 180;
-      const displayed = motionTime + (now-motionStart)/1000*motionRate;
-      const error = time-displayed;
-      if (Math.abs(error) > .3) return scroll(time);
-      const speed = rate + Math.max(-.16*rate,Math.min(.16*rate,error*2));
-      if (Math.abs(speed-motionRate) < .015) return;
-      motionTime = displayed;
-      motionStart = now;
-      motionRate = speed;
-      motion.playbackRate = speed/rateAtStart;
+      while (chart.peek() < duration && chart.peek() <= time+travel*1.48) {
+        for (const note of chart.next()) {
+          notes.push(note);
+          view.add(note);
+        }
+      }
+      view.lights(notes,time,early(),!rhythm);
     }
     function tick() {
       if (phase !== 'playing') return;
-      const now = performance.now(), elapsed = (now-lastFrame)/1000;
-      const sample = clock(), expected = playTime(now);
-      // Compare media advance to elapsed wall time, not to a fixed frame length.
-      const jump = sample-lastSample-elapsed*rate;
-      if (track && Math.abs(jump) > 2) return stop('paused','播放位置已跳转，点继续接上');
-      if (track && sample >= duration) return finish();
-      const correction = Math.max(-.2*rate*elapsed,Math.min(.2*rate*elapsed,sample-expected));
-      let time = expected + correction;
-      if (elapsed > .35 || Math.abs(sample-expected) > .55*rate) {
+      const now = performance.now();
+      const status = timeline.update(now,clock());
+      if (status === 'seek') return stop('paused','播放位置已跳转，点继续接上');
+      const time = timeline.read(now);
+      if (status === 'stall') {
+        // A blocked main thread cannot deliver input. Skip only notes whose
+        // window was lost, leaving the score and the player's clock alone.
         gesture.cancel();
-        // A long frame should never cost hearts. Keep the current lane and combo.
-        time = sample;
-        if (!track) origin += elapsed;
-        else if (time > rowTime(targetBeat)-.15*rate || Math.abs(sample-expected) > .55*rate) {
-          targetBeat = Math.max(0,Math.ceil(beatAt(time+.55*rate)));
-          if (chart && targetBeat >= chart.length) return finish();
-        }
-        highlight(time);
-        scroll(time);
+        const recover = time+.12*rate;
+        for (const n of notes) if (n.time < recover) n.done = true;
+        if (chart.peek() < recover) chart.skip(recover);
       }
-      lastSample = sample;
-      lastFrame = now;
       lastTime = time;
-      lightPad(time);
-      gesture.tick(now);
-      if (phase !== 'playing') return;
-      if (!gesture.busy() && (rhythm ? time-rowTime(targetBeat) > late() : (beatAt(time)-targetBeat)*stepSize() > 35)) {
+      gesture.tick(time);
+      if (time >= duration) return finish();
+      const late = rhythm ? (difficulty.window+.045)*rate : travel*.15;
+      for (const note of notes) {
+        if (note.done || note.held || time-note.time <= late) continue;
+        note.done = true;
         comboEl.textContent = combo = 0;
         livesEl.textContent = '♥'.repeat(--lives);
         hint('漏键 −1 ♥');
         if (!lives) return stop('over','再试一次');
-        advance(time);
-        if (phase !== 'playing') return;
       }
-      syncMotion(time,now);
+      refresh(time);
+      if (!notes.length && chart.peek() >= duration) return finish();
+      view.sync(notes,time,now,rate);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
       phase = 'playing';
       count.hidden = cover.hidden = true;
       roll.hidden = false;
-      roll.style.willChange = 'transform';
       rate = state?.playbackRate || 1;
-      duration = state?.duration;
-      lastFrame = performance.now();
-      lastSample = lastTime = clock();
-      if (track) {
-        chart = arrange(beats,level,rate,rhythm && difficulty,flow);
-        origin = level ? 0 : anchor ?? 0;
-        const fallback = level ? level.bpm + (rhythm ? 0 : flow.extra) : bpm;
-        tempoBpm = fallback * (rhythm && !manual ? difficulty.density : 1);
-        const lead = continuing ? .8 : rhythm ? 1.4 : 1;
-        targetBeat = Math.max(0,Math.ceil(beatAt(lastTime + lead*rate)));
-        if (rowTime(targetBeat) >= duration || (chart && targetBeat >= chart.length)) {
-          return stop('over','已到曲尾');
-        }
-      } else {
-        chart = null;
-        tempoBpm = bpm * (rhythm ? difficulty.density : 1);
-        if (!continuing) targetBeat = 0;
-        origin = lastTime + (rhythm ? 1.8 : Math.min(1.15,69/bpm)) - targetBeat*60/tempoBpm;
-      }
-      highlight(lastTime);
-      scroll(lastTime);
+      duration = state?.duration || Infinity;
+      measure();
+      const now = performance.now();
+      lastTime = clock();
+      timeline = root.SeleneMoonChart.clock(now,lastTime,rate);
+      const points = track && arrange(beats,level,rate,rhythm && difficulty,flow);
+      const fallback = level ? level.bpm + (rhythm ? 0 : flow.extra) : bpm;
+      tempoBpm = fallback * (rhythm && (!track || !manual) ? difficulty.density : 1);
+      const lead = track ? (continuing ? .8 : rhythm ? 1.4 : 1) : rhythm ? 1.65 : Math.min(1.05,69/bpm);
+      const start = lastTime+lead*rate;
+      chart = root.SeleneMoonChart.sequence({
+        points:points || null, start, origin:track ? (level ? 0 : anchor ?? 0) : start,
+        bpm:tempoBpm, rate, difficulty:rhythm && difficulty, duration, seed:(level?.id ?? 0)+1,
+      });
+      if (chart.peek() >= duration) return stop('over','已到曲尾');
+      const velocity = rhythm ? difficulty.step : flow.step;
+      // Projected top edge at 36 degrees is ~1.95 lane heights above
+      // the keys. Leave a little headroom for the note cap.
+      travel = (rhythm ? 205 : 107)*rate/velocity;
+      for (const note of notes) view.remove(note);
+      notes.length = 0;
+      view.begin(lastTime,velocity,rate);
+      refresh(lastTime);
       tempoLabel();
-      if (!chart) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
+      if (!points) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
       board.focus({preventScroll:true});
       pause.disabled = false;
       showTrack(music?.current());
@@ -642,8 +514,10 @@
       lives = 3;
       livesEl.textContent = '♥♥♥';
       phase = 'counting';
-      deal();
-      $('.mk-count span').textContent = rhythm ? difficulty.name+' · 跟随金线演奏' : '准备好，先点最下方深色键';
+      for (const note of notes) view.remove(note);
+      notes.length = 0;
+      view.lights(notes,0,0,true);
+      $('.mk-count span').textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方深色键';
       let remaining = 3;
       function step() {
         if (operation !== token) return;
@@ -653,91 +527,93 @@
       }
       step();
     }
-    function hit(lane, event) {
-      if (phase !== 'playing') return;
-      const now = performance.now(), time = playTime(now);
-      // Use the finger-down instant when Safari delivers input after a busy frame.
+    function eventTime(event) {
+      const now = performance.now();
       const delay = now-event.timeStamp;
-      const pressed = delay >= 0 && delay < 180 ? playTime(event.timeStamp) : time;
-      if (gesture.busy()) {
-        const delta = pressed-rowTime(targetBeat+1);
-        if (lane === laneOf(notes[1]) && notes[1].dataset.kind === 'tap' &&
-            delta >= -early(targetBeat+1) && delta <= .18*rate && gesture.follow(event,delta)) {
-          tones.play(lane,!!track);
-          pulse(pads[lane]);
-        }
-        return;
+      return timeline.read(delay >= 0 && delay < 180 ? event.timeStamp : now);
+    }
+    function hit(lane,event,x=lane,y=0) {
+      const id = event.pointerId ?? event.code;
+      if (gesture.has(id)) return;
+      const time = eventTime(event);
+      let best, distance = Infinity;
+      for (const note of notes) {
+        if (note.done || note.held || note.lane !== lane) continue;
+        const delta = time-note.time;
+        if (delta < -early() && (rhythm || event.target !== note.node)) break;
+        if (delta > (rhythm ? difficulty.window*rate : travel*.15)) continue;
+        // A direct touch on a free key selects that exact key. Pads and
+        // keyboard take the bottom key, rhythm takes the nearest on this lane.
+        if (!rhythm && event.target === note.node) { best = note; break; }
+        if (best && !rhythm) continue;
+        if (Math.abs(delta) < distance) { best = note; distance = Math.abs(delta); }
       }
-      if (lane !== laneOf(notes[0])) return;
-      const delta = pressed-rowTime(targetBeat);
-      const kind = notes[0].dataset.kind;
-      const lead = kind === 'left' || kind === 'right' ? .12*rate : 0;
-      if (rhythm && delta < -early()-lead && !lit) return effects.touch(lane);
-      if (!rhythm && !visible(time) && !lit) return;
-      if (rhythm && delta > late()+.05*rate) return;
+      if (!best) return effects.touch(lane);
       tones.play(lane,!!track);
-      if (kind === 'hold' || kind === 'left' || kind === 'right') {
-        const duration = kind === 'hold' ? Math.min(340, (rowTime(targetBeat+1)-rowTime(targetBeat))*540/rate) : 420;
+      gesture.start(id,best,time,x,y,rate);
+      if (best.held) {
         effects.touch(lane);
-        gesture.start(event,pads[lane],kind,delta,duration);
-        return;
+        best.node.classList.add('held');
+        if (typeof id === 'number') {
+          try { board.setPointerCapture(id); } catch { /* pointer already lifted */ }
+        }
       }
-      scoreNote(delta);
+      view.lights(notes,time,early(),!rhythm);
     }
-    function pulse(pad) {
-      pad.animate?.([
-        {transform:'scale(.94)',opacity:.72},
-        {transform:'scale(1)',opacity:1}
-      ],{duration:110,easing:'ease-out'});
-    }
-    function scoreNote(delta, following = null, pulsed = false) {
-      const time = playTime(performance.now()), lane = laneOf(notes[0]);
-      if (!pulsed) pulse(pads[lane]);
+    function scoreNote(note,delta) {
+      if (note.done) return;
+      note.done = true;
+      note.node.hidden = note.trail.hidden = true;
       combo++;
       longest = Math.max(longest,combo);
-      const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15)*rate;
-      effects.strike(lane,perfect);
+      const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
+      effects.strike(note.path?.[2] ?? note.lane,perfect);
       score += perfect ? 150 : 100;
-      hint(perfect ? '完美 +150' : '+100');
+      hint((perfect ? '完美 +150' : '+100')+(combo>=5 ? ' · '+combo+' 连击' : ''));
       comboEl.textContent = combo;
       scoreEl.textContent = score;
-      advance(time);
-      if (phase !== 'playing') return;
-      if (combo%20 === 0) {
-        save();
-        if (!track && bpm < 200) {
-          const beat = beatAt(time);
-          bpm = Math.min(200,bpm+10);
-          tempoBpm = bpm * (rhythm ? difficulty.density : 1);
-          origin = time-beat*60/tempoBpm;
-          speed.textContent = Math.round(tempoBpm)+' BPM';
-          scroll(time);
-        }
+      // Keep the original reward checkpoints, outside the input handler.
+      if (combo%20 === 0) checkpoint = setTimeout(save,80);
+      if (!track && combo%20 === 0 && bpm < 200) {
+        bpm = Math.min(200,bpm+10);
+        tempoBpm = bpm * (rhythm ? difficulty.density : 1);
+        chart.tempo(tempoBpm);
+        speed.textContent = Math.round(tempoBpm)+' BPM';
       }
-      if (following != null) scoreNote(following,null,true);
     }
     function keydown(event) {
       if (phase !== 'playing' || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (!event.repeat && gesture.arrow(event.code)) { event.preventDefault(); event.stopPropagation(); return; }
+      if (!event.repeat && gesture.arrow(event.code,eventTime(event))) { event.preventDefault(); event.stopPropagation(); return; }
       const lane = ['KeyD','KeyF','KeyJ','KeyK'].indexOf(event.code);
       if (lane < 0 && event.code !== 'Space') return;
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat) lane < 0 ? pause.click() : hit(lane,event);
     }
-    board.onkeyup = gesture.release;
-    board.onpointermove = gesture.move;
-    board.onpointerup = board.onpointercancel = gesture.release;
-    board.onlostpointercapture = event => { if (event.target === board) gesture.release(event); };
+    const column = e => (e.clientX-rect.left)*4/rect.width-.5;
+    const height = e => e.clientY*4/rect.width;
+    function move(event) {
+      if (!gesture.has(event.pointerId)) return;
+      const samples = event.getCoalescedEvents?.();
+      if (samples?.length) {
+        for (const sample of samples) gesture.move(event.pointerId,eventTime(sample),column(sample),height(sample));
+      } else gesture.move(event.pointerId,eventTime(event),column(event),height(event));
+    }
+    function release(event) {
+      const id = event.pointerId ?? event.code;
+      if (!gesture.has(id)) return;
+      if (event.type === 'pointerup') move(event);
+      gesture.release(id,eventTime(event),event.type !== 'keyup' && event.type !== 'pointerup');
+    }
+    board.onkeyup = board.onpointerup = board.onpointercancel = release;
+    board.onpointermove = move;
+    board.onlostpointercapture = event => { if (event.target === board) release(event); };
     board.onpointerdown = event => {
       if (event.button !== 0 || phase !== 'playing' || cover.contains(event.target)) return;
       event.preventDefault();
-      const index = gesture.busy() ? 1 : 0;
-      const lane = laneOf(notes[index]);
-      if (event.target === notes[index] || event.target === pads[lane]) return hit(lane,event);
-      const rect = board.getBoundingClientRect();
-      const x = (event.clientX-rect.left)*4/rect.width;
-      if (Math.abs(x-lane-.5) <= .65) hit(lane,event);
-      else if (x >= 0 && x < 4) effects.touch(Math.floor(x));
+      const x = column(event);
+      const pad = pads.indexOf(event.target);
+      const lane = pad >= 0 ? pad : event.target.dataset.lane != null ? Number(event.target.dataset.lane) : Math.round(x);
+      if (lane >= 0 && lane < 4) hit(lane,event,x,height(event));
     };
     const unsubscribe = music?.subscribe(state => {
       if (phase === 'closed') return;
@@ -747,7 +623,11 @@
       if (track && ['playing','paused'].includes(phase)) {
         if (phase === 'playing' && lastTime >= duration-.35 && (state?.id !== track || !state?.playing)) return finish();
         if (state?.id !== track) return stop('ready',state ? '已切换歌曲' : '播放器已断开');
-        rate = state.playbackRate || 1;
+        const newRate = state.playbackRate || 1;
+        if (phase === 'playing' && rate !== newRate) {
+          timeline.change(performance.now(),newRate);
+          rate = newRate;
+        }
         if (state.generation !== generation) return stop('ready','播放源已更新，请重新开始');
         if (phase === 'playing' && (!state.playing || state.loading)) return stop('paused','播放器已暂停或缓冲中');
       }
@@ -791,10 +671,10 @@
     reset.onclick = back;
     document.addEventListener('visibilitychange', hide);
     window.addEventListener('keydown', keydown);
-    deal();
     menu('ready');
     return {
       destroy() {
+        observer?.disconnect();
         unsubscribe?.();
         document.removeEventListener('visibilitychange', hide);
         window.removeEventListener('keydown', keydown);

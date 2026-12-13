@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.61',date:'2026-12-13',changes:[
+        '月光琴阶按音乐时间连续下落，快速点按、换轨和长按期间可以独立击键。两种玩法都移除了发光横线，音符直接落到下方四个按键上。',
+        '节奏演奏加入双键和连续滑轨，长条长度跟随实际拍点。按住蓝绿长条到尾端，沿粉色轨迹经过箭头滑向菱形。',
+    ]},
     {version:'0.1.60',date:'2026-12-13',changes:[
         '月光琴阶自由点按新增标准、轻快、极速三档，默认轻快。练习提速至 112 BPM，跟歌时保留更多拍点，稳定慢拍加入半拍。',
         '月光琴阶支持短距离滑奏和双指衔接，放宽点按和长按松手判定。',
