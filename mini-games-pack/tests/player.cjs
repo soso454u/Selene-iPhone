@@ -158,8 +158,23 @@ async function run(browser, entry) {
         await page.touchscreen.tap(board.x+board.width*(Number(lane)+.5)/4,board.y+board.height*.94);
         assert.equal(await first('#mkCombo').innerText(),'1');
         // Free mode accepts the first visible row before it reaches the key face.
-        await first('#mkRetry').waitFor({state:'visible',timeout:9500});
-        assert.equal((await state()).playing,false);
+        const kept=await first('#mkScore').innerText();
+        await page.waitForFunction(()=>api.getPlaybackState().currentTime>7,null,{timeout:10000});
+        assert(await first('#mkPause').isEnabled());
+        assert.equal(await first('#mkCombo').innerText(),'0');
+        assert.equal(await first('#mkScore').innerText(),kept);
+        await first('#mkRetry').waitFor({state:'visible',timeout:17000});
+        assert.equal(await first('.mk-cover h2').innerText(),'关卡完成');
+        assert.match(await first('.mk-cover p').innerText(),/命中 1 · 完美/);
+        assert(await first('#mkNext').isVisible());
+        // At a real song end the player can advance its queue or reset to zero.
+        // Restore a non-zero position explicitly to exercise both seek races.
+        await page.evaluate(()=>api.playPlaylist('qa',{startIndex:3}));
+        await page.waitForFunction(()=>{const s=api.getPlaybackState();return s.trackId==='stage' && s.playing && !s.loading});
+        await page.evaluate(()=>api.seekTo(6));
+        await page.waitForFunction(()=>{const s=api.getPlaybackState();return s.currentTime>=5 && s.currentTime<9});
+        await page.evaluate(()=>api.pause());
+        await page.waitForFunction(()=>!api.getPlaybackState().playing);
         // One WebView restores the old position after the first seek. The
         // other accepts the command but reports the change asynchronously.
         await page.evaluate(ignoreFirst=>{
@@ -175,11 +190,11 @@ async function run(browser, entry) {
         },entry==='index.js');
         await tap('#mkRetry'); await wait('#mkPause:enabled');
         const seeks = await page.evaluate(()=>window.seeks);
-        assert(entry==='index.js' ? seeks===2 : seeks>=1 && seeks<=2);
+        assert(entry==='index.js' ? seeks===2 : seeks>=1 && seeks<=2,'rewind calls: '+seeks);
         assert.equal((await state()).trackId,'stage');
         assert((await state()).currentTime < 1);
         assert.equal(await first('.mk-note[data-next]').getAttribute('data-lane'),lane);
-        assert.equal(await first('#mkLives').innerText(),'♥♥♥');
+        assert.equal(await first('#mkScore').innerText(),'0');
         await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         await page.waitForFunction(()=>!api.getPlaybackState().playing);
         assert.deepEqual(errors,[]);

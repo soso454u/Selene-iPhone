@@ -11,16 +11,13 @@
 .mk button:active {background:#ffffff38}
 .mk button:disabled {opacity:.45;cursor:default}
 .mk header,.mk-track,.mk #mkTempo {display:flex;align-items:center;justify-content:space-between;gap:6px}
-.mk header {padding:0 2px 0 7px}
+.mk header {display:grid;grid-template-columns:1fr .78fr 1fr 34px;padding:0 2px 0 7px}
 .mk header div {display:grid;gap:2px}
 .mk header small,.mk-track {color:var(--mist);font-size:11px}
 .mk header strong {font-size:19px;line-height:1.12}
 .mk #mkCombo,.mk-track b {color:var(--gold)}
-#mkLives {color:#ffa9be;font-size:13px;letter-spacing:1px}
-#mkPause,#mkSound {border:1px solid var(--line);min-height:34px;min-width:34px;padding:0;border-radius:50%}
-#mkSound {position:relative;color:var(--gold);font-size:18px}
-#mkSound[aria-pressed=false]::after {content:'';position:absolute;inset:48% 19% auto;height:2px;transform:rotate(-45deg);background:currentColor}
-.mk-track {padding:0 4px 0 1px;font-size:12px}
+#mkPause {border:1px solid var(--line);min-height:34px;min-width:34px;padding:0;border-radius:50%}
+.mk-track {padding:3px 5px;font-size:12px}
 .mk-track div {flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .mk-track b {font-size:11px}
 
@@ -70,15 +67,19 @@
 .mk-note.held {opacity:0;pointer-events:none}
 
 .mk-note {
-  position:absolute;box-sizing:border-box;width:25%;height:14%;pointer-events:auto;transform:translateY(-50%);z-index:1;display:grid;place-items:center;
-  border:3px solid transparent;border-radius:14px;color:#e3d7ff;font-size:23px;
-  background:radial-gradient(ellipse at 50% 0,#a492cb70,transparent 65%) padding-box,
-    linear-gradient(145deg,#5e537f,#302747 62%,#4c4166) padding-box;
-  text-shadow:0 0 7px #fff7;
-  box-shadow:inset 0 0 0 1px #ffffff45,inset 0 -4px 7px #120d3070;
+  position:absolute;box-sizing:border-box;width:25%;height:15%;pointer-events:auto;transform:translateY(-50%);
+  z-index:1;display:grid;place-items:center;background:no-repeat center / 100% 100%;
+  color:#fff;line-height:1;font-size:12px;font-weight:750;text-shadow:0 1px 3px #005275;
 }
-.mk-board:not(.rhythm) .mk-note::after {content:'';position:absolute;bottom:12%;width:30%;height:2px;border-radius:4px;background:currentColor;opacity:.54}
-.mk-note[data-lit] {color:#ffde94;font-size:28px;box-shadow:inset 0 0 0 2px #ffdb8c,inset 0 -6px 10px #31233d,0 0 9px #ffd08c88}
+.mk-note.resolved {pointer-events:none}
+.mk-note::after {
+  content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse closest-side,#fff5,transparent);
+}
+.mk-note[data-lit]::after {opacity:1}
+.mk-board:not(.rhythm) .mk-note[data-lit]::after {
+  inset:6% 4%;border-radius:24%;box-shadow:inset 0 0 0 2px #ffdf95,0 0 10px #ffcf78;
+}
 .mk footer {pointer-events:none;position:absolute;inset:auto 0 0;display:flex;box-sizing:border-box;height:calc(200% - var(--strike) - var(--strike));padding:3px 0;align-items:stretch;font-weight:750;font-size:12px}
 .mk footer span {margin:0 2px;min-width:0;pointer-events:auto;display:grid;place-items:center;flex:1;border-radius:11px;background:#fff9ed9e;color:#765673;box-shadow:inset 0 0 0 1px #ffffff87,inset 0 -4px #6e45651c}
 .mk footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055;box-shadow:inset 0 0 0 2px #fffae6,inset 0 -4px #cd813c55,0 0 12px #ffc172}
@@ -87,16 +88,7 @@
   background:radial-gradient(ellipse at 50% 100%,#9953de77,transparent 60%),linear-gradient(#0d1031,#222558 74%,#131329);
 }
 .rhythm .mk-sky {opacity:.24;color:#a4befc}
-.rhythm .mk-note {
-  --a:#cabfff;--b:#7250dc;height:9%;border-radius:17px;
-  color:white;font-size:19px;line-height:1;
-  background:radial-gradient(ellipse at 50% 0,#ffffff91,transparent 70%) padding-box,
-    linear-gradient(var(--a),var(--b) 94%) padding-box;
-  box-shadow:inset 0 1px 0 1px #ffffffaa,inset 0 -5px 6px #180c493d;
-}
-.rhythm .mk-note[data-lit] {box-shadow:inset 0 0 0 2px #fff,0 0 10px var(--a)}
-.rhythm .mk-note[data-kind=hold] {--a:#6affeb;--b:#087eab;font-size:13px;font-weight:750}
-.rhythm .mk-note:is([data-kind=left],[data-kind=right]) {--a:#ffb3d9;--b:#c13b9b;font-size:25px;font-weight:bold}
+.rhythm .mk-note {height:10%}
 .mk .rhythm footer span {color:#dee7ff;background:linear-gradient(#373a746e,#201f4ace);box-shadow:inset 0 0 0 1px #abb1ff73,inset 0 2px 6px #afaef333}
 .mk .rhythm footer .active {color:#dfffff;background:linear-gradient(#235178,#273464);box-shadow:inset 0 0 0 1px #9dffff,0 0 9px #51e4ff77}
 .mk .rhythm footer .pressed:not([data-slide]) {

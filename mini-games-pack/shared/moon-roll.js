@@ -9,6 +9,7 @@
     const strike = 93;
     roll.closest('.mk-board').style.setProperty('--strike',strike+'%');
     const pool = [];
+    const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
     const light = `<svg viewBox="0 0 60 400" preserveAspectRatio="none" aria-hidden="true">
       <path fill="#50dfed" opacity=".38" d="M30 4C-23 168 69 208 30 400C105 229 14 177 30 4"/>
       <path fill="#b3a1ff" opacity=".48" d="M30 4C91 100 -23 266 30 400C3 242 103 125 30 4"/>
@@ -99,7 +100,7 @@
       edge.setAttribute('d',arc(21,-5));
       core.setAttribute('d',arc(-23,7));
     }
-    const symbols = {free:'✧',tap:'✦',hold:'按住',left:'‹‹',right:'››'};
+
     let base, velocity, motion, check, lastRate, active = 0, first;
     function allocate() {
       const node = document.createElement('div');
@@ -109,7 +110,12 @@
       trail.innerHTML = '<span></span><b>◆</b>';
       roll.appendChild(trail);
       roll.appendChild(node);
-      return {node,trail};
+      const fade = node.animate?.([
+        {opacity:1,transform:'translateY(-50%) scale(1)'},
+        {opacity:0,transform:'translateY(-50%) scale(.76,.55)'},
+      ],{duration:92,easing:'ease-out',fill:'forwards'});
+      fade?.cancel();
+      return {node,trail,fade};
     }
     function position(note) {
       const center = strike-(note.time-base)*velocity;
@@ -117,14 +123,13 @@
       if (note.end > note.time) note.trail.style.top = (center-(note.end-note.time)*velocity)+'%';
     }
     function add(note) {
-      const {node,trail} = pool.pop() || allocate();
-      note.node = node;
-      note.trail = trail;
+      const {node,trail} = Object.assign(note,pool.pop() || allocate());
       node.hidden = false;
       node.dataset.lane = note.lane;
       node.dataset.kind = note.kind;
       node.style.left = note.lane*25+'%';
-      node.textContent = symbols[note.kind];
+      node.style.backgroundImage = root.SeleneMoonArt[note.kind];
+      node.textContent = note.kind==='hold' ? '按住' : '';
       trail.hidden = note.end === note.time;
       if (!trail.hidden) {
         const path = note.path;
@@ -136,20 +141,30 @@
           const turn = (note.end-note.turn)/(note.end-note.time);
           slide(trail,turn);
           trail.style.setProperty('--turn',turn*100+'%');
-          trail.firstElementChild.textContent = symbols[note.kind];
+          trail.firstElementChild.textContent = note.kind==='left' ? '‹‹' : '››';
           node.dataset.slide = 'linked';
         }
       }
       position(note);
     }
+    function consume(note) {
+      note.trail.hidden = true;
+      if (note.fade && !reduced?.matches && (note.kind==='free' || note.kind==='tap')) {
+        note.node.classList.add('resolved');
+        note.node.removeAttribute('data-lit');
+        note.fade.play();
+        note.retire = performance.now()+95;
+      } else note.node.hidden = true;
+    }
     function remove(note) {
+      if (note.retire) note.fade.cancel();
       const {node,trail} = note;
       node.hidden = trail.hidden = true;
       node.removeAttribute('data-next');
       node.removeAttribute('data-lit');
       node.removeAttribute('data-slide');
       node.className = 'mk-note';
-      pool.push({node,trail});
+      pool.push({node,trail,fade:note.fade});
     }
     function lights(notes,time,early,free) {
       let mask = 0, next;
@@ -222,7 +237,7 @@
       motion = null;
       roll.style.willChange = '';
     }
-    return {begin,add,remove,lights,sync,stop,hold};
+    return {begin,add,consume,remove,lights,sync,stop,hold};
   }
   root.SeleneMoonRoll = {createRoll};
 })(window);

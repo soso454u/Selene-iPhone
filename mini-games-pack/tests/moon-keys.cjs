@@ -11,11 +11,10 @@ async function run(page) {
     await page.goto(pathToFileURL(resolve(__dirname,'../preview.html')).href);
     await page.locator('#launchArcade').tap();
     await page.evaluate(()=>{
-        window.tones = [];
-        const start = AudioBufferSourceNode.prototype.start;
-        AudioBufferSourceNode.prototype.start = function(...args) {
-            tones.push({context:this.context,duration:this.buffer.duration});
-            return start.apply(this,args);
+        window.keyAudio=0;
+        const Audio=window.AudioContext;
+        window.AudioContext=class extends Audio {
+            constructor(...args) { super(...args); window.keyAudio++; }
         };
         SeleneGameCenter.openGame('moon-keys');
     });
@@ -31,16 +30,23 @@ async function run(page) {
     assert.equal(await page.locator('.mk-track b').innerText(),'112 BPM');
     assert.equal(await page.locator('.mk-guide').count(),0);
     if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-free.png'});
-    for (let i=0; i<6; i++) await tap('.mk footer .active');
+    // The old controls allowed small errors across a divider.
+    const rect=await page.locator('.mk-board').boundingBox();
+    const lane=Number(await page.locator('.mk-note[data-next]').getAttribute('data-lane'));
+    const visible=await page.locator('.mk-note:not([hidden])').evaluateAll(items=>items.map(n=>Number(n.dataset.lane)));
+    const adjacent=[lane-1,lane+1].find(l=>l>=0 && l<=3 && !visible.slice(0,3).includes(l));
+    const x=rect.x+(lane+.5+(adjacent==null ? 0 : Math.sign(adjacent-lane)*.56))*rect.width/4;
+    await page.touchscreen.tap(x,rect.y+rect.height*.93);
+    assert.equal(await combo(),'1');
+    assert.match(await page.locator('.mk-note[data-next]').evaluate(n=>n.style.backgroundImage),/svg/);
+    for (let i=1; i<6; i++) await tap('.mk footer .active');
     assert.equal(await combo(),'6');
-    assert.equal(await page.evaluate(()=>tones.length),6);
-    await tap('#mkSound');
+    assert.equal(await page.evaluate(()=>keyAudio),0);
     await tap('.mk footer .active');
     assert.equal(await combo(),'7');
-    assert.equal(await page.evaluate(()=>tones.length),6);
+    assert.equal(await page.evaluate(()=>keyAudio),0);
     await tap('#mkPause');
     await tap('#mkReset');
-    await tap('#mkSound');
     await tap('#mkModes button:last-child');
     await tap('#mkPractice');
     await ready();
@@ -150,7 +156,7 @@ async function run(page) {
     assert.equal(await page.locator('.mk-sustain:not([hidden]),.mk footer .pressed').count(),0);
     assert(Object.values(counters).every(Boolean),JSON.stringify(counters));
     assert(await page.evaluate(()=>motion===document.querySelector('.mk-roll').getAnimations()[0]));
-    assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
+    assert.equal(await page.locator('#mkLives,#mkSound').count(),0);
     // Hard practice begins with a chord followed by a repeated lane.
     await tap('#mkPause');
     await tap('#mkReset');
@@ -172,9 +178,9 @@ async function run(page) {
     await end();
     assert.equal(await combo(),'4');
     await tap('#mgBackBtn');
-    await page.waitForFunction(()=>tones.every(t=>t.context.state==='closed'));
+    assert.equal(await page.evaluate(()=>keyAudio),0);
     assert.deepEqual(errors,[]);
-    console.log('自由连点、静音、按住期间点按、短滑、连续滑轨、双指同击、动画复用及音频回收通过');
+    console.log('自由连点、无按键音、按住期间点按、短滑、连续滑轨、双指同击、动画复用通过');
 }
 (async()=>{
     const browser=await chromium.launch({channel:'chrome'});

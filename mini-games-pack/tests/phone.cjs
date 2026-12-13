@@ -118,7 +118,7 @@ async function run(browser, standalone) {
                 const board = await page.locator('.mk-board').boundingBox();
                 const wrong = (Number(await note.getAttribute('data-lane'))+2)%4;
                 await page.touchscreen.tap(board.x+board.width*(wrong+.5)/4,board.y+board.height-16);
-                assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
+                assert.equal(await page.locator('#mkLives,#mkSound').count(),0);
                 await tap('#mkPause'); await tap('#mkReset');
                 await page.evaluate(() => {
                     const state = window.songState = {protocolVersion:1, trackId:'demo', loaded:true, title:'测试曲', artist:'Selene', duration:180, playing:true, currentTime:0};
@@ -163,7 +163,7 @@ async function run(browser, standalone) {
                     await frame();
                 });
                 assert(await page.locator('#mkPause').isEnabled());
-                assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
+                assert.equal(await page.locator('#mkLives,#mkSound').count(),0);
                 await wait('.mk-note[data-lit]');
                 const pad = page.locator('.mk footer span.active');
                 assert.equal(await pad.innerText(),'DFJK'[Number(await note.getAttribute('data-lane'))]);

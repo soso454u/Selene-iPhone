@@ -14,7 +14,6 @@
       <header><div><small>得分</small><strong id="mkScore">0</strong></div>
         <div><small>连击</small><strong id="mkCombo">0</strong></div>
         <div><small>最高分</small><strong id="mkBest"></strong></div>
-        <span id="mkLives" aria-label="剩余机会"></span>
         <button id="mkPause" aria-label="暂停" disabled>Ⅱ</button></header>
       <div class="mk-board" tabindex="-1" aria-label="点击最下方深色键所在列，或按 D、F、J、K">
         <div class="mk-sky" aria-hidden="true">
@@ -46,14 +45,14 @@
           </div>
           <button id="mkStart" hidden>开始演奏</button>
           <button id="mkNext" hidden>下一关</button>
-          <button id="mkRetry" hidden>从头重试</button>
+          <button id="mkRetry" hidden>再来一遍</button>
           <div id="mkTempo"><button aria-label="减慢节奏">−</button><b></b><button aria-label="加快节奏">＋</button></div>
           <button id="mkTap">跟鼓点轻点 4–8 次</button>
           <div id="mkActions"><button id="mkPlay"></button><button id="mkPractice">无音乐练习</button></div>
           <button id="mkResume">继续</button><button id="mkReset">返回选曲</button>
         </section></div>
       </div>
-      <div class="mk-track"><button id="mkSound" aria-label="按键音" aria-pressed="true">♫</button><div></div><b></b></div>
+      <div class="mk-track"><div></div><b></b></div>
     </section>`;
     const $ = selector => container.querySelector(selector);
     const panel = $('.mk');
@@ -64,10 +63,9 @@
     const song = $('.mk-track div'), speed = $('.mk-track b');
     const list = $('#mkLevels'), launch = $('#mkStart'), retry = $('#mkRetry'), count = $('.mk-count');
     const feedback = $('.mk-feedback'), nextLevel = $('#mkNext');
-    const modes = $('#mkModes'), sound = $('#mkSound');
+    const modes = $('#mkModes');
     const difficultyBar = $('#mkDifficulty');
     const effects = root.SeleneMoonTouch.createEffects(board,root.matchMedia?.('(prefers-reduced-motion: reduce)'));
-    const tones = root.SeleneMoonTouch.createTones();
     let rhythm = false;
     const instructions = () => rhythm ? (difficulty.id === 'easy'
       ? '慢速 · 只需点按，落到键面时点'
@@ -110,20 +108,14 @@
       $('.mk-cover p').textContent = instructions();
       renderChapter();
     };
-    sound.onclick = () => {
-      const muted = tones.toggle();
-      sound.setAttribute('aria-pressed',String(!muted));
-      sound.setAttribute('aria-label',muted ? '打开按键音' : '关闭按键音');
-      if (!muted) tones.play(0,!!track);
-    };
     let flash, checkpoint;
     function hint(message) {
-      feedback.textContent = message;
+      if (feedback.textContent !== message) feedback.textContent = message;
       clearTimeout(flash);
       flash = setTimeout(() => { feedback.textContent = ''; },460);
     }
-    const pads = [...board.querySelectorAll('footer span')], livesEl = $('#mkLives');
-    let chapter = 0, level = null, selection, replay, countdown, waitTimer, lives, longest, initialBpm;
+    const pads = [...board.querySelectorAll('footer span')];
+    let chapter = 0, level = null, selection, replay, countdown, waitTimer, hits = 0, perfects = 0, longest, initialBpm;
     let phase = 'ready', bpm = flow.bpm, score = 0, combo = 0, best = getRecord().bestScore || 0;
     let lastTime = 0, frame, track = null, startedHere = false, operation = 0;
     bestEl.textContent = best;
@@ -230,7 +222,7 @@
       const rec = getRecord();
       const records = (rhythm ? rec.rhythmLevels?.[difficulty.id] : rec.levels) || {};
       list.innerHTML = levels.filter(item=>item.chapter === chapter).map(({id,title,artist}) =>
-        `<button data-level="${id}"><i>${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${records[id]?.score ? (records[id].clear ? '✓ ' : '') + Number(records[id].score) : '›'}</em></button>`).join('');
+        `<button data-level="${id}"><i>${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[id]?.score || records[id]?.clear) ? (records[id].clear ? '✓ ' : '') + Number(records[id].score) : '›'}</em></button>`).join('');
       list.scrollTop = 0;
     }
     chapterSelect.onchange = () => { chapter = Number(chapterSelect.value); renderChapter(); };
@@ -253,7 +245,8 @@
       cover.scrollTop = 0;
       $('.mk-cover h2').textContent = ready ? '月光琴阶' : picking ? level.title : paused ? '已暂停' : reason;
       $('.mk-cover p').textContent = ready ? (reason || instructions()) :
-        next === 'recover' ? '可以从当前进度接上，或重新选曲。' : paused || picking ? reason : `${score} 分 · 最长 ${longest} 连击`;
+        next === 'recover' ? '可以从当前进度接上，或重新选曲。' : paused || picking ? reason :
+        `${score} 分 · 最长 ${longest} 连击`+(clear ? `\n命中 ${hits} · 完美 ${perfects}` : '');
       modes.hidden = library.hidden = !ready;
       difficultyBar.hidden = !ready;
       if (ready) renderChapter();
@@ -270,7 +263,7 @@
       if (picking || next === 'over') tap.hidden = true;
     }
     function save(clear = false) {
-      if (!score) return;
+      if (!score && !(clear && level)) return;
       best = Math.max(best, score);
       bestEl.textContent = best;
       const rec = getRecord(), patch = {bestScore:best,bestCombo:Math.max(rec.bestCombo || 0,longest)};
@@ -287,7 +280,6 @@
       operation++;
       gesture.cancel();
       effects.clear();
-      if (next !== 'over') tones.silence();
       clearTimeout(countdown);
       clearTimeout(checkpoint);
       clearTimeout(flash);
@@ -305,19 +297,18 @@
       if (next !== 'paused' && next !== 'recover') track = null;
       if (next === 'ready') {
         level = selection = replay = null;
-        score = combo = longest = 0;
-        livesEl.textContent = '';
+        score = combo = longest = hits = perfects = 0;
       }
       if (next !== 'closed') menu(next, reason, clear);
     }
     function finish() { stop('over',level ? '关卡完成' : '演奏完成',true); }
     const clock = () => track ? music.time() : performance.now()/1000;
     const early = () => rhythm ? difficulty.window*rate : travel;
-    function refresh(time) {
+    function refresh(time,now) {
       // New keys enter above the viewport. Remove resolved notes individually,
       // including chords hit in reverse order and taps inside a sustained note.
       for (let i=notes.length-1;i>=0;i--) {
-        if (!notes[i].done) continue;
+        if (!notes[i].done || now < notes[i].retire) continue;
         view.remove(notes[i]);
         notes.splice(i,1);
       }
@@ -350,13 +341,10 @@
       for (const note of notes) {
         if (note.done || note.held || time-note.time <= late) continue;
         note.done = true;
-        comboEl.textContent = combo = 0;
-        livesEl.textContent = '♥'.repeat(--lives);
-        hint('漏键 −1 ♥');
-        if (!lives) return stop('over','再试一次');
+        if (combo) comboEl.textContent = combo = 0;
       }
-      refresh(time);
-      if (!notes.length && chart.peek() >= duration) return finish();
+      refresh(time,now);
+      // A beat map can end well before the outro. Only the player ends the song.
       view.sync(notes,time,now,rate);
       frame = requestAnimationFrame(tick);
     }
@@ -379,7 +367,7 @@
         points:points || null, start, origin:track ? (level ? 0 : anchor ?? 0) : start,
         bpm:tempoBpm, rate, difficulty:rhythm && difficulty, duration, seed:(level?.id ?? 0)+1,
       });
-      if (chart.peek() >= duration) return stop('over','已到曲尾');
+      if (!continuing && chart.peek() >= duration && start >= duration) return stop('over','已到曲尾');
       const velocity = rhythm ? difficulty.step : flow.step;
       // Projected top edge at 36 degrees is ~1.95 lane heights above
       // the keys. Leave a little headroom for the note cap.
@@ -387,7 +375,7 @@
       for (const note of notes) view.remove(note);
       notes.length = 0;
       view.begin(lastTime,velocity,rate);
-      refresh(lastTime);
+      refresh(lastTime,now);
       tempoLabel();
       if (!points) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
       board.focus({preventScroll:true});
@@ -405,7 +393,7 @@
         if (token !== operation) return;
         if (!result) throw Error();
         selection = result;
-        menu('pick',`第 ${item.id+1} 关 · ${item.artist}\n${rhythm ? difficulty.name+'演奏' : flow.name+'点按'} · 三颗心`);
+        menu('pick',`第 ${item.id+1} 关 · ${item.artist}\n${rhythm ? difficulty.name+'演奏' : flow.name+'点按'} · 整曲计分 · 漏键不断曲`);
       } catch {
         if (token === operation) menu('pick',music ? '当前音源未找到可用版本，请切换音源或选择其他歌曲。' : '请连接 Selene 播放器，或返回无音乐练习。');
       }
@@ -502,7 +490,6 @@
     function start(id, continuing = false, rewind = false) {
       if (document.hidden || ['starting','playing','counting','closed'].includes(phase)) return;
       const token = ++operation;
-      tones.unlock();
       effects.clear();
       track = id || null;
       cover.hidden = true;
@@ -512,10 +499,8 @@
       if (!rewind) initialBpm = bpm;
       else bpm = initialBpm;
       replay = {id:track};
-      score = combo = longest = 0;
+      score = combo = longest = hits = perfects = 0;
       scoreEl.textContent = comboEl.textContent = '0';
-      lives = 3;
-      livesEl.textContent = '♥♥♥';
       phase = 'counting';
       for (const note of notes) view.remove(note);
       notes.length = 0;
@@ -551,8 +536,19 @@
         if (best && !rhythm) continue;
         if (Math.abs(delta) < distance) { best = note; distance = Math.abs(delta); }
       }
+      // Restore the small edge cushion of the earlier controls. Only fall
+      // back across a divider when the touched lane has no playable note.
+      if (!best && event.pointerId != null && Math.abs(x-lane) >= .36 && Math.abs(x-lane) <= .52) {
+        const neighbor = lane + Math.sign(x-lane);
+        for (const note of notes) {
+          if (note.done || note.held || note.lane !== neighbor) continue;
+          const delta = time-note.time;
+          if (delta < -early() || delta > (rhythm ? difficulty.window*rate : travel*.15)) continue;
+          if (!best || (rhythm && Math.abs(delta)<Math.abs(time-best.time))) best = note;
+        }
+        if (best) lane = neighbor;
+      }
       if (!best) return effects.touch(lane);
-      tones.play(lane,!!track);
       gesture.start(id,best,time,x,y,rate);
       if (best.held) {
         effects.touch(lane);
@@ -567,11 +563,13 @@
     function scoreNote(note,delta) {
       if (note.done) return;
       note.done = true;
-      note.node.hidden = note.trail.hidden = true;
+      view.consume(note);
       combo++;
       longest = Math.max(longest,combo);
       const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
       effects.strike(note.path?.[2] ?? note.lane,perfect);
+      hits++;
+      if (perfect) perfects++;
       score += perfect ? 150 : 100;
       hint((note.kind === 'hold' ? '长按完成 · ' : '')+(perfect ? '完美 +150' : '+100')+(combo>=5 ? ' · '+combo+' 连击' : ''));
       comboEl.textContent = combo;
@@ -641,13 +639,11 @@
       operation++;
       music?.cancelSearch();
       selection = replay = level = track = null;
-      score = combo = longest = 0;
+      score = combo = longest = hits = perfects = 0;
       scoreEl.textContent = comboEl.textContent = '0';
-      livesEl.textContent = '';
       menu('ready');
     }
     function hide() {
-      if (document.hidden) tones.silence();
       if (!document.hidden) showTrack(music?.current());
       else if (phase === 'playing') stop('paused','回到游戏后点继续');
       else if (phase === 'counting' || phase === 'starting') stop('over','准备已中断');
@@ -683,7 +679,6 @@
         document.removeEventListener('visibilitychange', hide);
         window.removeEventListener('keydown', keydown);
         stop('closed');
-        tones.close();
       },
     };
   }

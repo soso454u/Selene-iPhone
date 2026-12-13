@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.64',date:'2026-12-13',changes:[
+        '月光琴阶取消按键音和生命限制。漏键只断连击，整首歌结束后查看得分、最长连击、命中和完美次数。',
+        '使用 SVG 重绘琴键，命中时轻柔淡出。优化轨道边缘触控和连续击键反馈。',
+    ]},
     {version:'0.1.63',date:'2026-12-13',changes:[
         '月光琴阶新增「首尔夜拍」「汉江微风」「弘大现场」「霓虹舞台」四章，收录 40 首韩国流行歌曲。原关卡编号与成绩保持不变。',
         '长按光带和键面进度复用动画，减少手机端逐帧样式更新和频繁校时。',

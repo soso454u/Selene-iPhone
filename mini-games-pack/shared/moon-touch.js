@@ -1,60 +1,6 @@
-// Local key effects only. The Selene player owns the soundtrack.
+// Pointer gestures and reusable visual feedback. Music belongs to Selene.
 (function (root) {
   'use strict';
-
-  function createTones() {
-    let ctx, muted = false;
-    const samples = new Map(), voices = new Set();
-    function unlock() {
-      if (muted) return;
-      try {
-        const Audio = root.AudioContext || root.webkitAudioContext;
-        if (!ctx && Audio) ctx = new Audio({latencyHint:'interactive'});
-        if (ctx && !samples.size) for (let i=0;i<4;i++) sample(i);
-        if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
-      } catch { /* Audio restrictions must not disable touch input. */ }
-    }
-    function sample(lane) {
-      if (samples.has(lane)) return samples.get(lane);
-      const buffer = ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.36),ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      const omega = 2*Math.PI*[293.66,369.99,440,554.37][lane];
-      for (let i=0; i<data.length; i++) {
-        const t = i/ctx.sampleRate, phase = t*omega;
-        const envelope = (1-Math.exp(-t*650))*Math.exp(-t*12)*Math.min(1,(.36-t)*50);
-        data[i] = envelope*(Math.sin(phase)+.26*Math.sin(phase*2.002)*Math.exp(-t*12)
-          +.11*Math.sin(phase*3.008)*Math.exp(-t*26));
-      }
-      samples.set(lane,buffer);
-      return buffer;
-    }
-    function play(lane, withSong) {
-      if (muted) return;
-      unlock();
-      if (!ctx) return;
-      try {
-        if (voices.size >= 4) voices.values().next().value.stop();
-        const voice = ctx.createBufferSource(), gain = ctx.createGain();
-        voice.buffer = sample(lane);
-        gain.gain.value = withSong ? .032 : .055;
-        voice.connect(gain);
-        gain.connect(ctx.destination);
-        voice.onended = () => { voices.delete(voice); voice.disconnect(); gain.disconnect(); };
-        voice.start();
-        voices.add(voice);
-      } catch { /* Continue silently if the WebView interrupts audio. */ }
-    }
-    function silence() {
-      for (const voice of voices) voice.stop();
-      voices.clear();
-      if (ctx?.state === 'running') ctx.suspend().catch(() => {});
-    }
-    return {
-      unlock, play, silence,
-      toggle() { muted = !muted; if (muted) silence(); else unlock(); return muted; },
-      close() { silence(); samples.clear(); ctx?.close().catch(() => {}); ctx = null; },
-    };
-  }
 
   // Positions use lane units, with the centre of D at 0 and K at 3.
   function createGesture(complete, highlight) {
@@ -168,5 +114,5 @@
     return {touch,strike,clear};
   }
 
-  root.SeleneMoonTouch = {createTones, createGesture, createEffects};
+  root.SeleneMoonTouch = {createGesture, createEffects};
 })(window);
