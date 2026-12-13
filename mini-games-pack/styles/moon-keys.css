@@ -61,7 +61,7 @@
 }
 .mk-trail.hold .mk-arc,.mk-trail.hold>span,.mk-trail.hold>b {display:none}
 .mk-sustain {
-  position:absolute;top:calc(var(--strike) - 100%);height:100%;transform-origin:50% 100%;
+  position:absolute;bottom:calc(100% - var(--strike));transform-origin:50% 100%;
   background:radial-gradient(ellipse closest-side,#77fff799,transparent);
 }
 .mk-sustain svg,.mk-trail.hold svg {display:block;width:100%;height:100%;overflow:visible}
@@ -108,9 +108,10 @@
   content:'✦';position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);
   font-size:25px;line-height:1;text-shadow:0 0 5px #fff,0 0 10px #00cdff;
 }
-.mk .rhythm footer .pressed:not([data-slide])::after {
-  content:'';position:absolute;bottom:10%;left:12%;width:76%;height:3px;border-radius:4px;
-  background:#f0ffff;box-shadow:0 0 4px #5ff;transform:scaleX(var(--remaining,1));
+.mk footer em {display:none;pointer-events:none}
+.mk .rhythm footer .pressed:not([data-slide]) em {
+  display:block;position:absolute;bottom:10%;left:12%;width:76%;height:3px;border-radius:4px;
+  background:#f0ffff;box-shadow:0 0 4px #5ff;
 }
 .mk .rhythm footer [data-slide] {background:radial-gradient(ellipse at 50% 35%,#f3a2df,#853886);color:white;font-size:0;box-shadow:inset 0 0 0 2px #ffe3fa,0 0 12px #ff95e599}
 .mk footer [data-slide]::before {content:'››';font:bold 28px/1 system-ui}

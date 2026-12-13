@@ -50,6 +50,7 @@ async function run(page) {
     const board = await page.locator('.mk-board').boundingBox();
     const width = board.width/4;
     const point = (lane,id=1)=>({id,x:board.x+width*(lane+.5),y:board.y+board.height*.93});
+    if (process.env.CPU_SLOW) await session.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.CPU_SLOW)});
     const send = (type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
     const end = ()=>send('touchEnd');
     const next = page.locator('.mk-note[data-next]');
@@ -99,7 +100,7 @@ async function run(page) {
             await send('touchStart',held);
             const ribbon=page.locator('.mk-sustain:not([hidden])');
             const pad=page.locator('.mk footer .pressed');
-            const progress=()=>pad.evaluate(el=>Number(el.style.getPropertyValue('--remaining')));
+            const progress=()=>pad.evaluate(el=>el.querySelector('em').getBoundingClientRect().width);
             const initial=await progress();
             const before=await ribbon.boundingBox();
             await page.waitForTimeout(260);

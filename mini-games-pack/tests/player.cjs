@@ -134,9 +134,16 @@ async function run(browser, entry) {
         // A queue fixture uses synthetic pulses, no search provider or real song required.
         await page.locator('.mg-l-card').filter({hasText:'月光琴阶'}).tap();
         await wait('#mkLevels');
-        assert.equal(await page.locator('#mkLibrary option').count(),12);
+        assert.equal(await page.locator('#mkLibrary option').count(),16);
         await first('#mkLibrary select').selectOption('11');
         await wait('[data-level="119"]');
+        await first('#mkLibrary select').selectOption('12');
+        await wait('[data-level="120"]:has-text("Magnetic")');
+        await wait('[data-level="129"]:has-text("Whiplash")');
+        for (const [id,last] of [[13,'ATTITUDE'],[14,'한 페이지가 될 수 있게'],[15,'JUMP']]) {
+            await first('#mkLibrary select').selectOption(String(id));
+            await wait(`[data-level="${id*10+9}"]:has-text("${last}")`);
+        }
         await first('#mkLibrary select').selectOption('0');
         await tap('[data-level="0"]'); await wait('#mkStart');
         assert.equal((await state()).trackId,'tempo');

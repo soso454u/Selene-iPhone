@@ -18,6 +18,14 @@
     </svg>`;
     // The live ribbon shares the perspective of the notes but stays anchored
     // to the pad. Only its remaining length changes, including on rate changes.
+    const holds = new Set();
+    function shrink(element,axis) {
+      const animation = element.animate?.([
+        {transform:axis+'(1)'},{transform:axis+'(0)'},
+      ],{duration:1000,fill:'both',easing:'linear'});
+      animation?.cancel();
+      return animation;
+    }
     const ribbons = pads.map((pad,lane)=>{
       const ribbon = document.createElement('div');
       ribbon.className = 'mk-sustain';
@@ -25,26 +33,48 @@
       ribbon.hidden = true;
       ribbon.style.left = lane*25+'%';
       roll.parentNode.insertBefore(ribbon,roll);
-      return ribbon;
+      const meter = document.createElement('em');
+      pad.appendChild(meter);
+      return {ribbon,meter};
     });
-    function sustain(note,time) {
-      const ribbon = ribbons[note.lane];
-      const remaining = Math.max(0,note.end-time);
-      ribbon.style.transform = 'scaleY('+(remaining*velocity/100)+')';
-      const step = Math.floor(48*Math.min(1,remaining/(note.end-note.time)));
-      if (step !== note.remaining) {
-        note.remaining = step;
-        pads[note.lane].style.setProperty('--remaining',step/48);
+    function syncHold(state,time,rate,start=false) {
+      const {ribbon,meter,end,span,animations} = state;
+      const remaining = Math.min(1,Math.max(0,(end-time)/span));
+      if (!animations) {
+        ribbon.style.transform = 'scaleY('+remaining+')';
+        meter.style.transform = 'scaleX('+remaining+')';
+        return;
+      }
+      const target = (1-remaining)*1000;
+      const speed = rate/span;
+      if (!start && speed === animations[0].playbackRate &&
+          Math.abs(animations[0].currentTime-target)<40*speed) return;
+      for (const animation of animations) {
+        animation.playbackRate = speed;
+        animation.currentTime = target;
+        if (start) animation.play();
       }
     }
-    function hold(note,time) {
-      ribbons[note.lane].hidden = !note.held;
+    function hold(note,time,rate) {
+      const state = ribbons[note.lane];
+      const {ribbon,meter} = state;
+      ribbon.hidden = !note.held;
       note.trail.hidden = note.held;
-      if (note.held) sustain(note,time);
-      else {
-        pads[note.lane].style.removeProperty('--remaining');
-        note.remaining = null;
+      if (!note.held) {
+        holds.delete(state);
+        state.animations?.forEach(animation=>animation.cancel());
+        return;
       }
+      // Reuse two compositor transforms per lane. No per-frame style writes
+      // on WebKit with Web Animations, even when the main thread is busy.
+      if (!state.animations && ribbon.animate) {
+        state.animations = [shrink(ribbon,'scaleY'),shrink(meter,'scaleX')];
+      }
+      state.end = note.end;
+      state.span = Math.max(.001,note.end-Math.min(time,note.time));
+      ribbon.style.height = state.span*velocity+'%';
+      holds.add(state);
+      syncHold(state,time,rate,true);
     }
     // Two curves meet exactly on the middle beat even on uneven pulses.
     function slide(trail,turn) {
@@ -70,7 +100,7 @@
       core.setAttribute('d',arc(-23,7));
     }
     const symbols = {free:'✧',tap:'✦',hold:'按住',left:'‹‹',right:'››'};
-    let base, velocity, motion, check, active = 0, first;
+    let base, velocity, motion, check, lastRate, active = 0, first;
     function allocate() {
       const node = document.createElement('div');
       node.className = 'mk-note';
@@ -155,7 +185,9 @@
       if (motion) motion.playbackRate = rate;
     }
     function sync(notes,time,now,rate) {
-      for (const note of notes) if (note.held && note.kind === 'hold') sustain(note,time);
+      if (holds.size && (!motion || now >= check || rate !== lastRate)) {
+        for (const state of holds) syncHold(state,time,rate);
+      }
       if ((time-base)*velocity >= 700 || time-base >= 12 || time < base) {
         const elapsed = time-base;
         const offset = motion ? motion.currentTime-elapsed*1000 : 0;
@@ -167,16 +199,22 @@
         roll.style.transform = transform(time-base);
         return;
       }
-      if (now < check && Math.abs(motion.playbackRate-rate)<.1*rate) return;
-      check = now+120;
+      if (now < check && rate === lastRate) return;
+      lastRate = rate;
+      check = now+200;
       const error = time-base-motion.currentTime/1000;
       if (Math.abs(error)>.25*rate) {
         motion.currentTime = (time-base)*1000;
         motion.playbackRate = rate;
         return;
       }
-      const speed = rate+Math.max(-.08*rate,Math.min(.08*rate,error*4));
-      if (Math.abs(speed-motion.playbackRate)>.005) motion.playbackRate = speed;
+      // Do not chase sub-frame sampling jitter with frequent rate changes.
+      const speed = Math.abs(error)<.012*rate ? rate :
+        rate+Math.max(-.06*rate,Math.min(.06*rate,error*3));
+      if (Math.abs(speed-motion.playbackRate)>.01 || (speed===rate && motion.playbackRate!==rate)) {
+        if (motion.updatePlaybackRate) motion.updatePlaybackRate(speed);
+        else motion.playbackRate = speed;
+      }
     }
     function stop(time) {
       if (motion) roll.style.transform = transform(time-base);
