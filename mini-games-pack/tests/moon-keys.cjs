@@ -80,6 +80,15 @@ async function run(page) {
         }
     }
     const counters={hold:0,slide:0,linked:0,chord:0,overlap:0};
+    const activeTrail=page.locator('.mk-sustain:not([hidden]):not(.releasing)');
+    async function checkTrail(firstLane,lanes) {
+        const geometry=await activeTrail.evaluate(mask=>({
+            width:mask.offsetWidth, left:mask.offsetLeft, board:mask.parentElement.clientWidth,
+        }));
+        const unit=geometry.board/4;
+        assert(Math.abs(geometry.width-lanes*unit)<1 && Math.abs(geometry.left-firstLane*unit)<1,
+            'the live mask must cover only the lanes of this gesture');
+    }
     let held, expected=0;
     // Observe successive batches and sample live note positions across handoffs.
     await page.evaluate(()=>{
@@ -122,7 +131,8 @@ async function run(page) {
             counters.hold++;
             held=point(lane,4);
             await send('touchStart',held);
-            const ribbon=page.locator('.mk-sustain:not([hidden]):not(.releasing)');
+            const ribbon=activeTrail;
+            await checkTrail(lane,1);
             const offset=()=>ribbon.locator(':scope > div').evaluate(el=>{
                 const matrix=new DOMMatrix(getComputedStyle(el).transform);
                 return {y:matrix.m42,scale:matrix.m22};
@@ -155,6 +165,7 @@ async function run(page) {
             await send('touchStart',point(lane));
             if (linked) {
                 counters.linked++;
+                await checkTrail(Math.min(lane,lane+2*sign),3);
                 assert.equal(await page.locator('.mk-contact.slide.on').count(),1);
                 if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-slide.png'});
                 for (let step=1;step<=2;step++) {

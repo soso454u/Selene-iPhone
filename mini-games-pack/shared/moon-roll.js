@@ -11,17 +11,27 @@
       return {layer,pool:[],count:0};
     });
     const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
-    // Move the original, full-size trail past the key. The stationary mask
-    // consumes played portions without squeezing the cap or either corner.
+    function createTrail() {
+      const trail = document.createElement('div');
+      trail.className = 'mk-trail';
+      trail.hidden = true;
+      trail.innerHTML = '<i><u></u><span></span></i><i><u></u><b></b></i>';
+      return trail;
+    }
+    // Keep the incoming trail on its moving sheet. Each starting lane owns
+    // one clipped copy, so pressing or releasing never reparents nodes
+    // under the scrolling layer.
     const holds = new Set();
     const ribbons = pads.map(()=>{
       const mask = document.createElement('div');
       const strip = document.createElement('div');
+      const trail = createTrail();
       mask.className = 'mk-sustain';
       mask.hidden = true;
+      strip.appendChild(trail);
       mask.appendChild(strip);
       roll.parentNode.insertBefore(mask,roll);
-      return {mask,strip};
+      return {mask,strip,trail};
     });
     function syncHold(state,time,rate,start) {
       const {strip,end,span,motion} = state;
@@ -40,36 +50,34 @@
         else motion.play();
       }
     }
+    function release(state) {
+      state.note.trail.hidden = state.note.done;
+      state.note = null;
+      holds.delete(state);
+      state.motion?.cancel();
+      state.mask.hidden = state.trail.hidden = true;
+      state.mask.classList.remove('releasing');
+    }
     function hold(note,time,rate,now) {
       const state = ribbons[note.lane];
-      const {mask,strip} = state;
-      const trail = note.trail;
-      // A fast repeat can claim a lane before its previous fade ends.
-      if (note.held && state.note?.done) hold(state.note);
-      mask.hidden = !note.held;
-      mask.classList.remove('releasing');
       if (!note.held) {
-        if (note.done) trail.hidden = true;
-        state.note = null;
-        holds.delete(state);
-        state.motion?.cancel();
-        trail.style.top = state.top;
-        trail.style.height = state.height;
-        if (note.path) trail.style.setProperty('--turn',state.turn);
-        note.sheet.layer.appendChild(trail);
+        if (state.note===note) release(state);
         return;
       }
+      // A fast repeat can claim a lane before its previous fade ends.
+      if (state.note) release(state);
+      const {mask,strip,trail} = state;
       state.note = note;
-      if (note.path) state.turn = trail.style.getPropertyValue('--turn');
-      state.top = trail.style.top;
-      state.height = trail.style.height;
       state.end = note.end;
       state.span = note.end-Math.min(time,note.time);
+      // Limit the soft mask to the occupied lanes, especially at high DPR.
+      mask.style.left = note.trail.style.left;
+      mask.style.width = note.path ? '75%' : '25%';
       mask.style.height = state.span*velocity+'%';
-      strip.appendChild(trail);
-      trail.style.top = '0';
-      trail.style.height = '100%';
+      trail.className = note.trail.className;
       if (note.path) trail.style.setProperty('--turn',(note.end-note.turn)/state.span*100+'%');
+      note.trail.hidden = true;
+      mask.hidden = trail.hidden = false;
       if (!state.motion && strip.animate) {
         state.motion = strip.animate([{transform:'translateY(0)'},{transform:'translateY(100%)'}],
           {duration:1000,fill:'both',easing:'linear'});
@@ -82,9 +90,7 @@
     function allocate(layer) {
       const node = document.createElement('div');
       node.className = 'mk-note';
-      const trail = document.createElement('div');
-      trail.className = 'mk-trail';
-      trail.innerHTML = '<i><u></u><span></span></i><i><u></u><b></b></i>';
+      const trail = createTrail();
       layer.appendChild(trail);
       layer.appendChild(node);
       const fade = node.animate?.([
@@ -142,7 +148,7 @@
       } else note.node.hidden = true;
     }
     function remove(note) {
-      if (ribbons[note.lane].note===note) hold(note);
+      if (ribbons[note.lane].note===note) release(ribbons[note.lane]);
       if (note.retire) note.fade?.cancel();
       const {node,trail} = note;
       node.hidden = trail.hidden = true;
@@ -238,7 +244,7 @@
       }
     }
     function stop(time) {
-      for (const state of holds) hold(state.note);
+      for (const state of holds) release(state);
       for (const sheet of sheets) {
         if (sheet.count) sheet.layer.style.transform = transform(time-sheet.base);
         park(sheet);

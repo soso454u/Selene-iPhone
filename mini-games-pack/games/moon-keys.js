@@ -289,6 +289,7 @@
       clearTimeout(waitTimer);
       music?.cancelSearch();
       cancelAnimationFrame(frame);
+      board.classList.remove('performing');
       view.stop(lastTime);
       const owns = startedHere && music?.current()?.id === track && music.current().generation === generation;
       startedHere = false;
@@ -354,6 +355,7 @@
     }
     function begin(state, continuing) {
       phase = 'playing';
+      board.classList.toggle('performing',rhythm);
       count.hidden = cover.hidden = true;
       roll.hidden = false;
       rate = state?.playbackRate || 1;
@@ -555,7 +557,8 @@
       if (!best) return effects.touch(lane);
       gesture.start(id,best,time,x,y,rate);
       if (best.held) {
-        effects.touch(lane);
+        // Sustained keys already light up on contact. Avoid simultaneous
+        // full-lane flashes and key scaling while the finger is down.
         best.node.classList.add('held');
         if (best.end>best.time) {
           // Judge at the input timestamp, but start the moving strip at the
