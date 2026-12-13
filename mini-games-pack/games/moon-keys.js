@@ -29,7 +29,7 @@
         </div>
         <footer><span>D</span><span>F</span><span>J</span><span>K</span></footer>
         <div class="mk-depth"><div class="mk-roll"></div></div>
-        <div class="mk-fx" aria-hidden="true">${Array.from({length:4},()=>`<i><b></b><svg viewBox="0 0 80 48">
+        <div class="mk-fx" aria-hidden="true">${Array.from({length:4},()=>`<i><b></b><em class="mk-contact"></em><svg viewBox="0 0 80 48">
           <path d="M24 18l-6-7m44 0-6 7M40 12V3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
           <path fill="currentColor" d="M40 13l4 13 13 4-13 4-4 12-4-12-13-4 13-4zM13 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM67 7l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
         </svg></i>`).join('')}</div>
@@ -133,12 +133,13 @@
     const notes = [], view = root.SeleneMoonRoll.createRoll(roll,pads);
     const stage = root.SeleneMoonStage.create(panel,board);
     const {column,height,measure} = stage;
-    const gesture = root.SeleneMoonTouch.createGesture(scoreNote,(lane,kind,note)=>{
+    const gesture = root.SeleneMoonTouch.createGesture(scoreNote,(lane,kind,note,completed)=>{
       const pad = pads[lane];
       pad.classList.toggle('pressed',!!kind);
-      if (kind && kind !== 'hold') pad.dataset.slide = kind;
-      else delete pad.dataset.slide;
-      if (!kind && !note.held) {
+      // Keep the last tint on the fading overlay while the label returns.
+      if (kind) pad.dataset.glow = kind;
+      if (kind || !note.held) effects.contact(note,lane,completed);
+      if (!kind && !note.held && !completed) {
         note.node.classList.remove('held');
         if (note.end>note.time) view.hold(note);
       }
@@ -568,7 +569,7 @@
       combo++;
       longest = Math.max(longest,combo);
       const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
-      effects.strike(note.path?.[2] ?? note.lane,perfect);
+      effects.strike(note.path?.[2] ?? note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
       hits++;
       if (perfect) perfects++;
       score += perfect ? 150 : 100;

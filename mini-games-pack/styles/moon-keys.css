@@ -44,6 +44,11 @@
 .mk-sustain {
   position:absolute;bottom:calc(100% - var(--strike));width:100%;overflow:hidden;pointer-events:none;
 }
+.mk-sustain {
+  --mist-edge:linear-gradient(#000 calc(100% - 20px),transparent);
+  -webkit-mask-image:var(--mist-edge);mask-image:var(--mist-edge);
+}
+.mk-sustain.releasing {opacity:0;transition:opacity 145ms ease-out}
 .mk-sustain>div {position:absolute;inset:0}
 .mk-trail {pointer-events:none;position:absolute;width:75%;color:#ffa9df}
 .mk-trail.hold {width:25%;color:#71f5eb}
@@ -105,18 +110,46 @@
 .rhythm .mk-note {height:10%}
 .mk .rhythm footer span {color:#dee7ff;background:linear-gradient(#373a746e,#201f4ace);box-shadow:inset 0 0 0 1px #abb1ff73,inset 0 2px 6px #afaef333}
 .mk .rhythm footer .active {color:#dfffff;background:linear-gradient(#235178,#273464);box-shadow:inset 0 0 0 1px #9dffff,0 0 9px #51e4ff77}
-.mk .rhythm footer .pressed {
-  --lit:#73fff1;position:relative;font-size:0;color:white;
+/* Keep the pad in place while its tinted surface dissolves. */
+.mk .rhythm footer span {position:relative;transition:color 150ms ease-out}
+.mk .rhythm footer span::before {
+  content:'';position:absolute;inset:0;border-radius:inherit;opacity:0;pointer-events:none;
   background:linear-gradient(#226171,#1e3451);
-  box-shadow:inset 0 0 0 2px var(--lit),0 0 10px #73fff155;
+  box-shadow:inset 0 0 0 2px #73fff1,0 0 10px #73fff155;
+  transition:opacity 185ms ease-out;
 }
-.mk .rhythm footer .pressed:not([data-slide])::before {
-  content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-  width:15px;height:15px;border-radius:50%;background:white;box-shadow:0 0 0 4px var(--lit),0 0 14px var(--lit);
+.mk .rhythm footer [data-glow=left]::before,.mk .rhythm footer [data-glow=right]::before {
+  background:linear-gradient(#743e72,#38284f);
+  box-shadow:inset 0 0 0 2px #ffa9df;
 }
-.mk .rhythm footer [data-slide] {--lit:#ffa9df;background:linear-gradient(#743e72,#38284f);box-shadow:inset 0 0 0 2px var(--lit)}
-.mk footer [data-slide]::before {content:'››';font:bold 28px/1 system-ui}
-.mk footer [data-slide=left]::before {content:'‹‹'}
+.mk .rhythm footer .pressed {color:transparent;transition:none}
+.mk .rhythm footer .pressed::before {opacity:1;transition-duration:45ms}
+.mk-contact {
+  position:absolute;top:var(--strike);left:0;width:100%;height:0;
+  color:#75fff0;opacity:0;transition:opacity 190ms ease-in;
+}
+.mk-contact.slide {color:#ff95db}
+.mk-contact.moving {transition:transform 110ms cubic-bezier(.2,.65,.3,1),opacity 195ms ease-in}
+.mk-contact.on {opacity:1;transition-duration:45ms}
+.mk-contact.on.moving {transition-duration:110ms,45ms}
+.mk-contact::before,.mk-contact::after {
+  content:'';position:absolute;left:50%;top:0;border-radius:50%;
+  transform:translate(-50%,-50%);pointer-events:none;
+}
+.mk-contact::before {
+  width:14px;height:14px;background:white;
+  box-shadow:0 0 0 3px currentColor,0 0 13px 4px currentColor;
+}
+.mk-contact::after {
+  width:25px;height:25px;border:1px solid currentColor;
+  opacity:0;transform:translate(-50%,-50%) scale(2);
+  transition:transform 195ms ease-out,opacity 190ms ease-out;
+}
+.mk-contact.on::after {opacity:.85;transform:translate(-50%,-50%);transition:none}
+@media (prefers-reduced-motion:reduce) {
+  .mk .rhythm footer span,.mk .rhythm footer span::before,.mk .mk-contact,
+  .mk-contact::after,.mk-sustain.releasing {transition:none!important}
+}
 
 /* A fixed set of four beams and four starbursts. */
 .mk-fx {pointer-events:none;position:absolute;inset:0;display:flex}
@@ -277,10 +310,11 @@
   box-shadow:inset 0 1px 0 var(--rim),inset 0 0 0 1px #ffffff21,
     inset 0 -4px 0 #10102799,inset 0 -5px 0 var(--lip);
 }
-.mk-wide footer span:not(.pressed)::after {
+.mk-wide footer span::after {
   content:'';position:absolute;bottom:12%;left:36%;right:36%;height:2px;
   border-radius:2px;background:currentColor;opacity:.28;pointer-events:none;
 }
+.mk-wide footer span.pressed::after {opacity:0}
 .mk-wide .mk-board:not(.rhythm) footer .active {background:linear-gradient(#fff3cb,#ffcf70);color:#543055}
 .mk-wide .mk-feedback {
   top:29%;font-size:17px;font-weight:800;background:transparent;

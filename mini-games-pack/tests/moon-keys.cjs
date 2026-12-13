@@ -122,7 +122,7 @@ async function run(page) {
             counters.hold++;
             held=point(lane,4);
             await send('touchStart',held);
-            const ribbon=page.locator('.mk-sustain:not([hidden])');
+            const ribbon=page.locator('.mk-sustain:not([hidden]):not(.releasing)');
             const offset=()=>ribbon.locator(':scope > div').evaluate(el=>{
                 const matrix=new DOMMatrix(getComputedStyle(el).transform);
                 return {y:matrix.m42,scale:matrix.m22};
@@ -155,12 +155,22 @@ async function run(page) {
             await send('touchStart',point(lane));
             if (linked) {
                 counters.linked++;
+                assert.equal(await page.locator('.mk-contact.slide.on').count(),1);
                 if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-slide.png'});
                 for (let step=1;step<=2;step++) {
                     await page.waitForTimeout(310);
                     await send('touchMove',point(lane+sign*(step-.5)));
                     await atKey('.mk-trail:not([hidden]) '+(step===1?'span':'b'));
                     await send('touchMove',point(lane+sign*step));
+                    const light=page.locator('.mk-contact').nth(lane);
+                    // Chrome can coalesce touchMove until the next frame.
+                    await page.waitForFunction(([lane,offset])=>
+                        document.querySelectorAll('.mk-contact')[lane].style.transform==='translateX('+offset+'%)',
+                        [lane,sign*step*100],{timeout:240});
+                    if (step===2) {
+                        assert.equal(await page.locator('.mk-sustain.releasing').count(),1);
+                        assert(await light.evaluate(el=>Number(getComputedStyle(el).opacity)>0));
+                    }
                 }
             } else {
                 counters.slide++;
@@ -173,7 +183,9 @@ async function run(page) {
         }
         assert.equal(await combo(),String(expected),'row '+i+' '+kind);
     }
-    assert.equal(await page.locator('.mk-sustain:not([hidden]),.mk footer .pressed').count(),0);
+    assert.equal(await page.locator('.mk footer .pressed,.mk-contact.on').count(),0);
+    await page.locator('.mk-sustain:not([hidden])').first().waitFor({state:'hidden',timeout:650});
+    assert.equal(await page.locator('.mk-sustain:not([hidden])').count(),0);
     assert(Object.values(counters).every(Boolean),JSON.stringify(counters));
     assert.deepEqual(await page.evaluate(()=>{
         cancelAnimationFrame(monitor);

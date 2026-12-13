@@ -41,8 +41,13 @@
       const state = ribbons[note.lane];
       const {mask,strip} = state;
       const trail = note.trail;
+      // A fast repeat can claim a lane before its previous fade ends.
+      if (note.held && state.note?.done) hold(state.note);
       mask.hidden = !note.held;
+      mask.classList.remove('releasing');
       if (!note.held) {
+        if (note.done) trail.hidden = true;
+        state.note = null;
         holds.delete(state);
         state.motion?.cancel();
         trail.style.top = state.top;
@@ -51,6 +56,7 @@
         note.sheet.layer.appendChild(trail);
         return;
       }
+      state.note = note;
       if (note.path) state.turn = trail.style.getPropertyValue('--turn');
       state.top = trail.style.top;
       state.height = trail.style.height;
@@ -115,6 +121,15 @@
       if (!trail.hidden) trail.style.top = 'calc(var(--strike) - '+(note.end-current.base)*velocity+'%)';
     }
     function consume(note) {
+      const state = ribbons[note.lane];
+      if (state.note===note) {
+        // Early releases still have visible geometry. Let the same strip
+        // keep moving under the mask as it fades, then retire it normally.
+        note.node.hidden = true;
+        state.mask.classList.add('releasing');
+        note.retire = performance.now()+(reduced?.matches ? 0 : 160);
+        return;
+      }
       note.trail.hidden = true;
       if (note.fade && !reduced?.matches && (note.kind==='free' || note.kind==='tap')) {
         note.node.classList.add('resolved');
@@ -124,7 +139,8 @@
       } else note.node.hidden = true;
     }
     function remove(note) {
-      if (note.retire) note.fade.cancel();
+      if (ribbons[note.lane].note===note) hold(note);
+      if (note.retire) note.fade?.cancel();
       const {node,trail} = note;
       node.hidden = trail.hidden = true;
       node.removeAttribute('data-next');
@@ -214,6 +230,7 @@
       }
     }
     function stop(time) {
+      for (const state of holds) hold(state.note);
       for (const sheet of sheets) {
         if (sheet.count) sheet.layer.style.transform = transform(time-sheet.base);
         park(sheet);

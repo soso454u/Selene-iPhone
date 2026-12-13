@@ -5,13 +5,13 @@
   // Positions use lane units, with the centre of D at 0 and K at 3.
   function createGesture(complete, highlight) {
     const fingers = new Map();
-    function drop(g) {
+    function drop(g,completed=false) {
       fingers.delete(g.id);
       g.note.held = false;
-      highlight(g.pad,null,g.note);
+      highlight(g.pad,null,g.note,completed);
     }
     function finish(g) {
-      drop(g);
+      drop(g,true);
       complete(g.note,g.delta);
     }
     function start(id,note,time,x,y,rate) {
@@ -21,7 +21,7 @@
       const g = {id,note,x,y,delta,rate,pad:note.lane,leg:0};
       fingers.set(id,g);
       note.held = true;
-      highlight(g.pad,note.kind);
+      highlight(g.pad,note.kind,note);
     }
     function move(id,time,x,y) {
       const g = fingers.get(id);
@@ -45,7 +45,7 @@
       if (g.leg) return finish(g);
       highlight(g.pad,null,g.note);
       g.pad = note.path[++g.leg];
-      highlight(g.pad,note.kind);
+      highlight(g.pad,note.kind,note);
     }
     function arrow(code,time) {
       const direction = code === 'ArrowLeft' ? 'left' : code === 'ArrowRight' ? 'right' : null;
@@ -101,7 +101,25 @@
       play(lanes[lane][0]);
       if (!reduced?.matches) play(lanes[lane][2]);
     }
-    function strike(lane,perfect) {
+    // One contact per starting lane. It crosses the centre of each
+    // confirmed pad without sampling layout or writing on pointermove.
+    const contacts = [...board.querySelectorAll('.mk-contact')];
+    function contact(note,lane,completed) {
+      const light = contacts[note.lane];
+      if (completed && note.path) lane = note.path[2];
+      let offset = lane-note.lane;
+      if (completed && !note.path && note.kind!=='hold') offset = note.kind==='right' ? .32 : -.32;
+      light.classList.toggle('slide',note.kind!=='hold');
+      light.classList.toggle('moving',offset!==0);
+      light.style.transform = 'translateX('+offset*100+'%)';
+      light.classList.toggle('on',note.held);
+    }
+    function strike(lane,perfect,sustained) {
+      if (sustained) {
+        // The contact already supplies the release bloom.
+        play(lanes[lane][0]);
+        return;
+      }
       touch(lane);
       if (!reduced?.matches) {
         lanes[lane][1]?.effect?.target?.style.setProperty('color',perfect ? '#fffadc' : 'currentColor');
@@ -109,9 +127,14 @@
       }
     }
     function clear() {
+      for (const light of contacts) {
+        light.className = 'mk-contact';
+        light.style.transform = '';
+        light.getAnimations?.().forEach(animation=>animation.cancel());
+      }
       for (const lane of lanes) for (const animation of lane) animation?.cancel();
     }
-    return {touch,strike,clear};
+    return {touch,strike,contact,clear};
   }
 
   root.SeleneMoonTouch = {createGesture, createEffects};
