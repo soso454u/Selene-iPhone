@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.73',date:'2026-12-13',changes:[
+        '月光琴阶在 Selene 验证音源时继续等待，确认歌曲播放后自动开局。等待期间可返回选曲，加载失败可重新加载，不显示零分结算。',
+    ]},
     {version:'0.1.72',date:'2026-12-13',changes:[
         '角色动态和互动跟随当前酒馆聊天。刷新或切回原聊天时，仍可查看本聊天保留的帖子。切换聊天时清除上一条聊天的社交筛选。',
     ]},

@@ -1009,7 +1009,7 @@ window.SeleneMoonChapters = [
           <path fill="currentColor" d="M40 13l4 13 13 4-13 4-4 12-4-12-13-4 13-4zM13 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM67 7l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
         </svg></i>`).join('')}</div>
         <span class="mk-feedback"></span>
-        <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方深色键</span></div>
+        <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方深色键</span><button id="mkCancelLoad" hidden>返回选曲</button></div>
         <div class="mk-cover"><section>
           <svg viewBox="0 0 80 64" aria-hidden="true"><path fill="#ffe2a4" d="M41 4a27 27 0 1 0 25 36A25 25 0 0 1 41 4"/><path fill="#fff" d="M54 6l3 10 9 3-9 3-3 10-3-10-9-3 9-3zM17 7l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM68 27l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg>
           <h2>月光琴阶</h2><p></p>
@@ -1044,6 +1044,7 @@ window.SeleneMoonChapters = [
     const resume = $('#mkResume'), reset = $('#mkReset'), pause = $('#mkPause');
     const song = $('.mk-track div'), speed = $('.mk-track b');
     const list = $('#mkLevels'), launch = $('#mkStart'), retry = $('#mkRetry'), count = $('.mk-count');
+    const cancelLoad = $('#mkCancelLoad'), loadingLabel = $('.mk-count span');
     const feedback = $('.mk-feedback'), nextLevel = $('#mkNext');
     const modes = $('#mkModes');
     const difficultyBar = $('#mkDifficulty');
@@ -1097,7 +1098,7 @@ window.SeleneMoonChapters = [
       flash = setTimeout(() => { feedback.textContent = ''; },460);
     }
     const pads = [...board.querySelectorAll('footer span')];
-    let chapter = 0, level = null, selection, replay, countdown, waitTimer, hits = 0, perfects = 0, longest, initialBpm;
+    let chapter = 0, level = null, selection, replay, countdown, waitTimer, loadLimit, hits = 0, perfects = 0, longest, initialBpm;
     let phase = 'ready', bpm = flow.bpm, score = 0, combo = 0, best = getRecord().bestScore || 0;
     let lastTime = 0, frame, track = null, startedHere = false, operation = 0;
     bestEl.textContent = best;
@@ -1214,6 +1215,7 @@ window.SeleneMoonChapters = [
         beats = pendingBeats; pendingBeats = null;
         tap.textContent = '已自动对拍 · 可手动跟拍';
       }
+      const unavailable = next === 'unavailable';
       const paused = next === 'paused', ready = next === 'ready', picking = next === 'pick';
       pause.disabled = true;
       count.hidden = true;
@@ -1222,22 +1224,24 @@ window.SeleneMoonChapters = [
       cover.scrollTop = 0;
       $('.mk-cover h2').textContent = ready ? '月光琴阶' : picking ? level.title : paused ? '已暂停' : reason;
       $('.mk-cover p').textContent = ready ? (reason || instructions()) :
+        unavailable ? '请检查 Selene 的音源，或返回选曲换一首。' :
         next === 'recover' ? '可以从当前进度接上，或重新选曲。' : paused || picking ? reason :
         `${score} 分 · 最长 ${longest} 连击`+(clear ? `\n命中 ${hits} · 完美 ${perfects}` : '');
       modes.hidden = library.hidden = !ready;
       difficultyBar.hidden = !ready;
       if (ready) renderChapter();
       launch.hidden = !picking || !selection;
-      retry.hidden = (next !== 'over' && next !== 'recover') || !replay;
+      retry.hidden = !['over','recover','unavailable'].includes(next) || !replay;
+      retry.textContent = unavailable ? '重新加载' : '再来一遍';
       resume.textContent = next === 'recover' ? '从当前位置开始' : '继续';
       nextLevel.hidden = !clear || !level || level.id+1 >= levels.length;
       resume.hidden = !paused && next !== 'recover';
       reset.hidden = ready;
       $('#mkActions').hidden = !ready;
-      tempo.hidden = picking || !!level || next === 'over';
+      tempo.hidden = picking || !!level || next === 'over' || unavailable;
       tempoLabel();
       showTrack(music?.current());
-      if (picking || next === 'over') tap.hidden = true;
+      if (picking || next === 'over' || unavailable) tap.hidden = true;
     }
     function save(clear = false) {
       if (!score && !(clear && level)) return;
@@ -1262,14 +1266,17 @@ window.SeleneMoonChapters = [
       clearTimeout(flash);
       feedback.textContent = '';
       clearTimeout(waitTimer);
+      clearTimeout(loadLimit);
       music?.cancelSearch();
       cancelAnimationFrame(frame);
       board.classList.remove('performing');
       view.stop(lastTime);
-      const owns = startedHere && music?.current()?.id === track && music.current().generation === generation;
+      const state = music?.current();
+      const owns = startedHere && state && state.id === track && state.generation === generation;
+      const cancelSource = phase === 'starting' && state?.loading;
       startedHere = false;
       phase = next;
-      if (owns && music.current().playing) music.pause();
+      if (owns && (state.playing || cancelSource)) music.pause();
       music?.cancelPlay();
       save(clear);
       if (next !== 'paused' && next !== 'recover') track = null;
@@ -1329,6 +1336,7 @@ window.SeleneMoonChapters = [
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
+      clearTimeout(loadLimit);
       phase = 'playing';
       board.classList.toggle('performing',rhythm);
       count.hidden = cover.hidden = true;
@@ -1390,18 +1398,25 @@ window.SeleneMoonChapters = [
       if (operation !== token) return;
       phase = 'starting';
       $('.mk-count strong').textContent = '♫';
-      $('.mk-count span').textContent = '正在准备…';
+      loadingLabel.textContent = '正在准备…';
       if (!track) return begin(null, continuing);
+      cancelLoad.hidden = false;
+      // playTrack accepts a request before the player probes its sources.
+      // Bound the whole operation, including promises that never settle.
+      loadLimit = setTimeout(() => {
+        if (operation === token && phase === 'starting') stop('unavailable','音源加载超时');
+      },60000);
       try {
-        let state = music.current();
+        let state = music.refresh();
         const restarting = !continuing && (rewind || !!level);
         if (level && !continuing && selection.matches(state)) track = state.id;
         if (level && !continuing && !selection.matches(state)) {
+          track = 'pending-level';
           startedHere = true;
           await selection.play();
         } else {
           if (state?.id !== track) throw Error();
-          if (restarting) {
+          if (restarting && !state.loading) {
             startedHere = true;
             // Some players restore a saved position during play(), overriding
             // this first seek. Verify against live playback below.
@@ -1410,28 +1425,41 @@ window.SeleneMoonChapters = [
           }
           state = music.current();
           if (state?.id !== track) throw Error();
-          if (!state.playing) {
+          if (!state.playing && !state.loading) {
             startedHere = true;
             await music.play(track);
           }
         }
         if (operation !== token) return;
-        const deadline = performance.now()+10000;
+        let idleSince, lastRead = 0;
         let analyzeUntil, firstPlaying, confirmedAt, retried = false, reloaded = false;
         const later = () => { waitTimer = setTimeout(ready,100); };
         async function ready() {
           if (token !== operation) return;
           try {
             const now = performance.now();
-            if (now >= deadline) return stop('over','歌曲未就绪，请重试');
-            const current = restarting && !analyzeUntil ? music.refresh() : music.current();
+            // Trust playback events while buffering. A low-frequency snapshot
+            // also covers WebViews that skipped the final ready event.
+            let current = music.current();
+            if (now-lastRead >= 1000 || (restarting && !analyzeUntil && current?.playing && !current.loading)) {
+              lastRead = now;
+              current = music.refresh();
+            }
             if (operation !== token) return;
             if (level && !continuing && selection.matches(current)) replay.id = track = current.id;
-            if (current?.id !== track) {
-              if (firstPlaying != null && current) return stop('ready','已切换歌曲');
+            if (current && current.id !== track && track !== 'pending-level') return stop('ready','已切换歌曲');
+            if (current?.id === track && current.loading) {
+              idleSince = confirmedAt = firstPlaying = analyzeUntil = null;
+              const label = 'Selene 正在加载音源…';
+              if (loadingLabel.textContent !== label) loadingLabel.textContent = label;
               return later();
             }
-            if (current.loading || !current.playing) return later();
+            if (current?.id !== track || !current.playing || !current.duration) {
+              idleSince ??= now;
+              if (now-idleSince >= 10000) return stop('unavailable','播放器未开始播放');
+              return later();
+            }
+            idleSince = null;
             selectSong(current);
             if (restarting && analyzeUntil == null) {
               firstPlaying ??= now;
@@ -1439,7 +1467,7 @@ window.SeleneMoonChapters = [
               const atStart = music.time() <= .65 + Math.min(elapsed,650)/1000*(current.playbackRate || 1);
               if (!atStart) {
                 confirmedAt = null;
-                $('.mk-count span').textContent = '正在返回曲头…';
+                loadingLabel.textContent = '正在返回曲头…';
                 if (!retried && elapsed >= 300) {
                   retried = true;
                   await music.rewind(track).catch(() => {});
@@ -1457,15 +1485,18 @@ window.SeleneMoonChapters = [
               if (now-confirmedAt < 90) return later();
             }
             analyzeUntil ??= now+2000;
-            if (level && analyzing && now < analyzeUntil) return later();
+            if (level && analyzing && now < analyzeUntil) {
+              if (loadingLabel.textContent !== '正在识别拍点…') loadingLabel.textContent = '正在识别拍点…';
+              return later();
+            }
             begin(current,continuing);
           } catch {
-            if (operation === token) stop('over','播放失败，请重新选曲');
+            if (operation === token) stop('unavailable','播放失败，请重新选曲');
           }
         }
         ready();
       } catch {
-        if (operation === token) stop('over','播放失败，请重新选曲');
+        if (operation === token) stop('unavailable','播放失败，请重新选曲');
       }
     }
     function start(id, continuing = false, rewind = false) {
@@ -1476,6 +1507,7 @@ window.SeleneMoonChapters = [
       cover.hidden = true;
       roll.hidden = true;
       count.hidden = false;
+      cancelLoad.hidden = true;
       if (continuing) return connect(token,true,false);
       if (!rewind) initialBpm = bpm;
       else bpm = initialBpm;
@@ -1486,7 +1518,7 @@ window.SeleneMoonChapters = [
       for (const note of notes) view.remove(note);
       notes.length = 0;
       view.lights(notes,0,0,true);
-      $('.mk-count span').textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方深色键';
+      loadingLabel.textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方深色键';
       let remaining = 3;
       function step() {
         if (operation !== token) return;
@@ -1661,6 +1693,7 @@ window.SeleneMoonChapters = [
     retry.onclick = () => start(replay.id,false,true);
     pause.onclick = () => stop('paused',`${score} 分 · ${combo} 连击`);
     resume.onclick = () => start(track,true);
+    cancelLoad.onclick = () => { if (phase === 'starting') stop('ready'); };
     reset.onclick = back;
     document.addEventListener('visibilitychange', hide);
     window.addEventListener('keydown', keydown);
