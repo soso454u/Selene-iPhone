@@ -80,11 +80,59 @@ test('timed rows support same-lane strikes, chords and playable holds without oc
         const note=row[0];
         assert.equal(new Set(row.map(n=>n.lane)).size,row.length);
         assert(points.includes(note.time) && points.includes(note.end));
-        assert(note.end-note.time<1.61);
+        assert(note.end-note.time <= (note.gates?.length>2 ? 2.8 : 1.61));
         for(const n of rows.flat()) {
             if(n.time>note.time && n.time<=note.end) assert.notEqual(n.lane,note.lane);
         }
     }
+});
+
+test('linked slides alternate directions on real beats and score once at the final gate',()=>{
+    for (const difficulty of [normal,hard]) {
+        const points=Array.from({length:500},(_,i)=>i*.4+(i%2)*.05);
+        const seq=chart.sequence({points,start:0,rate:1,difficulty,seed:7});
+        const routes=new Set(), chords=new Set();
+        while (seq.peek()<Infinity) {
+            const [n,other]=seq.next();
+            if (other) chords.add(Math.abs(n.lane-other.lane));
+            if (!n.path) continue;
+            const directions=n.gates.map((gate,i)=>{
+                assert.equal(gate,points[points.indexOf(n.time)+1+i]);
+                const dx=n.path[i+1]-n.path[i];
+                assert.equal(Math.abs(dx),1);
+                assert(n.path[i+1]>=0 && n.path[i+1]<4);
+                return dx>0 ? 'R' : 'L';
+            });
+            routes.add(directions.join(''));
+            assert.equal(n.end,n.gates.at(-1));
+            assert(seq.peek()>n.end);
+            for (const id of [1,'KeyF']) {
+                let hits=0;
+                const g=window.SeleneMoonTouch.createGesture(()=>hits++,()=>{});
+                g.start(id,n,n.time,n.lane,0,1);
+                for (let i=0;i<directions.length;i++) {
+                    assert.equal(hits,0);
+                    if (id===1) g.move(id,n.gates[i],n.path[i+1],0);
+                    else assert(g.arrow(directions[i]==='R' ? 'ArrowRight' : 'ArrowLeft',n.gates[i]));
+                }
+                g.release(id,n.end);
+                g.tick(n.end+.3);
+                assert.equal(hits,1);
+            }
+        }
+        for (const route of ['LL','RR','LRL','RLR','LRLR','RLRL']) assert(routes.has(route),route);
+        assert(chords.has(2) && chords.has(1) && chords.has(3));
+    }
+});
+
+test('a reversal cannot be skipped by parking on the last lane',()=>{
+    const note={kind:'right',time:0,end:1.5,lane:0,path:[0,1,0,1],gates:[.5,1,1.5]};
+    const g=window.SeleneMoonTouch.createGesture(()=>assert.fail('skipped the return'),()=>{});
+    g.start(1,note,0,0,0,1);
+    g.move(1,.5,1,0);
+    g.move(1,1,1,0);
+    g.tick(1.2);
+    assert(!g.has(1));
 });
 
 test('independent fingers, hold cancellation, wrong-way and skipped slide nodes',()=>{
@@ -99,7 +147,7 @@ test('independent fingers, hold cancellation, wrong-way and skipped slide nodes'
     g.start(1,hold,0,0,0,1);
     g.release(1,.98,true);
     g.tick(1);
-    const slide={time:1,turn:1.5,end:2,path:[2,1,0],lane:2,kind:'left'};
+    const slide={time:1,gates:[1.5,2],end:2,path:[2,1,0],lane:2,kind:'left'};
     g.start(4,slide,1,2,0,1);
     g.move(4,1.5,3,0);
     g.start(5,slide,1,2,0,1);
@@ -132,7 +180,7 @@ test('only a successful early hold release needs a tail fade',()=>{
 test('slide light follows the latest sample each tick without advancing the gates',()=>{
     for (const dir of [-1,1]) {
         const lane=dir>0 ? 0 : 3;
-        const slide={time:1,turn:1.5,end:2,path:[lane,lane+dir,lane+2*dir],lane,kind:dir>0?'right':'left'};
+        const slide={time:1,gates:[1.5,2],end:2,path:[lane,lane+dir,lane+2*dir],lane,kind:dir>0?'right':'left'};
         const hits=[], offsets=[];
         const g=window.SeleneMoonTouch.createGesture(n=>hits.push(n),()=>{},(_,x)=>offsets.push(x));
         g.start(1,slide,1,lane,0,1);
@@ -176,7 +224,7 @@ test('resting touches cross each slide gate only while still in position',()=>{
     for (const rate of [.75,1,1.5]) {
         const hits=[], pads=[];
         const g=window.SeleneMoonTouch.createGesture(n=>hits.push(n), (lane,kind)=>{if(kind) pads.push(lane);});
-        const slide={time:0,turn:rate,end:2*rate,path:[0,1,2],lane:0,kind:'right'};
+        const slide={time:0,gates:[rate,2*rate],end:2*rate,path:[0,1,2],lane:0,kind:'right'};
         g.start(1,slide,0,0,0,rate);
         g.move(1,.7*rate,1,0);
         g.move(1,.8*rate,.3,0);

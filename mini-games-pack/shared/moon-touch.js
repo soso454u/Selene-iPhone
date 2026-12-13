@@ -19,13 +19,14 @@
       const delta = (time-note.time)/rate;
       if (note.kind === 'free' || note.kind === 'tap') return complete(note,delta);
       const g = {id,note,x,y,delta,rate,pad:note.lane,leg:0};
+      if (note.path) g.reach = Math.max(...note.path)-Math.min(...note.path);
       fingers.set(id,g);
       note.held = true;
       highlight(g.pad,note.kind,note);
     }
     function cross(g,time) {
       g.waiting = false;
-      if (g.leg) return finish(g,time);
+      if (g.leg+1===g.note.gates.length) return finish(g,time);
       highlight(g.pad,null,g.note);
       g.pad = g.note.path[++g.leg];
       highlight(g.pad,g.note.kind,g.note);
@@ -39,21 +40,21 @@
         return;
       }
       const dir = note.kind === 'right' ? 1 : -1;
-      const dx = (x-g.x)*dir;
+      const dx = x-g.x;
       // Judge every sample, but paint only the latest position per frame.
-      g.offset = dir*Math.max(0,Math.min(dx,note.path ? 2 : .32));
       if (!note.path) {
-        if (dx >= .23 && dx > Math.abs(y-g.y)*.65 && time <= note.time+.32*rate) finish(g,time);
+        g.offset = dir*Math.max(0,Math.min(dx*dir,.32));
+        if (dx*dir >= .23 && dx*dir > Math.abs(y-g.y)*.65 && time <= note.time+.32*rate) finish(g,time);
         return;
       }
-      // Hold the current lane up to the corner. Both a quick flick at
-      // the beat and a gradual transition must pass the same two gates.
-      const target = g.leg ? note.end : note.turn;
-      if (dx < g.leg-.78 || dx > g.leg+1.45 || Math.abs(y-g.y)>1.25) return drop(g);
-      // A finger can settle before the window opens. Keep only the latest
-      // position, never buffer a key press or a swipe that has moved back.
+      const target = note.gates[g.leg];
+      const destination = note.path[g.leg+1];
+      const progress = (dx-(g.pad-note.lane))*(destination-g.pad);
+      if (progress < -.78 || progress > 1.45 || Math.abs(y-g.y)>1.25) return drop(g);
+      g.offset = dir*Math.max(0,Math.min(dx*dir,g.reach));
+      // An early touch must still be on the destination at the gate.
       g.waiting = false;
-      if (dx < g.leg+.65 || time > target+.19*rate) return;
+      if (progress < .65 || time > target+.19*rate) return;
       if (time < target-.19*rate) {
         g.waiting = typeof id === 'number';
         return;
@@ -61,11 +62,14 @@
       cross(g,time);
     }
     function arrow(code,time) {
-      const direction = code === 'ArrowLeft' ? 'left' : code === 'ArrowRight' ? 'right' : null;
+      const direction = code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : 0;
       if (!direction) return false;
       for (const g of fingers.values()) {
-        if (typeof g.id !== 'string' || direction !== g.note.kind) continue;
-        move(g.id,time,g.x+(g.leg+1)*(direction==='left' ? -1 : 1),g.y);
+        const {note,pad,leg} = g;
+        if (typeof g.id !== 'string' || note.kind==='hold') continue;
+        const step = note.path ? note.path[leg+1]-pad : note.kind==='left' ? -1 : 1;
+        if (step!==direction) continue;
+        move(g.id,time,g.x+pad-note.lane+step,g.y);
         return true;
       }
       return false;
@@ -75,9 +79,9 @@
         const {note,rate} = g;
         if (note.kind === 'hold') {
           if (time >= note.end) finish(g,time);
-        } else if (time > (note.path ? (g.leg ? note.end : note.turn)+.19*rate : note.time+.32*rate)) {
+        } else if (time > (note.path ? note.gates[g.leg]+.19*rate : note.time+.32*rate)) {
           drop(g);
-        } else if (g.waiting && time >= (g.leg ? note.end : note.turn)-.19*rate) {
+        } else if (g.waiting && time >= note.gates[g.leg]-.19*rate) {
           cross(g,time);
         }
         if (note.held && g.offset != null) {
@@ -175,7 +179,7 @@
       } else if (completed && note.kind!=='hold') {
         // A flick may cross the last gate between two frames.
         light.classList.add('settling');
-        follow(note,note.path ? note.path[2]-note.lane : note.kind==='right' ? .32 : -.32);
+        follow(note,note.path ? note.path.at(-1)-note.lane : note.kind==='right' ? .32 : -.32);
       }
       light.classList.toggle('on',note.held);
     }

@@ -299,7 +299,7 @@ class MusicIsland {
             search?.abort();
             search = null;
         };
-        const current = () => {
+        const current = (includeIdle = false) => {
             if (lastApi !== this.api || lastTrack !== this.state?.trackId) {
                 lastApi = this.api;
                 lastTrack = this.state?.trackId;
@@ -310,7 +310,7 @@ class MusicIsland {
                     if (sources?.trackId === lastTrack) actualSource = sources?.actualSource;
                 } catch { /* Optional for players with playback only. */ }
             }
-            if (!this.available() && !(this.state?.loaded && this.state.loading && this.state.trackId)) return null;
+            if (!this.available() && !(this.state?.loaded && (this.state.loading || includeIdle) && this.state.trackId)) return null;
             const { trackId, title, artist, playing, loading, duration, playbackRate } = this.state;
             return { id: trackId || `${title} / ${artist}`, trackId, title, artist, playing, loading, duration, playbackRate, generation,
                 awaitingSource: actualSource === '' };
@@ -318,7 +318,9 @@ class MusicIsland {
         return {
             current, time: () => this.estimatedTime(),
             // Seeking can finish before the next playback event reaches a WebView.
-            refresh: () => { this.readCurrent(); return current(); },
+            // A selected source can go idle before publishing a duration.
+            // Only startup recovery needs its identity. Keep the island unchanged.
+            refresh: includeIdle => { this.readCurrent(); return current(includeIdle); },
             cancelSearch,
             findSong: async (title, artist) => {
                 cancelSearch();

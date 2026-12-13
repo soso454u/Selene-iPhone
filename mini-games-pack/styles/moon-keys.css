@@ -24,13 +24,15 @@
 .mk-title svg {color:var(--accent)}
 .mk.selecting .mk-stat {display:flex;align-items:baseline;gap:6px}
 .mk.selecting #mkBest {font-size:14px}
-.mk.selecting .mk-track span,.mk.selecting .mk-track b {display:none}
+.mk.selecting .mk-track span,.mk.selecting .mk-track b,.mk.selecting #mkMiss {display:none}
 .mk-track span {font-size:11px}
 
 #mkExpand[aria-pressed=false] path:last-child,#mkExpand[aria-pressed=true] path:first-child {display:none}
 .mk-track {padding:3px 5px;font-size:12px}
 .mk-track div {flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.mk-track b {font-size:11px}
+.mk-track b,#mkMiss {font-size:11px}
+#mkMiss {white-space:nowrap;font-weight:600}
+#mkMiss.warning {color:#ff8599}
 
 .mk-board {
   --strike:93%;position:relative;flex:1;min-height:0;overflow:hidden;overflow:clip;outline:none;border-radius:12px;
@@ -59,8 +61,8 @@
 }
 .mk-sustain.fading>div {opacity:0;transition:opacity 145ms ease-out}
 .mk-sustain>div {position:absolute;inset:0}
-.mk-trail {pointer-events:none;position:absolute;width:75%;color:#ffa9df}
-.mk-trail.hold {width:25%;color:#71f5eb}
+.mk-trail {pointer-events:none;position:absolute;color:#ffa9df}
+.mk-trail.hold {color:#71f5eb}
 .mk-sustain .mk-trail {inset:0;width:100%}
 .mk-trail.hold i {display:none}
 .mk-trail.hold::before,.mk-trail.hold::after {
@@ -73,30 +75,23 @@
 }
 .mk-sustain .mk-trail.hold::before {background-color:#56e5d327}
 .mk-trail.hold::after {top:0;width:61%;height:6px;border-radius:2px;background:#cafff9;box-shadow:0 2px #35d9c8}
-.mk-trail.left {transform:scaleX(-1)}
-/* Two L shapes. Each horizontal segment reaches its destination on a beat. */
-.mk-trail i {
-  position:absolute;left:16.6667%;width:33.3333%;top:var(--turn);bottom:0;
-  --line:6px;--half:3px;
-}
-.mk-trail i+i {left:50%;top:0;height:var(--turn);bottom:auto}
+.mk-trail i {position:absolute;--line:6px;--half:3px}
 .mk-trail i::before,.mk-trail i::after {
   content:'';position:absolute;top:calc(-1 * var(--half));left:calc(-1 * var(--half));
   border-radius:3px;background:linear-gradient(90deg,currentColor,#fff,currentColor);
 }
 .mk-trail i::before {height:calc(100% + var(--line));width:var(--line)}
 .mk-trail i::after {background:linear-gradient(currentColor,#ffeaf9,currentColor);width:calc(100% + var(--line));height:var(--line)}
-.mk-trail u,.mk-trail span,.mk-trail b {
+.mk-trail span,.mk-trail b {
   position:absolute;z-index:1;left:100%;top:0;
   width:14px;height:14px;background:#fff0fb;border:2px solid #ed8cd3;
   border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);
 }
-.mk-trail u {left:0;width:8px;height:8px}
-.mk-trail b {width:25px;height:12px;transform:translate(-50%,-50%);border-radius:3px}
-.mk-trail i b::after {
-  content:'';position:absolute;width:8px;height:8px;border:solid #fff;border-width:2px 2px 0 0;transform:rotate(45deg);
+.mk-trail u {
+  position:absolute;z-index:1;left:50%;top:0;width:13px;height:13px;transform:translate(-65%,-50%) rotate(45deg);
+  border:solid #fff0f9;border-width:4px 4px 0 0;box-shadow:2px -2px #c04a91;
 }
-.mk-trail i b::after {left:2px;top:0;border-color:#bd438f}
+.mk-trail b {width:24px;height:11px;transform:translate(-50%,-50%);border-radius:3px}
 .mk-note.held {opacity:0;pointer-events:none}
 
 .mk-note {
@@ -182,7 +177,9 @@
 .mk-fx u {height:7%;translate:0 -50%;border-radius:50%;border:1.5px solid white;box-shadow:0 0 0 2px var(--key)}
 .mk-fx svg {translate:0 -62.5%;color:#fffde9}
 .mk header strong {transform-origin:left center}
-.mk-feedback {position:absolute;pointer-events:none;top:44%;left:50%;translate:-50% -50%;
+/* Leave the verdict in its own layout box between beats. */
+.mk .mk-feedback[hidden] {display:block!important;visibility:hidden}
+.mk-feedback {width:100%;max-width:250px;contain:layout;position:absolute;pointer-events:none;top:44%;left:50%;translate:-50% -50%;
   text-align:center;white-space:nowrap;--tone:#96e8ff;color:var(--tone);font-family:Arial,sans-serif}
 .mk-feedback strong {display:block;font-weight:900;font-size:clamp(26px,8vw,42px);line-height:1.1;
   letter-spacing:-.045em;transform:skewX(-13deg);text-shadow:2px 3px #100e33}

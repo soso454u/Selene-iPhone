@@ -34,7 +34,11 @@ async function run(browser, offline) {
                 getQueueState:()=>({ok:true,items:[{...song,trackRef:{kind:'queue'}}]}),
                 playTrack(){ calls.push('select'); emit({...song,playing:false,loading:true,duration:0}); return {ok:true,accepted:true}; },
                 pause(){calls.push('pause:'+state.trackId);emit({playing:false,loading:false});},
-                play(){calls.push('play');emit({playing:true});},seekTo(time){calls.push('seek:'+time);emit({currentTime:time});},previousTrack(){},nextTrack(){},togglePlayback(){},
+                play(){
+                    calls.push('play');
+                    if (window.blockPlay) throw new DOMException('Tap required','NotAllowedError');
+                    emit({playing:true,duration:183});
+                },seekTo(time){calls.push('seek:'+time);emit({currentTime:time});},previousTrack(){},nextTrack(){},togglePlayback(){},
             };
             emit({});
         });
@@ -98,6 +102,29 @@ async function run(browser, offline) {
         assert(await page.locator('#mkPause').isEnabled());
         await tap('#mkPause');
         await tap('#mkReset');
+        // playTrack was accepted but the player settled idle before metadata.
+        await page.evaluate(()=>emit({trackId:'old',title:'old',playing:false}));
+        await launch();
+        await page.evaluate(()=>emit({loading:false,playing:false,duration:0}));
+        await page.clock.runFor(2300);
+        assert.deepEqual(await page.evaluate(()=>calls.slice(-2)),['select','play']);
+        assert(await page.locator('#mkPause').isEnabled());
+        await tap('#mkPause');
+        await tap('#mkReset');
+        // A blocked auto-start must retry on the very next user gesture.
+        await page.evaluate(()=>emit({trackId:'old',title:'old',playing:false}));
+        await launch();
+        await page.evaluate(()=>{window.blockPlay=true;emit({loading:false,playing:false,duration:183});});
+        await page.clock.runFor(1800);
+        assert(await page.locator('#mkRetry').isVisible());
+        assert.deepEqual(await page.evaluate(()=>calls.slice(-2)),['select','play']);
+        await page.evaluate(()=>{window.blockPlay=false;});
+        await tap('#mkRetry');
+        assert.deepEqual(await page.evaluate(()=>calls.slice(-3)),['select','play','play']);
+        await page.clock.runFor(400);
+        assert(await page.locator('#mkPause').isEnabled());
+        await tap('#mkPause');
+        await tap('#mkReset');
         const before = await page.evaluate(()=>calls.length);
         await tap('#mkPractice');
         await page.clock.runFor(3200);
@@ -123,8 +150,49 @@ async function run(browser, offline) {
         assert.equal(await result.locator('strong').innerText(),await page.locator('#mkAccuracy').innerText());
         assert.match(await result.locator('small').innerText(),/PERFECT\s+0\s+GOOD\s+1\s+MISS\s+[1-9]/);
         if (process.env.SHOTS && !offline) await page.screenshot({path:'/tmp/mk76-result.png'});
+        // A short completed chapter still unlocks the next one.
+        await tap('#mkReset');
+        await launch();
+        await page.evaluate(()=>emit({playing:true,loading:false,currentTime:0,duration:4}));
+        await page.clock.runFor(4600);
+        assert.equal(await page.locator('.mk-cover h2').innerText(),'关卡完成');
+        assert(await page.locator('#mkNext').isVisible());
+        await tap('#mkReset');
+        // At 112 BPM the first miss is at 0.89 s. Hit the second key, then
+        // miss eight more. The hit and pause must not reset the counter.
+        await tap('#mkPractice');
+        await page.clock.runFor(4050);
+        assert.equal(await page.locator('#mkMiss').innerText(),'MISS 1/10');
+        await tap('.mk footer .active');
+        const points=await page.locator('#mkScore').innerText();
+        assert(Number(points)>0);
+        await page.clock.runFor(4740);
+        assert.equal(await page.locator('#mkMiss').innerText(),'MISS 9/10');
+        await tap('#mkPause');
+        await tap('#mkResume');
+        assert.equal(await page.locator('#mkMiss').innerText(),'MISS 9/10');
+        await page.clock.runFor(1300);
+        assert.equal(await page.locator('.mk-cover h2').innerText(),'演奏失败');
+        assert.equal(await page.locator('#mkScore').innerText(),points);
+        assert.match(await result.locator('small').innerText(),/MISS\s+10$/);
+        assert(await page.locator('#mkNext').isHidden());
+        await tap('#mkRetry');
+        assert.equal(await page.locator('#mkMiss').innerText(),'MISS 0/10');
+        await page.clock.runFor(3300);
+        await tap('#mkPause');
+        await tap('#mkReset');
+        await tap('#mkModes button:last-child');
+        await tap('#mkDifficulty button:last-child');
+        await page.evaluate(()=>emit({trackId:'external',playing:true,currentTime:0,duration:120}));
+        const external=await page.evaluate(()=>calls.length);
+        await tap('#mkPlay');
+        await page.clock.runFor(14000);
+        assert.equal(await page.locator('.mk-cover h2').innerText(),'演奏失败');
+        assert.equal(await page.locator('#mkMiss').innerText(),'MISS 10/10');
+        assert.equal(await page.evaluate(()=>calls.length),external);
+        if (process.env.SHOTS && !offline) await page.screenshot({path:'/tmp/mk77/fail.png'});
         assert.deepEqual(errors,[]);
-        console.log(offline?'离线版':'按需版','慢加载、自动开局、取消、切歌、超时及三种重开通过');
+        console.log(offline?'离线版':'按需版','慢加载、自动补播、点按重试、自动开局、取消、切歌、超时、重开、累计漏键失败与通关通过');
     } finally { await page.close(); }
 }
 (async()=>{

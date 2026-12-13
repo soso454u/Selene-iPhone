@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
 
+  const missLimit = 10;
   const chapters = root.SeleneMoonChapters;
   const levels = chapters.flatMap(({songs},chapter) => songs.map(([title,artist,recordId],i) => ({
     title, artist, chapter, id:chapter*10+i, recordId:recordId ?? chapter*10+i, bpm:76+chapter*4, gap:.76-chapter*.035,
@@ -59,7 +60,7 @@
           <button id="mkReset">返回选曲</button>
         </section></div>
       </div>
-      <div class="mk-track"><div></div><span></span><b></b></div>
+      <div class="mk-track"><div></div><span></span><b></b><small id="mkMiss">MISS 0/${missLimit}</small></div>
     </section>`;
     const $ = selector => container.querySelector(selector);
     const panel = $('.mk');
@@ -78,7 +79,7 @@
     let rhythm = false;
     const instructions = () => rhythm ? (difficulty.id === 'easy'
       ? '慢速 · 只需点按，落到键面时点'
-      : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长条按住，沿箭头滑动')
+      : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长按光带，随箭头逐拍滑动')
       : '浅色键出现就能点，也可点下方对应列';
     function renderSpeeds() {
       difficultyBar.setAttribute('aria-label',rhythm ? '演奏难度' : '点按速度');
@@ -120,26 +121,38 @@
     const accuracy = $('#mkAccuracy'), summary = $('.mk-result');
     const word = feedback.querySelector('strong'), detail = feedback.querySelector('span');
     const chain = feedback.querySelector('small');
-    let misses = 0, flash, checkpoint;
+    const missEl = $('#mkMiss');
+    let misses = 0, hideAt = 0, checkpoint;
+    function showMisses() {
+      missEl.textContent = 'MISS '+misses+'/'+missLimit;
+      missEl.classList.toggle('warning',misses>=missLimit-2);
+    }
+    function updateAccuracy() {
+      const value = (score/(150*(hits+misses))*100).toFixed(2)+'%';
+      if (accuracy.textContent!==value) accuracy.textContent = value;
+    }
     function judge(tier,delta) {
-      // Only resolved notes affect accuracy. Buffering and seeks skip notes.
-      const total = hits+misses;
-      accuracy.textContent = (score/(150*total)*100).toFixed(2)+'%';
+      updateAccuracy();
+      // Chords and successive perfects share the same label and animation.
+      if (feedback.dataset.tier!==tier) {
+        feedback.dataset.tier = tier;
+        word.textContent = tier;
+      }
       const miss = tier==='MISS';
-      feedback.hidden = false;
-      feedback.dataset.tier = tier;
-      word.textContent = tier;
-      chain.textContent = combo>=3 ? combo+' COMBO' : '';
-      detail.textContent = miss ? '' : tier==='PERFECT' ? '+150' :
+      const streak = combo>=3 ? combo+' COMBO' : '';
+      const timing = miss ? '' : tier==='PERFECT' ? '+150' :
         rhythm ? (delta<0 ? 'EARLY' : 'LATE')+'  +100' : '+100';
+      if (chain.textContent!==streak) chain.textContent = streak;
+      if (detail.textContent!==timing) detail.textContent = timing;
+      if (!hideAt) feedback.hidden = false;
+      hideAt = performance.now()+440;
       effects.reward(miss);
-      clearTimeout(flash);
-      flash = setTimeout(() => { feedback.hidden = true; },440);
     }
     function resetScore() {
       score = combo = longest = hits = perfects = misses = 0;
       scoreEl.textContent = comboEl.textContent = '0';
       accuracy.textContent = '—';
+      showMisses();
     }
     const pads = [...board.querySelectorAll('footer span')];
     let chapter = 0, level = null, selection, replay, countdown, waitTimer, loadLimit, hits = 0, perfects = 0, longest, initialBpm;
@@ -273,16 +286,17 @@
       $('.mk-cover section > svg').toggleAttribute('hidden',!!level);
       cover.dataset.phase = next;
       panel.classList.toggle('selecting',ready || picking || unavailable);
-      summary.hidden = !clear || !(hits+misses);
+      const failed = next==='over' && misses===missLimit;
+      summary.hidden = !(clear || failed) || !(hits+misses);
       if (!summary.hidden) {
         summary.firstElementChild.textContent = accuracy.textContent;
         summary.lastElementChild.textContent = 'PERFECT  '+perfects+'    GOOD  '+(hits-perfects)+'    MISS  '+misses;
       }
       $('.mk-cover h2').textContent = ready ? '月光琴阶' : picking ? level.title : paused ? '已暂停' : reason;
       $('.mk-cover p').textContent = ready ? (reason || instructions()) :
-        unavailable ? '请检查 Selene 的音源，或返回选曲换一首。' :
+        unavailable ? '点按重试播放，或返回选曲更换音源。' :
         next === 'recover' ? '可以从当前进度接上，或重新选曲。' : paused || picking ? reason :
-        `${score} 分 · 最长 ${longest} 连击`+(clear ? `\n命中 ${hits} · 完美 ${perfects}` : '');
+        `${score} 分 · 最长 ${longest} 连击`+(failed ? `\n累计 ${missLimit} 次 MISS` : clear ? `\n命中 ${hits} · 完美 ${perfects}` : '');
       modes.hidden = library.hidden = !ready;
       difficultyBar.hidden = !ready;
       if (ready) renderChapter();
@@ -320,7 +334,7 @@
       effects.clear();
       clearTimeout(countdown);
       clearTimeout(checkpoint);
-      clearTimeout(flash);
+      hideAt = 0;
       feedback.hidden = true;
       clearTimeout(waitTimer);
       clearTimeout(loadLimit);
@@ -365,6 +379,10 @@
     function tick(frameStamp) {
       if (phase !== 'playing') return;
       const now = performance.now();
+      if (hideAt && now>=hideAt) {
+        hideAt = 0;
+        feedback.hidden = true;
+      }
       const status = timeline.update(now,clock());
       if (status === 'seek') return stop('paused','播放位置已跳转，点继续接上');
       const time = timeline.read(now);
@@ -378,16 +396,23 @@
       }
       lastTime = time;
       gesture.tick(time);
-      if (time >= duration) return finish();
       const beforeMiss = misses;
       const late = rhythm ? (difficulty.window+.045)*rate : travel*.15;
       for (const note of notes) {
         if (note.done || note.held || time-note.time <= late) continue;
         note.done = true;
-        misses++;
-        if (combo) comboEl.textContent = combo = 0;
+        if (++misses===missLimit) break;
       }
-      if (misses!==beforeMiss) judge('MISS');
+      if (misses!==beforeMiss) {
+        if (combo) comboEl.textContent = combo = 0;
+        showMisses();
+        if (misses===missLimit) {
+          updateAccuracy();
+          return stop('over','演奏失败');
+        }
+        judge('MISS');
+      }
+      if (time >= duration) return finish();
       refresh(time,now);
       // A beat map can end well before the outro. Only the player ends the song.
       // WAAPI samples the document timeline at the frame boundary. The
@@ -443,7 +468,7 @@
         if (token !== operation) return;
         if (!result) throw Error();
         selection = result;
-        menu('pick',`第 ${item.id+1} 关 · ${item.artist}\n${rhythm ? difficulty.name+'演奏' : flow.name+'点按'} · 整曲计分 · 漏键不断曲`);
+        menu('pick',`第 ${item.id+1} 关 · ${item.artist}\n${rhythm ? difficulty.name+'演奏' : flow.name+'点按'} · 累计 ${missLimit} 次 MISS 失败`);
       } catch {
         if (token === operation) menu('pick',music ? '当前音源未找到可用版本，请切换音源或选择其他歌曲。' : '请连接 Selene 播放器，或返回无音乐练习。');
       }
@@ -455,7 +480,7 @@
 
     // A selection may load asynchronously. Do not start the board until the
     // requested song is actually playing, and never seek a replacement track.
-    async function connect(token, continuing, rewind) {
+    async function connect(token, continuing, rewind, direct = false) {
       if (operation !== token) return;
       phase = 'starting';
       $('.mk-count strong').textContent = '♫';
@@ -469,6 +494,7 @@
       },60000);
       try {
         let state = music.refresh();
+        let playRequested = false;
         const restarting = !continuing && (rewind || !!level);
         if (level && !continuing && selection.matches(state)) track = state.id;
         if (level && !continuing && !selection.matches(state)) {
@@ -477,7 +503,9 @@
           await selection.play();
         } else {
           if (state?.id !== track) throw Error();
-          if (restarting && !state.loading) {
+          // On an explicit retry, let play() use the click before any await.
+          // The live position check below still verifies the song start.
+          if (restarting && !state.loading && (!direct || state.playing)) {
             startedHere = true;
             // Some players restore a saved position during play(), overriding
             // this first seek. Verify against live playback below.
@@ -487,7 +515,7 @@
           state = music.current();
           if (state?.id !== track) throw Error();
           if (!state.playing && !state.loading) {
-            startedHere = true;
+            startedHere = playRequested = true;
             await music.play(track);
           }
         }
@@ -504,7 +532,7 @@
             let current = music.current();
             if (now-lastRead >= 1000 || (restarting && !analyzeUntil && current?.playing && !current.loading)) {
               lastRead = now;
-              current = music.refresh();
+              current = music.refresh(true);
             }
             if (operation !== token) return;
             if (level && !continuing && selection.matches(current)) replay.id = track = current.id;
@@ -517,7 +545,22 @@
             }
             if (current?.id !== track || !current.playing || !current.duration) {
               idleSince ??= now;
-              if (now-idleSince >= 10000) return stop('unavailable','播放器未开始播放');
+              // playTrack can be accepted and then go idle. Check a fresh
+              // snapshot before one recovery attempt, never resume another song.
+              if (!playRequested && startedHere && !firstPlaying && !analyzeUntil &&
+                  now-idleSince>=600 && current?.id===track && !current.playing) {
+                const live = music.refresh(true);
+                if (operation!==token) return;
+                if (live?.id===track && !live.loading && !live.playing && (!level || selection.matches(live))) {
+                  playRequested = true;
+                  loadingLabel.textContent = '正在启动播放…';
+                  await music.play(track);
+                  if (operation!==token) return;
+                  idleSince = null;
+                }
+              } else if (now-idleSince >= (playRequested && current?.duration && !current.playing ? 1200 : 10000)) {
+                return stop('unavailable','播放器未开始播放');
+              }
               return later();
             }
             idleSince = null;
@@ -562,6 +605,7 @@
     }
     function start(id, continuing = false, rewind = false) {
       if (document.hidden || ['starting','playing','counting','closed'].includes(phase)) return;
+      const direct = phase === 'unavailable';
       const token = ++operation;
       effects.clear();
       panel.classList.remove('selecting');
@@ -579,6 +623,7 @@
       for (const note of notes) view.remove(note);
       notes.length = 0;
       view.lights(notes,0,0,true);
+      if (direct) return connect(token,false,rewind,true);
       loadingLabel.textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方浅色键';
       let remaining = 3;
       function step() {
@@ -652,7 +697,7 @@
       longest = Math.max(longest,combo);
       const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
       // Let the contact ring carry sustained hits, with one short lane pulse.
-      effects.strike(note.path?.[2] ?? note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
+      effects.strike(note.path?.at(-1) ?? note.lane,perfect,note.kind!=='tap' && note.kind!=='free');
       hits++;
       if (perfect) perfects++;
       score += perfect ? 150 : 100;

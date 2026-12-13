@@ -11,12 +11,34 @@
       return {layer,pool:[],count:0};
     });
     const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)');
-    function createTrail() {
+    // Keep up to three intermediate gates and a distinct tail. Allocate
+    // the live copy before play, and sheet copies only for slide notes.
+    const segments = '<i><u></u><span></span></i>'.repeat(3)+'<i><u></u><b></b></i>';
+    function createTrail(live=false) {
       const trail = document.createElement('div');
       trail.className = 'mk-trail';
       trail.hidden = true;
-      trail.innerHTML = '<i><u></u><span></span></i><i><u></u><b></b></i>';
+      if (live) trail.innerHTML = segments;
       return trail;
+    }
+    // One reusable elbow per beat. Set the geometry only when the ribbon
+    // enters the sheet or is clipped at touch-down, never at a turn.
+    function drawPath(trail,note,base) {
+      const {path,gates,end} = note;
+      if (!trail.firstChild) trail.innerHTML = segments;
+      const parts = trail.children;
+      parts[1].hidden = gates.length<3;
+      parts[2].hidden = gates.length<4;
+      const scale = 100/(end-base);
+      for (let i=0;i<gates.length;i++) {
+        const part = (i===gates.length-1 ? trail.lastElementChild : parts[i]).style;
+        const left = Math.min(path[i],path[i+1])-note.firstLane;
+        part.left = (left+.5)*100/note.lanes+'%';
+        part.width = 100/note.lanes+'%';
+        part.transform = path[i]>path[i+1] ? 'scaleX(-1)' : '';
+        part.top = (end-gates[i])*scale+'%';
+        part.height = (gates[i]-(i ? gates[i-1] : base))*scale+'%';
+      }
     }
     // Keep the incoming trail on its moving sheet. Each starting lane owns
     // one clipped copy, so pressing or releasing never reparents nodes
@@ -25,7 +47,7 @@
     const ribbons = pads.map(()=>{
       const mask = document.createElement('div');
       const strip = document.createElement('div');
-      const trail = createTrail();
+      const trail = createTrail(true);
       mask.className = 'mk-sustain';
       mask.hidden = true;
       strip.appendChild(trail);
@@ -61,10 +83,10 @@
       state.span = note.end-state.base;
       // Limit the clip to the occupied lanes, especially at high DPR.
       mask.style.left = note.trail.style.left;
-      mask.style.width = note.path ? '75%' : '25%';
+      mask.style.width = note.trail.style.width;
       mask.style.height = state.span*velocity+'%';
       trail.className = note.trail.className;
-      if (note.path) trail.style.setProperty('--turn',(note.end-note.turn)/state.span*100+'%');
+      if (note.path) drawPath(trail,note,state.base);
       note.trail.hidden = true;
       mask.hidden = trail.hidden = false;
       if (!state.motion && strip.animate) {
@@ -117,11 +139,13 @@
       if (!trail.hidden) {
         const path = note.path;
         trail.className = 'mk-trail '+note.kind;
-        trail.style.left = (path ? Math.min(...path) : note.lane)*25+'%';
+        note.firstLane = path ? Math.min(...path) : note.lane;
+        note.lanes = path ? Math.max(...path)-note.firstLane+1 : 1;
+        trail.style.left = note.firstLane*25+'%';
+        trail.style.width = note.lanes*25+'%';
         trail.style.height = (note.end-note.time)*velocity+'%';
         if (path) {
-          const turn = (note.end-note.turn)/(note.end-note.time);
-          trail.style.setProperty('--turn',turn*100+'%');
+          drawPath(trail,note,note.time);
           node.dataset.slide = 'linked';
         }
       }

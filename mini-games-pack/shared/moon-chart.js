@@ -54,6 +54,7 @@
   function sequence({points, start, origin, bpm, rate, difficulty, seed, duration=Infinity}) {
     let index = 0, row = 0, last = -Infinity, previous = -1, blocked = -1, until = -Infinity;
     const hard = difficulty?.id === 'hard';
+    let phrase = 0;
     const gestures = difficulty && difficulty.id !== 'easy';
     function random(n) {
       seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
@@ -96,19 +97,28 @@
         } else if (slot === 7 && gap >= .24 && gap <= .93 && at(index+1) < duration) {
           const dir = lane < 2 ? 1 : -1;
           note.kind = dir > 0 ? 'right' : 'left';
-          // On alternating phrases draw a continuous, two-segment ribbon.
-          // Its turning point and tail each occupy a real beat.
-          if ((hard || row%16 === 15) && span <= 1.6 && span-gap <= .9 && at(index+2) < duration) {
-            note.turn = at(index+1);
-            note.end = at(index+2);
-            note.path = [lane,lane+dir,lane+dir*2];
-            index += 2;
+          // Reserve real beats for each gate. Alternate straight runs with
+          // three- and four-step returns, shortening them before a rest.
+          if ((hard || row%16 === 15) && span <= 1.6 && span-gap >= .22 && span-gap <= .9 && at(index+2) < duration) {
+            const steps = [2,3,4,2,4,3][phrase++%6];
+            const straight = steps===2;
+            note.path = [lane];
+            note.gates = [];
+            for (let i=1;i<=steps;i++) {
+              const next = at(index+1);
+              const dt = (next-at(index))/rate;
+              if (i>2 && (next>=duration || dt<.24 || dt>.9 || (next-time)/rate>2.8)) break;
+              note.path.push(lane+dir*(straight ? i : i%2));
+              note.gates.push(next);
+              note.end = next;
+              index++;
+            }
           }
         } else if (slot === 1 && (hard || row%16 === 9) && gap >= .32 && time-last >= .32*rate) {
-          notes.push({...note,lane:(lane+2)%4});
+          notes.push({...note,lane:row%32 >= 16 ? 3-lane : (lane+2)%4});
         }
       }
-      previous = note.path?.[2] ?? lane;
+      previous = note.path?.at(-1) ?? lane;
       last = at(index++);
       row++;
       return notes;

@@ -159,15 +159,17 @@ async function run(browser, entry) {
         assert.equal(await first('#mkCombo').innerText(),'1');
         // Free mode accepts the first visible row before it reaches the key face.
         const kept=await first('#mkScore').innerText();
-        await page.waitForFunction(()=>api.getPlaybackState().currentTime>7,null,{timeout:10000});
+        await page.waitForFunction(()=>api.getPlaybackState().currentTime>4,null,{timeout:10000});
         assert(await first('#mkPause').isEnabled());
         assert.equal(await first('#mkCombo').innerText(),'0');
         assert.equal(await first('#mkScore').innerText(),kept);
         await first('#mkRetry').waitFor({state:'visible',timeout:17000});
-        assert.equal(await first('.mk-cover h2').innerText(),'关卡完成');
-        assert.match(await first('.mk-cover p').innerText(),/命中 1 · 完美/);
-        assert(await first('#mkNext').isVisible());
-        // At a real song end the player can advance its queue or reset to zero.
+        assert.equal(await first('.mk-cover h2').innerText(),'演奏失败');
+        assert.equal(await first('#mkMiss').innerText(),'MISS 10/10');
+        assert.equal(await first('#mkScore').innerText(),kept);
+        assert(await first('#mkNext').isHidden());
+        await page.waitForFunction(()=>!api.getPlaybackState().playing);
+        // A failed chapter releases its own playback before a retry.
         // Restore a non-zero position explicitly to exercise both seek races.
         await page.evaluate(()=>api.playPlaylist('qa',{startIndex:3}));
         await page.waitForFunction(()=>{const s=api.getPlaybackState();return s.trackId==='stage' && s.playing && !s.loading});
