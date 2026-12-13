@@ -317,12 +317,12 @@
       while (chart.peek() < duration && chart.peek() <= time+travel*1.48) {
         for (const note of chart.next()) {
           notes.push(note);
-          view.add(note,time,rate);
+          view.add(note,time,rate,now);
         }
       }
       view.lights(notes,time,early(),!rhythm);
     }
-    function tick() {
+    function tick(frameStamp) {
       if (phase !== 'playing') return;
       const now = performance.now();
       const status = timeline.update(now,clock());
@@ -347,7 +347,9 @@
       }
       refresh(time,now);
       // A beat map can end well before the outro. Only the player ends the song.
-      view.sync(time,now,rate);
+      // WAAPI samples the document timeline at the frame boundary. The
+      // callback can run later, especially while the tavern is rendering.
+      view.sync(timeline.read(frameStamp),now,rate);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
@@ -376,7 +378,7 @@
       travel = (rhythm ? 205 : 107)*rate/velocity;
       for (const note of notes) view.remove(note);
       notes.length = 0;
-      view.begin(lastTime,velocity,rate);
+      view.begin(lastTime,velocity,rate,now);
       refresh(lastTime,now);
       tempoLabel();
       if (!points) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
@@ -555,7 +557,12 @@
       if (best.held) {
         effects.touch(lane);
         best.node.classList.add('held');
-        if (best.end>best.time) view.hold(best,time,rate);
+        if (best.end>best.time) {
+          // Judge at the input timestamp, but start the moving strip at the
+          // current song position, including time spent in the input queue.
+          const now = performance.now();
+          view.hold(best,timeline.read(now),rate,now);
+        }
         if (typeof id === 'number') {
           try { board.setPointerCapture(id); } catch { /* pointer already lifted */ }
         }

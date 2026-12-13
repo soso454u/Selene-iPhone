@@ -23,7 +23,7 @@
       roll.parentNode.insertBefore(mask,roll);
       return {mask,strip};
     });
-    function syncHold(state,time,rate,start=false) {
+    function syncHold(state,time,rate,start) {
       const {strip,end,span,motion} = state;
       const progress = Math.min(1,Math.max(0,1-(end-time)/span));
       if (!motion) {
@@ -35,9 +35,12 @@
       if (!start && motion.playbackRate===speed && Math.abs(motion.currentTime-target)<40*speed) return;
       motion.playbackRate = speed;
       motion.currentTime = target;
-      if (start) motion.play();
+      if (start!=null) {
+        if (motion.timeline?.currentTime!=null) motion.startTime = start-target/speed;
+        else motion.play();
+      }
     }
-    function hold(note,time,rate) {
+    function hold(note,time,rate,now) {
       const state = ribbons[note.lane];
       const {mask,strip} = state;
       const trail = note.trail;
@@ -72,7 +75,7 @@
           {duration:1000,fill:'both',easing:'linear'});
       }
       holds.add(state);
-      syncHold(state,time,rate,true);
+      syncHold(state,time,rate,now);
     }
 
     let current, velocity, check, lastRate, active = 0, first;
@@ -91,10 +94,10 @@
       fade?.cancel();
       return {node,trail,fade};
     }
-    function add(note,time,rate) {
+    function add(note,time,rate,now) {
       if (time-current.base >= Math.min(7,400/velocity)) {
         const spare = sheets.find(sheet=>sheet!==current && !sheet.count);
-        if (spare) startSheet(spare,time,rate);
+        if (spare) startSheet(spare,time,rate,now);
       }
       const {node,trail} = Object.assign(note,current.pool.pop() || allocate(current.layer));
       note.sheet = current;
@@ -178,7 +181,7 @@
       sheet.motion?.cancel();
       sheet.layer.style.willChange = '';
     }
-    function startSheet(sheet,time,rate) {
+    function startSheet(sheet,time,rate,now) {
       current = sheet;
       sheet.base = time;
       sheet.layer.style.willChange = 'transform';
@@ -191,12 +194,17 @@
         const frames = [{transform:transform(0)},{transform:transform(24)}];
         sheet.motion = sheet.layer.animate?.(frames,{duration:24000,easing:'linear',fill:'both'});
       }
-      if (sheet.motion) sheet.motion.playbackRate = rate;
+      if (sheet.motion) {
+        sheet.motion.playbackRate = rate;
+        // Anchor each layer to the exact timestamp used for its media base.
+        // A pending play() alone can choose a different frame on each handoff.
+        if (sheet.motion.timeline?.currentTime!=null) sheet.motion.startTime = now;
+      }
     }
-    function begin(time,speed,rate) {
+    function begin(time,speed,rate,now) {
       velocity = speed/rate;
       check = 0;
-      startSheet(sheets[0],time,rate);
+      startSheet(sheets[0],time,rate,now);
     }
     function sync(time,now,rate) {
       const correct = now >= check || rate !== lastRate;

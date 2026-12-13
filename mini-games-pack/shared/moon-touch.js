@@ -94,8 +94,13 @@
     ]);
     function play(animation) {
       if (!animation) return;
-      animation.currentTime = 0;
-      animation.play();
+      // Start at this frame instead of waiting for the next ready time.
+      const stamp = animation.timeline?.currentTime;
+      if (stamp!=null) animation.startTime = stamp;
+      else {
+        animation.currentTime = 0;
+        animation.play();
+      }
     }
     function touch(lane) {
       play(lanes[lane][0]);

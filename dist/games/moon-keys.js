@@ -462,8 +462,13 @@ window.SeleneMoonChapters = [
     ]);
     function play(animation) {
       if (!animation) return;
-      animation.currentTime = 0;
-      animation.play();
+      // Start at this frame instead of waiting for the next ready time.
+      const stamp = animation.timeline?.currentTime;
+      if (stamp!=null) animation.startTime = stamp;
+      else {
+        animation.currentTime = 0;
+        animation.play();
+      }
     }
     function touch(lane) {
       play(lanes[lane][0]);
@@ -716,7 +721,7 @@ window.SeleneMoonChapters = [
       roll.parentNode.insertBefore(mask,roll);
       return {mask,strip};
     });
-    function syncHold(state,time,rate,start=false) {
+    function syncHold(state,time,rate,start) {
       const {strip,end,span,motion} = state;
       const progress = Math.min(1,Math.max(0,1-(end-time)/span));
       if (!motion) {
@@ -728,9 +733,12 @@ window.SeleneMoonChapters = [
       if (!start && motion.playbackRate===speed && Math.abs(motion.currentTime-target)<40*speed) return;
       motion.playbackRate = speed;
       motion.currentTime = target;
-      if (start) motion.play();
+      if (start!=null) {
+        if (motion.timeline?.currentTime!=null) motion.startTime = start-target/speed;
+        else motion.play();
+      }
     }
-    function hold(note,time,rate) {
+    function hold(note,time,rate,now) {
       const state = ribbons[note.lane];
       const {mask,strip} = state;
       const trail = note.trail;
@@ -765,7 +773,7 @@ window.SeleneMoonChapters = [
           {duration:1000,fill:'both',easing:'linear'});
       }
       holds.add(state);
-      syncHold(state,time,rate,true);
+      syncHold(state,time,rate,now);
     }
 
     let current, velocity, check, lastRate, active = 0, first;
@@ -784,10 +792,10 @@ window.SeleneMoonChapters = [
       fade?.cancel();
       return {node,trail,fade};
     }
-    function add(note,time,rate) {
+    function add(note,time,rate,now) {
       if (time-current.base >= Math.min(7,400/velocity)) {
         const spare = sheets.find(sheet=>sheet!==current && !sheet.count);
-        if (spare) startSheet(spare,time,rate);
+        if (spare) startSheet(spare,time,rate,now);
       }
       const {node,trail} = Object.assign(note,current.pool.pop() || allocate(current.layer));
       note.sheet = current;
@@ -871,7 +879,7 @@ window.SeleneMoonChapters = [
       sheet.motion?.cancel();
       sheet.layer.style.willChange = '';
     }
-    function startSheet(sheet,time,rate) {
+    function startSheet(sheet,time,rate,now) {
       current = sheet;
       sheet.base = time;
       sheet.layer.style.willChange = 'transform';
@@ -884,12 +892,17 @@ window.SeleneMoonChapters = [
         const frames = [{transform:transform(0)},{transform:transform(24)}];
         sheet.motion = sheet.layer.animate?.(frames,{duration:24000,easing:'linear',fill:'both'});
       }
-      if (sheet.motion) sheet.motion.playbackRate = rate;
+      if (sheet.motion) {
+        sheet.motion.playbackRate = rate;
+        // Anchor each layer to the exact timestamp used for its media base.
+        // A pending play() alone can choose a different frame on each handoff.
+        if (sheet.motion.timeline?.currentTime!=null) sheet.motion.startTime = now;
+      }
     }
-    function begin(time,speed,rate) {
+    function begin(time,speed,rate,now) {
       velocity = speed/rate;
       check = 0;
-      startSheet(sheets[0],time,rate);
+      startSheet(sheets[0],time,rate,now);
     }
     function sync(time,now,rate) {
       const correct = now >= check || rate !== lastRate;
@@ -1254,12 +1267,12 @@ window.SeleneMoonChapters = [
       while (chart.peek() < duration && chart.peek() <= time+travel*1.48) {
         for (const note of chart.next()) {
           notes.push(note);
-          view.add(note,time,rate);
+          view.add(note,time,rate,now);
         }
       }
       view.lights(notes,time,early(),!rhythm);
     }
-    function tick() {
+    function tick(frameStamp) {
       if (phase !== 'playing') return;
       const now = performance.now();
       const status = timeline.update(now,clock());
@@ -1284,7 +1297,9 @@ window.SeleneMoonChapters = [
       }
       refresh(time,now);
       // A beat map can end well before the outro. Only the player ends the song.
-      view.sync(time,now,rate);
+      // WAAPI samples the document timeline at the frame boundary. The
+      // callback can run later, especially while the tavern is rendering.
+      view.sync(timeline.read(frameStamp),now,rate);
       frame = requestAnimationFrame(tick);
     }
     function begin(state, continuing) {
@@ -1313,7 +1328,7 @@ window.SeleneMoonChapters = [
       travel = (rhythm ? 205 : 107)*rate/velocity;
       for (const note of notes) view.remove(note);
       notes.length = 0;
-      view.begin(lastTime,velocity,rate);
+      view.begin(lastTime,velocity,rate,now);
       refresh(lastTime,now);
       tempoLabel();
       if (!points) speed.textContent = (level ? '备用 ' : '')+Math.round(tempoBpm)+' BPM';
@@ -1492,7 +1507,12 @@ window.SeleneMoonChapters = [
       if (best.held) {
         effects.touch(lane);
         best.node.classList.add('held');
-        if (best.end>best.time) view.hold(best,time,rate);
+        if (best.end>best.time) {
+          // Judge at the input timestamp, but start the moving strip at the
+          // current song position, including time spent in the input queue.
+          const now = performance.now();
+          view.hold(best,timeline.read(now),rate,now);
+        }
         if (typeof id === 'number') {
           try { board.setPointerCapture(id); } catch { /* pointer already lifted */ }
         }
