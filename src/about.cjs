@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.78',date:'2026-12-13',changes:[
+        '修复主屏幕从图标起滑时跳回原页、连续快滑只翻一页，以及长按拖动图标时手势中断的问题。',
+    ]},
     {version:'0.1.77',date:'2026-12-13',changes:[
         '月光琴阶新增三段、四段折返滑轨与双键组合。选曲加载后停在暂停状态会自动补播一次，加载失败后可直接点按重试。',
         '月光琴阶每局累计 10 次 MISS 即失败，底部显示漏键次数。暂停继续保留计数，重开清零。减少连续命中时判定文字的重复更新。',

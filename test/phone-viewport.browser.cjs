@@ -4,6 +4,48 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
+async function checkHomeSwipes(page) {
+    // Real touch input gives the nested icon implicit pointer capture.
+    const session = await page.context().newCDPSession(page);
+    const icon = page.locator('.home-page').first().locator('.app-icon').nth(2);
+    const rect = await icon.boundingBox();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    const touch = (type, offset) => session.send('Input.dispatchTouchEvent', {
+        type, touchPoints: offset == null ? [] : [{ id: 1, x: x + offset, y }],
+    });
+    const swipe = async (distance, end = 'touchEnd') => {
+        await touch('touchStart', 0);
+        for (let i = 1; i <= 4; i++) await touch('touchMove', distance * i / 4);
+        await touch(end);
+    };
+    const at = index => page.waitForFunction(index => {
+        const root = document.querySelector('#tavern-pocket-host').shadowRoot;
+        const pages = root.querySelector('.home-pages');
+        return pages && !pages.classList.contains('is-swiping') &&
+            Math.abs(pages.scrollLeft - index * pages.clientWidth) <= 1 &&
+            root.querySelectorAll('.home-page-dot')[index].hasAttribute('aria-current');
+    }, index);
+    await swipe(-80, 'touchCancel');
+    await at(0);
+    await swipe(-80);
+    await page.waitForTimeout(55); // Start the next swipe during the first animation.
+    await swipe(-80);
+    await at(2);
+    await swipe(80);
+    await at(1);
+    await swipe(80);
+    await at(0);
+    await touch('touchStart', 0);
+    await page.locator('.home-editing').waitFor();
+    await touch('touchMove', -45);
+    await page.locator('.home-drag-ghost').waitFor();
+    await touch('touchCancel');
+    await page.locator('.home-drag-ghost').waitFor({state:'detached'});
+    await page.locator('.home-edit-control').filter({hasText:'完成'}).tap();
+    await at(0);
+    await session.detach();
+}
+
 async function run(browser, tauri, scale) {
     const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     page.setDefaultTimeout(4000);
@@ -38,6 +80,7 @@ async function run(browser, tauri, scale) {
     await page.goto('https://selene.test/');
     await page.locator('.launcher').tap();
     await page.locator('.home-pages').waitFor();
+    await checkHomeSwipes(page);
     const thirdPage = page.locator('.home-page-dot').nth(2);
     await thirdPage.tap();
     await page.waitForFunction(() => {

@@ -76,24 +76,35 @@ const HOME_VIEW = {
         const updateDots = index => dots.forEach((dot, position) => {
             if (position === index) dot.setAttribute('aria-current', 'page'); else dot.removeAttribute('aria-current');
         });
+        let destination;
         const setPage = (index, behavior = 'smooth') => {
             this.homePage = Math.max(0, Math.min(board.pages.length - 1, index)); updateDots(this.homePage);
             if (this.host.matchMedia?.('(prefers-reduced-motion: reduce)').matches) behavior = 'auto';
-            pages.scrollTo({ left: this.homePage * pages.clientWidth, behavior });
+            const left = this.homePage * pages.clientWidth;
+            destination = behavior === 'smooth' && Math.abs(pages.scrollLeft - left) > 1 ? left : null;
+            pages.scrollTo({ left, behavior });
         };
         pages.addEventListener('scroll', () => {
             if (!pages.clientWidth) return;
-            this.homePage = Math.max(0, Math.min(board.pages.length - 1, Math.round(pages.scrollLeft / pages.clientWidth))); updateDots(this.homePage);
+            // Intermediate frames must not undo the target of a rapid second swipe.
+            if (destination != null && Math.abs(pages.scrollLeft - destination) > 1) return;
+            destination = null;
+            const index = Math.max(0, Math.min(board.pages.length - 1, Math.round(pages.scrollLeft / pages.clientWidth)));
+            if (index !== this.homePage) { this.homePage = index; updateDots(index); }
         }, { passive: true });
+        pages.addEventListener('wheel', () => { destination = null; }, { passive: true });
         pages.addEventListener('keydown', event => {
             if (event.target !== pages || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
             event.preventDefault(); setPage((this.homePage || 0) + (event.key === 'ArrowRight' ? 1 : -1));
         });
-        // Touch/trackpad scrolling stays native. Mouse dragging gains the same page gesture.
+        // Blank areas scroll natively. Tiles reserve touch for long-press editing.
         let drag;
         pages.addEventListener('pointerdown', event => {
-            if (event.button !== 0 || (event.pointerType === 'touch' && !event.target.closest('[data-tile]')) || (this.homeEditing && event.target.closest('[data-tile]'))) return;
-            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: pages.scrollLeft, page: this.homePage || 0, moved: false };
+            if (event.button !== 0 || event.isPrimary === false) return;
+            const tile = event.target.closest('[data-tile]');
+            if (event.pointerType === 'touch' && !tile) { destination = null; return; }
+            if (this.homeEditing && tile) return;
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, page: this.homePage || 0, moved: false };
         });
         pages.addEventListener('pointermove', event => {
             if(this.homeEditing){drag=null;pages.classList.remove('is-swiping');return;}
@@ -103,17 +114,25 @@ const HOME_VIEW = {
             if (!drag.moved) {
                 if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
                 if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy)) return;
+                destination = null;
+                drag.left = pages.scrollLeft;
                 drag.moved = true; pages.classList.add('is-swiping'); pages.setPointerCapture(event.pointerId);
             }
             event.preventDefault(); this.homeSwipeClickAfter = Date.now() + 400; pages.scrollLeft = drag.left - dx / (this.displayScale || 1);
         });
         const end = event => {
             if (drag?.id !== event.pointerId) return;
-            const finished = drag; drag = null; pages.classList.remove('is-swiping');
+            // Transferring implicit touch capture from an icon to the pager
+            // fires a bubbling loss on the icon while the finger is still down.
+            if (event.type === 'lostpointercapture' && event.target !== pages) return;
+            const finished = drag; drag = null;
             if (!finished.moved) return;
             this.homeSwipeClickAfter = Date.now() + 400;
             const dx = event.clientX - finished.x;
+            // Start settling before restoring CSS snap, or it can jump back
+            // to the nearest page before the smooth scroll even starts.
             setPage(event.type === 'pointerup' && Math.abs(dx) / (this.displayScale || 1) > Math.min(55, pages.clientWidth * .18) ? finished.page + (dx < 0 ? 1 : -1) : finished.page);
+            pages.classList.remove('is-swiping');
             if (pages.hasPointerCapture(event.pointerId)) pages.releasePointerCapture(event.pointerId);
         };
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pages.addEventListener(type, end);

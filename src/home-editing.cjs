@@ -90,6 +90,8 @@ const HOME_EDITING = {
         }, true);
         const end = async event => {
             if (press?.id !== event.pointerId) return;
+            // A tile loses its implicit capture when the board takes over.
+            if (event.type === 'lostpointercapture' && event.target !== root) return;
             this.host.clearTimeout(press.timer);
             this.host.clearTimeout(edgeTimer);
             const target = ghost && event.type === 'pointerup' && findDrop(event.clientX, event.clientY);
