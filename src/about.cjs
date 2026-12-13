@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.75',date:'2026-12-13',changes:[
+        '月光琴阶暂停菜单新增「重新开始」，支持全部关卡、跟随当前播放和无音乐练习。曲库换入 Casual、Diet Pepsi、Perfect Night 等 10 首歌曲，替换曲独立记录成绩。',
+    ]},
     {version:'0.1.74',date:'2026-12-13',changes:[
         '月光琴阶优化长按收尾和连续滑轨，提前滑到相邻轨后保持按住也能判定。新增月景曲封、难度标识和转弯反馈，调整倒数、连击与结算动效。',
     ]},

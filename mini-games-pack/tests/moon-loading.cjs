@@ -34,7 +34,7 @@ async function run(browser, offline) {
                 getQueueState:()=>({ok:true,items:[{...song,trackRef:{kind:'queue'}}]}),
                 playTrack(){ calls.push('select'); emit({...song,playing:false,loading:true,duration:0}); return {ok:true,accepted:true}; },
                 pause(){calls.push('pause:'+state.trackId);emit({playing:false,loading:false});},
-                play(){calls.push('play');},seekTo(){calls.push('seek');},previousTrack(){},nextTrack(){},togglePlayback(){},
+                play(){calls.push('play');emit({playing:true});},seekTo(time){calls.push('seek:'+time);emit({currentTime:time});},previousTrack(){},nextTrack(){},togglePlayback(){},
             };
             emit({});
         });
@@ -79,8 +79,39 @@ async function run(browser, offline) {
         await page.evaluate(()=>readySilently());
         await page.clock.runFor(1600);
         assert(await page.locator('#mkPause').isEnabled());
+        // Restart a chapter, follow the current song, then practise silently.
+        await tap('#mkPause');
+        await page.evaluate(()=>emit({currentTime:24}));
+        await tap('#mkRestart');
+        await page.clock.runFor(3600);
+        assert.deepEqual(await page.evaluate(()=>calls.slice(-2)),['seek:0','play']);
+        assert(await page.locator('#mkPause').isEnabled());
+        await tap('#mkPause');
+        await tap('#mkReset');
+        await page.evaluate(()=>emit({playing:true,currentTime:12}));
+        await tap('#mkPlay');
+        await page.clock.runFor(3500);
+        await tap('#mkPause');
+        await tap('#mkRestart');
+        await page.clock.runFor(3600);
+        assert.equal(await page.evaluate(()=>calls.at(-1)),'seek:0');
+        assert(await page.locator('#mkPause').isEnabled());
+        await tap('#mkPause');
+        await tap('#mkReset');
+        const before = await page.evaluate(()=>calls.length);
+        await tap('#mkPractice');
+        await page.clock.runFor(3200);
+        await tap('.mk footer .active');
+        assert.notEqual(await page.locator('#mkScore').innerText(),'0');
+        await tap('#mkPause');
+        await tap('#mkRestart');
+        assert.equal(await page.locator('#mkScore').innerText(),'0');
+        assert.equal(await page.locator('#mkCombo').innerText(),'0');
+        await page.clock.runFor(3300);
+        assert(await page.locator('#mkPause').isEnabled());
+        assert.equal(await page.evaluate(()=>calls.length),before);
         assert.deepEqual(errors,[]);
-        console.log(offline?'离线版':'按需版','慢加载、自动开局、取消、切歌与超时通过');
+        console.log(offline?'离线版':'按需版','慢加载、自动开局、取消、切歌、超时及三种重开通过');
     } finally { await page.close(); }
 }
 (async()=>{

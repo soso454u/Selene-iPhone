@@ -3,8 +3,8 @@
   'use strict';
 
   const chapters = root.SeleneMoonChapters;
-  const levels = chapters.flatMap(({songs},chapter) => songs.map(([title,artist],i) => ({
-    title, artist, chapter, id:chapter*10+i, bpm:76+chapter*4, gap:.76-chapter*.035,
+  const levels = chapters.flatMap(({songs},chapter) => songs.map(([title,artist,recordId],i) => ({
+    title, artist, chapter, id:chapter*10+i, recordId:recordId ?? chapter*10+i, bpm:76+chapter*4, gap:.76-chapter*.035,
   })));
 
   // Stable chapter palettes and moon positions, independent of the music provider.
@@ -59,7 +59,9 @@
           <div id="mkTempo"><button aria-label="减慢节奏">−</button><b></b><button aria-label="加快节奏">＋</button></div>
           <button id="mkTap">跟鼓点轻点 4–8 次</button>
           <div id="mkActions"><button id="mkPlay"></button><button id="mkPractice">无音乐练习</button></div>
-          <button id="mkResume">继续</button><button id="mkReset">返回选曲</button>
+          <button id="mkResume">继续</button>
+          <button id="mkRestart" hidden>重新开始</button>
+          <button id="mkReset">返回选曲</button>
         </section></div>
       </div>
       <div class="mk-track"><div></div><b></b></div>
@@ -72,7 +74,7 @@
     const board = $('.mk-board'), roll = $('.mk-roll'), cover = $('.mk-cover');
     const scoreEl = $('#mkScore'), comboEl = $('#mkCombo'), bestEl = $('#mkBest');
     const tempo = $('#mkTempo'), play = $('#mkPlay'), practice = $('#mkPractice');
-    const resume = $('#mkResume'), reset = $('#mkReset'), pause = $('#mkPause');
+    const restart = $('#mkRestart'), resume = $('#mkResume'), reset = $('#mkReset'), pause = $('#mkPause');
     const song = $('.mk-track div'), speed = $('.mk-track b');
     const list = $('#mkLevels'), launch = $('#mkStart'), retry = $('#mkRetry'), count = $('.mk-count');
     const cancelLoad = $('#mkCancelLoad'), loadingLabel = $('.mk-count span');
@@ -233,8 +235,8 @@
       chapterSelect.value = chapter;
       const rec = getRecord();
       const records = (rhythm ? rec.rhythmLevels?.[difficulty.id] : rec.levels) || {};
-      list.innerHTML = levels.filter(item=>item.chapter === chapter).map(({id,title,artist}) =>
-        `<button data-level="${id}"><i class="mk-jacket" style="${jacket(id)}">${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[id]?.score || records[id]?.clear) ? (records[id].clear ? '✓ ' : '') + Number(records[id].score) : '›'}</em></button>`).join('');
+      list.innerHTML = levels.filter(item=>item.chapter === chapter).map(({id,title,artist,recordId}) =>
+        `<button data-level="${id}"><i class="mk-jacket" style="${jacket(id)}">${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[recordId]?.score || records[recordId]?.clear) ? (records[recordId].clear ? '✓ ' : '') + Number(records[recordId].score) : '›'}</em></button>`).join('');
       list.scrollTop = 0;
     }
     chapterSelect.onchange = () => { chapter = Number(chapterSelect.value); renderChapter(); };
@@ -274,6 +276,7 @@
       retry.textContent = unavailable ? '重新加载' : '再来一遍';
       resume.textContent = next === 'recover' ? '从当前位置开始' : '继续';
       nextLevel.hidden = !clear || !level || level.id+1 >= levels.length;
+      restart.hidden = !paused || !replay;
       resume.hidden = !paused && next !== 'recover';
       reset.hidden = ready;
       $('#mkActions').hidden = !ready;
@@ -288,7 +291,7 @@
       bestEl.textContent = best;
       const rec = getRecord(), patch = {bestScore:best,bestCombo:Math.max(rec.bestCombo || 0,longest)};
       if (level) {
-        const id = level.id, records = rhythm ? rec.rhythmLevels?.[difficulty.id] : rec.levels;
+        const id = level.recordId, records = rhythm ? rec.rhythmLevels?.[difficulty.id] : rec.levels;
         const old = records?.[id];
         const updated = {...records,[id]:{score:Math.max(old?.score || 0,score),clear:!!old?.clear || clear}};
         if (rhythm) patch.rhythmLevels = {...rec.rhythmLevels,[difficulty.id]:updated};
@@ -734,7 +737,7 @@
       chapter = next.chapter;
       pick(next);
     };
-    retry.onclick = () => start(replay.id,false,true);
+    restart.onclick = retry.onclick = () => start(replay.id,false,true);
     pause.onclick = () => stop('paused',`${score} 分 · ${combo} 连击`);
     resume.onclick = () => start(track,true);
     cancelLoad.onclick = () => { if (phase === 'starting') stop('ready'); };

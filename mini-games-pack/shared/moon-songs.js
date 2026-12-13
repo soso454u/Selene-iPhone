@@ -1,4 +1,6 @@
 // Only song metadata ships with the game. Resolve one selection through Selene.
+// Optional third field is a permanent score key. Original songs use their
+// zero-based slot (0–159). Never reuse a retired key for another recording.
 window.SeleneMoonChapters = [
   {name:"月亮初升", songs:[
     ["稻香", "周杰伦"],
@@ -9,7 +11,7 @@ window.SeleneMoonChapters = [
     ["Baby Blue", "Surfaces"],
     ["起风了", "买辣椒也用券"],
     ["My Bad", "salem ilese"],
-    ["慢慢靠近", "郑杰伦"],
+    ["Apocalypse", "Cigarettes After Sex", 168],
     ["Count on Me", "Bruno Mars"],
   ]},
   {name:"云端漫步", songs:[
@@ -17,10 +19,10 @@ window.SeleneMoonChapters = [
     ["Tears On My Piano", "Charlie Puth"],
     ["告白气球", "周杰伦"],
     ["Confetti", "Charlotte Cardin"],
-    ["Housewife", "Tate McRae"],
+    ["Risk", "Gracie Abrams", 161],
     ["Animals", "Maroon 5"],
     ["You're So Annoying", "Tep No"],
-    ["Playground", "Kira"],
+    ["From The Start", "Laufey", 160],
     ["晴天", "周杰伦"],
     ["Right Hand", "Kid Travis"],
   ]},
@@ -30,7 +32,7 @@ window.SeleneMoonChapters = [
     ["猜", "昏迷中心ComaCenter"],
     ["Feel The Love", "Lina"],
     ["有点甜", "汪苏泷"],
-    ["Come Closer", "Kira"],
+    ["The Less I Know The Better", "Tame Impala", 163],
     ["Would You Love Me Anyway", "Vicetone"],
     ["Levitating", "Dua Lipa"],
     ["Die Of A Broken Heart", "Olly Murs"],
@@ -66,11 +68,11 @@ window.SeleneMoonChapters = [
     ["Breathe, Be Happy (French Braids Remix)", "Tep No"],
     ["Marionette", "Cjbeards"],
     ["睫毛弯弯", "王心凌"],
-    ["Mine Already", "Tea"],
+    ["Diet Pepsi", "Addison Rae", 164],
     ["Low Down", "NVGUI"],
     ["Shake It Off", "Taylor Swift"],
     ["nothing2prove", "lilspirit"],
-    ["Moonlight Tides", "MORY"],
+    ["Casual", "Chappell Roan", 162],
   ]},
   {name:"午夜列车", songs:[
     ["不潮不用花钱", "林俊杰"],
@@ -81,7 +83,7 @@ window.SeleneMoonChapters = [
     ["Never Loved U", "Mullage"],
     ["美人鱼", "林俊杰"],
     ["Ooh I Like It", "Chiko Gee"],
-    ["Let You Know", "Ronan"],
+    ["Baby Powder", "Jenevieve", 166],
     ["Bad Romance", "Lady Gaga"],
   ]},
   {name:"极光航线", songs:[
@@ -111,7 +113,7 @@ window.SeleneMoonChapters = [
   {name:"破晓时分", songs:[
     ["将军", "周杰伦"],
     ["I Can't Fit In", "Marino"],
-    ["The Blame", "PPF"],
+    ["Ain't It Fun", "Paramore", 167],
     ["Poker Face", "Lady Gaga"],
     ["微醺夜", "Veena"],
     ["反正", "老番茄"],
@@ -125,7 +127,7 @@ window.SeleneMoonChapters = [
     ["PLAY BOY", "拜德盖Viigho"],
     ["本草纲目", "周杰伦"],
     ["MIDNIGHT2077", "Lambert凌"],
-    ["Fire", "Nomad"],
+    ["Lone Digger", "Caravan Palace", 165],
     ["Thunder", "Imagine Dragons"],
     ["Ocean Hill", "Trinix"],
     ["Nobody's Lover", "Clara"],
@@ -169,7 +171,7 @@ window.SeleneMoonChapters = [
     ["ATTITUDE", "IVE"],
   ]},
   {name:"弘大现场", songs:[
-    ["봄날", "BTS"],
+    ["Perfect Night", "LE SSERAFIM", 169],
     ["첫 눈", "EXO"],
     ["오늘만 I LOVE YOU", "BOYNEXTDOOR"],
     ["Drowning", "WOODZ"],

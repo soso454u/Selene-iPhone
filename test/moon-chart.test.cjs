@@ -198,3 +198,13 @@ test('resting touches cross each slide gate only while still in position',()=>{
         assert.deepEqual(hits,[slide]);
     }
 });
+
+test('Moon Keys keeps replacement scores separate from retired slots',()=>{
+    const songs=window.SeleneMoonChapters.flatMap(group=>group.songs);
+    const keys=songs.map(([, ,key],slot)=>key ?? slot);
+    assert.equal(new Set(keys).size,songs.length);
+    assert.equal(new Set(songs.map(([title,artist])=>title+'|'+artist)).size,songs.length);
+    for (const retired of [8,14,17,25,55,59,68,92,104,140]) assert(!keys.includes(retired));
+    assert.equal(keys[0],0);
+    assert.equal(keys[159],159);
+});
