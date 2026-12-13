@@ -145,7 +145,10 @@
       pad.classList.toggle('pressed',!!kind);
       if (kind && kind !== 'hold') pad.dataset.slide = kind;
       else delete pad.dataset.slide;
-      if (!kind) note.node.classList.remove('held');
+      if (!kind) {
+        note.node.classList.remove('held');
+        if (note.kind === 'hold') view.hold(note);
+      }
     });
     function tempoLabel() {
       tempo.querySelector('b').textContent = speed.textContent = beats && (track || phase !== 'playing') ? '自动拍点' : `${bpm} BPM`;
@@ -554,6 +557,7 @@
       if (best.held) {
         effects.touch(lane);
         best.node.classList.add('held');
+        if (best.kind === 'hold') view.hold(best,time);
         if (typeof id === 'number') {
           try { board.setPointerCapture(id); } catch { /* pointer already lifted */ }
         }
@@ -569,7 +573,7 @@
       const perfect = Math.abs(delta) <= (rhythm ? difficulty.perfect : .15);
       effects.strike(note.path?.[2] ?? note.lane,perfect);
       score += perfect ? 150 : 100;
-      hint((perfect ? '完美 +150' : '+100')+(combo>=5 ? ' · '+combo+' 连击' : ''));
+      hint((note.kind === 'hold' ? '长按完成 · ' : '')+(perfect ? '完美 +150' : '+100')+(combo>=5 ? ' · '+combo+' 连击' : ''));
       comboEl.textContent = combo;
       scoreEl.textContent = score;
       // Keep the original reward checkpoints, outside the input handler.

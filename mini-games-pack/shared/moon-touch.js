@@ -144,7 +144,7 @@
         {opacity:.95,transform:'translateY(-7px) scale(1.05)',offset:.35},
         {opacity:0,transform:'translateY(-26px) scale(1.2)'},
       ],235),
-      effect(board.querySelectorAll('footer span')[i],[{transform:'scale(.94)'},{transform:'scale(1)'}],105),
+      effect(board.querySelectorAll('footer span')[i],[{transform:'scale(.95)'},{transform:'scale(1.015)',offset:.68},{transform:'scale(1)'}],145),
     ]);
     function play(animation) {
       if (!animation) return;

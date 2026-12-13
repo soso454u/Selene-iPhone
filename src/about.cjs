@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.62',date:'2026-12-13',changes:[
+        '月光琴阶的长按音符改为半透明光带。按住后光带收在键面星光处，进度条随剩余时长缩短，完成时显示提示。连滑改用弧形光轨和双箭头，点按键增加柔光和回弹。',
+    ]},
     {version:'0.1.61',date:'2026-12-13',changes:[
         '月光琴阶按音乐时间连续下落，快速点按、换轨和长按期间可以独立击键。两种玩法都移除了发光横线，音符直接落到下方四个按键上。',
         '节奏演奏加入双键和连续滑轨，长条长度跟随实际拍点。按住蓝绿长条到尾端，沿粉色轨迹经过箭头滑向菱形。',

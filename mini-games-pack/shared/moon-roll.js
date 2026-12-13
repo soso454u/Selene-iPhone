@@ -9,7 +9,67 @@
     const strike = 93;
     roll.closest('.mk-board').style.setProperty('--strike',strike+'%');
     const pool = [];
-    const symbols = {free:'✧',tap:'●',hold:'按住',left:'←',right:'→'};
+    const light = `<svg viewBox="0 0 60 400" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#50dfed" opacity=".38" d="M30 4C-23 168 69 208 30 400C105 229 14 177 30 4"/>
+      <path fill="#b3a1ff" opacity=".48" d="M30 4C91 100 -23 266 30 400C3 242 103 125 30 4"/>
+      <path fill="#8ffff5" opacity=".82" d="M30 4C-20 176 69 211 30 400C84 212 -12 174 30 4"/>
+      <path fill="none" stroke="#bffff9" stroke-width="1.6" d="M30 4C-18 154 92 264 30 400M30 4C88 138 -17 264 30 400"/>
+      <path fill="#fff" d="M30 -6Q31 7 43 8Q31 9 30 23Q29 9 17 8Q29 7 30 -6M29 146l2 9 7 2-7 2-2 9-2-9-7-2 7-2zM48 285l1 6 5 1-5 1-1 6-1-6-5-1 5-1z"/>
+    </svg>`;
+    // The live ribbon shares the perspective of the notes but stays anchored
+    // to the pad. Only its remaining length changes, including on rate changes.
+    const ribbons = pads.map((pad,lane)=>{
+      const ribbon = document.createElement('div');
+      ribbon.className = 'mk-sustain';
+      ribbon.innerHTML = light;
+      ribbon.hidden = true;
+      ribbon.style.left = lane*25+'%';
+      roll.parentNode.insertBefore(ribbon,roll);
+      return ribbon;
+    });
+    function sustain(note,time) {
+      const ribbon = ribbons[note.lane];
+      const remaining = Math.max(0,note.end-time);
+      ribbon.style.transform = 'scaleY('+(remaining*velocity/100)+')';
+      const step = Math.floor(48*Math.min(1,remaining/(note.end-note.time)));
+      if (step !== note.remaining) {
+        note.remaining = step;
+        pads[note.lane].style.setProperty('--remaining',step/48);
+      }
+    }
+    function hold(note,time) {
+      ribbons[note.lane].hidden = !note.held;
+      note.trail.hidden = note.held;
+      if (note.held) sustain(note,time);
+      else {
+        pads[note.lane].style.removeProperty('--remaining');
+        note.remaining = null;
+      }
+    }
+    // Two curves meet exactly on the middle beat even on uneven pulses.
+    function slide(trail,turn) {
+      let svg = trail.querySelector('.mk-arc');
+      if (!svg) {
+        trail.insertAdjacentHTML('beforeend',`<svg class="mk-arc" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true">
+          <path fill="#ee77ff" opacity=".36"/>
+          <path fill="#ffcbec" opacity=".48"/>
+          <path fill="none" stroke="#ffeaff" stroke-width="2.4"/>
+          <path fill="none" stroke="#efacff" stroke-width="1.8"/>
+        </svg>`);
+        svg = trail.lastElementChild;
+      }
+      const mid = turn*400, rest = 400-mid;
+      const arc = (a,b)=>`M250 0 C${250+a} ${mid*.42} ${172+b} ${mid*.68} 150 ${mid}
+        S${50-a} ${400-rest*.42} 50 400`;
+      const [body,glint,edge,core] = svg.children;
+      const strip = width=>arc(width,0)+`C${72+width} ${400-rest*.42} 160 ${mid+rest*.32} 150 ${mid}
+        C140 ${mid*.68} ${228-width} ${mid*.42} 250 0Z`;
+      body.setAttribute('d',strip(32));
+      glint.setAttribute('d',strip(4));
+      edge.setAttribute('d',arc(21,-5));
+      core.setAttribute('d',arc(-23,7));
+    }
+    const symbols = {free:'✧',tap:'✦',hold:'按住',left:'‹‹',right:'››'};
     let base, velocity, motion, check, active = 0, first;
     function allocate() {
       const node = document.createElement('div');
@@ -38,12 +98,14 @@
       trail.hidden = note.end === note.time;
       if (!trail.hidden) {
         const path = note.path;
+        if (!path && !trail.querySelector('svg:not(.mk-arc)')) trail.insertAdjacentHTML('beforeend',light);
         trail.className = 'mk-trail '+note.kind;
         trail.style.left = (path ? Math.min(...path) : note.lane)*25+'%';
         trail.style.height = (note.end-note.time)*velocity+'%';
         if (path) {
-          const turn = (note.end-note.turn)/(note.end-note.time)*100+'%';
-          trail.style.setProperty('--turn',turn);
+          const turn = (note.end-note.turn)/(note.end-note.time);
+          slide(trail,turn);
+          trail.style.setProperty('--turn',turn*100+'%');
           trail.firstElementChild.textContent = symbols[note.kind];
           node.dataset.slide = 'linked';
         }
@@ -93,6 +155,7 @@
       if (motion) motion.playbackRate = rate;
     }
     function sync(notes,time,now,rate) {
+      for (const note of notes) if (note.held && note.kind === 'hold') sustain(note,time);
       if ((time-base)*velocity >= 700 || time-base >= 12 || time < base) {
         const elapsed = time-base;
         const offset = motion ? motion.currentTime-elapsed*1000 : 0;
@@ -121,7 +184,7 @@
       motion = null;
       roll.style.willChange = '';
     }
-    return {begin,add,remove,lights,sync,stop};
+    return {begin,add,remove,lights,sync,stop,hold};
   }
   root.SeleneMoonRoll = {createRoll};
 })(window);

@@ -54,14 +54,23 @@ async function run(page) {
     const end = ()=>send('touchEnd');
     const next = page.locator('.mk-note[data-next]');
     async function atKey(selector) {
-        await page.waitForFunction(selector=>{
+        const result=await page.waitForFunction(selector=>{
             const board=document.querySelector('.mk-board').getBoundingClientRect();
             const el=document.querySelector(selector);
             if (!el) return false;
             const r=el.getBoundingClientRect();
             const pad=document.querySelector('.mk footer span').getBoundingClientRect();
-            return r.top+r.height/2 >= pad.top+pad.height/2-board.height*.016;
+            if (r.top+r.height/2 < pad.top+pad.height/2-board.height*.016) return false;
+            if (!el.hasAttribute('data-next')) return true;
+            const key=document.querySelectorAll('.mk footer span')[el.dataset.lane].getBoundingClientRect();
+            return {dx:r.x+r.width/2-key.x-key.width/2,dy:r.y+r.height/2-key.y-key.height/2,height:key.height};
         },selector);
+        const geometry=await result.jsonValue();
+        await result.dispose();
+        if (geometry!==true) {
+            assert(Math.abs(geometry.dx)<4,JSON.stringify(geometry));
+            assert(Math.abs(geometry.dy)<geometry.height/2,JSON.stringify(geometry));
+        }
     }
     const counters={hold:0,slide:0,linked:0,chord:0,overlap:0};
     let held, expected=0;
@@ -69,10 +78,6 @@ async function run(page) {
     for (let i=0;i<16;i++) {
         await atKey('.mk-note[data-next]');
         const lane=Number(await next.getAttribute('data-lane'));
-        const key=await page.locator('.mk footer span').nth(lane).boundingBox();
-        const note=await next.boundingBox();
-        assert(Math.abs((key.x+key.width/2)-(note.x+note.width/2))<4);
-        assert(Math.abs((key.y+key.height/2)-(note.y+note.height/2))<key.height/2);
         if (process.env.SHOTS && i===0) await page.screenshot({path:'/tmp/selene-moon-landing.png'});
         const kind=await next.getAttribute('data-kind');
         const linked=await next.getAttribute('data-slide');
@@ -92,7 +97,17 @@ async function run(page) {
             counters.hold++;
             held=point(lane,4);
             await send('touchStart',held);
-            if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-fx.png'});
+            const ribbon=page.locator('.mk-sustain:not([hidden])');
+            const pad=page.locator('.mk footer .pressed');
+            const progress=()=>pad.evaluate(el=>Number(el.style.getPropertyValue('--remaining')));
+            const initial=await progress();
+            const before=await ribbon.boundingBox();
+            await page.waitForTimeout(260);
+            const after=await ribbon.boundingBox();
+            assert(after.height<before.height && await progress()<initial);
+            assert(Math.abs(after.y+after.height-held.y)<2,'hold ends at the pad centre');
+            assert.equal(await page.locator('.mk-trail.hold:not([hidden])').count(),0);
+            if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-hold62.png'});
         } else if (kind==='tap') {
             if (held) {
                 counters.overlap++;
@@ -131,6 +146,7 @@ async function run(page) {
         }
         assert.equal(await combo(),String(expected),'row '+i+' '+kind);
     }
+    assert.equal(await page.locator('.mk-sustain:not([hidden]),.mk footer .pressed').count(),0);
     assert(Object.values(counters).every(Boolean),JSON.stringify(counters));
     assert(await page.evaluate(()=>motion===document.querySelector('.mk-roll').getAnimations()[0]));
     assert.equal(await page.locator('#mkLives').innerText(),'♥♥♥');
