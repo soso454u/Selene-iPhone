@@ -210,6 +210,7 @@ class Phone {
         this.callIsland.cancel();
         this.closeDialog();
         this.characterPhone.reset();
+        for (const platform of Object.keys(PLATFORMS)) this.resetSocialFilter(platform);
         this.studioDraft=null;this.imageSettingsBack=null;
         this.state = null; this.thread = null; this.draft = ''; this.quote = ''; this.search = ''; this.view = 'home'; this.actors.clear(); this.chatExtras = false; this.chatStickers = false; this.voiceMode = false; this.voiceDraft = '';
         this.expandedVoices.clear();

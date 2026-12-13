@@ -8,7 +8,7 @@ const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
 const { uploadImage, uploadSummary } = require('./image-upload.cjs');
 const { RequestQueue } = require('./request-queue.cjs');
-const { PLAYER, active, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, phoneEventMapper } = require('./domain.cjs');
+const { PLAYER, active, visibleInPhone, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, phoneEventMapper } = require('./domain.cjs');
 const { PHONE_SECTIONS, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, compactPhoneDisclosure, disclosureEvents } = require('./character-phone.cjs');
 const { DEFAULTS, phoneSettings, normalizeOutput, basePeople, scanPeople, buildContext, loadModule } = require('./context.cjs');
 const { DEFAULT_PRESET, PRESET_LIMIT, validatePreset, postCounts, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts } = require('./phone-preset.cjs');
@@ -336,7 +336,7 @@ function mountPhone(frame, host, context, getContext) {
         if (lifePreview && (lifePreview.scope !== scope || lifePreview.tail !== trail.tail || lifePreview.parser !== parserKey(session.settings))) lifePreview = null;
         if(batchPreview&&batchPreview.scope!==scope)batchPreview=null;
         if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || (!phone.pop.dataset.batchPersistent&&phone.pop.dataset.lifeTail!==trail.tail))) phone.closeDialog();
-        const accept = row => (row.thread !== 'treehole' || phone.view==='treehole') && active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && !session.prefs.hiddenSocial?.some(id => id === row.id || id === row.reference || id === row.target) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
+        const accept = row => (row.thread !== 'treehole' || phone.view==='treehole') && visibleInPhone(row, session) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
         const lifePage = LIFE_APPS.includes(tab);
         const limit = ['sleep','highlights'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : PLATFORMS[tab] ? 80 : 80;
@@ -506,7 +506,7 @@ function mountPhone(frame, host, context, getContext) {
             const group = input.participants?.length >= 3 && session.groups.find(group => group.id === input.thread);
             return makeEvent(session.scope, session.trail, { rpTime: session.rpTime, ...input, ...(group ? { payload: { ...input.payload, group: { key: group.id, name: group.name } } } : {}) }, session.people, { stamp: stamp + index,
             ...(['post', 'comment'].includes(input.kind) ? { speaker: socialNickname(session.people.find(person => person.id === input.speakerId), settings) || input.speaker } : {}),
-            ...input.extra, sync: !xSideStory(input) && settings.sync !== 'off' && (['comment', 'like', 'collect', 'repost', 'follow'].includes(input.kind) && typeof prefs.postSync?.[input.target] === 'boolean' ? prefs.postSync[input.target] : typeof input.extra?.sync === 'boolean' ? input.extra.sync : ['message', 'call'].includes(input.kind || 'message') || settings.socialSync[input.thread || 'moments'] === true) });
+            ...input.extra, sync: !input.localOnly && !xSideStory(input) && settings.sync !== 'off' && (['comment', 'like', 'collect', 'repost', 'follow'].includes(input.kind) && typeof prefs.postSync?.[input.target] === 'boolean' ? prefs.postSync[input.target] : typeof input.extra?.sync === 'boolean' ? input.extra.sync : ['message', 'call'].includes(input.kind || 'message') || settings.socialSync[input.thread || 'moments'] === true) });
         });
         if (rows.some(row => !row.text)) throw new Error('请输入消息内容');
         await ledger.write([...rows, ...extra], meta);
@@ -518,7 +518,7 @@ function mountPhone(frame, host, context, getContext) {
         return filterPlayerComments(comments, [session.context.name1, ...session.people.filter(person => person.id === PLAYER).map(person => person.name)]).map(comment => {
             const known = session.people.find(person => person.id !== PLAYER && (person.id === comment.id || person.name === comment.nickname));
             const identity = known?.id || `network:${post.thread}:${digest(comment.id)}`;
-            return { kind: 'comment', speakerId: identity, participants: unique([identity, post.speakerId]), audience: post.audience, thread: post.thread, rpTime: comment.postedAt || '', text: comment.text, target: post.id, quote: comment.quote,
+            return { kind: 'comment', localOnly: post.anchor && !active(post, session.trail), speakerId: identity, participants: unique([identity, post.speakerId]), audience: post.audience, thread: post.thread, rpTime: comment.postedAt || '', text: comment.text, target: post.id, quote: comment.quote,
                 payload: { simulated: true, networkId: comment.id, ...(xSideStory(post) ? { sideStory: true } : {}) }, extra: { speaker: known?.name || comment.nickname, names: unique([known?.name || comment.nickname, post.speaker]), ...extra } };
         });
     }
@@ -565,8 +565,8 @@ function mountPhone(frame, host, context, getContext) {
             }
             if (mode === 'comments') {
                 const post = await ledger.get(session.scope, targetPost.id);
-                if (!post || !active(post, session.trail) || !post.audience.includes(PLAYER) || session.prefs.hiddenSocial?.some(id => id === post.id || id === post.reference)) throw new Error('原帖已删除或不再可见，未保存评论。');
-                const existing = await ledger.query(session.scope, { thread: thread.id, limit: Infinity, accept: row => row.kind === 'comment' && active(row, session.trail) && (row.target === post.id || post.reference && row.target === post.reference) });
+                if (!post || !visibleInPhone(post, session)) throw new Error('原帖已删除或不再可见，未保存评论。');
+                const existing = await ledger.query(session.scope, { thread: thread.id, limit: Infinity, accept: row => row.kind === 'comment' && visibleInPhone(row, session) && (row.target === post.id || post.reference && row.target === post.reference) });
                 const signatures = new Set(existing.rows.map(row => `${row.speaker}\n${row.text}`));
                 const inputs = commentInputs(session, post, result.comments, { sync: inject === true });
                 const fresh = inputs.filter(row => { const key = `${row.extra.speaker}\n${row.text}`; if (signatures.has(key)) return false; signatures.add(key); return true; });
@@ -598,6 +598,7 @@ function mountPhone(frame, host, context, getContext) {
             });
             const accountUpdate = accountHandle && accountHandle !== storedHandle ? [{ key: xAccountKey, value: accountHandle }] : [];
             const savedRows = await insert(session, inputs, originals.map(row => ({ ...row, deleted: true, revision: row.revision + 1 })), accountUpdate);
+            if (mode === 'post' && phone.view === thread.id && session.valid()) phone.resetSocialFilter(thread.id);
             if ((await images.load()).autoGenerate) job.autoCandidate = photoSources(savedRows).find(item => !item.url);
             if (mode !== 'post') {
                 try { await checkpoint(ledger, session, thread.id, row => accepts(session, row)); }
@@ -1192,7 +1193,7 @@ function mountPhone(frame, host, context, getContext) {
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
                 part = (source?.payload?.media || source?.payload?.components || [])[Number(data.index || 0)];
-                if (!source || !part || !['photo', 's-image'].includes(part.type) || !active(source, trail) || !source.audience.includes(PLAYER) || session.prefs.hiddenSocial?.some(id => id === source.id || id === source.reference)) {if(!clip(data.description,2000))throw new Error('图片来源已不在当前可见分支，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
+                if (!source || !part || !['photo', 's-image'].includes(part.type) || !visibleInPhone(source, session)) {if(!clip(data.description,2000))throw new Error('图片来源已不在当前可见分支，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
             }
             const description = clip(data.description ?? part?.text, 2000);
             const existingPrompt = clip(data.prompt ?? part?.fields?.prompt, 6000);
@@ -1238,9 +1239,9 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (name === 'generateComments') {
             const post = await ledger.get(scope, data.id);
-            if (!post || post.kind !== 'post' || !PLATFORMS[post.thread] || !active(post, trail) || !post.audience.includes(PLAYER) || session.prefs.hiddenSocial?.some(id => id === post.id || id === post.reference)) throw new Error('原帖已删除或不在当前可见范围。');
+            if (!post || post.kind !== 'post' || !PLATFORMS[post.thread] || !visibleInPhone(post, session)) throw new Error('原帖已删除或不在当前可见范围。');
             const actor = session.people.find(person => person.id === post.speakerId) || { id: post.speakerId, name: post.speaker };
-            const existing = await ledger.query(scope, { thread: post.thread, limit: Infinity, accept: row => row.kind === 'comment' && active(row, trail) && row.audience.includes(PLAYER) && (row.target === post.id || post.reference && row.target === post.reference) });
+            const existing = await ledger.query(scope, { thread: post.thread, limit: Infinity, accept: row => row.kind === 'comment' && visibleInPhone(row, session) && (row.target === post.id || post.reference && row.target === post.reference) });
             const target = { id: post.id, author: post.speaker, text: post.text, postedAt: post.rpTime, payload: post.payload, existingComments: existing.rows.map(row => ({ nickname: row.speaker, text: row.text })) };
             await generate({ session, thread: { id: post.thread, members: unique([actor.id, ...post.audience]) }, actor, mode: 'comments', targetPost: target, inject: postSyncEnabled(post, settings, session.prefs) });
             return;
@@ -1289,7 +1290,7 @@ function mountPhone(frame, host, context, getContext) {
             }
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
-                if (!source || !active(source, trail) || (!data.inlineStory&&!source.audience.includes(PLAYER)) || !session.valid()) {if(data.inlineStory||!clip(data.description,2000))throw new Error('这张图片的来源已不在当前可见分支。');source=undefined;data={...data,sourceId:undefined,inAlbum:true,keepNote:false};}
+                if (!source || !(data.inlineStory ? active(source, trail) : visibleInPhone(source, session)) || !session.valid()) {if(data.inlineStory||!clip(data.description,2000))throw new Error('这张图片的来源已不在当前可见分支。');source=undefined;data={...data,sourceId:undefined,inAlbum:true,keepNote:false};}
             }
             if (name === 'savePhoto') {
                 let url = photoSource(data.url); let blob;
@@ -1362,7 +1363,7 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (name === 'openSharedPost') {
             const post = await ledger.get(scope, data.id);
-            if (!post || post.kind !== 'post' || !session.valid() || !active(post, trail) || !post.audience.includes(PLAYER) || session.prefs.hiddenSocial?.some(id => id === post.id || id === post.reference)) throw new Error('原动态已删除、隐藏或不在当前可见范围。');
+            if (!post || post.kind !== 'post' || !session.valid() || !visibleInPhone(post, session)) throw new Error('原动态已删除、隐藏或不在当前可见范围。');
             phone.navigate(post.thread, null, false); await refresh();
             if (post.thread === 'redbook') phone.noteDetail(current, post);
             else phone.socialPreview(post);
@@ -1370,9 +1371,9 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (name === 'deleteSocial') {
             const row = await ledger.get(scope, data.id);
-            if (!row || !['post', 'comment'].includes(row.kind) || !active(row, trail) || !row.audience.includes(PLAYER) || !session.valid()) throw new Error('该内容已不在当前可见范围。');
+            if (!row || !['post', 'comment'].includes(row.kind) || !visibleInPhone(row, session) || !session.valid()) throw new Error('该内容已不在当前可见范围。');
             if (row.origin === 'phone' && !trail.byEvent.has(row.id)) {
-                const related = row.kind === 'post' ? (await ledger.query(scope, { thread: row.thread, limit: Infinity, accept: item => item.origin === 'phone' && active(item, trail) && !trail.byEvent.has(item.id) && (item.target === row.id || row.reference && item.target === row.reference) })).rows : [];
+                const related = row.kind === 'post' ? (await ledger.query(scope, { thread: row.thread, limit: Infinity, accept: item => item.origin === 'phone' && visibleInPhone(item, session) && !trail.byEvent.has(item.id) && (item.target === row.id || row.reference && item.target === row.reference) })).rows : [];
                 await ledger.write([row, ...related].map(item => ({ ...item, deleted: true, sync: false, revision: item.revision + 1 })));
             }
             const hiddenSocial = unique([...(session.prefs.hiddenSocial || []), row.id, row.reference]);
@@ -1381,7 +1382,7 @@ function mountPhone(frame, host, context, getContext) {
         if (name === 'forward') {
             const row = await ledger.get(scope, data.id);
             const target = session.threads.find(item => item.id === data.thread && item.members.includes(PLAYER));
-            if (!row || !active(row, trail) || !row.audience.includes(PLAYER) || !target || !session.valid()) throw new Error('消息或目标会话不可用');
+            if (!row || !visibleInPhone(row, session) || !target || !session.valid()) throw new Error('消息或目标会话不可用');
             if (xSideStory(row)) throw new Error('X 番外仅保留在 X 应用内。');
             await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: target.members, thread: target.id, text: clip(`转发 ${row.speaker} 的${PLATFORMS[row.thread] || '消息'}：${row.payload?.title || ''} ${row.text}`), payload: row.kind === 'post' ? { components: [{ type: 'link', text: row.text, fields: { postId: row.id, platform: row.thread, author: row.speaker, title: row.payload?.title || row.text.slice(0, 60), image: photoSource(row.payload?.media?.[0]?.fields?.src) } }] } : row.payload }]);
             setNotice('已转发到所选手机会话。'); return refresh();
@@ -1495,21 +1496,22 @@ function mountPhone(frame, host, context, getContext) {
             return generate({ session, actor, thread: { id: platformId(data.platform), members: audience }, mode: 'post', inject: data.inject, hint: clip(data.text, 2000), count: Number(data.count || (platformId(data.platform) === 'x' ? 7 : 1)) });
         } else if (['like', 'comment', 'collect', 'repost', 'follow'].includes(name)) {
             const post = await ledger.get(scope, data.id);
-            if (!post || post.kind !== 'post' || !session.valid() || !active(post, trail) || !post.audience.includes(PLAYER)) throw new Error('该动态已不在当前可见范围');
+            if (!post || post.kind !== 'post' || !session.valid() || !visibleInPhone(post, session)) throw new Error('该动态已不在当前可见范围');
+            const localOnly = !active(post, trail);
             const inject = postSyncEnabled(post, settings, session.prefs);
             const sideStory = xSideStory(post) ? { sideStory: true } : null;
             if (['like', 'collect', 'follow'].includes(name)) {
-                const latest = (await ledger.query(scope, { thread: post.thread, limit: 1, accept: row => row.kind === name && row.speakerId === PLAYER && active(row, trail) && (name === 'follow' ? row.participants.includes(post.speakerId) : row.target === post.id || post.reference && row.target === post.reference) })).rows[0];
+                const latest = (await ledger.query(scope, { thread: post.thread, limit: 1, accept: row => row.kind === name && row.speakerId === PLAYER && visibleInPhone(row, session) && (name === 'follow' ? row.participants.includes(post.speakerId) : row.target === post.id || post.reference && row.target === post.reference) })).rows[0];
                 if (latest?.origin === 'phone' && !trail.byEvent.has(latest.id)) {
                     await ledger.write([{ ...latest, deleted: true, sync: false, revision: latest.revision + 1 }]);
                     queueCloud(session); return refresh();
                 }
                 const enabled = !latest || latest.payload?.reactionActive === false;
                 const text = enabled ? ({ like: '赞了这条动态', collect: '收藏了这条内容', follow: '关注了作者' })[name] : ({ like: '取消了对这条动态的赞', collect: '取消收藏了这条内容', follow: '取消关注了作者' })[name];
-                await insert(session, [{ kind: name, speakerId: PLAYER, participants: [PLAYER, post.speakerId], audience: name === 'collect' ? [PLAYER] : post.audience, thread: post.thread, text, target: post.id, quote: post.text, payload: { reactionActive: enabled, ...sideStory }, extra: { sync: inject } }]);
+                await insert(session, [{ kind: name, localOnly, speakerId: PLAYER, participants: [PLAYER, post.speakerId], audience: name === 'collect' ? [PLAYER] : post.audience, thread: post.thread, text, target: post.id, quote: post.text, payload: { reactionActive: enabled, ...sideStory }, extra: { sync: inject } }]);
             } else {
                 const text = name === 'repost' ? '转发了这条内容' : clip(data.text);
-                await insert(session, [{ kind: name, speakerId: PLAYER, participants: [PLAYER, post.speakerId], audience: post.audience, thread: post.thread, text, target: post.id, quote: data.quote || post.text, ...(sideStory ? { payload: sideStory } : {}), extra: { sync: inject } }]);
+                await insert(session, [{ kind: name, localOnly, speakerId: PLAYER, participants: [PLAYER, post.speakerId], audience: post.audience, thread: post.thread, text, target: post.id, quote: data.quote || post.text, ...(sideStory ? { payload: sideStory } : {}), extra: { sync: inject } }]);
             }
         } else if (name === 'backup') {
             const backup = await cloud.backup(session);

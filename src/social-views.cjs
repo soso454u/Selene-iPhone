@@ -1,11 +1,20 @@
 const { postLikes } = require('./social-counts.cjs');
-const { PLAYER, digest } = require('./domain.cjs');
+const { PLAYER, digest, active } = require('./domain.cjs');
 const { PLATFORMS, SocialIndex, xHandle, xSideStory } = require('./media.cjs');
 const { postSyncEnabled } = require('./sync.cjs');
 const { photoSource } = require('./photos.cjs');
 const { wallpaperSource } = require('./wallpapers.cjs');
 
 const SOCIAL_VIEWS = {
+    resetSocialFilter(platform) {
+        this.feedTabs.delete(platform);
+        if (platform === 'x') {
+            this.xSearch = '';
+            this.xSearchOpen = false;
+            this.xExpanded?.clear();
+        }
+    },
+
     socialIndex(state) {
         // Refresh publishes a new rows array; local tab changes reuse it.
         if (!this.socialIndexes) this.socialIndexes = new WeakMap();
@@ -71,6 +80,7 @@ const SOCIAL_VIEWS = {
 
     postSyncPanel(state, post, update) {
         if (xSideStory(post)) return this.small('X 番外 · 仅在 X 内展示');
+        if (!active(post, state.trail)) return this.small('已保留在本聊天 · 原剧情已变化，本帖和新互动不自动注入正文');
         const enabledFor = current => postSyncEnabled(post, this.settings, current?.prefs);
         const enabled = enabledFor(state);
         const toggle = this.input('checkbox', enabled); toggle.setAttribute('aria-label', '正文同步'); toggle.setAttribute('role', 'switch');

@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.72',date:'2026-12-13',changes:[
+        '角色动态和互动跟随当前酒馆聊天。刷新或切回原聊天时，仍可查看本聊天保留的帖子。切换聊天时清除上一条聊天的社交筛选。',
+    ]},
     {version:'0.1.71',date:'2026-12-13',changes:[
         '月光琴阶左右滑轨的光点随手指移动，长按与滑轨结束时减少重复特效和动画校时，保留原有节拍与判定。',
     ]},

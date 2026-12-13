@@ -1,6 +1,6 @@
 const PLAYER = '$player';
 const VERSION = 1;
-const { mediaData, socialData, platformId } = require('./media.cjs');
+const { mediaData, socialData, platformId, PLATFORMS } = require('./media.cjs');
 const KINDS = ['message', 'post', 'comment', 'like', 'call', 'collect', 'repost', 'follow', 'phoneSnapshot', 'phoneReveal'];
 const BLOCK = /\n?<phone_events>\s*(\{"pocket":1,[^\r\n]*\})\s*<\/phone_events>/g;
 const label = { message: '消息', post: '动态', comment: '评论', like: '点赞', call: '通话', collect: '收藏', repost: '转发', follow: '关注', phoneSnapshot: '角色手机内容', phoneReveal: '角色手机查阅资料' };
@@ -132,6 +132,15 @@ function lineage(chat) {
 }
 
 const active = (row, trail) => row && trail.hashes[row.anchor?.length] === row.anchor?.key && !row.deleted;
+// The phone feed belongs to a chat. Story imports and handoffs still use
+// the exact branch (active), even when an old local post is readable.
+const SOCIAL_KINDS = new Set(['post', 'comment', 'like', 'collect', 'repost', 'follow']);
+function visibleInPhone(row, session) {
+    if (!row || row.scope !== session.scope || row.deleted || row.echoOf) return false;
+    if (!row.audience.includes(PLAYER) || session.prefs?.hiddenSocial?.some(id => id && (id === row.id || id === row.reference || id === row.target))) return false;
+    return active(row, session.trail) || (row.origin === 'phone' && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
+}
+
 const before = (trail, length = trail.hashes.length - 1) => ({ length, key: trail.hashes[length] });
 
 function eventStatus(row, trail) {
@@ -459,4 +468,4 @@ function parseStory(row, people, settings) {
     return rows.slice(0, 75);
 }
 
-module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };
+module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, visibleInPhone, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };
