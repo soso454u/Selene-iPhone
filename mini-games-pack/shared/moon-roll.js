@@ -111,8 +111,8 @@
       node.dataset.lane = note.lane;
       node.dataset.kind = note.kind;
       node.style.left = note.lane*25+'%';
-      node.style.backgroundImage = note.kind==='free' ? '' : root.SeleneMoonArt[note.kind];
-      node.textContent = note.kind==='hold' ? '按住' : '';
+      const art = root.SeleneMoonArt;
+      node.style.backgroundImage = note.kind==='tap' ? art.taps[note.lane] : art[note.kind];
       trail.hidden = note.end === note.time;
       if (!trail.hidden) {
         const path = note.path;

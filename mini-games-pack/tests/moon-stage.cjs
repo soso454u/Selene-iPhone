@@ -87,6 +87,7 @@ async function run(browser,offline) {
         assert(Number(await page.locator('#mkScore').innerText())>Number(before));
         await tap('#mkPause');
         await tap('#mkReset');
+        assert((await box('#mkModes')).y >= (await box('.mk-board')).y);
         await shot('wide-menu');
         await tap('#mkModes button:last-child');
         await tap('#mkPractice');

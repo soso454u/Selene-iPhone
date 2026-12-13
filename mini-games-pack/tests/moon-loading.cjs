@@ -107,9 +107,22 @@ async function run(browser, offline) {
         await tap('#mkRestart');
         assert.equal(await page.locator('#mkScore').innerText(),'0');
         assert.equal(await page.locator('#mkCombo').innerText(),'0');
+        assert.equal(await page.locator('#mkAccuracy').innerText(),'—');
         await page.clock.runFor(3300);
         assert(await page.locator('#mkPause').isEnabled());
         assert.equal(await page.evaluate(()=>calls.length),before);
+        await tap('#mkPause');
+        await tap('#mkReset');
+        await page.evaluate(()=>emit({trackId:'short',playing:true,currentTime:0,duration:4}));
+        await tap('#mkPlay');
+        await page.clock.runFor(3200);
+        await tap('.mk footer .active');
+        await page.clock.runFor(4200);
+        const result=page.locator('.mk-result');
+        assert(await result.isVisible());
+        assert.equal(await result.locator('strong').innerText(),await page.locator('#mkAccuracy').innerText());
+        assert.match(await result.locator('small').innerText(),/PERFECT\s+0\s+GOOD\s+1\s+MISS\s+[1-9]/);
+        if (process.env.SHOTS && !offline) await page.screenshot({path:'/tmp/mk76-result.png'});
         assert.deepEqual(errors,[]);
         console.log(offline?'离线版':'按需版','慢加载、自动开局、取消、切歌、超时及三种重开通过');
     } finally { await page.close(); }

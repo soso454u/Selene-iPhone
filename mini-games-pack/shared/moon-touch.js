@@ -102,14 +102,21 @@
       animation?.cancel();
       return animation;
     }
+    const beams = board.querySelectorAll('.mk-beams i');
     const lanes = [...board.querySelectorAll('.mk-fx i')].map((lane,i)=>[
-      effect(lane.firstElementChild,[{opacity:.7},{opacity:0}],reduced?.matches ? 85 : 170),
+      effect(lane.firstElementChild,[{opacity:.95},{opacity:0}],reduced?.matches ? 85 : 205),
       effect(lane.lastElementChild,[
         {opacity:1,transform:'scale(.55)'},
         {opacity:.95,transform:'translateY(-7px) scale(1.05)',offset:.35},
         {opacity:0,transform:'translateY(-26px) scale(1.2)'},
       ],235),
       effect(board.querySelectorAll('footer span')[i],[{transform:'scale(.95)'},{transform:'scale(1.015)',offset:.68},{transform:'scale(1)'}],145),
+      effect(beams[i],[{opacity:.68},{opacity:0}],225),
+      effect(lane.querySelector('u'),[
+        {transform:'scale(.35)',opacity:1},
+        {transform:'scale(.96)',opacity:.85,offset:.36},
+        {transform:'scale(1.36)',opacity:0},
+      ],255),
     ]);
     function play(animation) {
       if (!animation) return;
@@ -126,18 +133,28 @@
       {transform:'scale(1.14)'},{transform:'scale(1)'}],145);
     const points = effect(panel.querySelector('#mkScore'),[
       {transform:'translateY(-2px)'},{transform:'translateY(0)'}],135);
-    const verdict = effect(board.querySelector('.mk-feedback'),[
-      {opacity:1,transform:'translate(-50%,3px)'},
-      {opacity:1,transform:'translate(-50%,0)',offset:.28},
-      {opacity:1,offset:.7},{opacity:0,transform:'translate(-50%,-3px)'}],460);
-    function reward() {
+    const label = board.querySelector('.mk-feedback');
+    const verdict = effect(label,[
+      {opacity:1,transform:'scale(1.22)'},
+      {transform:'scale(.97)',offset:.17},
+      {transform:'scale(1)',offset:.31},
+      {opacity:1,offset:.65},{opacity:0,transform:'translateY(-5px)'}],460);
+    const missed = effect(label,[
+      {opacity:.8,transform:'translateX(-12px)'},{opacity:1,transform:'none',offset:.22},
+      {opacity:1,offset:.65},{opacity:0,transform:'none'}],460);
+    function reward(miss) {
       if (reduced?.matches) return;
-      play(pulse);
-      play(points);
-      play(verdict);
+      if (miss) {
+        verdict?.cancel();
+        play(missed);
+      } else {
+        missed?.cancel();
+        play(pulse);
+        play(points);
+        play(verdict);
+      }
     }
     function touch(lane) {
-      play(lanes[lane][0]);
       if (!reduced?.matches) play(lanes[lane][2]);
     }
     // Each contact stays on its original lane layer throughout the gesture.
@@ -163,20 +180,21 @@
       light.classList.toggle('on',note.held);
     }
     function strike(lane,perfect,sustained) {
-      if (sustained) {
-        play(lanes[lane][0]);
-        return;
-      }
-      touch(lane);
-      if (!reduced?.matches) {
-        lanes[lane][1]?.effect?.target?.style.setProperty('color',perfect ? '#fffadc' : 'currentColor');
-        play(lanes[lane][1]);
+      const flashes = lanes[lane];
+      play(flashes[0]);
+      if (reduced?.matches) return;
+      play(flashes[3]);
+      if (!sustained) touch(lane);
+      if (perfect) {
+        play(flashes[1]);
+        if (!sustained) play(flashes[4]);
       }
     }
     function clear() {
       pulse?.cancel();
       points?.cancel();
       verdict?.cancel();
+      missed?.cancel();
       positions.length = 0;
       for (const light of contacts) {
         light.className = 'mk-contact';

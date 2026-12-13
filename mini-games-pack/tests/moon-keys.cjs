@@ -38,6 +38,8 @@ async function run(page) {
     const x=rect.x+(lane+.5+(adjacent==null ? 0 : Math.sign(adjacent-lane)*.56))*rect.width/4;
     await page.touchscreen.tap(x,rect.y+rect.height*.93);
     assert.equal(await combo(),'1');
+    assert.equal(await page.locator('.mk-feedback strong').innerText(),'GOOD');
+    assert.equal(await page.locator('#mkAccuracy').innerText(),'66.67%');
     assert.match(await page.locator('.mk-note[data-next]').evaluate(n=>getComputedStyle(n).backgroundImage),/svg/);
     for (let i=1; i<6; i++) await tap('.mk footer .active');
     assert.equal(await combo(),'6');
@@ -52,6 +54,13 @@ async function run(page) {
     await ready();
     assert.equal(await page.locator('.mk-track b').innerText(),'84 BPM');
     if (process.env.SHOTS) await page.screenshot({path:'/tmp/selene-moon-rhythm.png'});
+    // The beam must taper into its own lane, not rise vertically from the pad.
+    assert(await page.evaluate(()=>{
+        const beam=document.querySelector('.mk-beams i');
+        const foot=document.querySelector('footer span').getBoundingClientRect();
+        const r=beam.getBoundingClientRect();
+        return Math.abs(r.bottom-foot.y-foot.height/2)<2 && r.width>foot.width+5;
+    }));
     const session = await page.context().newCDPSession(page);
     const board = await page.locator('.mk-board').boundingBox();
     const width = board.width/4;
@@ -226,11 +235,16 @@ async function run(page) {
     await send('touchStart',point(second,2),point(repeat));
     await end();
     assert.equal(await combo(),'3');
+    assert.equal(await page.locator('.mk-feedback strong').innerText(),'PERFECT');
+    assert.equal(await page.locator('.mk-feedback small').innerText(),'3 COMBO');
     assert.equal(Number(await next.getAttribute('data-lane')),repeat);
     await atKey('.mk-note[data-next]');
     await send('touchStart',point(repeat));
     await end();
     assert.equal(await combo(),'4');
+    await page.locator('.mk-feedback[data-tier=MISS]').waitFor();
+    assert.equal(await combo(),'0');
+    assert.equal(await page.locator('.mk-feedback strong').innerText(),'MISS');
     await tap('#mgBackBtn');
     assert.equal(await page.evaluate(()=>keyAudio),0);
     assert.deepEqual(errors,[]);

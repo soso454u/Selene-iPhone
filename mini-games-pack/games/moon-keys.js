@@ -7,43 +7,38 @@
     title, artist, chapter, id:chapter*10+i, recordId:recordId ?? chapter*10+i, bpm:76+chapter*4, gap:.76-chapter*.035,
   })));
 
-  // Stable chapter palettes and moon positions, independent of the music provider.
+  // Stable song palettes and moon positions, independent of the music provider.
   function jacket(id) {
-    return '--tone:'+(198+(id*37)%114)+';--moon:'+(58+id*13%24)+'%';
+    return '--tone:'+(190+(id*37)%148)+';--moon:'+(48+id*13%32)+'%';
   }
 
   function createMoonKeys({ container, getRecord, onSaveRecord, music }) {
     const {arrange,difficulties,speeds} = root.SeleneMoonChart;
     let difficulty = difficulties[1], flow = speeds[1];
     container.innerHTML = `<section class="mk">
-      <header><div><small>得分</small><strong id="mkScore">0</strong></div>
+      <header><span class="mk-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 16A10 10 0 0 1 8 3a9.5 9.5 0 1 0 11 13Z"/><path d="M16 3v7m-3.5-3.5h7"/></svg>选曲</span><div><small>得分</small><strong id="mkScore">0</strong></div>
         <div><small>连击</small><strong id="mkCombo">0</strong></div>
-        <div><small>最高分</small><strong id="mkBest"></strong></div>
+        <div class="mk-stat"><small>最高分</small><strong id="mkBest"></strong><small>准确率</small><strong id="mkAccuracy">—</strong></div>
         <button id="mkRotate" aria-label="切换横屏" hidden><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="11" rx="2"/><path d="M17 10v5M4 4h9l-2-2m2 2-2 2"/></svg></button>
         <button id="mkExpand" aria-label="全屏演奏" aria-pressed="false"><svg viewBox="0 0 24 24">
           <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
           <path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/></svg></button>
-        <button id="mkPause" aria-label="暂停" disabled>Ⅱ</button></header>
-      <div class="mk-board" tabindex="-1" aria-label="点击最下方深色键所在列，或按 D、F、J、K">
-        <div class="mk-sky" aria-hidden="true">
-          <svg viewBox="0 0 300 160" preserveAspectRatio="xMidYMin slice">
-            <path fill="currentColor" d="M183 22a41 41 0 1 0 35 49 36 36 0 0 1-35-49"/>
-            <path stroke="currentColor" fill="none" d="M-20 127Q45 38 152 98T320 53M-20 134Q45 45 152 105T320 60"/>
-            <path fill="currentColor" d="m144 22 2 8 7 2-7 2-2 8-2-8-7-2 7-2zM224 80l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM50 35l2 9 9 2-9 2-2 9-2-9-9-2 9-2z"/>
-          </svg>
-        </div>
-        <footer><span>D</span><span>F</span><span>J</span><span>K</span></footer>
-        <div class="mk-depth"><div class="mk-roll"></div></div>
-        <div class="mk-fx" aria-hidden="true">${Array.from({length:4},()=>`<i><b></b><em class="mk-contact"></em><svg viewBox="0 0 80 48">
+        <button id="mkPause" aria-label="暂停" disabled><svg viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="3"/></svg></button></header>
+      <div class="mk-board" tabindex="-1" aria-label="点击最下方浅色键所在列，或按 D、F、J、K">
+        <div class="mk-sky" aria-hidden="true"></div>
+        <footer><span><i>D</i></span><span><i>F</i></span><span><i>J</i></span><span><i>K</i></span></footer>
+        <div class="mk-depth"><div class="mk-beams" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="mk-roll"></div></div>
+        <div class="mk-fx" aria-hidden="true">${Array.from({length:4},()=>`<i><b></b><u></u><em class="mk-contact"></em><svg viewBox="0 0 80 48">
           <path d="M24 18l-6-7m44 0-6 7M40 12V3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/>
           <path fill="currentColor" d="M40 13l4 13 13 4-13 4-4 12-4-12-13-4 13-4zM13 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM67 7l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
         </svg></i>`).join('')}</div>
-        <span class="mk-feedback"></span>
-        <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方深色键</span><button id="mkCancelLoad" hidden>返回选曲</button></div>
+        <div class="mk-feedback" hidden><small></small><strong></strong><span></span></div>
+        <div class="mk-count" hidden><strong></strong><span>准备好，先点最下方浅色键</span><button id="mkCancelLoad" hidden>返回选曲</button></div>
         <div class="mk-cover"><section>
-          <svg viewBox="0 0 80 64" aria-hidden="true"><path fill="#ffe2a4" d="M41 4a27 27 0 1 0 25 36A25 25 0 0 1 41 4"/><path fill="#fff" d="M54 6l3 10 9 3-9 3-3 10-3-10-9-3 9-3zM17 7l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM68 27l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg>
+          <svg viewBox="0 0 80 64" aria-hidden="true"><path fill="#c5caff" d="M41 4a27 27 0 1 0 25 36A25 25 0 0 1 41 4"/><path fill="#fff" d="M54 6l3 10 9 3-9 3-3 10-3-10-9-3 9-3zM17 7l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM68 27l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg>
           <i class="mk-jacket" hidden aria-hidden="true"></i>
           <h2>月光琴阶</h2><p></p>
+          <div class="mk-result" hidden><strong></strong><small></small></div>
           <div id="mkModes" role="group" aria-label="玩法">
             <button aria-pressed="true">自由点按</button><button aria-pressed="false">节奏演奏</button>
           </div>
@@ -64,13 +59,10 @@
           <button id="mkReset">返回选曲</button>
         </section></div>
       </div>
-      <div class="mk-track"><div></div><b></b></div>
+      <div class="mk-track"><div></div><span></span><b></b></div>
     </section>`;
     const $ = selector => container.querySelector(selector);
     const panel = $('.mk');
-    panel.style.setProperty('--horizon',root.SeleneMoonArt.horizon);
-    panel.style.setProperty('--moonlit',root.SeleneMoonArt.moonlit);
-    panel.style.setProperty('--free-face',root.SeleneMoonArt.free);
     const board = $('.mk-board'), roll = $('.mk-roll'), cover = $('.mk-cover');
     const scoreEl = $('#mkScore'), comboEl = $('#mkCombo'), bestEl = $('#mkBest');
     const tempo = $('#mkTempo'), play = $('#mkPlay'), practice = $('#mkPractice');
@@ -87,7 +79,7 @@
     const instructions = () => rhythm ? (difficulty.id === 'easy'
       ? '慢速 · 只需点按，落到键面时点'
       : (difficulty.id === 'hard' ? '快速 · 含半拍' : '常速') + ' · 长条按住，沿箭头滑动')
-      : '深色键出现就能点，也可点下方对应列';
+      : '浅色键出现就能点，也可点下方对应列';
     function renderSpeeds() {
       difficultyBar.setAttribute('aria-label',rhythm ? '演奏难度' : '点按速度');
       [...difficultyBar.children].forEach((button,i) => {
@@ -125,12 +117,29 @@
       $('.mk-cover p').textContent = instructions();
       renderChapter();
     };
-    let flash, checkpoint;
-    function hint(message) {
-      if (feedback.textContent !== message) feedback.textContent = message;
-      effects.reward();
+    const accuracy = $('#mkAccuracy'), summary = $('.mk-result');
+    const word = feedback.querySelector('strong'), detail = feedback.querySelector('span');
+    const chain = feedback.querySelector('small');
+    let misses = 0, flash, checkpoint;
+    function judge(tier,delta) {
+      // Only resolved notes affect accuracy. Buffering and seeks skip notes.
+      const total = hits+misses;
+      accuracy.textContent = (score/(150*total)*100).toFixed(2)+'%';
+      const miss = tier==='MISS';
+      feedback.hidden = false;
+      feedback.dataset.tier = tier;
+      word.textContent = tier;
+      chain.textContent = combo>=3 ? combo+' COMBO' : '';
+      detail.textContent = miss ? '' : tier==='PERFECT' ? '+150' :
+        rhythm ? (delta<0 ? 'EARLY' : 'LATE')+'  +100' : '+100';
+      effects.reward(miss);
       clearTimeout(flash);
-      flash = setTimeout(() => { feedback.textContent = ''; },460);
+      flash = setTimeout(() => { feedback.hidden = true; },440);
+    }
+    function resetScore() {
+      score = combo = longest = hits = perfects = misses = 0;
+      scoreEl.textContent = comboEl.textContent = '0';
+      accuracy.textContent = '—';
     }
     const pads = [...board.querySelectorAll('footer span')];
     let chapter = 0, level = null, selection, replay, countdown, waitTimer, loadLimit, hits = 0, perfects = 0, longest, initialBpm;
@@ -223,7 +232,7 @@
       selectSong(state);
       tap.hidden = !state?.playing || state.loading || !!level || phase === 'over';
       resume.disabled = !!track && (!state || state.loading);
-      const label = state ? [state.title || '未知曲目', state.artist].filter(Boolean).join(' · ') : '可连接 Selene 或无音乐练习';
+      const label = state ? [state.title || '未知曲目', state.artist].filter(Boolean).join(' · ') : '未连接播放器';
       const text = level ? level.title + ' · ' + level.artist : !track && ['playing','paused'].includes(phase) ? '无音乐练习' : label;
       if (song.textContent !== text) song.textContent = text;
       play.disabled = !state || state.loading;
@@ -236,7 +245,7 @@
       const rec = getRecord();
       const records = (rhythm ? rec.rhythmLevels?.[difficulty.id] : rec.levels) || {};
       list.innerHTML = levels.filter(item=>item.chapter === chapter).map(({id,title,artist,recordId}) =>
-        `<button data-level="${id}"><i class="mk-jacket" style="${jacket(id)}">${String(id+1).padStart(2,'0')}</i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[recordId]?.score || records[recordId]?.clear) ? (records[recordId].clear ? '✓ ' : '') + Number(records[recordId].score) : '›'}</em></button>`).join('');
+        `<button data-level="${id}"><i class="mk-jacket" data-art="${id%4}" style="${jacket(id)}" aria-hidden="true"></i><span><strong>${title}</strong><small>${artist}</small></span><em>${(records[recordId]?.score || records[recordId]?.clear) ? (records[recordId].clear ? '✓ ' : '') + Number(records[recordId].score) : '›'}</em></button>`).join('');
       list.scrollTop = 0;
     }
     chapterSelect.onchange = () => { chapter = Number(chapterSelect.value); renderChapter(); };
@@ -257,12 +266,18 @@
       count.hidden = true;
       cover.hidden = false;
       roll.hidden = !paused;
-      cover.scrollTop = 0;
+      board.scrollTop = cover.scrollTop = 0;
       const art = $('.mk-cover section > .mk-jacket');
       art.hidden = !level;
-      if (level) art.style.cssText = jacket(level.id);
+      if (level) { art.dataset.art = level.id%4; art.style.cssText = jacket(level.id); }
       $('.mk-cover section > svg').toggleAttribute('hidden',!!level);
       cover.dataset.phase = next;
+      panel.classList.toggle('selecting',ready || picking || unavailable);
+      summary.hidden = !clear || !(hits+misses);
+      if (!summary.hidden) {
+        summary.firstElementChild.textContent = accuracy.textContent;
+        summary.lastElementChild.textContent = 'PERFECT  '+perfects+'    GOOD  '+(hits-perfects)+'    MISS  '+misses;
+      }
       $('.mk-cover h2').textContent = ready ? '月光琴阶' : picking ? level.title : paused ? '已暂停' : reason;
       $('.mk-cover p').textContent = ready ? (reason || instructions()) :
         unavailable ? '请检查 Selene 的音源，或返回选曲换一首。' :
@@ -306,7 +321,7 @@
       clearTimeout(countdown);
       clearTimeout(checkpoint);
       clearTimeout(flash);
-      feedback.textContent = '';
+      feedback.hidden = true;
       clearTimeout(waitTimer);
       clearTimeout(loadLimit);
       music?.cancelSearch();
@@ -324,7 +339,7 @@
       if (next !== 'paused' && next !== 'recover') track = null;
       if (next === 'ready') {
         level = selection = replay = null;
-        score = combo = longest = hits = perfects = 0;
+        resetScore();
       }
       if (next !== 'closed') menu(next, reason, clear);
     }
@@ -364,12 +379,15 @@
       lastTime = time;
       gesture.tick(time);
       if (time >= duration) return finish();
+      const beforeMiss = misses;
       const late = rhythm ? (difficulty.window+.045)*rate : travel*.15;
       for (const note of notes) {
         if (note.done || note.held || time-note.time <= late) continue;
         note.done = true;
+        misses++;
         if (combo) comboEl.textContent = combo = 0;
       }
+      if (misses!==beforeMiss) judge('MISS');
       refresh(time,now);
       // A beat map can end well before the outro. Only the player ends the song.
       // WAAPI samples the document timeline at the frame boundary. The
@@ -380,6 +398,7 @@
     function begin(state, continuing) {
       clearTimeout(loadLimit);
       phase = 'playing';
+      $('.mk-track span').textContent = rhythm ? difficulty.name : flow.name;
       board.classList.toggle('performing',rhythm);
       count.hidden = cover.hidden = true;
       roll.hidden = false;
@@ -545,6 +564,7 @@
       if (document.hidden || ['starting','playing','counting','closed'].includes(phase)) return;
       const token = ++operation;
       effects.clear();
+      panel.classList.remove('selecting');
       track = id || null;
       cover.hidden = true;
       roll.hidden = true;
@@ -554,13 +574,12 @@
       if (!rewind) initialBpm = bpm;
       else bpm = initialBpm;
       replay = {id:track};
-      score = combo = longest = hits = perfects = 0;
-      scoreEl.textContent = comboEl.textContent = '0';
+      resetScore();
       phase = 'counting';
       for (const note of notes) view.remove(note);
       notes.length = 0;
       view.lights(notes,0,0,true);
-      loadingLabel.textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方深色键';
+      loadingLabel.textContent = rhythm ? difficulty.name+' · 落到键面时点按' : '准备好，先点最下方浅色键';
       let remaining = 3;
       function step() {
         if (operation !== token) return;
@@ -637,8 +656,7 @@
       hits++;
       if (perfect) perfects++;
       score += perfect ? 150 : 100;
-      feedback.classList.toggle('perfect',perfect);
-      hint((note.kind === 'hold' ? '长按 · ' : note.path ? '滑轨 · ' : '')+(perfect ? '完美 +150' : '命中 +100'));
+      judge(perfect ? 'PERFECT' : 'GOOD',delta);
       comboEl.textContent = combo;
       scoreEl.textContent = score;
       // Keep the original reward checkpoints, outside the input handler.
@@ -710,8 +728,7 @@
       operation++;
       music?.cancelSearch();
       selection = replay = level = track = null;
-      score = combo = longest = hits = perfects = 0;
-      scoreEl.textContent = comboEl.textContent = '0';
+      resetScore();
       menu('ready');
     }
     function hide() {
