@@ -56,7 +56,9 @@ test('HTTP room flow uses host authorization, seat credentials, revisions, and r
     assert.equal(unauthorized.status, 401);
     const state = await request(`/v1/rooms/${host.inviteCode}/state?seatId=${host.seatId}`, { token: host.seatToken });
     assert.equal(state.status, 200);
-    assert.equal(Object.hasOwn(state.body.shotgun, 'chamber'), false);
+    assert.deepEqual(Object.keys(state.body.shotgun).sort(),['remaining','sawedOff']);
+    const events = await request(`/v1/rooms/${host.inviteCode}/events?seatId=${guest.seatId}`, {token:guest.seatToken});
+    assert.deepEqual(events.body.events.find(e=>e.type==='shells-loaded').data,{remaining:state.body.shotgun.remaining});
     assert.equal(Object.hasOwn(state.body, 'private'), false);
     assert.equal(JSON.stringify(state.body).includes('seatToken'), false);
 

@@ -25,46 +25,23 @@
     return list;
   }
 
-  function strategy(view) {
-    const opts = choices(view);
-    if (!opts.length) return null;
-    const {players, you, shotgun} = view;
-    const index = players.findIndex(p => p.id === you.seatId);
-    const me = players[index];
-    const rivals = players.slice(index + 1).concat(players.slice(0,index)).filter(p => p.alive);
-    const next = rivals.find(p => !p.skipTurns);
-    const target = rivals.reduce((a,b) => a.health <= b.health ? a : b);
-    const use = item => opts.find(a => a.item === item);
-    const reveal = p => opts.find(a => a.type === 'shoot' && a.targetSeatId === p.id);
-    const risk = you.currentShell ? Number(you.currentShell === 'live') : shotgun.live / shotgun.remaining;
-    if (use('cigarettes')) return use('cigarettes');
-    if (risk === 0) return reveal(me);
-    if (risk < 1 && use('glass')) return use('glass');
-    if (risk < 0.5 && use('drink')) return use('drink');
-    if (risk >= 0.5 && target.health > 1 && use('knife')) return use('knife');
-    const ends = risk === 1 && target.health <= (shotgun.sawedOff ? 2 : 1);
-    const lock = next && opts.find(a => a.item === 'handcuffs' && a.targetSeatId === next.id);
-    if (lock && !(ends && target === next)) return lock;
-    if (risk < 0.34 && me.health > 1 && !shotgun.sawedOff) return reveal(me);
-    return reveal(target);
+  const minds = root.RouletteMinds;
+  function strategy(view, self=minds.mind(view.you.seatId,view.revision*3419)) {
+    return minds.rank(view,choices(view),self) || null;
   }
 
   // Keep the model's vocabulary separate from the service protocol. Never
   // send the human's activity log (it can contain a private inspection).
-  function prompt(view, opts, previousLine) {
+  function prompt(view, opts, self) {
     const {shotgun:s, you} = view;
     return {
       规则:'最后存活者赢。蚀印扣1，空印无损。对自己揭出空印可继续，否则顺位交接。用道具后继续。印耗尽自动刷新。',
       道具:Object.fromEntries(Object.entries(items).map(([k,[name,tip]]) => [name,tip])),
-      席位:view.players.map(p => ({编号:p.id,名字:p.kind==='human'?'玩家':p.name,生命:p.health,上限:p.maxHealth,跳过:p.skipTurns,
+      席位:view.players.map(p => ({编号:p.id,名字:p.name,生命:p.health,上限:p.maxHealth,跳过:p.skipTurns,
         持有:Object.entries(p.items).filter(([,n])=>n).map(([k,n])=>items[k][0]+'×'+n)})),
-      你:you.seatId, 蚀印:s.live, 空印:s.blank, 双倍:s.sawedOff,
+      你:you.seatId, 剩余:s.remaining, 双倍:s.sawedOff,
       私有查验:you.currentShell ? (you.currentShell === 'live' ? '蚀印' : '空印') : '未知',
-      近期行动:view.events.filter(e => ['shot','item-used','turn-skipped'].includes(e.type)).slice(-6).map(e => {
-        const d = e.data;
-        return [e.actorSeatId, d.item ? items[d.item][0] : e.type === 'shot' ? '揭印扣'+d.damage : '跳过', d.targetSeatId];
-      }),
-      上句台词:previousLine,
+      个人视角:self ? minds.perspective(self,view.players.find(p=>p.id===you.seatId).kind==='char') : undefined,
       可选:opts.map((a,choice) => ({choice,行动:a.item ? items[a.item][0] : '揭印',目标:a.targetSeatId})),
     };
   }
@@ -72,7 +49,9 @@
   function decode(reply, opts) {
     if (!Number.isInteger(reply?.choice) || !opts[reply.choice]) throw Error('无效选择');
     const line = typeof reply.line === 'string' ? reply.line.replace(/\s+/g,' ').trim().slice(0,60) : '';
-    return {action:opts[reply.choice],line};
+    return {action:opts[reply.choice],line,to:reply.to,
+      intent:['offer','challenge'].includes(reply.intent)?reply.intent:'talk',
+      want:reply.want,mood:reply.mood,priority:reply.priority};
   }
   root.RoulettePlayers = {items, choices, strategy, prompt, decode};
 })(window);

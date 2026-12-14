@@ -1,6 +1,6 @@
 const asset=file=>new URL('./assets/'+file,import.meta.url).href;
 export default function({window,document,performance,localStorage,Image,CustomEvent,ResizeObserver,FileReader,requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,setInterval,clearInterval,addStyle}){
-addStyle(".mg-body.dr-host.no-scroll { padding:0; background:#100e1d; }\n.dr {\n  --gold:#f4cd99; --line:#f7cb992e;\n  position:relative; display:flex; flex-direction:column; flex:1; min-height:0;\n  color:#fff3e0; font:13px/1.45 system-ui,sans-serif;\n  background:radial-gradient(ellipse at 50% 35%,#63304b 0%,#25152b 36%,#100e1d 70%);\n  overflow:auto; overscroll-behavior:contain; isolation:isolate;\n}\n.dr button {\n  cursor:pointer; font:inherit; font-weight:600; color:inherit; padding:7px 9px;\n  border:1px solid var(--line); border-radius:10px; background:#ffffff08; min-width:0;\n  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation;\n}\n.dr button.active { color:var(--gold); border-color:#e6b275; background:#f2b06419; }\n.dr button:disabled { opacity:.42; cursor:default; }\n.dr button:enabled:active { transform:scale(.96); }\n.dr button.primary {\n  background:linear-gradient(110deg,#fad9aa,#e7a678); color:#321821;\n  box-shadow:inset 0 1px #fff6db,0 4px 20px #cf56411c; font-weight:750;\n}\n.dr header,.dr-row { display:flex; align-items:center; gap:7px; }\n.dr header { padding:6px 12px; color:var(--gold); font-size:12px; border-bottom:1px solid var(--line); }\n.dr header span { flex:1; font:600 12px Georgia,serif; letter-spacing:1px; }\n.dr header button,.dr button.dr-reset { font-size:12px; padding:6px 9px; border-radius:20px; }\n.dr-stage { position:relative; flex:1 0 130px; min-height:130px; overflow:hidden; }\n.dr-stage:before {\n  content:\"\"; position:absolute; inset:0; opacity:.45;\n  background:radial-gradient(ellipse at 50% 53%,#ed53793b,transparent 52%),\n    repeating-conic-gradient(from 12deg at 50% 48%,#ffdfb211 0deg,transparent 1deg,transparent 12deg);\n  mask-image:radial-gradient(ellipse,#000,transparent 74%);\n}\n.dr-stage canvas { position:absolute; width:100%; height:100%; inset:0; touch-action:none; cursor:grab; }\n.dr-stage canvas:active { cursor:grabbing; }\n.dr-reset { position:absolute; right:10px; bottom:6px; color:#efcda3!important; background:#180e20ba!important; }\n.dr-stamp { position:absolute; inset:3px 0 auto; pointer-events:none; display:grid; justify-items:center; text-shadow:0 2px 6px #130618; }\n.dr-stamp b,.dr-result { font:700 24px/1.4 \"Songti SC\",STSong,serif; letter-spacing:5px; color:var(--gold); text-align:center; }\n.dr-stamp small { font:10px Georgia; letter-spacing:3px; color:#efb98c; }\n.dr-seals,.dr-check { font-weight:650; font-size:13px; color:#b2eeff; background:#190c1cd9; padding:4px 12px; border-radius:14px; }\n.dr-seals strong { color:#ff8a9f; }\n.dr-check { color:#ffda90; }\n.dr-panel { padding:11px 14px 14px; display:grid; gap:9px; border-top:1px solid var(--line); background:linear-gradient(#23182be8,#12101c); }\n.dr-row { justify-content:space-between; }\n.dr-row button,.dr-panel>.primary,.dr-sheet button { flex:1; min-height:42px; }\n.dr-row button.primary { flex:1.35; }\n.dr-modes button { font-size:14px; }\n.dr-count strong { margin-right:5px; color:var(--gold); }\n.dr-count button { min-height:36px; padding:5px; }\n.dr-intro,.dr-info,.dr-tip,.dr-wait { color:#d7bfcf; font-size:12px; overflow-wrap:anywhere; }\n.dr-intro { color:var(--gold); }\n.dr-info { min-height:36px; }\n.dr-seats { display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:5px; }\n.dr-seats .dr-seat { display:grid; text-align:left; padding:5px 8px; font-size:12px; line-height:1.4; }\n.dr-seat b { font-size:12px; color:#ff859f; letter-spacing:1px; }\n.dr-seat.turn b { color:#fcd492; }\n.dr-seat span,.dr-wait span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.dr-seat i { display:inline-block; width:7px; height:7px; transform:rotate(45deg); margin:0 6px 1px 2px; }\n.dr-feed { display:grid; gap:2px; align-content:center; min-height:35px; color:#ffe2cb; font-size:12px; overflow-wrap:anywhere; }\n.dr-feed q { color:#f4b0c8; }\n.dr-items { gap:5px; }\n.dr-items button { display:grid; justify-items:center; gap:4px; font-size:11px; padding:7px 0; }\n.dr-items svg { stroke:var(--gold); fill:none; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round; width:22px; height:22px; }\n.dr-tip { color:var(--gold); }\n.dr-wait { min-height:42px; justify-content:center; }\n.dr-wait button { flex:0 0 auto; }\n.dr-sheet:not([hidden]) { position:absolute; inset:0; background:#0c0716b8; display:grid; align-items:end; z-index:2; }\n.dr-sheet article { min-height:0; max-height:96%; display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:18px 18px 0 0; background:#23192c; border:1px solid var(--line); }\n.dr-sheet h3,.dr-sheet b { margin:0; color:var(--gold); }\n.dr-sheet article div { overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; }\n.dr-sheet p { margin:4px 0 12px; line-height:1.6; }\n.dr-sheet button { flex:none; }\n.dr-sheet hr { border:0; border-top:1px solid var(--line); }\n@supports (container-type:size) {\n  .dr-host { container-type:size; }\n  @container (max-height:540px) {\n    .dr header { padding:4px 10px; }\n    .dr-panel { padding:8px 10px; gap:6px; }\n    .dr-stamp b { font-size:19px; }\n    .dr-stamp small { display:none; }\n    .dr-seat span,.dr-seat b { font-size:11px; }\n    .dr-stage { flex-basis:112px; min-height:112px; }\n    .dr-items button { padding:4px 0; }\n    .dr-feed { min-height:22px; }\n  }\n}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
+addStyle(".mg-body.dr-host.no-scroll { padding:0; background:#081325; container-type:size; }\n.dr {\n  position:relative; display:flex; flex-direction:column; flex:1; min-height:0;\n  font:13px/1.45 system-ui,sans-serif; overflow:auto; overscroll-behavior:contain; isolation:isolate;\n}\n.dr button {\n  cursor:pointer; font:inherit; font-weight:600; color:inherit; padding:7px 9px;\n  border:1px solid var(--line); border-radius:7px; background:#ffffff08; min-width:0;\n  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation;\n}\n.dr button.active { color:var(--gold); border-color:#e6b275; background:#f2b06419; }\n.dr button:disabled { opacity:.42; cursor:default; }\n.dr button:enabled:active { transform:scale(.96); }\n.dr header,.dr-row { display:flex; align-items:center; gap:7px; }\n.dr header { padding:6px 12px; font-size:12px; border-bottom:1px solid var(--line); }\n.dr header span { flex:1; letter-spacing:1px; }\n.dr header button,.dr button.dr-reset { font-size:12px; padding:6px 9px; }\n.dr-stage { position:relative; flex:1 0 130px; min-height:130px; overflow:hidden; }\n.dr-stage:before { content:\"\"; position:absolute; inset:0; opacity:.45; mask-image:radial-gradient(ellipse,#000,transparent 74%); }\n.dr-stage canvas { position:absolute; width:100%; height:100%; inset:0; touch-action:none; cursor:grab; }\n.dr-stage canvas:active { cursor:grabbing; }\n.dr-reset { position:absolute; right:10px; bottom:6px; }\n.dr-stamp { position:absolute; pointer-events:none; display:grid; justify-items:center; }\n.dr-stamp b,.dr-result { font:700 24px/1.4 \"Songti SC\",STSong,serif; letter-spacing:5px; color:var(--gold); text-align:center; }\n.dr-stamp small { font:10px Georgia; letter-spacing:3px; }\n.dr-seals,.dr-check { font-weight:650; }\n.dr-panel { display:grid; }\n.dr-row { justify-content:space-between; }\n.dr-row button,.dr-sheet button { flex:1; min-height:42px; }\n.dr-row button.primary { flex:1.35; }\n.dr-count strong { margin-right:5px; color:var(--gold); }\n.dr-count button { min-height:36px; padding:5px; }\n.dr-info,.dr-tip,.dr-wait,.dr-feed { font-size:12px; overflow-wrap:anywhere; }\n.dr-seats { display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:5px; }\n.dr-seats .dr-seat { display:grid; text-align:left; font-size:12px; line-height:1.4; }\n.dr-seat span,.dr-wait span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.dr-items { gap:5px; }\n.dr-items button { display:grid; justify-items:center; gap:4px; font-size:11px; padding:7px 0; }\n.dr-items svg { stroke:var(--gold); fill:none; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round; width:22px; height:22px; }\n.dr-wait { min-height:42px; justify-content:center; }\n.dr-wait button { flex:0 0 auto; }\n.dr-sheet:not([hidden]) { position:absolute; inset:0; display:grid; align-items:end; z-index:2; }\n.dr-sheet article { min-height:0; max-height:96%; display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:18px 18px 0 0; }\n.dr-sheet h3,.dr-sheet b { margin:0; color:var(--gold); }\n.dr-sheet article div { overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; }\n.dr-sheet p { margin:4px 0 12px; line-height:1.6; }\n.dr-sheet button { flex:none; }\n.dr-sheet hr { border:0; border-top:1px solid var(--line); }\n.dr { --gold:#f9d59b; --jade:#87ede1; --line:#94c7d22e; color:#f3eee3;\n  background:radial-gradient(ellipse at 48% 35%,#195567 0%,#10283c 36%,#081325 72%); }\n.dr header { background:#09152882; gap:5px; padding-inline:12px; }\n.dr header span { color:var(--jade); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font:600 13px system-ui; }\n.dr header button,.dr button.dr-reset { border:0; border-radius:4px; color:#cad8df; background:none; }\n.dr button.dr-reset { font-size:11px; background:#0715268c; color:#d8e4e9; }\n.dr-stage:before { background:repeating-radial-gradient(circle at 50% 52%,transparent 0 48px,#80dae01a 49px,transparent 50px 53px,#80dae01a 54px,transparent 55px 68px),\n  repeating-conic-gradient(from 0deg at 50% 52%,#99fdec33 0deg,transparent 1deg,transparent 15deg); }\n.dr-stage:after { content:\"\"; position:absolute; inset:0; pointer-events:none; opacity:.8;\n  background:radial-gradient(circle at 20% 23%,#fff 0 1px,transparent 1.4px) 0 0/97px 87px,\n    radial-gradient(circle at 44% 63%,#ffffff80 0 .5px,transparent 1px) 0 0/63px 77px; }\n.dr-stamp { inset:5px 0 auto; z-index:1; text-shadow:0 2px 6px #07122c; }\n.dr-stamp b { font-size:25px; letter-spacing:7px; text-indent:7px; text-shadow:0 0 15px #e7b97566,0 1px 3px #050e15; }\n.dr-stamp small { color:#dfbb89; }\n.dr-seals,.dr-check { font-variant-numeric:tabular-nums; color:#c4f7f3; font-size:12px; letter-spacing:1px; padding:4px 10px; background:#091a2ecf; border-radius:6px; }\n.dr-check { color:var(--gold); border:1px solid #dfbd8499; }\n.dr-panel { position:relative; padding:12px; gap:10px; grid-template-columns:minmax(0,1fr);\n  background:linear-gradient(#122538,#0b1526); border-top:1px solid #c39a6785; }\n.dr-panel:before { content:\"✦\"; position:absolute; top:-10px; left:calc(50% - 13px); width:26px; text-align:center; color:var(--gold);\n  background:radial-gradient(#102436,#102436a0 58%,transparent 70%); font-size:13px; }\n.dr button.primary { background:linear-gradient(113deg,#d9aa6e,#ffebbc 45%,#e3bd82); color:#25201b;\n  box-shadow:inset 0 0 0 2px #f8ddb4,inset 0 0 0 3px #8a5c3570,0 2px 8px #02091255; }\n.dr-count button { font:600 16px Georgia; color:#b9cdd8; background:transparent; border-color:transparent; }\n.dr-count button.active { color:var(--gold); border-color:#cfaa70; background:#73573340; }\n.dr-count strong { font-weight:500; letter-spacing:2px; }\n.dr-lineup { display:flex; align-items:flex-start; justify-content:space-evenly; }\n.dr-lineup button { min-width:0; flex:1; display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; padding:3px 0; gap:3px; background:none; border:none; }\n.dr-lineup button:disabled { opacity:1; }\n.dr-lineup button>span:not(.dr-face),.dr-lineup small { overflow:hidden; max-width:100%; text-overflow:ellipsis; }\n.dr-lineup small,.dr-info { font-size:11px; color:#b2cad5; font-weight:400; }\n.dr-info { text-align:center; min-height:0; }\n.dr-lineup small { color:var(--gold); }\n.dr-face { position:relative; flex:none; display:inline-grid; place-items:center; width:38px; height:38px; border-radius:50%;\n  background:radial-gradient(#273f56,#091627); border:1px solid var(--ink); color:var(--ink); box-shadow:0 0 0 2px #0b1c30,0 0 0 3px #9cb7ca38; overflow:hidden; }\n.dr-face svg { width:88%; }\n.dr-face img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }\n.dr-lineup .dr-face { margin:4px 0; width:32px; width:clamp(30px,10cqw,46px); height:auto; aspect-ratio:1; }\n.dr-seat .dr-face { grid-row:1/3; align-self:center; width:27px; height:27px; }\n.dr-seats .dr-seat { position:relative; grid-template-columns:auto minmax(0,1fr); align-items:center; padding:7px; column-gap:7px; }\n.dr-seat small { position:absolute; right:4px; bottom:4px; font-size:9px; color:#b7ccd6; font-weight:500; }\n.dr-seat b { color:#ff948d; font-size:11px; }\n.dr-seats .turn { background:linear-gradient(120deg,#18625c88,#103e4788); border-color:#4fbfb5; }\n.dr-seats .turn small,.dr-seats .turn b { color:var(--jade); }\n.dr-seat.active small { color:var(--gold); }\n.dr-seats.compact .dr-seat { padding:6px 4px; column-gap:4px; }\n.dr-seats.compact .dr-face { width:23px; height:23px; margin-left:2px; }\n.dr-seats.compact small { display:none; }\n.dr-seats.compact :is(.turn,.active) small { display:block; right:3px; bottom:2px; }\n.dr-seats.compact b { letter-spacing:0; }\n.dr-feed { display:flex; align-items:center; gap:10px; min-height:42px; color:#d6e3e8; }\n.dr-feed .dr-face { width:30px; height:30px; margin-left:3px; }\n.dr-feed q { display:block; color:#ffdcac; quotes:none; }\n.dr-feed em,.dr-tip { font-style:normal; color:#e8c59b; }\n.dr-items button { background:linear-gradient(#203a4a,#102334); color:#efdcba; }\n.dr-items button:disabled { opacity:.55; }\n.dr-items button.active { background:#7255366b; }\n.dr-wait { color:#b0dcd9; }\n.dr-result { display:flex; align-items:center; justify-content:center; gap:14px; padding:10px; background:linear-gradient(90deg,transparent,#d69f3520,transparent); font-size:21px; overflow-wrap:anywhere; }\n.dr-sheet:not([hidden]) { background:#020d1cd9; grid-template-rows:minmax(0,1fr); }\n.dr-sheet article { background:#101f30; border:1px solid #b8a47759; }\n.dr-sheet label { display:grid; gap:6px; margin-bottom:12px; color:#c2d9df; }\n.dr-sheet label[hidden] { display:none; }\n.dr-sheet :is(input,textarea,select) { width:100%; background:#0a1727; border:1px solid #5a797c; color:white; padding:9px; border-radius:7px; font:16px system-ui; }\n.dr-sheet textarea { min-height:78px; resize:vertical; }\n.dr-sheet div>button { width:100%; }\n.dr-sheet.pass:not([hidden]) { background:#071427; align-items:center; text-align:center; }\n.dr-sheet.pass article { border:0; background:none; }\n.dr-sheet.pass .dr-face { margin:20px; width:76px; height:76px; }\n.dr-fx { display:flex; align-items:center; gap:8px; color:#ecfff5; position:absolute; top:64px; font:700 21px STSong,serif; letter-spacing:3px;\n  padding:8px 18px; background:linear-gradient(90deg,transparent,#081426e0 18% 82%,transparent); opacity:0; }\n.dr-fx.hit { color:#ffaca0; }\n.dr-fx svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.5; }\n@media (prefers-reduced-motion:no-preference) {\n  .dr-fx { animation:dr-flash 1s both; }\n  .dr-result,.dr-feed.reveal { animation:dr-appear .34s ease-out; }\n  .dr-seat.turn .dr-face { animation:dr-breathe 2.6s ease-in-out infinite alternate; }\n  .dr button { transition:background-color .2s,transform .12s; }\n}\n@keyframes dr-flash { 0% { opacity:0; transform:translateY(12px) scale(.85) } 16%,64% { opacity:1; } 100% { opacity:0; transform:translateY(-12px); } }\n@keyframes dr-appear { from { opacity:.1; transform:translateY(5px) } }\n@keyframes dr-breathe { to { box-shadow:0 0 11px #72e4d778; } }\n@container (max-height:540px) {\n  .dr header { padding:4px 10px; }\n  .dr-stamp small { display:none; }\n  .dr-seat span,.dr-seat b { font-size:11px; }\n  .dr-stage { flex-basis:112px; min-height:112px; }\n  .dr-panel { gap:6px; padding:8px 10px; }\n  .dr-count button { min-height:32px; }\n  .dr-feed { min-height:34px; }\n  .dr-seat small { font-size:10px; }\n  .dr-items button { min-height:44px; padding:4px 0; }\n  .dr-stamp b { font-size:20px; }\n}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
 /*  */
 window.RouletteCore = (function(module){const exports=module.exports;
 'use strict';
@@ -151,8 +151,7 @@ class DemonRouletteGame {
         this.state.shotgun.chamber = shuffled(chamber, this.rng);
         this.state.shotgun.sawedOff = false;
         this.state.private.inspected = {};
-        const live = chamber.filter(shell => shell === 'live').length;
-        this.emit('shells-loaded', null, { remaining: total, live, blank: total - live });
+        this.emit('shells-loaded', null, { remaining: total });
         for (const player of this.livingPlayers()) {
             const capacity = 8 - ITEMS.reduce((sum, item) => sum + player.items[item], 0);
             const count = Math.min(capacity, randomInt(this.rng, initial ? 1 : 0, 4));
@@ -233,7 +232,7 @@ class DemonRouletteGame {
         }
         if (item === 'drink') {
             // Intentionally do not disclose the ejected shell. Only the changed
-            // aggregate counts are visible, matching the reference rules.
+            // remaining total is visible, matching the reference rules.
             this.state.shotgun.chamber.shift();
             this.state.private.inspected = {};
         }
@@ -273,7 +272,6 @@ class DemonRouletteGame {
         const viewer = this.player(seatId);
         requireRule(viewer, 'SEAT_NOT_FOUND', '座位不存在。', 404);
         const chamber = this.state.shotgun.chamber;
-        const live = chamber.filter(shell => shell === 'live').length;
         return {
             schema: this.state.schema,
             id: this.state.id,
@@ -284,7 +282,7 @@ class DemonRouletteGame {
             currentSeatId: this.state.currentSeatId,
             winnerSeatId: this.state.winnerSeatId,
             players: this.state.players.map(publicPlayer),
-            shotgun: { remaining: chamber.length, live, blank: chamber.length - live, sawedOff: this.state.shotgun.sawedOff },
+            shotgun: { remaining: chamber.length, sawedOff: this.state.shotgun.sawedOff },
             you: { seatId, currentShell: this.state.private.inspected[seatId] || null },
             events: this.state.events
                 .filter(event => event.audience === 'public' || event.audience === seatId)
@@ -334,6 +332,178 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
 return module.exports; })({exports:{}});
 ;
+// One short-lived perspective per seat. No references to the rule instance or other minds.
+(function(root){
+  'use strict';
+  const clamp = (n,lo=0,hi=1) => Math.min(hi,Math.max(lo,n));
+  const brief = value => typeof value==='string' ? value.replace(/\s+/g,' ').trim().slice(0,36) : '';
+  function mind(id, seed) {
+    // Vary continuous dispositions once, never inject random errors at decision time.
+    const trait=()=>.1+.8*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const t={curiosity:trait(),care:trait(),warmth:trait(),voice:trait(),reactivity:trait(),drive:trait()};
+    return {id,t,interest:trait(),stress:.08,delight:0,focus:'',want:'',mood:'',memory:[],bonds:new Map(),
+      feedback:{},spoken:new Set(),lastSpeech:-10,turns:0};
+  }
+  function bond(m,id) {
+    if (!m.bonds.has(id)) m.bonds.set(id,{trust:0,pressure:0,attention:0,pact:0});
+    return m.bonds.get(id);
+  }
+  function feeling(m) {
+    return m.stress>.66?'绷紧':m.delight>.45?'兴起':m.stress>.32?'警觉':'从容';
+  }
+  function observe(m, events, speech) {
+    const t=m.t;
+    m.stress*=.91; m.delight*=.84;
+    for (const b of m.bonds.values()) {
+      b.pressure*=.86; b.attention*=.9; b.pact=Math.max(0,b.pact-1);
+    }
+    for (const {type,actorSeatId:who,data:d} of events) {
+      if (!['shot','item-used','turn-skipped'].includes(type)) continue;
+      const to=d.targetSeatId;
+      const effect=d.item || (type==='shot'?'揭印 −'+d.damage:'跳过');
+      m.memory.push([who,effect,to]);
+      if (type==='turn-skipped') continue;
+      if (who===m.id) {
+        m.turns++;
+        const key=d.item || (to===who?'self':'other');
+        if (type==='shot') {
+          const reward=to===who ? (d.damage?-1:.55) : (d.damage ? .65:-.16);
+          m.feedback[key]=(m.feedback[key]||0)*.6+reward*.4;
+          m.delight=clamp(m.delight+Math.max(0,reward)*(.25+t.curiosity*.5));
+          if (to===who) m.stress=clamp(m.stress+d.damage*.33);
+        } else if (key==='cigarettes') m.stress*=.55;
+        continue;
+      }
+      if (!to || to===who) continue;
+      const b=bond(m,who);
+      if (to===m.id) {
+        const weight=d.item ? .54:d.damage ? .82:.29;
+        m.stress=clamp(m.stress+weight*t.reactivity);
+        b.pressure=clamp(b.pressure+weight);
+        b.trust=clamp(b.trust-weight*(b.pact?1.6:1-t.warmth*.55),-1,1);
+        b.pact=0; b.attention=1; m.focus=who;
+      } else {
+        // Help against a perceived rival and pressure against a friend are
+        // appraised differently; neither proves an alliance.
+        const recipient=bond(m,to);
+        b.trust=clamp(b.trust+(recipient.pressure-recipient.trust)*t.warmth*.32,-1,1);
+        b.attention=clamp(b.attention+.13+t.curiosity*.15);
+      }
+    }
+    if (speech?.line) {
+      const {from,to,intent,line}=speech;
+      m.memory.push([from,'说',to,line]);
+      if (from!==m.id && to===m.id) {
+        const b=bond(m,from);
+        b.attention=1; m.focus=from;
+        if (intent==='offer' && b.trust+t.warmth>b.pressure+.32) {
+          b.pact=6; b.trust=clamp(b.trust+.32*t.warmth,-1,1);
+        }
+        if (intent==='challenge') b.pressure=clamp(b.pressure+.25*t.reactivity);
+      }
+      if (from===m.id && to && intent==='offer') bond(m,to).pact=6;
+    }
+    m.memory=m.memory.slice(-8);
+  }
+
+  function rank(view,opts,m) {
+    const {players,you,shotgun}=view;
+    const me=players.find(p=>p.id===m.id),t=m.t;
+    const alive=players.filter(p=>p.alive);
+    const next=alive[(alive.indexOf(me)+1)%alive.length];
+    const urgent=1-me.health/me.maxHealth;
+    const guard=t.care+urgent*.62+m.stress*.44;
+    const play=t.curiosity*(1+m.delight*.5);
+    const drive=t.drive+.36*m.stress*t.reactivity;
+    const known=you.currentShell;
+    const curiosity=alive.filter(p=>p!==me);
+    const intriguing=curiosity[Math.floor(m.interest*curiosity.length)];
+    const scored=opts.map(action=>{
+      const to=action.targetSeatId;
+      const p=alive.find(row=>row.id===to);
+      let score, attention=0;
+      if (action.item==='glass') score=known?-3:.43+.49*guard+.34*t.curiosity;
+      else if (action.item==='cigarettes') score=.4+urgent+.45*guard;
+      else if (action.item==='knife') score=known==='blank'?-2:.27+.81*drive+(known ? .5:0);
+      else if (action.item==='drink') score=known==='blank'?-.5:.25+.45*play+.24*m.stress+(known&&alive.length>2 ? .12:0);
+      else if (to===m.id) {
+        // Never make taking damage a display of attachment. Only uncertainty,
+        // curiosity and previous first-hand outcomes influence this gamble.
+        score=known==='blank'?2.8:known?-3:.08+.76*play-.68*guard+(m.feedback.self||0)*.4-(shotgun.sawedOff ? .6:0);
+      } else {
+        const b=bond(m,to);
+        const rival=drive*(.45+.48*(1-p.health/p.maxHealth));
+        const protect=t.warmth*(b.trust+(b.pact ? .88:0)+.34*(1-p.health/p.maxHealth));
+        const respond=b.pressure*(.3+t.reactivity)+b.attention*play*.18;
+        const challenge=play*.38*p.health/p.maxHealth;
+        score=.18+rival+challenge+respond-protect+(p===intriguing ? .23*play:0);
+        if (action.item==='handcuffs') score+=p===next ? .32*guard-.12:-.34;
+        else score+=(m.feedback.other||0)*.3+(known==='live' ? .48:known==='blank'?-1:0);
+        attention=b.attention+(to===m.focus ? .35:0)+(p===next ? .14:0);
+      }
+      if (action.item) attention+=t.care*.45;
+      return {action,score,attention};
+    });
+    // Search salient options first. Under pressure an acceptable option
+    // can end deliberation before the highest scoring alternative is seen.
+    // Keep personal gambles independent of social pressure to spare someone.
+    const gamble=scored.find(entry=>entry.action.targetSeatId===m.id);
+    if (!known && gamble && gamble.score<.48) gamble.score=-3;
+    const threshold=.81+t.care*.56-m.stress*t.reactivity*.39;
+    const first=scored.slice().sort((a,b)=>b.attention-a.attention).find(x=>x.score>=threshold);
+    const best=scored.sort((a,b)=>b.score-a.score)[0];
+    return (known==='blank' ? best : first||best)?.action;
+  }
+
+  function speak(m,view,action) {
+    if (view.you.currentShell || m.turns-m.lastSpeech<2 || m.t.voice+.5*m.stress+.3*m.delight<.56) return;
+    const rivals=view.players.filter(p=>p.alive && p.id!==m.id);
+    const friend=rivals.find(p=>bond(m,p.id).pact && action.targetSeatId!==p.id);
+    const rival=rivals.find(p=>p.id===m.focus);
+    const chosen=rivals.find(p=>p.id===action.targetSeatId);
+    const ally=rivals.length>1 && rivals.find(p=>p!==chosen && bond(m,p.id).trust>.05);
+    const addressee=friend || ally || rival || chosen;
+    if (!addressee) return;
+    const b=bond(m,addressee.id);
+    let line,intent='talk';
+    if (friend && chosen) line='这回我挑别人。';
+    else if (ally && !friend && m.t.warmth>.5) {
+      intent='offer'; line=m.t.voice>.72?'刚才挺默契，再搭一次？':'这一轮咱们互不干扰？';
+    }
+    else if (rival===addressee && b.pressure>.6) {
+      intent='challenge'; line=m.stress>.6?'等等，你是认准我了？':'刚才那一手，我可还记着。';
+    } else if (rivals.length>1 && rival===addressee && m.t.warmth>.52 && rival.id!==action.targetSeatId) {
+      intent='offer'; line='先歇战一轮，怎么样？';
+    } else if (m.delight>.35 && m.t.curiosity>.52) line='再来一次？我刚找到点感觉。';
+    else if (action.item==='handcuffs' && chosen===addressee) line='借你一回合。';
+    else if (b.attention>.36 && m.t.curiosity>.6) line='你是不是在等谁先动？';
+    if (line && !m.spoken.has(line)) return {to:addressee.id,intent,line};
+  }
+  function remember(m,reply) {
+    // The acting model can express its present priorities for subsequent
+    // local actions, without setting anyone else's traits or rule state.
+    const adaptive={explore:'curiosity',guard:'care',compete:'drive',connect:'warmth'};
+    if (Object.hasOwn(adaptive,reply.priority)) {
+      const key=adaptive[reply.priority];
+      m.t[key]+=(1-m.t[key])*.48;
+    }
+    if (reply.want) m.want=brief(reply.want);
+    if (reply.mood) m.mood=brief(reply.mood);
+    if (reply.line) {m.lastSpeech=m.turns; m.spoken.add(reply.line);}
+  }
+  function perspective(m,fromCard) {
+    const t=m.t;
+    return {
+      上次心情:m.mood,局势感受:feeling(m),私人打算:m.want,
+      倾向:fromCard?undefined:Object.fromEntries(Object.entries({好奇:t.curiosity,审慎:t.care,亲和:t.warmth,表达:t.voice,敏感:t.reactivity,竞争:t.drive}).map(([k,v])=>[k,Math.round(v*10)])),
+      本人感受:[...m.bonds].map(([id,b])=>[id,b.trust>.15?'亲近':b.trust<-.2?'提防':'未定',b.pressure>.32?'有压力':'',b.pact?'暂时愿合作':'']),
+      所见所闻:m.memory,
+    };
+  }
+  root.RouletteMinds={mind,observe,rank,speak,remember,perspective,feeling};
+})(window);
+
+;
 // No access to the authority. Each decision uses only that seat's projection.
 (function (root) {
   'use strict';
@@ -361,46 +531,23 @@ return module.exports; })({exports:{}});
     return list;
   }
 
-  function strategy(view) {
-    const opts = choices(view);
-    if (!opts.length) return null;
-    const {players, you, shotgun} = view;
-    const index = players.findIndex(p => p.id === you.seatId);
-    const me = players[index];
-    const rivals = players.slice(index + 1).concat(players.slice(0,index)).filter(p => p.alive);
-    const next = rivals.find(p => !p.skipTurns);
-    const target = rivals.reduce((a,b) => a.health <= b.health ? a : b);
-    const use = item => opts.find(a => a.item === item);
-    const reveal = p => opts.find(a => a.type === 'shoot' && a.targetSeatId === p.id);
-    const risk = you.currentShell ? Number(you.currentShell === 'live') : shotgun.live / shotgun.remaining;
-    if (use('cigarettes')) return use('cigarettes');
-    if (risk === 0) return reveal(me);
-    if (risk < 1 && use('glass')) return use('glass');
-    if (risk < 0.5 && use('drink')) return use('drink');
-    if (risk >= 0.5 && target.health > 1 && use('knife')) return use('knife');
-    const ends = risk === 1 && target.health <= (shotgun.sawedOff ? 2 : 1);
-    const lock = next && opts.find(a => a.item === 'handcuffs' && a.targetSeatId === next.id);
-    if (lock && !(ends && target === next)) return lock;
-    if (risk < 0.34 && me.health > 1 && !shotgun.sawedOff) return reveal(me);
-    return reveal(target);
+  const minds = root.RouletteMinds;
+  function strategy(view, self=minds.mind(view.you.seatId,view.revision*3419)) {
+    return minds.rank(view,choices(view),self) || null;
   }
 
   // Keep the model's vocabulary separate from the service protocol. Never
   // send the human's activity log (it can contain a private inspection).
-  function prompt(view, opts, previousLine) {
+  function prompt(view, opts, self) {
     const {shotgun:s, you} = view;
     return {
       规则:'最后存活者赢。蚀印扣1，空印无损。对自己揭出空印可继续，否则顺位交接。用道具后继续。印耗尽自动刷新。',
       道具:Object.fromEntries(Object.entries(items).map(([k,[name,tip]]) => [name,tip])),
-      席位:view.players.map(p => ({编号:p.id,名字:p.kind==='human'?'玩家':p.name,生命:p.health,上限:p.maxHealth,跳过:p.skipTurns,
+      席位:view.players.map(p => ({编号:p.id,名字:p.name,生命:p.health,上限:p.maxHealth,跳过:p.skipTurns,
         持有:Object.entries(p.items).filter(([,n])=>n).map(([k,n])=>items[k][0]+'×'+n)})),
-      你:you.seatId, 蚀印:s.live, 空印:s.blank, 双倍:s.sawedOff,
+      你:you.seatId, 剩余:s.remaining, 双倍:s.sawedOff,
       私有查验:you.currentShell ? (you.currentShell === 'live' ? '蚀印' : '空印') : '未知',
-      近期行动:view.events.filter(e => ['shot','item-used','turn-skipped'].includes(e.type)).slice(-6).map(e => {
-        const d = e.data;
-        return [e.actorSeatId, d.item ? items[d.item][0] : e.type === 'shot' ? '揭印扣'+d.damage : '跳过', d.targetSeatId];
-      }),
-      上句台词:previousLine,
+      个人视角:self ? minds.perspective(self,view.players.find(p=>p.id===you.seatId).kind==='char') : undefined,
       可选:opts.map((a,choice) => ({choice,行动:a.item ? items[a.item][0] : '揭印',目标:a.targetSeatId})),
     };
   }
@@ -408,9 +555,201 @@ return module.exports; })({exports:{}});
   function decode(reply, opts) {
     if (!Number.isInteger(reply?.choice) || !opts[reply.choice]) throw Error('无效选择');
     const line = typeof reply.line === 'string' ? reply.line.replace(/\s+/g,' ').trim().slice(0,60) : '';
-    return {action:opts[reply.choice],line};
+    return {action:opts[reply.choice],line,to:reply.to,
+      intent:['offer','challenge'].includes(reply.intent)?reply.intent:'talk',
+      want:reply.want,mood:reply.mood,priority:reply.priority};
   }
   root.RoulettePlayers = {items, choices, strategy, prompt, decode};
+})(window);
+
+;
+// Session authority. Only a human projection reaches the board. Speech and
+// relationships are not rule events and cannot influence the random source.
+(function(root) {
+  'use strict';
+  const {mind,observe,remember,speak} = root.RouletteMinds;
+  const {choices,strategy,prompt,decode,items} = root.RoulettePlayers;
+  const limit=18;
+  const modelSeat=p=>p.kind==='char'||p.kind==='smart-npc';
+  function table(seats,id) {
+    const game=root.RouletteCore.createGame({id,maxSeats:seats.length,seats,rng:Math.random});
+    game.start();
+    const minds=new Map(seats.map((s,i)=>[s.id,mind(s.id,(Date.now()+i*104729+id.length*919)>>>0)]));
+    const local=new Set();
+    const history=['星盘开启'];
+    let viewer=seats[0].id, calls=0, queried='', lastLine='', lastEvent=game.projectState(viewer).events.at(-1).id;
+    let view, handoff=false, last=null;
+    function refresh() {
+      const raw=game.projectState(viewer);
+      const turn=raw.players.find(p=>p.id===raw.currentSeatId);
+      handoff=turn?.kind==='human' && turn.id!==viewer;
+      view={...raw,events:undefined,you:{seatId:viewer,currentShell:!handoff && turn?.id===viewer?raw.you.currentShell:null}};
+    }
+    refresh();
+    const current=()=>seats.find(p=>p.id===view.currentSeatId);
+    const name=id=>seats.find(p=>p.id===id)?.name || '';
+    const watching=()=>!view.players.some(p=>p.kind==='human' && p.alive);
+    const automated=p=>local.has(p.id)||watching()||calls>=limit;
+    function log(text) {history.push(text); if (history.length>80) history.shift();}
+    function describe(events) {
+      const result=[];
+      for(const {type,actorSeatId:who,data:d} of events) {
+        if(type==='shot') result.push(name(who)+' → '+name(d.targetSeatId)+' · '+(d.damage?'蚀印 −'+d.damage:'空印')+(!d.targetAlive?' · 出局':''));
+        if(type==='item-used') result.push(name(who)+' 使用'+items[d.item][0]+(d.targetSeatId?' → '+name(d.targetSeatId):''));
+        if(type==='turn-skipped') result.push(name(who)+' 跳过');
+        if(type==='shells-loaded') result.push('星盘刷新');
+      }
+      return result.join(' · ');
+    }
+    function commit(action,revision,reply={}) {
+      if (!action || view.revision!==revision || view.phase!=='playing' || handoff) return false;
+      const actor=current(), self=minds.get(actor.id);
+      const privateTurn=game.projectState(actor.id).you.currentShell;
+      game.applyAction(actor.id,action);
+      // Explicitly whitelist public outcomes, even for the screen owner's turn.
+      const events=game.projectState(viewer).events.filter(e=>e.id>lastEvent && ['shot','item-used','turn-skipped','shells-loaded'].includes(e.type));
+      lastEvent=events.at(-1).id;
+      let speech=null;
+      const repeated=reply.line===lastLine || self.spoken.has(reply.line) || history.slice(-10).some(s=>s.includes('「'+reply.line+'」'));
+      if (!privateTurn && reply.line && (actor.kind==='human' || !repeated)) {
+        const recipient=view.players.find(p=>p.id===reply.to && p.alive && p.id!==actor.id);
+        speech={from:actor.id,to:recipient?.id,line:reply.line,intent:reply.intent};
+        lastLine=reply.line;
+        log(actor.name+(recipient?' 对 '+recipient.name:'')+'「'+reply.line+'」');
+      }
+      // A response based on an inspection may select an action, but no text
+      // from that response is retained or shared, even through later prompts.
+      if (!privateTurn && actor.kind!=='human') remember(self,{...reply,line:speech?.line});
+      for(const p of view.players) if (p.alive && p.kind!=='human') observe(minds.get(p.id),events,speech);
+      const outcome=events[0].data;
+      last={from:actor.id,to:action.targetSeatId,item:action.item,damage:outcome.damage,
+        text:describe(events),speech,repeat:action.type==='shoot' && action.targetSeatId===actor.id && !outcome.damage};
+      log(last.text);
+      refresh();
+      if (actor.id!==view.currentSeatId || action.type==='shoot') queried='';
+      return true;
+    }
+    function plan() {
+      const actor=current();
+      if (!actor || actor.kind==='human') return;
+      const state=game.projectState(actor.id), self=minds.get(actor.id);
+      const opts=choices(state), revision=state.revision;
+      // One model decision per sequence, then local continuation. Inspection
+      // permits one extra private decision because the available evidence changed.
+      const key=state.you.currentShell?'inspection':'open';
+      if (modelSeat(actor) && !automated(actor) && (!queried || (key==='inspection' && queried==='open'))) {
+        calls++; queried=key;
+        if (calls===limit) log('本局模型请求已达上限，此后使用本地策略');
+        return {actor,revision,turn:prompt(state,opts,self),resolve:raw=>decode(raw,opts)};
+      }
+      const action=strategy(state,self);
+      const speech=actor.kind==='npc'?speak(self,state,action):null;
+      return {actor,revision,action,...speech};
+    }
+    return {
+      get view(){return view;},get last(){return last;},get handoff(){return handoff;},
+      get calls(){return calls;},get limit(){return limit;},get local(){return local;},
+      seats,history,current,name,watching,plan,commit,
+      pass(){if(handoff){viewer=current().id;refresh();}},
+      takeover(reason){local.add(current().id); log(reason);},
+      retry(){queried='';},
+    };
+  }
+  root.RouletteTable={table,modelSeat,limit};
+})(window);
+
+;
+(function(root){
+  'use strict';
+  const colors=['#83ece5','#ff8b91','#cba5fb','#ffc578','#99e6a8','#91b6ff'];
+  const names=['你','夜鸦','紫藤','烬羽','青荧','雾蓝'];
+  const short={human:'真人',npc:'本地',char:'Char','smart-npc':'模型'};
+  const roles={human:'同机真人',npc:'本地 NPC',char:'酒馆 Char','smart-npc':'模型 NPC'};
+  const esc=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const clean=(value,len=16)=>String(value||'').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,len);
+  const button=(id,text,cls='',disabled=false)=>
+    `<button type="button" data-dr="${id}" class="${cls}" ${disabled?'disabled':''}>${text}</button>`;
+  // Small illustrated masks remain visible under loading or unavailable thumbnails.
+  const masks=[
+    'M5 13Q2 2 16 10Q30 2 27 13L23 24L16 29L9 24Z',
+    'M3 4L14 10L24 5L28 17L16 30L4 18L9 13Z',
+    'M8 12Q1 -1 11 3L16 12L21 3Q31 -1 24 12Q32 26 16 28Q0 26 8 12Z',
+    'M3 5L14 11L16 6L19 11L29 5L24 16L28 21L16 29L4 21L8 16Z',
+    'M8 13L3 3L10 7L9 2L14 11H19L24 2L23 8L29 4L24 14L22 23L16 28L10 23Z',
+    'M3 10L11 11L16 3L21 11L29 10L25 24L16 28L7 24Z',
+  ];
+  function portrait(p) {
+    const i=Number(p.id.slice(1)),color=colors[i];
+    return `<span class="dr-face" style="--ink:${color}"><svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="${masks[i]}" fill="currentColor"/><path d="M6 14Q16 8 26 14L21 22L16 27L11 22Z" fill="#172638"/>
+      <path d="M8 14Q13 14 14 19Q10 19 8 14M24 14Q19 14 18 19Q22 19 24 14M16 18L18 21L16 25L14 21Z" fill="#fff2c4"/>
+      <path d="M16 9L18 13L16 16L14 13Z" fill="currentColor"/></svg>
+      ${p.avatar?`<img alt="" src="${esc(p.avatar)}" referrerpolicy="no-referrer">`:''}</span>`;
+  }
+  function roster(bridge) {
+    const cards=bridge?.cards||[];
+    const slots=names.map((name,i)=>({id:'s'+i,name,kind:i?'npc':'human',avatar:i?'':bridge?.avatar}));
+    let count=2;
+    const seats=()=>slots.slice(0,count);
+    function set(i,kind,card,custom,bio) {
+      const base=kind==='human'?'玩家'+(i+1):names[i];
+      const raw=clean(card?.name||custom)||base;
+      const name=slots.some((s,j)=>j!==i && s.name===raw)?raw+'·'+(i+1):raw;
+      slots[i]={id:'s'+i,name,kind,key:card?.key,avatar:card?.avatar,bio:clean(bio,160)};
+    }
+    function editor(i) {
+      const p=slots[i];
+      return `<label>席位身份<select class="dr-kind">${Object.entries(roles).map(([k,v])=>
+        `<option value="${k}" ${k===p.kind?'selected':''} ${!bridge&&['smart-npc','char'].includes(k)||k==='char'&&!cards.length?'disabled':''}>${v}</option>`).join('')}</select></label>
+        <label data-field="card">选择角色卡<select class="dr-card">${cards.map((c,j)=>
+          `<option value="${j}" ${c.key===p.key?'selected':''} ${seats().some(s=>s!==p && s.key===c.key)?'disabled':''}>${esc(c.name)}${c.member?' · 当前聊天':''}</option>`).join('')}</select></label>
+        <label data-field="name">桌上称呼<input class="dr-name" maxlength="16" value="${esc(p.name)}"></label>
+        <label data-field="bio">这位 NPC 的性格与心愿（可选）<textarea maxlength="160" placeholder="比如，想和紫藤结盟，又担心她反悔。">${esc(p.bio||'')}</textarea></label>
+        <p class="dr-note"></p>${button('save'+i,'确认席位','primary')}`;
+    }
+    function adjust(sheet,change=false) {
+      const kind=sheet.querySelector('select').value;
+      const name=sheet.querySelector('.dr-name');
+      const index=Number(sheet.querySelector('[data-dr^=save]').dataset.dr.slice(-1));
+      if(change) name.value=kind==='human'?'玩家'+(index+1):names[index];
+      for(const field of sheet.querySelectorAll('[data-field]'))
+        field.hidden=field.dataset.field==='card'?kind!=='char':field.dataset.field==='bio'?kind!=='smart-npc':kind==='char';
+      sheet.querySelector('.dr-note').textContent={
+        human:'同一设备传递操作。换人时先遮屏，交给下一位再继续。',
+        npc:'每局生成独立倾向。根据经历调整选择，无模型请求。',
+        char:'使用所选角色卡。只有当前聊天成员可带入相应的近期正文。每张卡仅限一席。',
+        'smart-npc':'用小手机文字模型决策，不读取角色卡或剧情。留空时根据个人倾向与局势行动。',
+      }[kind];
+      const card=sheet.querySelector('.dr-card');
+      if (card.selectedIndex<0 || card.selectedOptions[0].disabled) card.selectedIndex=Array.from(card.options).findIndex(o=>!o.disabled);
+      sheet.querySelector('[data-dr^=save]').disabled=kind==='char' && card.selectedIndex<0;
+    }
+    function configure(id,sheet) {
+      const i=Number(id.slice(-1));
+      if (id==='solo') for(let j=1;j<6;j++) set(j,'npc');
+      else if (id==='char') {
+        const card=cards.find(c=>!seats().slice(2).some(s=>s.key===c.key));
+        if(card) set(1,'char',card);
+      } else if (id.startsWith('count')) {
+        if (i<count) for(let j=i;j<count;j++) set(j,'npc');
+        count=i;
+      } else if (id.startsWith('save')) {
+        const kind=sheet.querySelector('.dr-kind').value;
+        const card=kind==='char'?cards[sheet.querySelector('.dr-card').value]:null;
+        set(i,kind,card,sheet.querySelector('.dr-name').value,kind==='smart-npc'?sheet.querySelector('textarea').value:'');
+      }
+    }
+    function menu() {
+      const model=seats().some(root.RouletteTable.modelSeat);
+      const quick=cards.some(c=>!seats().slice(2).some(s=>s.key===c.key));
+      return `<div class="dr-row dr-count"><strong>入席</strong>${[2,3,4,5,6].map(n=>button('count'+n,n,n===count?'active':'')).join('')}</div>
+        <div class="dr-lineup">${seats().map((p,i)=>button('edit'+i,portrait(p)+'<span>'+esc(p.name)+'</span><small>'+(i?short[p.kind]+' ›':'主位')+'</small>','',!i)).join('')}</div>
+        <div class="dr-info">${model?'将请求文字模型，最多 '+root.RouletteTable.limit+' 次。Char 会使用角色卡与可见剧情。':'点头像安排同机真人、Char 或 NPC。当前全程本地。'}</div>
+        <div class="dr-row dr-go">${model?button('solo','全本地'):button('char','邀请 Char','',!quick)}${button('start','开启星盘　✧','primary')}</div>`;
+    }
+    return {seats,menu,editor,adjust,configure};
+  }
+  root.RouletteSeats={roster,portrait,button,colors,esc,roles};
 })(window);
 
 ;
@@ -426,10 +765,21 @@ return module.exports; })({exports:{}});
     c.translate(384,384);
     c.beginPath(); c.arc(0,0,384,0,tau); c.clip();
     const grd = c.createRadialGradient(0,0,16,0,0,384);
-    grd.addColorStop(0,'#b83c62'); grd.addColorStop(.36,'#452044');
-    grd.addColorStop(.8,'#171326'); grd.addColorStop(1,'#482039');
+    grd.addColorStop(0,'#4eafab'); grd.addColorStop(.36,'#173d51');
+    grd.addColorStop(.67,'#071c31'); grd.addColorStop(.91,'#153449'); grd.addColorStop(1,'#091423');
     c.fillStyle = grd; c.fillRect(-384,-384,768,768);
-    c.strokeStyle = '#efbe85';
+    // Engraved guilloché and lapis inlays, baked once instead of per-frame meshes.
+    for (let i=0;i<48;i++) {
+      c.rotate(tau/48);
+      c.beginPath(); c.moveTo(0,132); c.bezierCurveTo(-118,234,-52,286,0,300);
+      c.bezierCurveTo(52,286,118,234,0,132);
+      c.strokeStyle=i%2?'#93f8ea50':'#deb57166'; c.lineWidth=1.4; c.stroke();
+      if(i%4) {
+        c.beginPath(); c.moveTo(0,312); c.lineTo(4,326); c.lineTo(0,343); c.lineTo(-4,326);
+        c.fillStyle='#72dcd4aa'; c.fill();
+      }
+    }
+    c.strokeStyle = '#eed7a0';
     for (const r of [74,86,169,212,218,285,303,351,358,378]) {
       c.lineWidth = r === 303 ? 4 : 1.6;
       c.beginPath(); c.arc(0,0,r,0,tau); c.stroke();
@@ -451,8 +801,8 @@ return module.exports; })({exports:{}});
     const renderer = new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true});
     const world = new T.Scene(), cam = new T.PerspectiveCamera(34,1,.1,50);
     const ray = new T.Raycaster();
-    const metal = color => new T.MeshStandardMaterial({color,metalness:.58,roughness:.32});
-    const brass = metal(0xf6b471), gold = metal(0xffdd9d), dark = metal(0x43253c);
+    const metal = color => new T.MeshPhongMaterial({color,specular:0xe4c597,shininess:56});
+    const brass = metal(0xb87c3d), gold = metal(0xffce80), dark = metal(0x10283e);
     const flat = color => new T.MeshBasicMaterial({color});
     const mesh = (shape,mat,x,y,z,parent=world) => {
       const obj = new T.Mesh(shape,mat);
@@ -467,8 +817,9 @@ return module.exports; })({exports:{}});
       const light = new T.DirectionalLight(color,power);
       light.position.set(x,y,z); world.add(light);
     };
-    world.add(new T.HemisphereLight(0xffe7fb,0xb093ff,1.8));
-    lamp(0xffdfbc,-3,6,4,3.2); lamp(0xf97088,4,2,-4,4);
+    world.add(new T.HemisphereLight(0xdaf9ff,0x677eac,.92));
+    lamp(0xffdfb0,-3,6,4,2.24); lamp(0x59d9fa,4,2,-4,2.6);
+    lamp(0xffc989,5,.65,3,1.18);
     mesh(new T.CylinderGeometry(2.96,2.69,.36,72),dark,0,-.21,0);
     const texture = new T.CanvasTexture(face);
     texture.colorSpace = T.SRGBColorSpace;
@@ -477,14 +828,29 @@ return module.exports; })({exports:{}});
     plate.rotation.x = -Math.PI/2;
     ring(2.94,.045,0); ring(2.78,.045,-.32); ring(2.87,.017,-.18,gold);
     ring(1.32,.02,.025,gold); ring(3.18,.009,-.14,gold);
-    mesh(new T.CylinderGeometry(.69,.82,.17,12),brass,0,.09,0);
+    mesh(new T.CylinderGeometry(.69,.82,.17,48),dark,0,.09,0);
+    ring(.81,.026,.04); ring(.56,.023,.2); ring(.46,.015,.19,gold);
+    const pointer=ring(1.13,.021,.15,flat(0x8bf9e7));
     ring(.64,.035,.19,gold);
     // Crescent cut from two arcs, with a bevel to catch the rim lights.
     const curve = new T.Shape();
     curve.absarc(0,0,1.04,1.04, tau-1.04,false);
     curve.absarc(.533,0,1.04*Math.sin(1.04),-Math.PI/2,Math.PI/2,true);
     const moon = mesh(new T.ExtrudeGeometry(curve,{depth:.08,bevelThickness:.045,bevelSize:.04,bevelSegments:2,curveSegments:32}),gold,0,1.38,0);
-    moon.rotation.z = .42;
+    moon.rotation.z = .38;
+    // Concentric meridians are one line batch with an enamel star at each pole.
+    const lines=[];
+    for(let i=0;i<64;i++){
+      const a=i*tau/64,u=Math.sin(a),v=Math.cos(a);
+      const r=i%8===0?1.49:i%2===0?1.36:1.32;
+      lines.push(u*1.26,v*1.26,0,u*r,v*r,0);
+    }
+    const ticks=new T.BufferGeometry();
+    ticks.setAttribute('position',new T.Float32BufferAttribute(lines,3));
+    const halo=new T.LineSegments(ticks,new T.LineBasicMaterial({color:0xf7d79f}));
+    halo.position.set(0,1.38,-.22); world.add(halo);
+    const meridian=ring(1.24,.019,1.38,gold);
+    meridian.rotation.x=0; meridian.position.z=-.22;
     // Gilded inset and small stars sit just above the front bevel.
     const etching = new T.BufferGeometry().setFromPoints(Array.from({length:49},(_,i)=>{
       const a=1.32+i*(tau-2.64)/48;
@@ -499,7 +865,7 @@ return module.exports; })({exports:{}});
     const glowCanvas=document.createElement('canvas');
     glowCanvas.width=glowCanvas.height=128;
     const ctx=glowCanvas.getContext('2d'), glow=ctx.createRadialGradient(64,64,0,64,64,64);
-    glow.addColorStop(0,'#ff714ccc'); glow.addColorStop(.42,'#ff385953'); glow.addColorStop(1,'#ff174900');
+    glow.addColorStop(0,'#aaffffdd'); glow.addColorStop(.42,'#36edcc65'); glow.addColorStop(1,'#057fff00');
     ctx.fillStyle=glow; ctx.fillRect(0,0,128,128);
     const aura=new T.CanvasTexture(glowCanvas);
     const light=new T.Sprite(new T.SpriteMaterial({map:aura,blending:T.AdditiveBlending,depthWrite:false}));
@@ -509,9 +875,10 @@ return module.exports; })({exports:{}});
       vertexShader:`
         varying vec3 n;
         varying vec3 eye;
+        varying vec3 point;
         void main(){
           vec4 mv=modelViewMatrix*vec4(position,1.);
-          n=normalize(normalMatrix*normal); eye=-mv.xyz;
+          point=position; n=normalize(normalMatrix*normal); eye=-mv.xyz;
           gl_Position=projectionMatrix*mv;
         }`,
       fragmentShader:`
@@ -519,28 +886,35 @@ return module.exports; })({exports:{}});
         uniform vec3 tint;
         varying vec3 n;
         varying vec3 eye;
+        varying vec3 point;
         void main(){
-          float edge=pow(1.-abs(dot(normalize(n),normalize(eye))),2.);
+          float edge=pow(max(0.,1.-abs(dot(normalize(n),normalize(eye)))),2.);
           float shine=max(0.,dot(normalize(n),normalize(vec3(-.6,.8,.4))));
-          vec3 color=tint*(.44+shine*.85)+vec3(.96,.68,.45)*(edge+pulse*.7+pow(shine,8.));
+          float wave=sin(28.*point.y+4.*sin(9.*point.x+point.z*6.));
+          float veil=pow(.5+.5*wave,5.)*.18;
+          vec3 color=mix(vec3(.03,.09,.23),tint,.17+shine*.45+veil+point.y*.36);
+          color+=vec3(.63,1.,.96)*(edge+pulse*.6+.36*pow(shine,6.));
+          color+=vec3(1.,.98,.87)*pow(shine,64.);
           gl_FragColor=vec4(color,1.);
         }`,
     });
-    const stone = new T.OctahedronGeometry(.48);
+    const stone = new T.SphereGeometry(.49,32,22);
     const gem = mesh(stone,gemMat,.1,1.4,.08);
-    gem.scale.y = 1.52;
-    const hoop = ring(.85,.015,1.4,gold);
-    hoop.rotation.x = 1.12;
+    gem.position.x=.23;
+    const hoop = ring(.76,.018,1.4,gold);
+    hoop.rotation.x = 1.12; hoop.position.x=.21;
     const motes = [];
     for (let i=0;i<420;i++) motes.push((Math.random()-.5)*12,Math.random()*8-2,(Math.random()-.5)*12);
     const stars = new T.BufferGeometry();
     stars.setAttribute('position',new T.Float32BufferAttribute(motes,3));
     world.add(new T.Points(stars,new T.PointsMaterial({color:0xffdfad,size:.028,transparent:true,opacity:.78})));
+    const pearl=new T.SphereGeometry(.48,16,12);
     const pins = Array.from({length:6},() => {
       const pin = new T.Group(); world.add(pin);
-      mesh(new T.CylinderGeometry(.21,.31,.15,8),brass,0,.095,0,pin);
-      const jewel = mesh(stone,flat(0xffffff),0,.44,0,pin);
-      jewel.scale.set(.41,.61,.41);
+      mesh(new T.CylinderGeometry(.19,.31,.15,28),gold,0,.095,0,pin);
+      const jewel = mesh(pearl,new T.MeshPhongMaterial({shininess:64,specular:0xffffff}),0,.44,0,pin);
+      mesh(new T.CylinderGeometry(.2,.15,.08,24),dark,0,.19,0,pin);
+      jewel.scale.set(.45,.52,.45);
       const halo = mesh(new T.TorusGeometry(.36,.025,5,32),flat(0xffd581),0,.05,0,pin);
       halo.rotation.x = Math.PI/2;
       return {pin,jewel,halo};
@@ -555,11 +929,14 @@ return module.exports; })({exports:{}});
         const r = Math.max(9.65,11.9/cam.aspect)/zoom;
         cam.position.set(r*Math.sin(angle)*Math.cos(tilt),.78+r*Math.sin(tilt),r*Math.cos(angle)*Math.cos(tilt));
         cam.lookAt(0,.78,0);
-        light.scale.setScalar(3.05+pulse);
+        light.scale.setScalar(3.6+pulse);
+        halo.rotation.z=time*.12+pulse*.33;
+        pointer.scale.setScalar(.9+pulse*.7);
+        pointer.material.color.set(hot?0xff9981:0x7dfae9);
         gem.rotation.y = time*.75 + pulse*2.6;
         gem.position.y = 1.38+.08*Math.sin(time*1.8)+pulse*.25;
         gemMat.uniforms.pulse.value = pulse;
-        gemMat.uniforms.tint.value.setRGB(...(hot ? [1,.14,.24] : [.88,.27,.58]));
+        gemMat.uniforms.tint.value.setRGB(...(hot ? [1,.23,.18] : [.15,.96,.94]));
         hoop.rotation.y = time*.35;
         pins.forEach(({pin,jewel,halo},i) => {
           const p = seats[i];
@@ -567,7 +944,11 @@ return module.exports; })({exports:{}});
           if (!p) return;
           const a = azimuth(i,seats.length);
           pin.position.set(Math.sin(a)*2,0,Math.cos(a)*2);
-          jewel.material.color.set(p.color); halo.visible = p.selected;
+          jewel.material.color.set(p.color);
+          jewel.material.emissive.set(p.color).multiplyScalar((p.turn ? .48:.12)+(p.hit?pulse:0));
+          halo.visible = p.selected || p.turn;
+          halo.material.color.set(p.turn?0x81ffef:0xffce80);
+          halo.scale.setScalar(1+.09*Math.sin(time*3));
           jewel.position.y = p.turn ? .62+.07*Math.sin(time*3) : .41;
           jewel.rotation.y = time;
         });
@@ -592,14 +973,18 @@ return module.exports; })({exports:{}});
         const w=canvas.width,h=canvas.height,r=Math.min(w*.43,h*.53)*zoom,sy=Math.sin(tilt);
         c.clearRect(0,0,w,h); c.save(); c.translate(w/2,h*.59);
         c.save(); c.scale(1,sy); c.rotate(angle); c.drawImage(face,-r,-r,2*r,2*r); c.restore();
-        c.fillStyle='#ffcf87'; c.textAlign='center'; c.font=r*.96+'px serif';
-        c.fillText('☾',0,r*.05);
-        c.fillStyle='#ff6087'; c.font=r*(.52+pulse*.1)+'px serif';
-        c.fillText('♦',r*.09,r*(-.14+.04*Math.sin(time)));
+        c.save(); c.translate(0,-r*.28); c.rotate(.25);
+        c.strokeStyle='#f9dfab'; c.beginPath(); c.arc(0,0,r*.42,0,tau); c.stroke();
+        c.fillStyle='#eac285'; c.beginPath(); c.arc(0,0,r*.35,1.18,tau-1.18);
+        c.arc(.133*r,0,r*.324,-Math.PI/2,Math.PI/2,true); c.fill();
+        const shine=c.createRadialGradient(0,-r*.09,1,r*.08,0,r*.19);
+        shine.addColorStop(0,'#ebfffd'); shine.addColorStop(.32,'#4de0db'); shine.addColorStop(.86,'#0c454f'); shine.addColorStop(1,'#91ffff');
+        c.fillStyle=shine; c.beginPath(); c.arc(.08*r,0,r*(.17+pulse*.03),0,tau); c.fill(); c.restore();
         points=seats.map((p,i)=>{
           const a=azimuth(i,seats.length)-angle,x=Math.sin(a)*r*.72,y=Math.cos(a)*r*.72*sy;
           c.beginPath(); c.arc(x,y,r*.075,0,tau); c.fillStyle=p.color; c.fill();
-          c.lineWidth=p.selected?4:1; c.strokeStyle='#ffe1ab'; c.stroke();
+          c.lineWidth=p.selected||p.turn?3:1; c.strokeStyle=p.turn?'#a0ffee':'#ffe1ab'; c.stroke();
+          c.beginPath(); c.arc(x-r*.025,y-r*.026,r*.023,0,tau); c.fillStyle='#fff9'; c.fill();
           return [x+w/2,y+h*.59];
         });
         c.restore();
@@ -621,13 +1006,13 @@ return module.exports; })({exports:{}});
     function tick(now) {
       frame=0;
       if (dead || document.hidden) return;
-      if (dirty || now-last>=50) {
+      if (dirty || now-last>=(state.pulse>.05?32:66)) {
         state.time+=Math.min(.08,(now-last)/1000); last=now;
         engine.draw(state); dirty=false; state.pulse*=.77;
       }
       if (!reduced) queue();
     }
-    function update(patch) { Object.assign(state,patch); dirty=true; queue(); }
+    function update(patch) { Object.assign(state,patch); if(reduced) state.pulse=0; dirty=true; queue(); }
     function resize() {
       const w=stage.clientWidth,h=stage.clientHeight;
       if (!w || !h) return;
@@ -686,200 +1071,194 @@ return module.exports; })({exports:{}});
 ;
 (function (root) {
   'use strict';
-  const {items, choices, strategy, prompt, decode} = root.RoulettePlayers;
-  const colors = ['#80e9ee','#ff668c','#db9fff','#ffbf69','#8ade9c','#91a6ff'];
-  const names = ['你','夜鸦','紫藤','烬羽','青荧','雾蓝'];
-  const esc = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const seal = value => value === 'live' ? '蚀印' : '空印';
-  const num = n => Math.max(0,Math.trunc(Number(n)||0));
-  const button = (id,text,cls='',disabled=false) =>
-    `<button type="button" data-dr="${id}" class="${cls}" ${disabled?'disabled':''}>${text}</button>`;
-  const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${items[k][2]}"/></svg>`;
+  const {items,choices}=root.RoulettePlayers;
+  const {roster,portrait,button,colors,esc,roles}=root.RouletteSeats;
+  const {table,modelSeat}=root.RouletteTable;
+  const num=n=>Math.max(0,Math.trunc(Number(n)||0));
+  const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${items[k][2]}"/></svg>`;
 
   function create({container,getRecord,onSaveRecord}) {
     container.classList.add('dr-host');
-    container.innerHTML = `<section class="dr">
+    container.innerHTML=`<section class="dr">
       <header></header>
-      <div class="dr-stage">
-        <canvas aria-label="星盘，拖动旋转，双指或滚轮缩放"></canvas>
-        <div class="dr-stamp"></div>
-        ${button('reset','⟲ 复位','dr-reset')}
+      <div class="dr-stage"><canvas aria-label="星盘，拖动旋转，双指或滚轮缩放"></canvas>
+        <div class="dr-stamp"></div>${button('reset','⟲ 复位','dr-reset')}
       </div>
       <div class="dr-panel"></div>
       <div class="dr-sheet" hidden></div>
     </section>`;
-    const el = container.querySelector('.dr'), find = s => el.querySelector(s);
-    const panel = find('.dr-panel'), sheet = find('.dr-sheet');
-    const scene = root.rouletteScene(find('.dr-stage'), select);
-    let authority, view, opponent = root.rouletteChar?.(), charMode=false, count=2, target=1;
-    let timer, timeout, request, deferred, dead=false, overlay='', item='', lastLine='', notice='', takeover=false;
-    let history=[], serial=0;
-    const current = () => view?.players.find(p => p.id === view.currentSeatId);
-    const myTurn = () => view?.currentSeatId === 's0';
-    const paused = () => dead || document.hidden || !!overlay;
-    const label = id => view.players.find(p => p.id === id)?.name || '';
-    const playerName = i => i === 1 && charMode ? opponent.name.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,24) || 'Char' : names[i];
-    const pin = i => `<i style="background:${colors[i]}"></i>`;
+    const el=container.querySelector('.dr'), find=s=>el.querySelector(s);
+    const panel=find('.dr-panel'), sheet=find('.dr-sheet'), stamp=find('.dr-stamp');
+    const scene=root.rouletteScene(find('.dr-stage'),select);
+    let bridge=root.rouletteChar?.(), setup=roster(bridge), game, target, serial=0;
+    let timer,timeout,request,deferred,remark,dead=false,overlay='',item='',notice='';
+    const human=()=>game?.current()?.kind==='human' && !game.handoff;
+    const paused=()=>dead || document.hidden || !!overlay;
+    const player=id=>game.seats.find(s=>s.id===id);
+    el.addEventListener('error',e=>{if(e.target.tagName==='IMG') e.target.remove();},true);
 
     function menu() {
       const rec=getRecord();
-      find('header').innerHTML = `<span>☾　SELENE　/　XVII</span>${button('help','玩法')}`;
-      find('.dr-stamp').innerHTML='<b>恶魔轮盘</b><small> E C L I P S E </small>';
-      panel.innerHTML = `<div class="dr-row dr-intro"><span>拖动旋转 · 双指缩放</span><span>${num(rec.wins)} 胜 / ${num(rec.games)} 局</span></div>
-        <div class="dr-row dr-modes">${button('solo','本地策略 AI',!charMode?'active':'')}${button('char','Char 对战',charMode?'active':'',!opponent)}</div>
-        <div class="dr-row dr-count"><strong>总席位</strong>${[2,3,4,5,6].map(n=>button('count'+n,n,n===count?'active':'')).join('')}</div>
-        <div class="dr-info">${charMode ? `对手 · ${esc(playerName(1))}。每次行动请求一次文字模型，使用角色设定和近期正文。其余席位为本地 AI。` :
-          '与 '+(count-1)+' 名本地对手对战，不消耗模型额度。'+(opponent?'选择 Char 可邀请 '+esc(opponent.name.slice(0,18))+'。':'在酒馆单人角色聊天中可开启 Char。')}</div>
-        ${button('start',charMode?'邀请角色入局':'开启星盘','primary')}`;
-      scene.update({seats:colors.slice(0,count).map(color=>({color})),hot:false});
+      el.classList.add('dr-home');
+      find('header').innerHTML=`<span>☾　${num(rec.wins)} 胜 · ${num(rec.games)} 局</span>${button('help','玩法')}`;
+      stamp.innerHTML='<b>恶魔轮盘</b><small>✧　E C L I P S E　✧</small>';
+      panel.innerHTML=setup.menu();
+      scene.update({seats:setup.seats().map((_,i)=>({color:colors[i]})),hot:false,pulse:0});
     }
-
     function start() {
-      if (charMode && !opponent?.valid()) { leave(); return; }
-      const seats = Array.from({length:count},(_,i)=>({
-        id:'s'+i, name:playerName(i), kind:i===0?'human':charMode && i===1?'char':'npc',
-      }));
-      authority = root.RouletteCore.createGame({id:'local-'+(++serial),maxSeats:count,seats,rng:Math.random});
-      authority.start();
-      view=authority.projectState('s0');
-      target=1; item=''; lastLine=''; takeover=false; notice='';
-      history=['星盘开启 · 你先行动'];
+      if (setup.seats().some(modelSeat) && !bridge?.valid()) {
+        leave(); return show('stale');
+      }
+      el.classList.remove('dr-home');
+      game=table(setup.seats(),'local-'+(++serial));
+      remark=null; item=''; notice=''; target='s1';
       render();
     }
-
     function select(i) {
-      if (!myTurn() || paused() || !i || !view.players[i]?.alive) return;
-      target=i; render();
+      if (!human() || paused() || !game.view.players[i]?.alive || 's'+i===game.current().id) return;
+      target='s'+i; render();
     }
     function seat(p,i) {
-      const status = p.skipTurns ? '锁' : p.id === view.currentSeatId ? '◆' : '';
-      return button('seat'+i,`<span>${pin(i)}${esc(p.name)}</span><b>${p.alive?'♥'.repeat(p.health)+'♡'.repeat(p.maxHealth-p.health)+' '+status:'出局'}</b>`,
-        'dr-seat'+(i===target?' active':'')+(p.id===view.currentSeatId?' turn':''),!p.alive);
+      const active=game.view.currentSeatId===p.id;
+      const selected=human() && target===p.id;
+      const role=game.local.has(p.id)?'本地接管':roles[p.kind];
+      const flag=active?'行动':selected?'目标':p.skipTurns?'锁定':'';
+      const status=p.alive?'♥'.repeat(p.health)+'♡'.repeat(p.maxHealth-p.health)+(p.skipTurns?' ⊘':''):'出局';
+      return button('seat'+i,`${portrait(game.seats[i])}<span>${esc(p.name)}</span><b>${status}</b>
+        <small>${flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
     }
-    function render() {
-      if (!view) return menu();
-      const {players,shotgun:s,you,winnerSeatId} = view;
-      const me=players[0], win=winnerSeatId==='s0';
-      const finished = !!winnerSeatId;
-      const other=players[target];
-      const opts=choices(view);
-      const canUse = opts.some(a => a.item===item && (!a.targetSeatId || a.targetSeatId===other?.id));
-      find('header').innerHTML = `<span>${charMode?(takeover?'本地接管':'Char 对战'):'本地对战'} · ${players.filter(p=>p.alive).length}/${count} 席</span>
-        ${button('log','记录')}${button('help','玩法')}${button('menu','换桌')}`;
-      find('.dr-stamp').innerHTML=`<span class="dr-seals"><strong>◆ 蚀印 ${s.live}</strong>　◇ 空印 ${s.blank}${s.sawedOff?'　×2':''}</span>`+
-        (you.currentShell?`<span class="dr-check">私见 · ${seal(you.currentShell)}</span>`:'');
-      let controls;
-      if (finished) {
-        controls=`<div class="dr-result">${win?'你赢了':esc(label(winnerSeatId))+' 获胜'}</div>
-          <div class="dr-row">${button('menu','换桌')}${button('start','再来一局','primary')}</div>`;
-      } else {
-        const bag = Object.keys(items).map(k=>button('item-'+k,`${icon(k)}<span>${items[k][0]} ${me.items[k]}</span>`,item===k?'active':'',!myTurn()||!me.items[k])).join('');
-        const thinking = request ? '等待角色回应…' : current().name+' 行动中';
-        controls=`<div class="dr-row dr-items">${bag}</div>
-          ${item ? `<div class="dr-tip">${items[item][1]}</div><div class="dr-row">${button('cancel','取消')}${button('use',canUse?'使用'+items[item][0]:'暂不可用','primary',!canUse)}</div>` :
-            myTurn() ? `<div class="dr-row">${button('self','对自己揭印')}${button('other','对 '+esc(other.name)+' 揭印','primary')}</div>` :
-            `<div class="dr-row dr-wait"><span>${me.alive?'':'观战 · '}${esc(thinking)}</span>${request?button('auto','本地接管'):''}</div>`}`;
+    function feedback() {
+      const last=game.last;
+      if (!last) return '<div class="dr-feed">选择目标，再揭印或使用道具。</div>';
+      const talk=last.speech;
+      return `<div class="dr-feed" aria-live="polite">
+        ${portrait(player(last.from))}<div><span>${esc(last.text)}${last.repeat?' · 继续':''}</span>
+        ${talk?'<q>'+esc(game.name(last.from)+(talk.to?' 对 '+game.name(talk.to):'')+'「'+talk.line+'」')+'</q>':''}
+        ${notice?'<em>'+esc(notice)+'</em>':''}</div></div>`;
+    }
+    function controls() {
+      const {players,winnerSeatId:winner}=game.view;
+      if (winner) return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
+        <div class="dr-row">${button('leave','重新组桌')}${button('start','再来一局','primary')}</div>`;
+      const actor=game.current(),me=players.find(p=>p.id===actor.id);
+      const bag=Object.keys(items).map(k=>button('item-'+k,`${icon(k)}<span>${items[k][0]} ${me.items[k]}</span>`,
+        item===k?'active':'',!human()||!me.items[k])).join('');
+      let row;
+      if (!human()) {
+        const state=request?'正在思考':game.watching()?'本地观战':modelSeat(actor) && (game.local.has(actor.id)||game.calls>=game.limit)?'本地接管':'正在行动';
+        row=`<span>${esc(actor.name)} · ${state}</span>${request?button('auto','此席本地接管'):''}`;
+      } else if (item) {
+        const can=choices(game.view).some(a=>a.item===item && (!a.targetSeatId || a.targetSeatId===target));
+        row=button('cancel','取消')+button('use',can?'使用'+items[item][0]:'暂不可用','primary',!can);
+      } else row=button('self','对自己揭印')+button('other','对 '+esc(game.name(target))+' 揭印','primary');
+      const aside=remark?'<div class="dr-tip">给 '+esc(game.name(remark.to))+' · '+esc(remark.line)+'</div>':'';
+      return `${aside}<div class="dr-row dr-items">${bag}</div>${item?'<div class="dr-tip">'+items[item][1]+'</div>':''}
+        <div class="dr-row ${human()?'':'dr-wait'}">${row}</div>`;
+    }
+    function render(reveal=false) {
+      const {players,shotgun:s,you,winnerSeatId}=game.view;
+      const actor=game.current();
+      const title=winnerSeatId?'终局':notice?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
+      find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${button('menu','换桌')}`;
+      stamp.innerHTML=`<span class="dr-seals">余印　${s.remaining}　${'◆'.repeat(s.remaining)}${s.sawedOff?'　×2':''}</span>`+
+        (you.currentShell?`<span class="dr-check">仅你可见 · ${you.currentShell==='live'?'蚀印':'空印'}</span>`:'');
+      panel.innerHTML=`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
+        ${feedback()}${controls()}`;
+      if (reveal) {
+        const last=game.last;
+        const fx=document.createElement('div');
+        fx.className='dr-fx '+(last.damage?'hit':'');
+        fx.innerHTML=last.item ? icon(last.item)+items[last.item][0] : last.damage?'蚀印　−'+last.damage:'空印';
+        stamp.append(fx);
+        find('.dr-feed').classList.add('reveal');
       }
-      panel.innerHTML = `<div class="dr-seats" style="--cols:${count>3?3:count}">${players.map(seat).join('')}</div>
-        <div class="dr-feed" aria-live="polite"><span>${esc(notice || history.at(-1))}</span>
-        ${lastLine ? '<q>'+esc(lastLine)+'</q>':''}</div>${controls}`;
-      scene.update({hot:s.sawedOff,seats:players.map((p,i)=>({
-        color:p.alive?colors[i]:'#342939',selected:i===target && !finished,turn:p.id===view.currentSeatId,
+      scene.update({hot:s.sawedOff, pulse:reveal?1:0,seats:players.map((p,i)=>({
+        color:p.alive?colors[i]:'#364051',selected:human() && p.id===target,turn:p.id===(actor?.id || winnerSeatId),
+        hit:reveal && p.id===game.last.to,
       }))});
+      if (game.handoff) show('pass');
     }
-
-    function logEvents(after) {
-      const entries=[];
-      for (const e of view.events.filter(e => e.id>after)) {
-        const actor=label(e.actorSeatId),d=e.data;
-        if (e.type==='shot') entries.push(actor+' → '+label(d.targetSeatId)+' · '+seal(d.shell)+(d.damage?' −'+d.damage:'')+(!d.targetAlive?' 出局':''));
-        if (e.type==='item-used') entries.push(actor+' 使用'+items[d.item][0]+(d.targetSeatId?' → '+label(d.targetSeatId):''));
-        if (e.type==='shell-inspected') entries.push('仅你可见 · '+seal(d.shell));
-        if (e.type==='turn-skipped') entries.push(actor+' 跳过');
-        if (e.type==='shells-loaded') entries.push('星盘刷新');
-      }
-      history.push(entries.join(' · '));
-      history=history.slice(-80);
-    }
-
-    function apply(action, revision, line='') {
-      if (paused() || view?.revision!==revision || !action) return;
-      const after=view.events.at(-1).id;
-      authority.applyAction(view.currentSeatId, action);
-      if (line) {lastLine=line; history.push(current().name+'「'+line+'」');}
-      view=authority.projectState('s0');
-      item=''; notice='';
-      logEvents(after);
-      if (!view.players[target]?.alive) target=view.players.findIndex((p,i)=>i && p.alive);
-      if (!view.players[0].alive && charMode && !takeover && !view.winnerSeatId) {
-        takeover=true; history.push('观战期间由本地 AI 接管');
-      }
-      if (view.winnerSeatId) {
+    function apply(result,revision) {
+      if (paused() || !game?.commit(result.action,revision,result)) return;
+      remark=null; item=''; notice='';
+      const {players,winnerSeatId}=game.view;
+      if (!players.some(p=>p.id===target && p.alive && p.id!==game.current()?.id))
+        target=players.find(p=>p.alive && p.id!==game.current()?.id)?.id;
+      if (winnerSeatId) {
         const rec=getRecord();
-        onSaveRecord({games:num(rec.games)+1,wins:num(rec.wins)+Number(view.winnerSeatId==='s0')});
+        onSaveRecord({games:num(rec.games)+1,wins:num(rec.wins)+Number(winnerSeatId==='s0')});
       }
-      scene.update({pulse:1});
-      render(); schedule();
+      render(true); schedule();
     }
-
     function stop() {
       clearTimeout(timer); clearTimeout(timeout); deferred=null;
-      if (request) {request=null; opponent.cancel();}
+      if (request) {request=null; bridge.cancel();}
     }
     function local(reason) {
-      stop(); takeover=true; history.push(reason); notice=reason;
-      render(); schedule();
+      stop(); notice=game.current().name+' · '+reason+'，此席改为本地决策';
+      game.takeover(notice); render(); schedule();
     }
     async function act() {
-      if (paused() || !current() || myTurn() || request) return;
-      const seat=authority.projectState(view.currentSeatId);
-      if (current().kind!=='char' || takeover || !view.players[0].alive) return apply(strategy(seat),seat.revision);
-      const task = request = {};
-      const opts=choices(seat);
-      render();
-      timeout=setTimeout(()=>local('角色等待超时 · 本局转为本地 AI'),30000);
+      if (paused() || !game?.current() || human() || request) return;
+      const task=game.plan();
+      if (!task.turn) return apply(task,task.revision);
+      request=task; render();
+      timeout=setTimeout(()=>local('请求超时'),30000);
       let result;
       try {
-        result=decode(await opponent.choose(prompt(seat,opts,lastLine)),opts);
+        result=task.resolve(await bridge.choose(task.actor,task.turn));
       } catch {
-        if (request===task) local('角色请求失败或选择无效 · 本局转为本地 AI');
+        if (request===task) local('未获得有效选择');
         return;
       }
       if (request!==task) return;
       request=null; clearTimeout(timeout);
-      if (overlay) deferred={...result,revision:seat.revision};
-      else apply(result.action,seat.revision,result.line);
+      if (overlay) deferred={result,revision:task.revision};
+      else apply(result,task.revision);
     }
     function schedule() {
       clearTimeout(timer);
-      if (!paused() && deferred) {
-        const result=deferred; deferred=null;
-        if (!opponent.valid()) return local('聊天已切换 · 本局转为本地 AI');
-        return apply(result.action,result.revision,result.line);
+      if (paused() || !game?.current() || game.handoff || human() || request) return;
+      if (deferred) {
+        const {result,revision}=deferred; deferred=null;
+        if (!bridge.valid()) return local('聊天已切换');
+        return apply(result,revision);
       }
-      if (!paused() && current() && !myTurn() && !request)
-        timer=setTimeout(act,view.players[0].alive?1050:380);
+      timer=setTimeout(act,game.watching()?700:game.last?.speech?1850:1120);
     }
-
     function show(which) {
-      overlay=which;
-      clearTimeout(timer);
-      const title={log:'本局记录',help:'星盘规则',menu:'离开这桌？',resume:'角色行动已暂停'}[which];
+      overlay=which; clearTimeout(timer); el.scrollTop=0;
+      const edit=which.startsWith('edit'), pass=which==='pass';
+      const title=which==='say'?'对 '+esc(game.name(remark?.to||target))+' 说':edit?'安排第 '+(Number(which.slice(-1))+1)+' 席':{log:'本局记录',help:'星盘规则',menu:'离开这桌？',resume:'角色行动已暂停',pass:'请传给下一位',stale:'酒馆聊天已变化'}[which];
       let html;
-      if (which==='help') {
-        html=`<p>每人 3 点生命，最后存活者获胜。红色蚀印扣 1 点，空印无损。对自己揭出空印可再行动，否则交给下一席。用尽后星盘自动刷新。</p>
-          <p>点席位或星盘上的彩色晶石选对手，金框标记目标，◆ 标记当前行动者。道具不占回合。点道具查看效果，再点使用。</p>
+      if (which==='say') {
+        html=`<label>语气<select class="dr-intent">${[['talk','闲聊'],['offer','提议合作'],['challenge','发起挑战']].map(([k,v])=>'<option value="'+k+'" '+(remark?.intent===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
+          <label>公开发言<input maxlength="36" placeholder="想说的话，留空取消" value="${esc(remark?.line||'')}"></label>
+          <p>随下一次行动说出，桌上所有人可见。模型席可在后续决策中读到，不会另发请求。</p>${button('ready','确认','primary')}`;
+      } else if (which==='help') {
+        html=`<p>每人 3 点生命，最后存活者获胜。只知道剩余印数。蚀印扣 1 点，空印无损。对自己揭出空印可再行动，否则交给下一席。用尽后星盘自动刷新。</p>
+          <p>拖动星盘旋转，双指缩放。点席位或晶石选对手。点道具查看效果，使用后仍可行动。主位计入战绩，换桌不保留未结束的对局。</p>
+          <p>同机真人轮流操作。角色和模型 NPC 按行动请求，连用道具时由本地策略续行，窥镜可追加一次私有决策。每局最多 18 次，超限或真人全部出局后本地继续。</p>
           ${Object.keys(items).map(k=>`<p><b>${items[k][0]}</b>　${items[k][1]}</p>`).join('')}`;
       } else if (which==='log') {
-        html=history.slice().reverse().map(x=>'<p>'+esc(x)+'</p>').join('')+'<hr>'+view.players.map(p=>'<p>'+esc(p.name)+' · '+(Object.keys(items).filter(k=>p.items[k]).map(k=>items[k][0]+'×'+p.items[k]).join(' ')||'无道具')+'</p>').join('');
-      } else if (which==='menu') html='<p>本局进度会丢失，已结算的战绩保留。</p>'+button('leave','离开对局');
-      else html='<p>请求已取消。继续会重新请求一次文字模型，也可改由本地 AI 完成本局。</p>'+button('auto','本地接管');
-      sheet.innerHTML=`<article><h3>${title}</h3><div>${html}</div>${button('close',which==='resume'?'继续请求':'返回','primary')}</article>`;
+        html='<p>模型请求 '+game.calls+' / '+game.limit+' · 只记公开行动</p>'+game.history.slice().reverse().map(x=>'<p>'+esc(x)+'</p>').join('')+'<hr>'+game.view.players.map(p=>'<p>'+esc(p.name)+' · '+(Object.keys(items).filter(k=>p.items[k]).map(k=>items[k][0]+'×'+p.items[k]).join(' ')||'无道具')+'</p>').join('');
+      } else if (edit) html=setup.editor(Number(which.slice(-1)));
+      else if (pass) html=portrait(game.current())+'<p>'+esc(game.current().name)+'，确认由你操作后再继续。</p>';
+      else if (which==='stale') html='席位已刷新，请重新选择本局角色。';
+      else if (which==='menu') html='<p>本局进度会丢失，已结算的战绩保留。</p>'+button('leave','离开对局');
+      else html='<p>请求已取消。继续会重新请求一次文字模型，也可改由本地 AI 完成此席。</p>'+button('auto','此席本地接管');
+      sheet.classList.toggle('pass',pass);
+      sheet.innerHTML=`<article><h3>${title}</h3><div>${html}</div>${button('close',pass?'我已接手':which==='resume'?'继续请求':'返回',edit?'':'primary')}</article>`;
       sheet.hidden=false;
+      if (edit) setup.adjust(sheet);
+    }
+    function close() {
+      sheet.hidden=true; sheet.replaceChildren(); overlay='';
     }
     function leave() {
-      stop(); overlay=''; sheet.hidden=true; sheet.replaceChildren(); view=authority=null;
-      opponent=root.rouletteChar?.(); charMode=charMode && !!opponent; menu();
+      stop(); close(); game=null; remark=null;
+      if (!bridge?.valid()) {bridge=root.rouletteChar?.(); setup=roster(bridge);}
+      menu();
     }
     function visibility() {
       if (document.hidden) {
@@ -887,43 +1266,46 @@ return module.exports; })({exports:{}});
         else clearTimeout(timer);
       } else schedule();
     }
-    el.onclick = e => {
+    sheet.onchange=e=>{if(e.target.matches('.dr-kind')) setup.adjust(sheet,true);};
+    el.onclick=e=>{
       const id=e.target.closest('[data-dr]')?.dataset.dr;
-      if (!id || document.hidden || dead) return;
+      if (!id || document.hidden || dead || (overlay && !sheet.contains(e.target))) return;
       if (id==='leave') return leave();
       if (id==='auto' || id==='close') {
-        sheet.hidden=true; sheet.replaceChildren(); overlay='';
-        if (id==='auto') local('本局由本地 AI 接管');
-        else schedule();
-        return;
+        const prior=overlay; close();
+        if (id==='auto') return local('手动接管');
+        if (prior==='pass') {game.pass(); render();}
+        if (prior==='resume') game.retry();
+        schedule(); return;
       }
-      if (overlay) return;
       if (id==='reset') return scene.reset();
-      if (['help','log','menu'].includes(id)) {
-        return show(id);
+      if (id==='ready' && overlay==='say') {
+        const line=sheet.querySelector('input').value.trim();
+        remark=line?{line,to:remark?.to||target,intent:sheet.querySelector('select').value}:null;
+        close(); return render();
       }
+      if (id==='say' && human() && !game.view.you.currentShell) return show('say');
+      if (['help','log','menu'].includes(id) || id.startsWith('edit')) return show(id);
       if (id==='start') return start();
-      if (!view) {
-        if (id.startsWith('count')) count=Number(id.slice(-1));
-        if (id==='char' || id==='solo') charMode=id==='char';
-        return menu();
+      if (!game) {
+        setup.configure(id,sheet); close(); return menu();
       }
-      if (!myTurn()) return;
+      if (!human()) return;
       if (id.startsWith('seat')) return select(Number(id.slice(-1)));
-      if (id==='cancel' || id.startsWith('item-')) {
-        item=id==='cancel' || item===id.slice(5) ? '' : id.slice(5); return render();
+      if (id==='cancel'||id.startsWith('item-')) {
+        item=id==='cancel'||item===id.slice(5)?'':id.slice(5); return render();
       }
-      const to=view.players[id==='self'?0:target].id;
-      const action=choices(view).find(a=>id==='use' ? a.item===item && (!a.targetSeatId || a.targetSeatId===to) :
+      const to=id==='self'?game.current().id:target;
+      const action=choices(game.view).find(a=>id==='use'?a.item===item && (!a.targetSeatId || a.targetSeatId===to):
         ['other','self'].includes(id) && a.type==='shoot' && a.targetSeatId===to);
-      apply(action,view.revision);
+      apply({action,...remark},game.view.revision);
     };
     document.addEventListener('visibilitychange',visibility);
     menu();
-    return {destroy() {
-      dead=true; stop(); scene.destroy();
+    return {destroy(){
+      dead=true; stop(); scene.destroy(); game=null;
       document.removeEventListener('visibilitychange',visibility);
-      el.onclick=null; container.classList.remove('dr-host');
+      el.onclick=sheet.onchange=null; container.classList.remove('dr-host');
     }};
   }
 
@@ -933,7 +1315,7 @@ return module.exports; })({exports:{}});
     name: '恶魔轮盘',
     badge: '3D',
     desc: '星盘对决 · 本地 AI / Char',
-    gradient: 'linear-gradient(145deg,#a94d71,#241529)',
+    gradient: 'linear-gradient(145deg,#34757d,#141932)',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="8"/><path d="m12 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
     formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char',
     create: create,

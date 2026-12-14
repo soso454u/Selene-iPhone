@@ -10,10 +10,21 @@
     c.translate(384,384);
     c.beginPath(); c.arc(0,0,384,0,tau); c.clip();
     const grd = c.createRadialGradient(0,0,16,0,0,384);
-    grd.addColorStop(0,'#b83c62'); grd.addColorStop(.36,'#452044');
-    grd.addColorStop(.8,'#171326'); grd.addColorStop(1,'#482039');
+    grd.addColorStop(0,'#4eafab'); grd.addColorStop(.36,'#173d51');
+    grd.addColorStop(.67,'#071c31'); grd.addColorStop(.91,'#153449'); grd.addColorStop(1,'#091423');
     c.fillStyle = grd; c.fillRect(-384,-384,768,768);
-    c.strokeStyle = '#efbe85';
+    // Engraved guilloché and lapis inlays, baked once instead of per-frame meshes.
+    for (let i=0;i<48;i++) {
+      c.rotate(tau/48);
+      c.beginPath(); c.moveTo(0,132); c.bezierCurveTo(-118,234,-52,286,0,300);
+      c.bezierCurveTo(52,286,118,234,0,132);
+      c.strokeStyle=i%2?'#93f8ea50':'#deb57166'; c.lineWidth=1.4; c.stroke();
+      if(i%4) {
+        c.beginPath(); c.moveTo(0,312); c.lineTo(4,326); c.lineTo(0,343); c.lineTo(-4,326);
+        c.fillStyle='#72dcd4aa'; c.fill();
+      }
+    }
+    c.strokeStyle = '#eed7a0';
     for (const r of [74,86,169,212,218,285,303,351,358,378]) {
       c.lineWidth = r === 303 ? 4 : 1.6;
       c.beginPath(); c.arc(0,0,r,0,tau); c.stroke();
@@ -35,8 +46,8 @@
     const renderer = new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true});
     const world = new T.Scene(), cam = new T.PerspectiveCamera(34,1,.1,50);
     const ray = new T.Raycaster();
-    const metal = color => new T.MeshStandardMaterial({color,metalness:.58,roughness:.32});
-    const brass = metal(0xf6b471), gold = metal(0xffdd9d), dark = metal(0x43253c);
+    const metal = color => new T.MeshPhongMaterial({color,specular:0xe4c597,shininess:56});
+    const brass = metal(0xb87c3d), gold = metal(0xffce80), dark = metal(0x10283e);
     const flat = color => new T.MeshBasicMaterial({color});
     const mesh = (shape,mat,x,y,z,parent=world) => {
       const obj = new T.Mesh(shape,mat);
@@ -51,8 +62,9 @@
       const light = new T.DirectionalLight(color,power);
       light.position.set(x,y,z); world.add(light);
     };
-    world.add(new T.HemisphereLight(0xffe7fb,0xb093ff,1.8));
-    lamp(0xffdfbc,-3,6,4,3.2); lamp(0xf97088,4,2,-4,4);
+    world.add(new T.HemisphereLight(0xdaf9ff,0x677eac,.92));
+    lamp(0xffdfb0,-3,6,4,2.24); lamp(0x59d9fa,4,2,-4,2.6);
+    lamp(0xffc989,5,.65,3,1.18);
     mesh(new T.CylinderGeometry(2.96,2.69,.36,72),dark,0,-.21,0);
     const texture = new T.CanvasTexture(face);
     texture.colorSpace = T.SRGBColorSpace;
@@ -61,14 +73,29 @@
     plate.rotation.x = -Math.PI/2;
     ring(2.94,.045,0); ring(2.78,.045,-.32); ring(2.87,.017,-.18,gold);
     ring(1.32,.02,.025,gold); ring(3.18,.009,-.14,gold);
-    mesh(new T.CylinderGeometry(.69,.82,.17,12),brass,0,.09,0);
+    mesh(new T.CylinderGeometry(.69,.82,.17,48),dark,0,.09,0);
+    ring(.81,.026,.04); ring(.56,.023,.2); ring(.46,.015,.19,gold);
+    const pointer=ring(1.13,.021,.15,flat(0x8bf9e7));
     ring(.64,.035,.19,gold);
     // Crescent cut from two arcs, with a bevel to catch the rim lights.
     const curve = new T.Shape();
     curve.absarc(0,0,1.04,1.04, tau-1.04,false);
     curve.absarc(.533,0,1.04*Math.sin(1.04),-Math.PI/2,Math.PI/2,true);
     const moon = mesh(new T.ExtrudeGeometry(curve,{depth:.08,bevelThickness:.045,bevelSize:.04,bevelSegments:2,curveSegments:32}),gold,0,1.38,0);
-    moon.rotation.z = .42;
+    moon.rotation.z = .38;
+    // Concentric meridians are one line batch with an enamel star at each pole.
+    const lines=[];
+    for(let i=0;i<64;i++){
+      const a=i*tau/64,u=Math.sin(a),v=Math.cos(a);
+      const r=i%8===0?1.49:i%2===0?1.36:1.32;
+      lines.push(u*1.26,v*1.26,0,u*r,v*r,0);
+    }
+    const ticks=new T.BufferGeometry();
+    ticks.setAttribute('position',new T.Float32BufferAttribute(lines,3));
+    const halo=new T.LineSegments(ticks,new T.LineBasicMaterial({color:0xf7d79f}));
+    halo.position.set(0,1.38,-.22); world.add(halo);
+    const meridian=ring(1.24,.019,1.38,gold);
+    meridian.rotation.x=0; meridian.position.z=-.22;
     // Gilded inset and small stars sit just above the front bevel.
     const etching = new T.BufferGeometry().setFromPoints(Array.from({length:49},(_,i)=>{
       const a=1.32+i*(tau-2.64)/48;
@@ -83,7 +110,7 @@
     const glowCanvas=document.createElement('canvas');
     glowCanvas.width=glowCanvas.height=128;
     const ctx=glowCanvas.getContext('2d'), glow=ctx.createRadialGradient(64,64,0,64,64,64);
-    glow.addColorStop(0,'#ff714ccc'); glow.addColorStop(.42,'#ff385953'); glow.addColorStop(1,'#ff174900');
+    glow.addColorStop(0,'#aaffffdd'); glow.addColorStop(.42,'#36edcc65'); glow.addColorStop(1,'#057fff00');
     ctx.fillStyle=glow; ctx.fillRect(0,0,128,128);
     const aura=new T.CanvasTexture(glowCanvas);
     const light=new T.Sprite(new T.SpriteMaterial({map:aura,blending:T.AdditiveBlending,depthWrite:false}));
@@ -93,9 +120,10 @@
       vertexShader:`
         varying vec3 n;
         varying vec3 eye;
+        varying vec3 point;
         void main(){
           vec4 mv=modelViewMatrix*vec4(position,1.);
-          n=normalize(normalMatrix*normal); eye=-mv.xyz;
+          point=position; n=normalize(normalMatrix*normal); eye=-mv.xyz;
           gl_Position=projectionMatrix*mv;
         }`,
       fragmentShader:`
@@ -103,28 +131,35 @@
         uniform vec3 tint;
         varying vec3 n;
         varying vec3 eye;
+        varying vec3 point;
         void main(){
-          float edge=pow(1.-abs(dot(normalize(n),normalize(eye))),2.);
+          float edge=pow(max(0.,1.-abs(dot(normalize(n),normalize(eye)))),2.);
           float shine=max(0.,dot(normalize(n),normalize(vec3(-.6,.8,.4))));
-          vec3 color=tint*(.44+shine*.85)+vec3(.96,.68,.45)*(edge+pulse*.7+pow(shine,8.));
+          float wave=sin(28.*point.y+4.*sin(9.*point.x+point.z*6.));
+          float veil=pow(.5+.5*wave,5.)*.18;
+          vec3 color=mix(vec3(.03,.09,.23),tint,.17+shine*.45+veil+point.y*.36);
+          color+=vec3(.63,1.,.96)*(edge+pulse*.6+.36*pow(shine,6.));
+          color+=vec3(1.,.98,.87)*pow(shine,64.);
           gl_FragColor=vec4(color,1.);
         }`,
     });
-    const stone = new T.OctahedronGeometry(.48);
+    const stone = new T.SphereGeometry(.49,32,22);
     const gem = mesh(stone,gemMat,.1,1.4,.08);
-    gem.scale.y = 1.52;
-    const hoop = ring(.85,.015,1.4,gold);
-    hoop.rotation.x = 1.12;
+    gem.position.x=.23;
+    const hoop = ring(.76,.018,1.4,gold);
+    hoop.rotation.x = 1.12; hoop.position.x=.21;
     const motes = [];
     for (let i=0;i<420;i++) motes.push((Math.random()-.5)*12,Math.random()*8-2,(Math.random()-.5)*12);
     const stars = new T.BufferGeometry();
     stars.setAttribute('position',new T.Float32BufferAttribute(motes,3));
     world.add(new T.Points(stars,new T.PointsMaterial({color:0xffdfad,size:.028,transparent:true,opacity:.78})));
+    const pearl=new T.SphereGeometry(.48,16,12);
     const pins = Array.from({length:6},() => {
       const pin = new T.Group(); world.add(pin);
-      mesh(new T.CylinderGeometry(.21,.31,.15,8),brass,0,.095,0,pin);
-      const jewel = mesh(stone,flat(0xffffff),0,.44,0,pin);
-      jewel.scale.set(.41,.61,.41);
+      mesh(new T.CylinderGeometry(.19,.31,.15,28),gold,0,.095,0,pin);
+      const jewel = mesh(pearl,new T.MeshPhongMaterial({shininess:64,specular:0xffffff}),0,.44,0,pin);
+      mesh(new T.CylinderGeometry(.2,.15,.08,24),dark,0,.19,0,pin);
+      jewel.scale.set(.45,.52,.45);
       const halo = mesh(new T.TorusGeometry(.36,.025,5,32),flat(0xffd581),0,.05,0,pin);
       halo.rotation.x = Math.PI/2;
       return {pin,jewel,halo};
@@ -139,11 +174,14 @@
         const r = Math.max(9.65,11.9/cam.aspect)/zoom;
         cam.position.set(r*Math.sin(angle)*Math.cos(tilt),.78+r*Math.sin(tilt),r*Math.cos(angle)*Math.cos(tilt));
         cam.lookAt(0,.78,0);
-        light.scale.setScalar(3.05+pulse);
+        light.scale.setScalar(3.6+pulse);
+        halo.rotation.z=time*.12+pulse*.33;
+        pointer.scale.setScalar(.9+pulse*.7);
+        pointer.material.color.set(hot?0xff9981:0x7dfae9);
         gem.rotation.y = time*.75 + pulse*2.6;
         gem.position.y = 1.38+.08*Math.sin(time*1.8)+pulse*.25;
         gemMat.uniforms.pulse.value = pulse;
-        gemMat.uniforms.tint.value.setRGB(...(hot ? [1,.14,.24] : [.88,.27,.58]));
+        gemMat.uniforms.tint.value.setRGB(...(hot ? [1,.23,.18] : [.15,.96,.94]));
         hoop.rotation.y = time*.35;
         pins.forEach(({pin,jewel,halo},i) => {
           const p = seats[i];
@@ -151,7 +189,11 @@
           if (!p) return;
           const a = azimuth(i,seats.length);
           pin.position.set(Math.sin(a)*2,0,Math.cos(a)*2);
-          jewel.material.color.set(p.color); halo.visible = p.selected;
+          jewel.material.color.set(p.color);
+          jewel.material.emissive.set(p.color).multiplyScalar((p.turn ? .48:.12)+(p.hit?pulse:0));
+          halo.visible = p.selected || p.turn;
+          halo.material.color.set(p.turn?0x81ffef:0xffce80);
+          halo.scale.setScalar(1+.09*Math.sin(time*3));
           jewel.position.y = p.turn ? .62+.07*Math.sin(time*3) : .41;
           jewel.rotation.y = time;
         });
@@ -176,14 +218,18 @@
         const w=canvas.width,h=canvas.height,r=Math.min(w*.43,h*.53)*zoom,sy=Math.sin(tilt);
         c.clearRect(0,0,w,h); c.save(); c.translate(w/2,h*.59);
         c.save(); c.scale(1,sy); c.rotate(angle); c.drawImage(face,-r,-r,2*r,2*r); c.restore();
-        c.fillStyle='#ffcf87'; c.textAlign='center'; c.font=r*.96+'px serif';
-        c.fillText('☾',0,r*.05);
-        c.fillStyle='#ff6087'; c.font=r*(.52+pulse*.1)+'px serif';
-        c.fillText('♦',r*.09,r*(-.14+.04*Math.sin(time)));
+        c.save(); c.translate(0,-r*.28); c.rotate(.25);
+        c.strokeStyle='#f9dfab'; c.beginPath(); c.arc(0,0,r*.42,0,tau); c.stroke();
+        c.fillStyle='#eac285'; c.beginPath(); c.arc(0,0,r*.35,1.18,tau-1.18);
+        c.arc(.133*r,0,r*.324,-Math.PI/2,Math.PI/2,true); c.fill();
+        const shine=c.createRadialGradient(0,-r*.09,1,r*.08,0,r*.19);
+        shine.addColorStop(0,'#ebfffd'); shine.addColorStop(.32,'#4de0db'); shine.addColorStop(.86,'#0c454f'); shine.addColorStop(1,'#91ffff');
+        c.fillStyle=shine; c.beginPath(); c.arc(.08*r,0,r*(.17+pulse*.03),0,tau); c.fill(); c.restore();
         points=seats.map((p,i)=>{
           const a=azimuth(i,seats.length)-angle,x=Math.sin(a)*r*.72,y=Math.cos(a)*r*.72*sy;
           c.beginPath(); c.arc(x,y,r*.075,0,tau); c.fillStyle=p.color; c.fill();
-          c.lineWidth=p.selected?4:1; c.strokeStyle='#ffe1ab'; c.stroke();
+          c.lineWidth=p.selected||p.turn?3:1; c.strokeStyle=p.turn?'#a0ffee':'#ffe1ab'; c.stroke();
+          c.beginPath(); c.arc(x-r*.025,y-r*.026,r*.023,0,tau); c.fillStyle='#fff9'; c.fill();
           return [x+w/2,y+h*.59];
         });
         c.restore();
@@ -205,13 +251,13 @@
     function tick(now) {
       frame=0;
       if (dead || document.hidden) return;
-      if (dirty || now-last>=50) {
+      if (dirty || now-last>=(state.pulse>.05?32:66)) {
         state.time+=Math.min(.08,(now-last)/1000); last=now;
         engine.draw(state); dirty=false; state.pulse*=.77;
       }
       if (!reduced) queue();
     }
-    function update(patch) { Object.assign(state,patch); dirty=true; queue(); }
+    function update(patch) { Object.assign(state,patch); if(reduced) state.pulse=0; dirty=true; queue(); }
     function resize() {
       const w=stage.clientWidth,h=stage.clientHeight;
       if (!w || !h) return;

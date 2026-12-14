@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {runInNewContext} = require('node:vm');
 const {createGame} = require('../demon-roulette/core.cjs');
 const window = {};
-runInNewContext(readFileSync(require.resolve('../mini-games-pack/shared/roulette-players.js'),'utf8'),{window});
+for(const name of ['minds','players']) runInNewContext(readFileSync(require.resolve('../mini-games-pack/shared/roulette-'+name+'.js'),'utf8'),{window});
 const {strategy,choices,prompt,decode} = window.RoulettePlayers;
 
 function match(n,seed=3) {

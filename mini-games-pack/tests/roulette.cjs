@@ -79,6 +79,65 @@ module.exports = async function roulette({page,standalone,tap,wait,shot,read}) {
     await tap('.dr-sheet [data-dr=auto]'); await wait('.dr header span:text("本地接管")');
     assert.equal(await page.locator('.dr-feed q').count(),0);
     await back();
+    // Two distinct cards, a model NPC, a second human and a local observer.
+    // The invited non-member never receives the current chat's story.
+    await page.evaluate(()=>{
+        const st=fixture.context;
+        st.characters.push({avatar:'an.png',name:'安云',description:'喜欢捉迷藏，怕高。'});
+        st.getThumbnailUrl=()=> 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="teal"/></svg>');
+        window.hold=false; window.turns=[]; window.choice=0;
+    });
+    await launch(); await action('count6'); await action('char');
+    async function arrange(i,kind) {
+        await action('edit'+i);
+        await page.locator('.dr-kind').selectOption(kind);
+        if(kind==='smart-npc') await page.locator('.dr-sheet textarea').fill('只想跟紫藤较劲');
+        if(kind==='char') await page.locator('.dr-card').selectOption('1');
+        await action('save'+i);
+    }
+    await arrange(2,'char'); await arrange(3,'smart-npc'); await arrange(4,'human');
+    assert.equal(await page.locator('.dr-lineup img').count(),2);
+    await shot('roulette-party-'+standalone);
+    await action('start');
+    assert.doesNotMatch(await page.locator('.dr-seals').innerText(),/蚀印|空印/);
+    await action('say'); await page.locator('.dr-intent').selectOption('offer');
+    await page.locator('.dr-sheet input').fill('要合作吗？'); await action('ready');
+    await action('seat5');
+    await action('other');
+    await page.locator('.dr-sheet.pass h3').waitFor({timeout:12500});
+    const prompts=await page.evaluate(()=>turns.map(x=>JSON.parse(x[1].content)));
+    assert.equal(prompts.length,3);
+    assert.match(JSON.stringify(prompts[0].桌游.个人视角),/要合作吗/);
+    assert.match(prompts[0].设定,/说话克制/); assert.match(prompts[1].设定,/捉迷藏/);
+    assert.match(prompts[2].设定,/紫藤较劲/);
+    assert.equal(prompts[1].近期正文,undefined); assert.equal(prompts[2].近期正文,undefined);
+    assert(!JSON.stringify(prompts[2]).includes('说话克制'));
+    assert.deepEqual(prompts.map(p=>p.桌游.你),['s1','s2','s3']);
+    for (const {桌游:turn} of prompts) {
+        assert.equal(turn.私有查验,'未知');
+        assert.equal(turn.蚀印,undefined); assert.equal(turn.空印,undefined);
+        assert(Number.isInteger(turn.剩余));
+    }
+    await action('close'); await wait('[data-dr=other]');
+    assert.match(await page.locator('.dr header').innerText(),/玩家5/);
+    await action('menu'); await action('leave'); await action('solo'); await action('count2');
+    await arrange(1,'human');
+    await page.locator('[data-dr=start]').evaluate(btn=>{
+        const old=Math.random;
+        const seq=[.35,0,0,.99,.99,.99,0,.65,0,0];
+        try {Math.random=()=>seq.shift()??.5; btn.click();} finally {Math.random=old;}
+    });
+    await action('item-glass'); await action('use'); await wait('.dr-check');
+    assert.equal(await page.locator('[data-dr=say]').count(),0);
+    await action('log');
+    assert.doesNotMatch(await page.locator('.dr-sheet').innerText(),/蚀印|空印|仅你可见/);
+    await action('close'); await action('other'); await wait('.dr-sheet.pass h3');
+    assert.equal(await page.locator('.dr-check').count(),0);
+    await action('close'); await wait('[data-dr=other]'); await action('other');
+    await wait('.dr-sheet.pass h3'); await action('close');
+    assert.match(await page.locator('.dr header').innerText(),/你 行动/);
+    await back();
+    await page.evaluate(()=>{fixture.context.characters.pop(); delete fixture.context.getThumbnailUrl;});
     await page.evaluate(()=>restoreFixture());
     console.log('通过：恶魔轮盘、六席、道具、结算、Char 决策、非法回复与暂停回收');
 };

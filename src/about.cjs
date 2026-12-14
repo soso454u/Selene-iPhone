@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.81',date:'2026-12-14',changes:[
+        '恶魔轮盘新增同机轮流操作、多位角色卡和模型 NPC 混合组桌。星盘只显示余量，查验归本人。新星盘、头像与行动回放展示每席的选择和结果，模型用量按局限制。',
+    ]},
     {version:'0.1.80',date:'2026-12-14',changes:[
         '摸鱼游戏厅新增恶魔轮盘。可旋转、缩放 3D 星盘，与本地策略对手对战，或邀请当前酒馆角色选招和说话。支持 2–6 席本地对局，尚未开放在线联机。',
     ]},

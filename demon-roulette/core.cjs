@@ -146,8 +146,7 @@ class DemonRouletteGame {
         this.state.shotgun.chamber = shuffled(chamber, this.rng);
         this.state.shotgun.sawedOff = false;
         this.state.private.inspected = {};
-        const live = chamber.filter(shell => shell === 'live').length;
-        this.emit('shells-loaded', null, { remaining: total, live, blank: total - live });
+        this.emit('shells-loaded', null, { remaining: total });
         for (const player of this.livingPlayers()) {
             const capacity = 8 - ITEMS.reduce((sum, item) => sum + player.items[item], 0);
             const count = Math.min(capacity, randomInt(this.rng, initial ? 1 : 0, 4));
@@ -228,7 +227,7 @@ class DemonRouletteGame {
         }
         if (item === 'drink') {
             // Intentionally do not disclose the ejected shell. Only the changed
-            // aggregate counts are visible, matching the reference rules.
+            // remaining total is visible, matching the reference rules.
             this.state.shotgun.chamber.shift();
             this.state.private.inspected = {};
         }
@@ -268,7 +267,6 @@ class DemonRouletteGame {
         const viewer = this.player(seatId);
         requireRule(viewer, 'SEAT_NOT_FOUND', '座位不存在。', 404);
         const chamber = this.state.shotgun.chamber;
-        const live = chamber.filter(shell => shell === 'live').length;
         return {
             schema: this.state.schema,
             id: this.state.id,
@@ -279,7 +277,7 @@ class DemonRouletteGame {
             currentSeatId: this.state.currentSeatId,
             winnerSeatId: this.state.winnerSeatId,
             players: this.state.players.map(publicPlayer),
-            shotgun: { remaining: chamber.length, live, blank: chamber.length - live, sawedOff: this.state.shotgun.sawedOff },
+            shotgun: { remaining: chamber.length, sawedOff: this.state.shotgun.sawedOff },
             you: { seatId, currentShell: this.state.private.inspected[seatId] || null },
             events: this.state.events
                 .filter(event => event.audience === 'public' || event.audience === seatId)

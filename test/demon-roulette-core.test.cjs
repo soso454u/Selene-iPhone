@@ -35,11 +35,12 @@ test('rooms require two to six seats and every load contains both shell types', 
     }
 });
 
-test('public projection exposes aggregate counts but never the chamber or another inspection', () => {
+test('public projection exposes only the total but never the chamber or another inspection', () => {
     const game = gameWith();
     game.start();
     const view = game.projectState('p1');
-    assert.equal(view.shotgun.remaining, view.shotgun.live + view.shotgun.blank);
+    assert.deepEqual(view.shotgun, {remaining: game.state.shotgun.chamber.length, sawedOff:false});
+    assert.deepEqual(view.events.find(e=>e.type==='shells-loaded').data,{remaining:view.shotgun.remaining});
     assert.equal(view.shotgun.sawedOff, false);
     assert.equal(view.you.currentShell, null);
     assert.equal(Object.hasOwn(view.shotgun, 'chamber'), false);
