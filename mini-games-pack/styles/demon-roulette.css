@@ -114,6 +114,25 @@
 .dr-sheet.pass:not([hidden]) { background:#071427; align-items:center; text-align:center; }
 .dr-sheet.pass article { border:0; background:none; }
 .dr-sheet.pass .dr-face { margin:20px; width:76px; height:76px; }
+.dr-online-seat small { white-space:normal; }
+.dr .dr-online-seat button { min-height:40px; min-width:36px; margin-left:auto; }
+.dr .dr-online-status { font-size:12px; }
+.dr-modes { padding:4px; border:1px solid var(--line); border-radius:9px; background:#07142488; }
+.dr-modes button { min-height:36px; border:0; }
+.dr-online-config { border:1px solid var(--line); border-radius:9px; padding:8px 10px; color:#c2d9df; }
+.dr-online-config summary { cursor:pointer; color:var(--gold); min-height:28px; }
+.dr-online-config label,.dr-invite-label { display:grid; gap:5px; margin:8px 0; font-size:12px; }
+.dr-panel :is(.dr-server,.dr-access,.dr-player-name,.dr-invite) { width:100%; box-sizing:border-box; background:#0a1727; border:1px solid #5a797c; color:white; padding:9px; border-radius:7px; font:16px system-ui; }
+.dr-invite { text-transform:uppercase; letter-spacing:5px; text-align:center; }
+.dr-online-status { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:8px; background:#081727; color:#b9d8df; overflow-wrap:anywhere; }
+.dr-online-status b { color:var(--gold); font:700 22px Georgia; letter-spacing:5px; }
+.dr-online-status.online { border-left:3px solid var(--jade); }
+.dr-online-status.error { border-left:3px solid #ff8b91; }
+.dr-online-roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.dr-online-seat { display:flex; align-items:center; gap:7px; min-width:0; padding:6px; border:1px solid var(--line); border-radius:8px; }
+.dr-online-seat>span:not(.dr-face) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dr-online-seat small { display:block; color:#a9c7d1; font-size:10px; }
+.dr-online-seat .dr-face { width:28px; height:28px; }
 .dr-fx { display:flex; align-items:center; gap:8px; color:#ecfff5; position:absolute; top:64px; font:700 21px STSong,serif; letter-spacing:3px;
   padding:8px 18px; background:linear-gradient(90deg,transparent,#081426e0 18% 82%,transparent); opacity:0; }
 .dr-fx.hit { color:#ffaca0; }

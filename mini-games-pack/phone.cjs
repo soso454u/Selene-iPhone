@@ -54,7 +54,8 @@ function environment(phone, shadow, node) {
         setInterval: (fn, ms) => schedule('interval', fn, ms), clearInterval: cancel,
     };
     const window = { ...listeners, ...timers, MG_GAMES: {}, devicePixelRatio: host.devicePixelRatio,
-        matchMedia: host.matchMedia.bind(host), AudioContext: host.AudioContext || host.webkitAudioContext };
+        matchMedia: host.matchMedia.bind(host), AudioContext: host.AudioContext || host.webkitAudioContext,
+        fetch: host.fetch.bind(host), WebSocket: host.WebSocket, localStorage: host.localStorage, navigator: host.navigator };
     const document = { ...listeners, head: shadow, get hidden() { return paused; },
         createElement: doc.createElement.bind(doc), getElementById: id => shadow.getElementById(id) };
     const overrides = shadow.firstChild;

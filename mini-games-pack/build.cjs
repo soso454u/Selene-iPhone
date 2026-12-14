@@ -56,7 +56,7 @@ return module.exports; })({exports:{}});`;
     chunk('controls', ['shared/pixel-kit','shared/swipe'], ['casual-games','pixel-games']);
     for (const id of gameIds) {
         if (id === 'demon-roulette') {
-            chunk(id, ['roulette-core','three','shared/roulette-minds','shared/roulette-players','shared/roulette-table','shared/roulette-seats','shared/roulette-scene','games/demon-roulette'], [id]);
+            chunk(id, ['roulette-core','three','shared/roulette-minds','shared/roulette-players','shared/roulette-table','shared/roulette-online','shared/roulette-online-table','shared/roulette-seats','shared/roulette-scene','games/demon-roulette'], [id]);
             continue;
         }
         const deps = id === 'moon-keys' ? ['shared/moon-songs','shared/moon-chart','shared/moon-touch','shared/moon-art','shared/moon-stage','shared/moon-roll'] : id === 'subway-runner' ? ['shared/runner-art'] : id === 'jigsaw' ? ['shared/scenery'] : [];

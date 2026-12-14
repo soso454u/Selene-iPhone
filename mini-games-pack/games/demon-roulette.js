@@ -21,8 +21,11 @@
     const scene=root.rouletteScene(find('.dr-stage'),select);
     let bridge=root.rouletteChar?.(), setup=roster(bridge), game, target, serial=0;
     let timer,timeout,request,deferred,remark,dead=false,overlay='',item='',notice='';
-    const human=()=>game?.current()?.kind==='human' && !game.handoff;
-    const paused=()=>dead || document.hidden || !!overlay;
+    let mode='local',onlineGame=false,submitting=false,recorded='';
+    const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged});
+    const human=()=>game?.current()?.kind==='human' && game.canControl(game.current().id) && !submitting && (!onlineGame||online.connected);
+    const pendingAI=()=>onlineGame&&game?.view?.revision===online.session?.pendingAI&&game?.current()?.kind!=='human';
+    const paused=()=>onlineGame&&(!online.connected||pendingAI()) || dead || document.hidden || !!overlay;
     const player=id=>game.seats.find(s=>s.id===id);
     el.addEventListener('error',e=>{if(e.target.tagName==='IMG') e.target.remove();},true);
 
@@ -31,8 +34,80 @@
       el.classList.add('dr-home');
       find('header').innerHTML=`<span>☾　${num(rec.wins)} 胜 · ${num(rec.games)} 局</span>${button('help','玩法')}`;
       stamp.innerHTML='<b>恶魔轮盘</b><small>✧　E C L I P S E　✧</small>';
-      panel.innerHTML=setup.menu();
-      scene.update({seats:setup.seats().map((_,i)=>({color:colors[i]})),hot:false,pulse:0});
+      panel.innerHTML=modeTabs()+(mode==='local'?setup.menu():onlineMenu());
+      const preview=mode==='local'?setup.seats():online.primaryState?.players||[];
+      scene.update({seats:preview.map((_,i)=>({color:colors[i]})),hot:false,pulse:0});
+    }
+    function modeTabs() {
+      return `<div class="dr-row dr-modes">${button('mode-local','本地对局',mode==='local'?'active':'')}${button('mode-online','在线联机',mode==='online'?'active':'')}</div>`;
+    }
+    function onlineForm() {
+      const config=online.config,locked=!!online.session;
+      return `<details class="dr-online-config" ${locked?'':'open'}><summary>服务器与玩家身份</summary>
+        <label>服务器地址<input class="dr-server" type="url" placeholder="https://roulette.example.com" value="${esc(config.serverUrl)}" ${locked?'disabled':''}></label>
+        <label>服务器访问口令<input class="dr-access" type="password" autocomplete="off" value="${esc(config.accessToken)}"></label>
+        <label>桌上称呼<input class="dr-player-name" maxlength="32" value="${esc(config.playerName)}"></label>
+        ${button('online-save','保存连接设置')}</details>`;
+    }
+    function onlineMenu() {
+      const session=online.session,state=online.primaryState;
+      if(online.loading)return '<div class="dr-online-status">正在恢复本机凭证</div>';
+      if(['creating','joining'].includes(online.status))return '<div class="dr-online-status">'+esc(online.detail)+'</div>';
+      if(!session)return `${onlineForm()}<div class="dr-online-status ${esc(online.status)}">${esc(online.detail||'2–6 台设备可直接真人联机，Char / NPC 均为可选，不强制请求模型。')}</div>
+        <label class="dr-invite-label">邀请码<input class="dr-invite" maxlength="6" autocapitalize="characters" placeholder="ABC123"></label>
+        <div class="dr-row">${button('online-create','创建房间','primary')}${button('online-join','输入邀请码加入')}</div>`;
+      const status=`<div class="dr-online-status ${esc(online.status)}"><b>${esc(session.inviteCode)}</b><span>${esc(online.detail||online.status)}</span></div>`;
+      const management=`<div class="dr-row">${online.connected?button('online-leave','断开'):button('online-resume','恢复连接','primary')}${button('online-forget','移除本机凭证')}</div>`;
+      if(!state)return onlineForm()+status+management;
+      const lobby=state.phase==='lobby',host=state.hostSeatId===session.seatId;
+      const roster=state.players.map((p,i)=>{
+        const tag=p.id===state.hostSeatId?'房主':p.ready?'已准备':'待准备';
+        const remove=lobby&&session.controlled[p.id]?button('remove-'+i,'移除','',!online.connected):'';
+        return `<div class="dr-online-seat">${portrait({...p,...session.controlled[p.id]})}<span>${esc(p.name)}<small>${i+1} 席 · ${roles[p.kind]} · ${p.connected?'在线':'离线'} · ${tag}</small></span>${remove}</div>`;
+      }).join('');
+      const controls=lobby?`<div class="dr-row">${button('online-add','添加 Char / NPC','',!online.connected||state.players.length>=state.maxSeats)}${host?
+        button('online-start','开始对局','primary',state.players.length<2||!online.connected||state.players.some(p=>!p.connected||!p.ready)):
+        button('online-ready',state.players.find(p=>p.id===session.seatId)?.ready?'取消准备':'准备','primary',!online.connected)}</div>`:
+        button('online-return','返回对局','primary',!online.connected);
+      const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}${button('quit-room','退出房间','',!online.connected)}</div>`:'';
+      return onlineForm()+status+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
+    }
+    async function shareCode(share){
+      const code=online.session.inviteCode;
+      if(share&&root.navigator.share)return root.navigator.share({text:'Selene 恶魔轮盘 · 邀请码 '+code});
+      await root.navigator.clipboard.writeText(code);
+      const label=find('.dr-online-status span');if(label)label.textContent='邀请码已复制';
+    }
+    function saveOnline() {
+      const old=online.config.serverUrl;
+      const next=root.RouletteOnline.normalizeServer(find('.dr-server').value);
+      if(online.session&&old!==next)throw Error('更换服务器前请先移除本机房间凭证');
+      online.configure({serverUrl:find('.dr-server').value,accessToken:find('.dr-access').value,playerName:find('.dr-player-name').value});
+      online.setMainAvatar(bridge?.avatar||'');
+    }
+    async function onlineCreate(){saveOnline();await online.createRoom();}
+    async function onlineJoin(){saveOnline();await online.joinRoom(find('.dr-invite').value);}
+    function beginOnline() {
+      if(!online.primaryState||online.primaryState.phase==='lobby')return;
+      el.classList.remove('dr-home');onlineGame=true;game=root.RouletteOnlineTable.onlineTable(online);
+      remark=null;item='';notice='';recorded='';game.sync();target=game.view.players.find(p=>p.id!==game.view.you.seatId)?.id;
+      render();schedule();
+    }
+    function onlineChanged() {
+      if(dead||mode!=='online')return;
+      if(onlineGame&&game){
+        if(!online.connected)stop();
+        const before=game.view.revision;
+        game.sync();
+        if(game.view.revision!==before){
+          item='';remark=null;notice='';
+          if(!game.view.players.some(p=>p.id===target&&p.alive&&p.id!==online.session.seatId))
+            target=game.view.players.find(p=>p.alive&&p.id!==online.session.seatId)?.id;
+        }
+        render();schedule();
+      }
+      else if(online.connected&&online.primaryState?.phase!=='lobby'&&online.primaryState){close();beginOnline();}
+      else menu();
     }
     function start() {
       if (setup.seats().some(modelSeat) && !bridge?.valid()) {
@@ -40,12 +115,12 @@
       }
       el.classList.remove('dr-home');
       game=table(setup.seats(),'local-'+(++serial));
-      remark=null; item=''; notice=''; target='s1';
+      onlineGame=false;recorded='';remark=null; item=''; notice=''; target='s1';
       render();
     }
     function select(i) {
-      if (!human() || paused() || !game.view.players[i]?.alive || 's'+i===game.current().id) return;
-      target='s'+i; render();
+      if (!human() || paused() || !game.view.players[i]?.alive || game.view.players[i].id===game.current().id) return;
+      target=game.view.players[i].id; render();
     }
     function seat(p,i) {
       const active=game.view.currentSeatId===p.id;
@@ -54,7 +129,7 @@
       const flag=active?'行动':selected?'目标':p.skipTurns?'锁定':'';
       const status=p.alive?'♥'.repeat(p.health)+'♡'.repeat(p.maxHealth-p.health)+(p.skipTurns?' ⊘':''):'出局';
       return button('seat'+i,`${portrait(game.seats[i])}<span>${esc(p.name)}</span><b>${status}</b>
-        <small>${flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
+        <small>${onlineGame&&!p.connected?'离线 · '+roles[p.kind]:flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
     }
     function feedback() {
       const last=game.last;
@@ -68,13 +143,15 @@
     function controls() {
       const {players,winnerSeatId:winner}=game.view;
       if (winner) return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
-        <div class="dr-row">${button('leave','重新组桌')}${button('start','再来一局','primary')}</div>`;
+        <div class="dr-row">${button('leave',onlineGame?'返回房间':'重新组桌')}${onlineGame?'':button('start','再来一局','primary')}</div>`;
       const actor=game.current(),me=players.find(p=>p.id===actor.id);
       const bag=Object.keys(items).map(k=>button('item-'+k,`${icon(k)}<span>${items[k][0]} ${me.items[k]}</span>`,
         item===k?'active':'',!human()||!me.items[k])).join('');
       let row;
-      if (!human()) {
-        const state=request?'正在思考':game.watching()?'本地观战':modelSeat(actor) && (game.local.has(actor.id)||game.calls>=game.limit)?'本地接管':'正在行动';
+      if(pendingAI()&&online.connected){
+        row=button('continue-ai','上次行动未确认 · 重新决策','primary',submitting);
+      }else if (!human()) {
+        const state=request?'正在思考':game.waitingRemote()?'等待远端玩家':game.watching()?'本地观战':modelSeat(actor) && (game.local.has(actor.id)||game.calls>=game.limit)?'本地接管':'正在行动';
         row=`<span>${esc(actor.name)} · ${state}</span>${request?button('auto','此席本地接管'):''}`;
       } else if (item) {
         const can=choices(game.view).some(a=>a.item===item && (!a.targetSeatId || a.targetSeatId===target));
@@ -85,13 +162,20 @@
         <div class="dr-row ${human()?'':'dr-wait'}">${row}</div>`;
     }
     function render(reveal=false) {
-      const {players,shotgun:s,you,winnerSeatId}=game.view;
+      const {players,shotgun:s,you,winnerSeatId,id,round}=game.view;
+      if(winnerSeatId&&recorded!==id+':'+round){
+        recorded=id+':'+round;const rec=getRecord();
+        if(!onlineGame||online.session.recorded!==recorded){
+          if(onlineGame){online.session.recorded=recorded;online.save();}
+          onSaveRecord({games:num(rec.games)+1,wins:num(rec.wins)+Number(game.isMain(winnerSeatId))});
+        }
+      }
       const actor=game.current();
-      const title=winnerSeatId?'终局':notice?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
+      const title=winnerSeatId?'终局':notice&&!onlineGame?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
       find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${button('menu','换桌')}`;
       stamp.innerHTML=`<span class="dr-seals">余印　${s.remaining}　${'◆'.repeat(s.remaining)}${s.sawedOff?'　×2':''}</span>`+
         (you.currentShell?`<span class="dr-check">仅你可见 · ${you.currentShell==='live'?'蚀印':'空印'}</span>`:'');
-      panel.innerHTML=`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
+      panel.innerHTML=(onlineGame&&!online.connected?'<div class="dr-online-status">'+esc(online.detail)+'</div>':'')+`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
         ${feedback()}${controls()}`;
       if (reveal) {
         const last=game.last;
@@ -105,19 +189,23 @@
         color:p.alive?colors[i]:'#364051',selected:human() && p.id===target,turn:p.id===(actor?.id || winnerSeatId),
         hit:reveal && p.id===game.last.to,
       }))});
-      if (game.handoff) show('pass');
+      if(game.handoff)show('pass');
     }
-    function apply(result,revision) {
-      if (paused() || !game?.commit(result.action,revision,result)) return;
-      remark=null; item=''; notice='';
-      const {players,winnerSeatId}=game.view;
-      if (!players.some(p=>p.id===target && p.alive && p.id!==game.current()?.id))
-        target=players.find(p=>p.alive && p.id!==game.current()?.id)?.id;
-      if (winnerSeatId) {
-        const rec=getRecord();
-        onSaveRecord({games:num(rec.games)+1,wins:num(rec.wins)+Number(winnerSeatId==='s0')});
-      }
-      render(true); schedule();
+    async function apply(result,revision) {
+      if (paused()||submitting||!game)return;
+      const original=game;submitting=true;let committed=false,failed=null;
+      try {
+        committed=await game.commit(result.action,revision,result);
+        if(!committed||game!==original)return;
+        remark=null; item=''; notice='';
+        const {players}=game.view;
+        if (!onlineGame&&!players.some(p=>p.id===target && p.alive && p.id!==game.current()?.id))
+          target=players.find(p=>p.alive && p.id!==game.current()?.id)?.id;
+      } catch(error) {failed=error;}
+      finally {submitting=false;}
+      if(!game||original!==game)return;
+      if(failed){notice=failed.message;render();schedule();return;}
+      if(committed){render(true);schedule();}
     }
     function stop() {
       clearTimeout(timer); clearTimeout(timeout); deferred=null;
@@ -128,8 +216,9 @@
       game.takeover(notice); render(); schedule();
     }
     async function act() {
-      if (paused() || !game?.current() || human() || request) return;
+      if (paused() || submitting || game?.handoff || !game?.current() || human() || request || game.waitingRemote())return;
       const task=game.plan();
+      if(!task)return;
       if (!task.turn) return apply(task,task.revision);
       request=task; render();
       timeout=setTimeout(()=>local('请求超时'),30000);
@@ -147,7 +236,7 @@
     }
     function schedule() {
       clearTimeout(timer);
-      if (paused() || !game?.current() || game.handoff || human() || request) return;
+      if (paused() || submitting || game?.handoff || !game?.current() || human() || request || game.waitingRemote())return;
       if (deferred) {
         const {result,revision}=deferred; deferred=null;
         if (!bridge.valid()) return local('聊天已切换');
@@ -155,10 +244,43 @@
       }
       timer=setTimeout(act,game.watching()?700:game.last?.speech?1850:1120);
     }
+    function onlineAddEditor() {
+      const cards=bridge?.cards||[];
+      return `<label>席位身份<select class="dr-online-kind">${['npc','char','smart-npc'].map(k=>`<option value="${k}">${roles[k]}</option>`).join('')}</select></label>
+        <label data-online-field="card">选择角色卡<select class="dr-online-card">${cards.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.member?' · 当前聊天':''}</option>`).join('')}</select></label>
+        <label data-online-field="name">桌上称呼<input class="dr-online-name" maxlength="32" value="夜鸦"></label>
+        <label data-online-field="bio">模型 NPC 设定（可选）<textarea class="dr-online-bio" maxlength="160"></textarea></label>
+        <p>此席由本机 Selene 管理。服务器只收到称呼、类型和最终行动，不会收到角色卡、剧情或模型密钥。</p>${button('online-add-save','确认并入席','primary')}`;
+    }
+    function adjustOnlineAdd() {
+      const kind=sheet.querySelector('.dr-online-kind').value;
+      sheet.querySelector('[data-online-field="card"]').hidden=kind!=='char';
+      sheet.querySelector('[data-online-field="bio"]').hidden=kind!=='smart-npc';
+      sheet.querySelector('[data-online-field="name"]').hidden=kind==='char';
+      sheet.querySelector('[data-dr="online-add-save"]').disabled=kind==='char'&&!sheet.querySelector('.dr-online-card').options.length;
+    }
+    async function saveOnlineSeat() {
+      if(sheet.querySelector('.dr-online-kind').value!=='npc'&&!bridge?.valid())throw Error('酒馆聊天已变化，请重新打开席位选择');
+      const kind=sheet.querySelector('.dr-online-kind').value;
+      const card=kind==='char'?bridge?.cards?.[sheet.querySelector('.dr-online-card').value]:null;
+      const name=kind==='char'?card?.name:sheet.querySelector('.dr-online-name').value;
+      if(card&&Object.values(online.session.controlled).some(p=>p.key===card.key))throw Error('该角色已入席');
+      await online.addSeat({kind,name:name||'NPC',key:card?.key,avatar:card?.avatar,bio:sheet.querySelector('.dr-online-bio').value});
+      if(!game){close();menu();}
+    }
+    function run(task) {Promise.resolve(task).catch(error=>{if(dead||error.name==='AbortError')return;
+      if(game){notice=error.message;render();}
+      else {const field=find('.dr-sheet:not([hidden]) p')||find('.dr-online-status span')||find('.dr-online-status');if(field)field.textContent=error.message;}});}
     function show(which) {
+      if(which==='online-add'||which==='online-forget') {
+        overlay=which;clearTimeout(timer);
+        sheet.innerHTML=`<article><h3>${which==='online-add'?'添加本机管理席位':'移除房间凭证？'}</h3><div>${which==='online-add'?onlineAddEditor():
+          '<p>本机将忘记邀请码和座位凭证，服务器会为其他玩家保留原座位。没有这份凭证将无法恢复原座位。</p>'+button('online-forget-confirm','确认移除','primary')}</div>${button('close','返回')}</article>`;
+        sheet.hidden=false;if(which==='online-add')adjustOnlineAdd();return;
+      }
       overlay=which; clearTimeout(timer); el.scrollTop=0;
-      const edit=which.startsWith('edit'), pass=which==='pass';
-      const title=which==='say'?'对 '+esc(game.name(remark?.to||target))+' 说':edit?'安排第 '+(Number(which.slice(-1))+1)+' 席':{log:'本局记录',help:'星盘规则',menu:'离开这桌？',resume:'角色行动已暂停',pass:'请传给下一位',stale:'酒馆聊天已变化'}[which];
+      const edit=which.startsWith('edit'),pass=which==='pass';
+      const title=which==='say'?'对 '+esc(game.name(remark?.to||target))+' 说':edit?'安排第 '+(Number(which.slice(-1))+1)+' 席':{pass:'请传给下一位',log:'本局记录',help:'星盘规则',menu:'离开这桌？',resume:'角色行动已暂停',stale:'酒馆聊天已变化'}[which];
       let html;
       if (which==='say') {
         html=`<label>语气<select class="dr-intent">${[['talk','闲聊'],['offer','提议合作'],['challenge','发起挑战']].map(([k,v])=>'<option value="'+k+'" '+(remark?.intent===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
@@ -167,14 +289,14 @@
       } else if (which==='help') {
         html=`<p>每人 3 点生命，最后存活者获胜。只知道剩余印数。蚀印扣 1 点，空印无损。对自己揭出空印可再行动，否则交给下一席。用尽后星盘自动刷新。</p>
           <p>拖动星盘旋转，双指缩放。点席位或晶石选对手。点道具查看效果，使用后仍可行动。主位计入战绩，换桌不保留未结束的对局。</p>
-          <p>同机真人轮流操作。角色和模型 NPC 按行动请求，连用道具时由本地策略续行，窥镜可追加一次私有决策。每局最多 18 次，超限或真人全部出局后本地继续。</p>
+          <p>本地对局支持同机换手、Char 和 NPC。在线房间支持 2–6 台设备全部真人，Char / NPC 均为可选；本机添加的 AI 席仍由本机 Selene 决策。模型席每局最多 18 次请求，超限后由本地策略续行。</p>
           ${Object.keys(items).map(k=>`<p><b>${items[k][0]}</b>　${items[k][1]}</p>`).join('')}`;
       } else if (which==='log') {
         html='<p>模型请求 '+game.calls+' / '+game.limit+' · 只记公开行动</p>'+game.history.slice().reverse().map(x=>'<p>'+esc(x)+'</p>').join('')+'<hr>'+game.view.players.map(p=>'<p>'+esc(p.name)+' · '+(Object.keys(items).filter(k=>p.items[k]).map(k=>items[k][0]+'×'+p.items[k]).join(' ')||'无道具')+'</p>').join('');
       } else if (edit) html=setup.editor(Number(which.slice(-1)));
-      else if (pass) html=portrait(game.current())+'<p>'+esc(game.current().name)+'，确认由你操作后再继续。</p>';
+      else if(pass)html=portrait(game.current())+'<p>'+esc(game.current().name)+'，确认由你操作后再继续。</p>';
       else if (which==='stale') html='席位已刷新，请重新选择本局角色。';
-      else if (which==='menu') html='<p>本局进度会丢失，已结算的战绩保留。</p>'+button('leave','离开对局');
+      else if (which==='menu') html=(onlineGame?'<p>断开并保留座位，可从大厅恢复。</p>':'<p>本局进度会丢失，已结算的战绩保留。</p>')+button('leave','离开对局');
       else html='<p>请求已取消。继续会重新请求一次文字模型，也可改由本地 AI 完成此席。</p>'+button('auto','此席本地接管');
       sheet.classList.toggle('pass',pass);
       sheet.innerHTML=`<article><h3>${title}</h3><div>${html}</div>${button('close',pass?'我已接手':which==='resume'?'继续请求':'返回',edit?'':'primary')}</article>`;
@@ -185,25 +307,51 @@
       sheet.hidden=true; sheet.replaceChildren(); overlay='';
     }
     function leave() {
-      stop(); close(); game=null; remark=null;
+      if(onlineGame)online.suspend();
+      stop(); close(); game=null;onlineGame=false;remark=null;
       if (!bridge?.valid()) {bridge=root.rouletteChar?.(); setup=roster(bridge);}
       menu();
     }
     function visibility() {
+      if(mode==='online') {
+        if(document.hidden){stop();online.suspend();}
+        else {if(online.session)online.resume();schedule();}
+        return;
+      }
       if (document.hidden) {
         if (request) {stop(); render(); show('resume');}
         else clearTimeout(timer);
       } else schedule();
     }
-    sheet.onchange=e=>{if(e.target.matches('.dr-kind')) setup.adjust(sheet,true);};
+    sheet.onchange=e=>{if(e.target.matches('.dr-kind'))setup.adjust(sheet,true);if(e.target.matches('.dr-online-kind'))adjustOnlineAdd();};
     el.onclick=e=>{
       const id=e.target.closest('[data-dr]')?.dataset.dr;
       if (!id || document.hidden || dead || (overlay && !sheet.contains(e.target))) return;
+      if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();return;}
+      if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
+      if(id==='copy-code'||id==='share-code')return run(shareCode(id==='share-code'));
+      if(id==='quit-room')return run(online.leaveSeat(online.session.seatId));
+      if(id.startsWith('remove-'))return run(online.leaveSeat(online.primaryState.players[Number(id.slice(7))].id));
+      if(id==='online-ready')return run(online.prepare(!online.primaryState.players.find(p=>p.id===online.session.seatId).ready));
+      if(id==='online-save')return run((async()=>{saveOnline();menu();})());
+      if(id==='online-create')return run(onlineCreate());
+      if(id==='online-join')return run(onlineJoin());
+      if(id==='online-resume')return run((async()=>{online.resume();})());
+      if(id==='online-leave'){online.suspend();if(game)leave();else menu();return;}
+      if(id==='online-forget')return show('online-forget');
+      if(id==='online-forget-confirm'){online.forget();close();if(game)leave();else menu();return;}
+      if(id==='online-add')return show('online-add');
+      if(id==='online-add-save'){
+        const btn=sheet.querySelector('[data-dr="online-add-save"]');btn.disabled=true;
+        return run(saveOnlineSeat().finally(()=>{btn.disabled=false;}));
+      }
+      if(id==='online-start')return run(online.start());
+      if(id==='online-return')return beginOnline();
       if (id==='leave') return leave();
       if (id==='auto' || id==='close') {
         const prior=overlay; close();
         if (id==='auto') return local('手动接管');
-        if (prior==='pass') {game.pass(); render();}
+        if(prior==='pass'){game.pass();render();}
         if (prior==='resume') game.retry();
         schedule(); return;
       }
@@ -232,7 +380,7 @@
     document.addEventListener('visibilitychange',visibility);
     menu();
     return {destroy(){
-      dead=true; stop(); scene.destroy(); game=null;
+      dead=true; stop();online.destroy();scene.destroy(); game=null;
       document.removeEventListener('visibilitychange',visibility);
       el.onclick=sheet.onchange=null; container.classList.remove('dr-host');
     }};
@@ -243,10 +391,10 @@
     id: 'demon-roulette',
     name: '恶魔轮盘',
     badge: '3D',
-    desc: '星盘对决 · 本地 AI / Char',
+    desc: '星盘对决 · 本地 / 在线联机',
     gradient: 'linear-gradient(145deg,#34757d,#141932)',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="8"/><path d="m12 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
-    formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char',
+    formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char · 在线房间',
     create: create,
   };
 })(window);

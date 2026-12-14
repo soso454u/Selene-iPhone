@@ -66,19 +66,18 @@ test('one failing model seat does not switch off its neighbours and retries are 
     assert.equal(table.calls,18);
     assert(table.plan().action);
 });
-test('handoff cannot reuse previous input and never passes a private view to another human',()=>{
-    const {table,authority}=fixture(['human','human']);
+test('local human versus NPC has one controllable human seat and keeps AI inspection off the board',()=>{
+    const {table,authority}=fixture(['human','npc']);
     authority.player('s0').items.glass=1;
     table.commit({type:'use-item',item:'glass'},table.view.revision);
     assert.ok(table.view.you.currentShell);
     reveal(table,'s1');
-    assert.equal(table.handoff,true);
-    assert.equal(table.view.you.currentShell,null);
-    assert.equal(reveal(table,'s0'),false);
-    table.pass();
-    assert.equal(table.view.you.seatId,'s1');
-    assert.equal(table.view.you.currentShell,null);
-    assert(reveal(table,'s0'));
+    assert.equal(table.canControl('s0'),true);
+    assert.equal(table.canControl('s1'),false);
+    assert.equal(table.isMain('s0'),true);
+    assert.equal(table.isMain('s1'),false);
+    assert.equal(table.view.you.seatId,'s0');
+    assert.equal(table.waitingRemote(),false);
 });
 test('social appraisal changes real target choices, without sharing minds or preferring the human',()=>{
     const {authority}=fixture(['npc','npc','npc','human']);
@@ -101,4 +100,18 @@ test('social appraisal changes real target choices, without sharing minds or pre
     remember(m,{want:'另有打算',priority:'explore'});
     assert(m.t.curiosity>t.curiosity);
     assert.doesNotMatch(JSON.stringify(perspective(quiet)),/另有打算/);
+});
+test('handoff cannot reuse previous input and never passes a private view to another human',()=>{
+    const {table,authority}=fixture(['human','human']);
+    authority.player('s0').items.glass=1;
+    table.commit({type:'use-item',item:'glass'},table.view.revision);
+    assert.ok(table.view.you.currentShell);
+    reveal(table,'s1');
+    assert.equal(table.handoff,true);
+    assert.equal(table.view.you.currentShell,null);
+    assert.equal(reveal(table,'s0'),false);
+    table.pass();
+    assert.equal(table.view.you.seatId,'s1');
+    assert.equal(table.view.you.currentShell,null);
+    assert(reveal(table,'s0'));
 });

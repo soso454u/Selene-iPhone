@@ -1,69 +1,137 @@
-# Selene · 恶魔轮盘规则服务
+# Selene · 恶魔轮盘联机规则服务
 
-独立、无第三方运行时依赖的 Node.js 规则核心与 HTTP 服务。v0.1.81 的游戏厅复用同一规则核心，在本机运行 2–6 席对局。游戏无需启动此 HTTP 服务。在线房间客户端与 WebSocket 尚未接入。
+沿用 `core.cjs` 的 2–6 座权威规则，新增真人跨设备 WebSocket 房间。纯真人局不需要 Char、NPC 或模型；Char / NPC 是可选座位，由添加它的 Selene 客户端管理和决策。服务不接收模型密钥、角色卡正文或 RP 聊天记录。
 
-## 模块边界
+## 模块
 
-- `core.cjs`：纯 JavaScript 权威规则。支持 2–6 个 `human`、`npc`、`char`、`smart-npc` 座位，管理弹仓、道具、生命、回合和胜负。随机源由宿主注入，手机端直接打包这份源码。
-- `service.cjs`：房间、六位邀请码、座位凭证、房主权限、修订号和脱敏视图。凭证使用随机 192 位令牌，校验采用定长比较。
-- `server.cjs`：仅使用 Node 内置模块的 HTTP API。默认只监听 `127.0.0.1:8787`，没有模型配置、密钥字段、后台计时器或外部网络请求。
-- `index.cjs`：供测试及后续客户端/服务适配器复用的出口。
+- `core.cjs`：原有弹仓、道具、伤害、回合、胜负与按席脱敏规则，本次未修改。
+- `service.cjs`：邀请码、座位令牌哈希、房间权限、公开对白、连接状态、订阅与快照恢复。
+- `realtime.cjs`：按连接认证多个本机座位，分别推送脱敏视图；行动校验、心跳、断线重连和原座位替换。
+- `server.cjs`：HTTP/HTTPS 与 WS/WSS、服务器访问口令、CORS 和分桶限流。
+- `store.cjs`：单进程 JSON 房档，串行写入、临时文件原子替换、文件权限 `0600`。
+- `mini-games-pack/shared/roulette-online.js`：游戏专用服务器配置和座位凭证，存于 `selene_phone_demon_roulette_online_v1`，不读取 Selene 模型设置。
+- `roulette-online-table.js`：把在线脱敏状态接入原有星盘、Char 决策和本地 NPC 策略。
 
-## 启动
+## 本地开发
 
-需要支持原生 `fetch` 的现代 Node.js（开发验证使用当前工作区 Node）。
+推荐 Node.js 22 或更新版本。
 
 ```sh
+npm ci
 npm run start:demon-roulette
-# 可选：DEMON_ROULETTE_HOST=0.0.0.0 DEMON_ROULETTE_PORT=8787 npm run start:demon-roulette
 ```
 
-公开部署前应自行配置 TLS、访问控制、限流与持久化。默认内存房间在服务重启后消失；本阶段不承诺服务重启恢复，服务不写入任何手机存档。游戏厅只在本地记录结算局数和胜场。
+默认监听 `127.0.0.1:8787`，WebSocket 路径为 `/v1/ws`，房档为 `demon-roulette-data/rooms.json`。开发默认允许空访问口令；公网监听不允许沿用这一默认值。
 
-## 规则约定
+健康检查：`GET /health`。返回版本、房档与认证是否启用，不返回房间内容或弹药。
 
-- 每次装填 2–8 发，至少一实弹一空弹，顺序仅由本场规则实例维护。各席只见剩余总数。状态和装填事件均不提供分类计数或排列。已结算的公开结果仍可查看。
-- 向自己开出空弹保留回合；其他开枪情况按座位顺序交给下一名存活玩家。淘汰座位自动跳过，最后存活者获胜。
-- `knife`：下一发实弹伤害从 1 变为 2；开枪后无论实空都复原，空弹不造成伤害。
-- `handcuffs`：指定另一名存活玩家跳过一次回合，不能重复铐同一目标。
-- `cigarettes`：恢复 1 点生命，不超过开局上限；满血时拒绝使用，不消耗道具。
-- `glass`：只向使用者返回当前弹种；开枪、退弹或重新装填后失效。其他座位只能看到“使用了放大镜”，不会收到结果事件。
-- `drink`：退出当前弹，不额外公开退出弹种，保留当前回合；退空后立即重新装填。
-- 每名存活玩家最多持有 8 个道具。首次装填抽 1–4 个，后续装填抽 0–4 个，超出容量部分不发放。
+## Ubuntu 24.04 单机部署
 
-## HTTP API
+准备 Node.js 26 LTS 和 Nginx。以下示例使用单进程，适合小型私用房间。把仓库发布版放到 `/opt/selene-roulette`，在该目录执行 `npm ci --omit=dev`。服务只需读取 `demon-roulette/`、`node_modules/` 和 `package.json`。确认 `command -v node` 与下方 ExecStart 路径一致。
 
-除创建、加入和健康检查外，请求使用 `Authorization: Bearer <seatToken>`，并在查询参数或 JSON 正文携带 `seatId`。令牌只在创建、加入和重连响应中返回，对局状态永远不会包含其他令牌或完整弹仓。
+创建仅 root 可读的 `/etc/selene-roulette/server.env`（0600），将下方口令替换为本机 `openssl rand -hex 32` 的结果。来源填写**打开酒馆页面的来源**，含协议和非默认端口，多个来源用英文逗号分隔，不含路径。不要使用模型密钥。仅在本机反向代理覆盖转发头时启用 TRUST_PROXY。
 
-| 方法与路径 | 作用 |
-| --- | --- |
-| `GET /health` | 服务健康状态，不公开房间内容 |
-| `POST /v1/rooms` | 创建房间与房主座位；正文：`name`、`kind?`、`maxSeats?`、`health?` |
-| `POST /v1/rooms/:invite/join` | 加入座位；正文：`name`、`kind?` |
-| `POST /v1/rooms/:invite/reconnect` | 用 `seatId`、`seatToken` 恢复原座位和最新脱敏状态 |
-| `POST /v1/rooms/:invite/start` | 房主开始对局 |
-| `GET /v1/rooms/:invite/state?seatId=...` | 获取该座位的脱敏状态 |
-| `GET /v1/rooms/:invite/events?seatId=...&after=0` | 获取该座位有权查看的增量事件 |
-| `POST /v1/rooms/:invite/actions` | 提交权威行动 |
+```ini
+DEMON_ROULETTE_HOST=127.0.0.1
+DEMON_ROULETTE_PORT=8787
+DEMON_ROULETTE_PUBLIC=1
+DEMON_ROULETTE_TRUST_PROXY=1
+DEMON_ROULETTE_ALLOWED_ORIGIN=https://tavern.example.org
+DEMON_ROULETTE_ACCESS_TOKEN=替换为随机口令
+DEMON_ROULETTE_DATA_FILE=/var/lib/selene-roulette/rooms.json
+```
 
-行动正文示例：
+写入 `/etc/systemd/system/selene-roulette.service`。systemd 负责服务身份与数据目录，SIGTERM 停机等待房档写完。
 
-```json
-{
-  "seatId": "s-...",
-  "expectedRevision": 3,
-  "action": { "type": "use-item", "item": "handcuffs", "targetSeatId": "s-..." }
+```ini
+[Unit]
+Description=Selene Roulette
+After=network.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/selene-roulette
+EnvironmentFile=/etc/selene-roulette/server.env
+ExecStart=/usr/bin/node /opt/selene-roulette/demon-roulette/server.cjs
+StateDirectory=selene-roulette
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+在游戏域名已配置有效证书的 HTTPS server 块中加入以下配置。仅对外开放 HTTPS，避免记录请求头、正文和带查询参数的请求行。
+
+```nginx
+location / {
+    access_log off;
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_read_timeout 90s;
+    proxy_buffering off;
 }
 ```
 
-开枪使用 `{ "type": "shoot", "targetSeatId": "s-..." }`。`expectedRevision` 用于拒绝模型或断线客户端基于旧状态提交的行动；冲突返回 HTTP 409 和新的 `currentRevision`，客户端应重新取状态，不应直接重放。非法目标、非当前回合、无道具、重复锯枪和满血治疗都不会改变规则状态。
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now selene-roulette
+curl -fsS http://127.0.0.1:8787/health
+sudo nginx -t && sudo systemctl reload nginx
+```
 
-所有行动建议，包括模型选择，都只转换成上述 JSON 并由 `core.cjs` 再验证。服务没有也不接受 API Key、Base URL、模型名或角色卡隐藏提示词。
+再从外网检查游戏域名的 `/health`，在小手机填写游戏域名的 HTTPS 地址。浏览器使用同域 WSS 路径。若绕过代理直接启用 TLS，可同时设置 `DEMON_ROULETTE_TLS_KEY` 和 `DEMON_ROULETTE_TLS_CERT` 的文件路径。远程手机只接受 HTTPS/WSS。
 
-## 手机客户端
+## HTTP 与 WebSocket 协议
 
-- 主位为真人，另 1–5 席可自由混排同机真人、Char、本地 NPC、模型 NPC。真人换手需遮屏确认。本地对局只保存主位战绩。游戏映射与接口名称保持兼容，蚀印对应 `live`，空印对应 `blank`，裂纹、锁链、心火、窥镜、流沙依次对应上述五件道具。
-- v0.1.81 移除了 `shotgun.live`、`shotgun.blank` 和 `shells-loaded` 中的分类计数。原路由、凭证、行动、修订号和结算规则保留。客户端只读 `remaining`。查验结果仅在本人视图出现，公共记录不记查验内容。模型看到私有结果后只能提交行动，该次台词及文字状态均丢弃。
-- 单张角色卡只能占一席。最多取 1200 字设定及两段各 350 字可用正文，外邀卡不读聊天，群聊只取当前成员自身的正文。模型 NPC 不读卡片和剧情。游戏预设、协议、角色资料和每席的本局状态分别组装。设计依据见[决策笔记](DECISIONS.md)。
-- 每次只请求当前席，最多保留八条近期观察。每局最多调用 18 次，连续道具改由本地决策，私有查验可追加一次请求。30 秒超时、非法选择或手动接管只切换当前席。收起会取消挂起的请求，恢复后可选择再次请求或接管。真人全部出局后本地结算。
-- 保留 HTTP 房间、凭证和修订号协议。未来的在线客户端需使用房间服务作为权威，补齐 WebSocket 广播、心跳、断线重连和按席推送。当前本地对局不能充当可信的线上裁判。
+- `POST /v1/rooms` 使用 `{name,requireReady:true}` 建房，`POST /v1/rooms/{code}/join` 用 `{name,kind}` 加入。返回邀请码、本席 ID、一次分配的座位令牌和本席视图。添加托管席需额外提供 ownerSeatId 和所属真人的 Bearer 令牌。
+- 保留同一路径下 `POST start/actions/reconnect`、`GET state/events`。状态与事件使用 seatId 和可选 after 游标，座位令牌放 Authorization Bearer，请勿拼进 URL。reconnect 兼容原版 JSON 认证。旧 HTTP 房间未启用 requireReady 时仍可独立开局。
+- `/v1/ws` 首帧 `hello` 携带 accessToken、inviteCode、seatId、seatToken 和可选 seats 数组（托管席各自的 seatId、seatToken）。认证即订阅，`ready` 表示连接通过认证。后续可发 `attach-seat`、`prepare`（ready 布尔值）、`leave`（本人或自己的 targetSeatId）、`start`、`action`。
+- `action` 携带 requestId、seatId、expectedRevision、action 和可选公开 speech。服务端按 revision 串行裁决，过期或重复行动返回 REVISION_CONFLICT。响应为 action-result、seat-ready 或 error。每次变更及重连推送 sync，states 按已认证的座位 ID 分开，每席由 core.projectState 生成。
+- 断线时只读 HTTP 同步主位，自动退避重连。最近 300 条规则事件按权限过滤，另有最近 80 条公开对白，本机按各自 ID 去重。未确认行动不重发，托管席遇到未确认的同一修订号时需手动继续。游戏中断开保留原座位，不代打。
+- 本机凭证和托管设置用 AES-GCM 加密，密钥以不可导出的 CryptoKey 存于当前来源 IndexedDB。不能防范同源恶意脚本。禁用存储或缺少 Web Crypto 时仅本次有效。换设备、清除站点数据或跨来源恢复备份可能无法解锁。
+
+## 认证、限流和房档
+
+- 服务器访问口令：HTTP 使用 `X-Selene-Access`，WebSocket 在首条 `hello` 中提交。它与邀请码、座位令牌是三种不同凭证。
+- 真人座位：建房及输入邀请码加入都会建立独立真人席。每席另有 192 位随机令牌，服务端只保存 SHA-256 哈希。
+- 默认限流：每 IP 每分钟 240 个 HTTP 请求、30 次建房/加入、30 次 WebSocket 建连；每座位每 10 秒最多 60 次行动。`createRateLimiter()` 可为部署环境覆盖。
+- 心跳：服务端每 30 秒 ping，超时连接终止。客户端只在页面可见时重连；收起手机会暂停网络重连和 AI 定时任务。
+- 房档：包含权威弹仓和回合，必须限制服务器文件与备份权限。座位令牌不以明文落盘。结束或断线房间按最后一次变更起算，七天后按小时清理。最多保留 512 间。写入异步合并，强制断电可能丢失最后一次未写完的变更。
+- 当前 JSON 房档只支持**单个 Node 进程**。多实例共享房档需要另行实现数据库与分布式锁，不能把多个进程同时指向同一 JSON 文件。
+
+公网模式强制配置访问口令和明确的 Origin 列表，HTTP 和 WebSocket 均执行检查。无 Origin 的原生客户端仍需认证。本地开发默认允许跨源，仅在可信环境启动。
+
+## 房间连接步骤
+
+1. 所有设备打开「摸鱼游戏厅 → 恶魔轮盘 → 在线联机」。
+2. 填同一个 HTTPS 服务器地址和服务器访问口令，各自填写桌上称呼。
+3. 房主点「创建房间」，把六位邀请码交给其他玩家。
+4. 其他设备输入邀请码并点「输入邀请码加入」。只玩真人时不需要添加其他席位。
+5. 可选：任一设备点「添加 Char / NPC」，该席只由此设备的 Selene 调用现有模型连接；其他设备不会取得其模型配置。
+6. 访客点准备，全员在线后房主开始。大厅可退出或移除自己添加的席位，房主离开后顺位转交。行动、道具、公开对白、回合和结算通过 WebSocket 同步；断线后点「恢复连接」，以本机保存的原座位令牌恢复。
+
+本地模式保留「同机真人」、主位真人、Char、本地 NPC、模型 NPC、原有战绩和其他全部存档。联机房间不写入原始 RP 聊天。
+
+## 验证
+
+```sh
+npm test
+npm run build
+node mini-games-pack/tests/phone.cjs
+node mini-games-pack/tests/roulette-online.cjs
+```
+
+浏览器脚本需要 `playwright-core` 和本机 Chrome，使用临时上下文。`roulette-online.cjs` 会启动真实 WebSocket 服务并检查两个隔离浏览器上下文，但这**不等同于两台实体设备验收**。
+
+真实双设备验收还应在正式域名下完成：两台设备分别加入，双向开枪与道具同步、各自查验隔离、关闭其中一端后另一端看到离线、重新打开后恢复原座位与修订号，并重启 Node 后再次恢复。没有执行这些步骤时不得宣称公网双设备验收通过。

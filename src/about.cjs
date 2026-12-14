@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.82',date:'2026-12-14',changes:[
+        '恶魔轮盘保留同机换手，新增本地对局 / 在线联机入口。2–6 台设备可全部真人通过邀请码联机，也可选混合 Char/NPC；WebSocket 同步行动、道具、回合与对白，支持离线提示和原座位恢复。',
+        '独立服务新增 HTTPS/WSS、访问口令、限流、心跳与原子 JSON 房档。模型仍由所属 Selene 客户端调用，密钥不进入联机服务器。',
+    ]},
     {version:'0.1.81',date:'2026-12-14',changes:[
         '恶魔轮盘新增同机轮流操作、多位角色卡和模型 NPC 混合组桌。星盘只显示余量，查验归本人。新星盘、头像与行动回放展示每席的选择和结果，模型用量按局限制。',
     ]},

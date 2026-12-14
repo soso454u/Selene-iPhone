@@ -39,7 +39,7 @@
 
 | 分类 | 游戏 | 文件 |
 | --- | --- | --- |
-| 益智创作 | 恶魔轮盘（2–6 席同机对局，酒馆内可混排多位 Char 和模型 NPC） | `games/demon-roulette.js`、`shared/roulette-*.js`、`styles/demon-roulette.css` |
+| 益智创作 | 恶魔轮盘（同机真人、Char/NPC，或 2–6 台设备纯真人/混合在线房间） | `games/demon-roulette.js`、`shared/roulette-*.js`、`styles/demon-roulette.css` |
 | 动作街机 | 月光琴阶（选曲闯关、当前曲目或无音乐练习） | `shared/moon-songs.js`、`games/moon-keys.js`、`styles/moon-keys.css` |
 | 动作街机 | 暮光海桥 | `games/subway-runner.js` |
 | 动作街机 | 水晶俄罗斯方块 | `games/tetris.js` |

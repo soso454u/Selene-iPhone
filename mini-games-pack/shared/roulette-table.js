@@ -85,6 +85,7 @@
       get view(){return view;},get last(){return last;},get handoff(){return handoff;},
       get calls(){return calls;},get limit(){return limit;},get local(){return local;},
       seats,history,current,name,watching,plan,commit,
+      canControl(id){return !handoff&&id===viewer;},isMain(id){return id===seats[0].id;},waitingRemote(){return false;},
       pass(){if(handoff){viewer=current().id;refresh();}},
       takeover(reason){local.add(current().id); log(reason);},
       retry(){queried='';},

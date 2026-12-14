@@ -3,7 +3,7 @@
   const colors=['#83ece5','#ff8b91','#cba5fb','#ffc578','#99e6a8','#91b6ff'];
   const names=['你','夜鸦','紫藤','烬羽','青荧','雾蓝'];
   const short={human:'真人',npc:'本地',char:'Char','smart-npc':'模型'};
-  const roles={human:'同机真人',npc:'本地 NPC',char:'酒馆 Char','smart-npc':'模型 NPC'};
+  const roles={human:'真人',npc:'本地 NPC',char:'酒馆 Char','smart-npc':'模型 NPC'};
   const esc=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const clean=(value,len=16)=>String(value||'').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,len);
   const button=(id,text,cls='',disabled=false)=>
@@ -18,7 +18,7 @@
     'M3 10L11 11L16 3L21 11L29 10L25 24L16 28L7 24Z',
   ];
   function portrait(p) {
-    const i=Number(p.id.slice(1)),color=colors[i];
+    const i=/^s\d+$/.test(p.id)?Number(p.id.slice(1)):Array.from(p.id).reduce((n,c)=>(n+c.charCodeAt(0))>>>0,0)%colors.length,color=colors[i];
     return `<span class="dr-face" style="--ink:${color}"><svg viewBox="0 0 32 32" aria-hidden="true">
       <path d="${masks[i]}" fill="currentColor"/><path d="M6 14Q16 8 26 14L21 22L16 27L11 22Z" fill="#172638"/>
       <path d="M8 14Q13 14 14 19Q10 19 8 14M24 14Q19 14 18 19Q22 19 24 14M16 18L18 21L16 25L14 21Z" fill="#fff2c4"/>
@@ -54,7 +54,7 @@
       for(const field of sheet.querySelectorAll('[data-field]'))
         field.hidden=field.dataset.field==='card'?kind!=='char':field.dataset.field==='bio'?kind!=='smart-npc':kind==='char';
       sheet.querySelector('.dr-note').textContent={
-        human:'同一设备传递操作。换人时先遮屏，交给下一位再继续。',
+        human:'同机轮流操作，换手时遮屏。',
         npc:'每局生成独立倾向。根据经历调整选择，无模型请求。',
         char:'使用所选角色卡。只有当前聊天成员可带入相应的近期正文。每张卡仅限一席。',
         'smart-npc':'用小手机文字模型决策，不读取角色卡或剧情。留空时根据个人倾向与局势行动。',

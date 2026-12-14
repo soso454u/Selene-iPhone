@@ -896,10 +896,10 @@ window.MG_GAMES['demon-roulette'] = {
     id: 'demon-roulette',
     name: '恶魔轮盘',
     badge: '3D',
-    desc: '星盘对决 · 本地 AI / Char',
+    desc: '星盘对决 · 本地 / 在线联机',
     gradient: 'linear-gradient(145deg,#34757d,#141932)',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="8"/><path d="m12 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
-    formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char',};
+    formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char · 在线房间',};
 window.MG_GAMES['dorm-defense'] = {
     id: 'dorm-defense',
     name: '宿舍防线',
