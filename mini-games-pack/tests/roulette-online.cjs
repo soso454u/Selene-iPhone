@@ -23,7 +23,7 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
         const key=path+'.key',cert=path+'.crt';
         require('node:child_process').execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-subj','/CN=127.0.0.1','-days','1'],{stdio:'ignore'});
         official=createHttpServer(new RoomService(),{tls:{key:readFileSync(key),cert:readFileSync(cert)},guestKey:require('node:crypto').randomBytes(32).toString('hex'),
-            accessToken:'admin-only-test',allowedOrigin:serverUrl,heartbeatMs:250,now:()=>clock});
+            accessToken:'admin-only-test',heartbeatMs:250,now:()=>clock});
         official.listen(0,'127.0.0.1');await once(official,'listening');
         officialUrl='https://127.0.0.1:'+official.address().port;
     }
@@ -64,13 +64,15 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
         await page.route('**/demon-roulette/official.json',route=>route.fulfill({json:{url:officialUrl},headers:{'Access-Control-Allow-Origin':'*'}}));
-        await page.route(serverUrl+'/**', route => {
+        // Serve all synthetic tavern pages from local files. No traffic to their hosts.
+        const site=publicTest?[serverUrl,'https://tavern.example.org:9443','https://23.94.194.240','https://qq.soso123.xyz'][contexts.indexOf(context)]:serverUrl;
+        await page.route(site+'/**', route => {
             const path = new URL(route.request().url()).pathname;
             if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width"><body><div id="mount"></div><script type="module" src="/dist/games/demon-roulette.js"></script>' });
             if (path.startsWith('/dist/') && existsSync(join(root, path))) return route.fulfill({ path: join(root, path) });
-            return route.continue();
+            return site===serverUrl?route.continue():route.abort();
         });
-        await page.goto(serverUrl+'/');
+        await page.goto(site+'/');
         await install(page, name);
         return page;
     }

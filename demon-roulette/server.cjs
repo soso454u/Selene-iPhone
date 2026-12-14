@@ -55,7 +55,7 @@ function send(response, status, body, allowedOrigin) {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
-        'Access-Control-Allow-Origin': allowedOrigin,
+        ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
     });
     response.end(data);
 }
@@ -90,14 +90,17 @@ function createHttpServer(service = new RoomService(), options = {}) {
     const maintenance = !!options.maintenance;
     if (guests && (!accessToken || accessToken === options.guestKey)) throw Error('公共模式需要独立的运维口令。');
     const origins = (options.allowedOrigin || '*').split(',').map(s => s.trim());
-    if (guests && origins.some(o => !o || o === '*' || o === 'null')) throw Error('公共模式需要明确的酒馆 Origin 列表。');
+    // HTTP and WS share this policy. Native clients can omit Origin; the
+    // literal "null" sent by opaque browser origins is never an omission.
     const acceptsOrigin = origin => {
-        if (!origin || origins.includes('*') || origins.includes(origin)) return true;
-        if (!guests || !origins.includes('loopback')) return false;
+        if (origin === undefined) return true;
+        if (!origin || origin === 'null' || /[,\s*]/.test(origin)) return false;
+        if (!guests) return origins.includes('*') || origins.includes(origin);
         try {
             const u = new URL(origin);
-            return u.origin === origin && ['http:','https:'].includes(u.protocol)
-                && ['localhost','127.0.0.1','[::1]'].includes(u.hostname);
+            if (u.origin !== origin || u.port === '0') return false;
+            return u.protocol === 'https:' || (u.protocol === 'http:'
+                && ['localhost','127.0.0.1','[::1]'].includes(u.hostname));
         } catch { return false; }
     };
     const allowRequest = options.allowRequest || createRateLimiter(options.rateLimits);
@@ -114,10 +117,10 @@ function createHttpServer(service = new RoomService(), options = {}) {
     };
     const handler = async (request, response) => {
         const origin = request.headers.origin;
-        if (!acceptsOrigin(origin)) { response.writeHead(403); response.end(); return; }
-        const allowedOrigin = origins.includes('*') ? '*' : origin || origins[0];
         response.setHeader('Vary', 'Origin');
-        response.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+        if (!acceptsOrigin(origin)) { response.writeHead(403); response.end(); return; }
+        const allowedOrigin = !guests && origins.includes('*') ? '*' : origin;
+        if (allowedOrigin) response.setHeader('Access-Control-Allow-Origin', allowedOrigin);
         response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Selene-Access');
         response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
@@ -244,7 +247,7 @@ async function startFromEnvironment() {
     }
     if (guestMode && !tls && (!trustProxy || publicListen)) throw Error('公共模式需要 TLS 或回环地址上的可信 HTTPS 反代。');
     const allowedOrigin = process.env.DEMON_ROULETTE_ALLOWED_ORIGIN || '*';
-    if ((publicListen || process.env.DEMON_ROULETTE_PUBLIC === '1') && /[*]|^\s*$/.test(allowedOrigin))
+    if (!guestMode && (publicListen || process.env.DEMON_ROULETTE_PUBLIC === '1') && /[*]|^\s*$/.test(allowedOrigin))
         throw new Error('公网部署必须配置 DEMON_ROULETTE_ALLOWED_ORIGIN。');
     if (guestMode && !process.env.DEMON_ROULETTE_DATA_FILE) throw Error('公共模式需要单独设置 DEMON_ROULETTE_DATA_FILE。');
     const store = new JsonRoomStore(process.env.DEMON_ROULETTE_DATA_FILE || join(process.cwd(), 'demon-roulette-data', 'rooms.json'));

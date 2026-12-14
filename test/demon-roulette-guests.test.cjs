@@ -30,7 +30,7 @@ async function fixture(t,options={}){
         const [raw]=await once(socket,'message');
         return {socket,message:JSON.parse(raw)};
     }
-    return {service,admin,guestKey,server,call,guest,hello};
+    return {service,admin,guestKey,server,call,guest,hello,base};
 }
 
 test('signed access and refresh tokens have independent purposes and expiries',()=>{
@@ -81,7 +81,7 @@ test('public seat access requires both guest and seat, including WS, managed sea
 
 test('per-guest quotas survive refresh and public request origins are checked',async t=>{
     const {call,guest,hello}=await fixture(t,{rateLimits:{connect:[1,60000],guest:[2,60000]}});
-    assert.equal((await call('/v1/guests','',{},'','https://not-localhost.example')).status,403);
+    assert.equal((await call('/v1/guests','',{},'','http://not-localhost.example')).status,403);
     assert.equal((await call('/health','',undefined,'','http://localhost:8000')).status,200);
     const a=await guest();
     await guest();
@@ -122,7 +122,7 @@ test('public CLI uses separate secrets and restores its original guest after res
     const dir=await mkdtemp(join(require('node:os').tmpdir(),'selene-guest-'));
     const env={
         DEMON_ROULETTE_GUESTS:'1',DEMON_ROULETTE_TRUST_PROXY:'1',
-        DEMON_ROULETTE_PORT:'0',DEMON_ROULETTE_ALLOWED_ORIGIN:origin,
+        DEMON_ROULETTE_PORT:'0',DEMON_ROULETTE_PUBLIC:'1',
         DEMON_ROULETTE_DATA_FILE:join(dir,'public.json'),
         DEMON_ROULETTE_GUEST_KEY:secret(),DEMON_ROULETTE_ACCESS_TOKEN:secret()
     };
@@ -152,4 +152,41 @@ test('public CLI uses separate secrets and restores its original guest after res
     const state=await second.call('/v1/rooms/'+host.inviteCode+'/state?seatId='+host.seatId,renewed.guestToken,undefined,host.seatToken);
     assert.deepEqual(state,host.state);
     await second.stop();
+});
+
+test('public CORS and WS accept canonical HTTPS and local HTTP only, never substitute Origin for credentials',async t=>{
+    const {base}=await fixture(t);
+    const url=base+'/v1/rooms',wsUrl=base.replace('http','ws')+'/v1/ws';
+    for(const source of ['https://23.94.194.240','https://qq.soso123.xyz','https://other.example:8443',
+        'https://[2001:db8::1]:8080','http://localhost:8000','http://127.0.0.1:7777','http://[::1]:8080']){
+        const headers={Origin:source};
+        const pre=await fetch(url,{method:'OPTIONS',headers:{...headers,'Access-Control-Request-Method':'POST',
+            'Access-Control-Request-Headers':'authorization,content-type,x-selene-access'}});
+        assert.equal(pre.status,204);
+        assert.equal(pre.headers.get('vary'),'Origin');
+        assert.equal(pre.headers.get('access-control-allow-origin'),source);
+        assert.equal(pre.headers.get('access-control-allow-credentials'),null);
+        assert.match(pre.headers.get('access-control-allow-headers'),/X-Selene-Access/i);
+        const denied=await fetch(url,{headers,method:'POST',body:'{}'});
+        assert.equal(denied.status,401);
+        assert.equal(denied.headers.get('access-control-allow-origin'),source);
+        const ws=new WebSocket(wsUrl,{origin:source});
+        await once(ws,'open');
+        ws.send(JSON.stringify({type:'hello'}));
+        assert.equal(JSON.parse((await once(ws,'message'))[0]).error.code,'GUEST_INVALID');
+        ws.close();
+    }
+    for(const source of ['null','http://qq.soso123.xyz','http://localhost.evil.test','http://192.168.1.2:8000',
+        'https://a.test/','https://a.test?query','https://a.test#frag','https://user@a.test',
+        'https://a.test,https://b.test','https://*','file://host','wss://a.test','https://a.test:70000']){
+        for(const method of ['OPTIONS','GET']){
+            const res=await fetch(url,{method,headers:{Origin:source}});
+            assert.equal(res.status,403,source);
+            assert(!res.headers.has('access-control-allow-origin'));
+        }
+        await assert.rejects(once(new WebSocket(wsUrl,{origin:source}),'open'),/403/);
+    }
+    const native=await fetch(url,{method:'POST',body:'{}'});
+    assert.equal(native.status,401);
+    assert(!native.headers.has('access-control-allow-origin'));
 });
