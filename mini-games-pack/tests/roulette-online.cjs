@@ -78,7 +78,34 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
     }
     try {
         if(publicTest){
+            // Cover both a maintenance health check and maintenance starting after it.
+            const headers={'Access-Control-Allow-Origin':serverUrl};
+            let issuedDuringMaintenance=0;
+            contexts[0].on('request',req=>{
+                if(req.url()===officialUrl+'/v1/guests')issuedDuringMaintenance++;
+            });
+            await contexts[0].route(officialUrl+'/health',route=>route.fulfill({
+                headers,json:{maintenance:true,guestMode:true}
+            }),{times:1});
             const pages=await Promise.all(contexts.map((c,i)=>pageFor(c,'访客'+i)));
+            await pages[1].getByText('在线 0 人',{exact:true}).waitFor();
+            await pages[1].route(officialUrl+'/v1/guests',route=>route.fulfill({
+                status:503,headers:{'Access-Control-Allow-Origin':new URL(pages[1].url()).origin},
+                json:{error:{code:'MAINTENANCE',message:'服务器维护中，请稍后再试'}}
+            }),{times:1});
+            await pages[1].locator('[data-dr="online-create"]').click();
+            await Promise.all(pages.slice(0,2).map(async page=>{
+                await page.getByText('服务器维护中，请稍后再试',{exact:true}).waitFor();
+                const buttons=page.locator('[data-dr="online-create"],[data-dr="online-join"]');
+                assert.equal(await buttons.count(),2);
+                for(const button of await buttons.all())assert(await button.isDisabled());
+                await page.locator('.dr-invite').fill('ABC123');
+                await page.getByText('在线 0 人',{exact:true}).waitFor({timeout:40000});
+                for(const button of await buttons.all())assert(await button.isEnabled());
+                assert.equal(await page.locator('.dr-invite').inputValue(),'ABC123');
+            }));
+            assert.equal(issuedDuringMaintenance,0);
+            console.log('通过：维护健康检查、访客 503、禁用双按钮、无重复申请、30 秒自动恢复并保留输入');
             const players=[],errors=[];
             for(const page of pages){
                 page.on('pageerror',e=>errors.push(e.message));

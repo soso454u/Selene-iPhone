@@ -2,6 +2,7 @@
 (function(root) {
   'use strict';
   const DIRECTORY='https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/demon-roulette/official.json';
+  const MAINTENANCE='服务器维护中，请稍后再试';
   const KEY='selene_phone_demon_roulette_online_v1';
   const escInvite=value=>String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
   function normalizeServer(value) {
@@ -35,6 +36,7 @@
   }
   function create({storage,onChange=()=>{},onInfo=()=>{}}) {
     const saved=read(storage);
+    let maintenance=false,maintenanceRevision=0;
     let alternate=null,info='',infoTimer,visible=false,epoch=0,renewing,discovery;
     let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
     let session=saved.session&&typeof saved.session==='object'?saved.session:null;
@@ -92,6 +94,15 @@
       }).catch(error=>{if(config===current)discovery=null;throw error;});
       return discovery;
     }
+    function checkMaintenance(current,error){
+      if(current!==config||!current.official||disposed)return;
+      if(error?.code==='MAINTENANCE'){
+        maintenance=true;maintenanceRevision++;
+        info=MAINTENANCE;
+        if(visible)onInfo(info);
+      }
+      if(maintenance)throw Object.assign(Error(MAINTENANCE),{code:'MAINTENANCE'});
+    }
     async function watch(show){
       visible=show;clearTimeout(infoTimer);
       if(!show||disposed||loading)return;
@@ -100,12 +111,15 @@
         if(current.official)await discover();
         if(config!==current||!visible||disposed)return;
         if(!current.serverUrl)return;
+        const revision=maintenanceRevision;
         const health=await readPublic(current.serverUrl+'/health');
         if(config!==current)return;
-        if(health.maintenance)info='服务器维护中';
+        if(current.official&&revision===maintenanceRevision)maintenance=health.maintenance===true;
+        if(current.official&&maintenance)info=MAINTENANCE;
+        else if(health.maintenance)info='服务器维护中';
         else if(current.official&&!health.guestMode)info='官方服务暂不可用';
         else info=Number.isInteger(health.onlinePlayers)?'在线 '+health.onlinePlayers+' 人':'服务器可用';
-      }catch(error){if(config===current)info=error.message.startsWith('官方')?error.message:'服务器连接失败，请检查网络';}
+      }catch(error){if(config===current)info=current.official&&maintenance?MAINTENANCE:error.message.startsWith('官方')?error.message:'服务器连接失败，请检查网络';}
       if(config===current&&visible&&!disposed){
         onInfo(info);
         clearTimeout(infoTimer);infoTimer=setTimeout(()=>watch(true),30000);
@@ -126,6 +140,7 @@
       const current=config;
       await discover();
       if(config!==current||disposed)throw Error('联机已暂停');
+      checkMaintenance(current);
       if(current.guest?.expiresAt>Date.now()+15000)return current.guest.guestToken;
       if(renewing)return renewing;
       const refreshToken=current.guest?.refreshToken;
@@ -136,9 +151,11 @@
             signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken})});
           let res=await issue(refreshToken);
           // Only a seat-free profile may start over with a new identity.
+          if(res.status===401)checkMaintenance(current);
           if(res.status===401&&refreshToken&&!session&&current===config&&!disposed)res=await issue();
           const data=await res.json();
           if(!res.ok){
+            checkMaintenance(current,data.error);
             if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。移除本机凭证后可重新加入。');
             throw Error(data.error?.message||'访客认证失败，请稍后重试');
           }
@@ -160,6 +177,7 @@
       },body:body?JSON.stringify(body):undefined});
       const result=await response.json();
       if(!response.ok) {
+        checkMaintenance(current,result.error);
         if(current===config&&current.official&&result.error?.code==='GUEST_EXPIRED'&&current.guest)current.guest.expiresAt=0;
         const error=Error(result.error?.message||'联机请求失败');error.code=result.error?.code;error.currentRevision=result.error?.currentRevision;throw error;
       }
@@ -172,13 +190,19 @@
     async function createRoom() {
       setStatus('creating','正在创建房间');
       try {await adopt(await request('/v1/rooms',{method:'POST',body:{name:config.playerName,maxSeats:6,requireReady:true}}));}
-      catch(error){setStatus('error',error.message);throw error;}
+      catch(error){
+        if(config.official&&error.code==='MAINTENANCE')return setStatus('idle');
+        setStatus('error',error.message);throw error;
+      }
     }
     async function joinRoom(invite) {
       const inviteCode=escInvite(invite);if(inviteCode.length!==6)throw Error('邀请码是六位字母或数字');
       setStatus('joining','正在加入房间');
       try {await adopt(await request('/v1/rooms/'+inviteCode+'/join',{method:'POST',body:{name:config.playerName,kind:'human'}}));}
-      catch(error){setStatus('error',error.message);throw error;}
+      catch(error){
+        if(config.official&&error.code==='MAINTENANCE')return setStatus('idle');
+        setStatus('error',error.message);throw error;
+      }
     }
     function hello(accessToken) {
       return {type:'hello',accessToken,inviteCode:session.inviteCode,seatId:session.seatId,seatToken:session.seatToken,
@@ -280,7 +304,7 @@
       get connected(){return status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
-      get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
+      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},
       act(seatId,action,expectedRevision,speech){return send('action',{seatId,action,expectedRevision,speech});},

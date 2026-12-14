@@ -149,7 +149,7 @@ function createHttpServer(service = new RoomService(), options = {}) {
                 }, allowedOrigin);
                 return;
             }
-            if (maintenance) throw new RuleError('MAINTENANCE','服务器维护中，请稍后再试。',503);
+            if (maintenance) throw new RuleError('MAINTENANCE','服务器维护中，请稍后再试',503);
             if (guests && request.method === 'POST' && url.pathname === '/v1/guests') {
                 const body = await readJson(request);
                 quota(ip, body.refreshToken === undefined ? 'guest' : 'refresh');
@@ -210,10 +210,12 @@ function createHttpServer(service = new RoomService(), options = {}) {
             }
             throw new RuleError('NOT_FOUND', '接口不存在。', 404);
         } catch (error) {
-            const status = Number(error.status) || 500;
-            const body = { error: { code: error.code || 'INTERNAL_ERROR', message: status >= 500 ? '服务暂时无法处理请求。' : error.message } };
-            if (error.currentRevision !== undefined) body.error.currentRevision = error.currentRevision;
-            if (status >= 500) console.error('[Selene 恶魔轮盘] 请求处理失败');
+            const known = error instanceof RuleError;
+            const status = known ? error.status : 500;
+            const body = { error: known ? { code: error.code, message: error.message }
+                : { code: 'INTERNAL_ERROR', message: '服务暂时无法处理请求。' } };
+            if (known && error.currentRevision !== undefined) body.error.currentRevision = error.currentRevision;
+            if (!known) console.error('[Selene 恶魔轮盘] 请求处理失败');
             send(response, status, body, allowedOrigin);
         }
     };

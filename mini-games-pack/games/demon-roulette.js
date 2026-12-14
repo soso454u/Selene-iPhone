@@ -24,6 +24,8 @@
     let mode='local',onlineGame=false,submitting=false,recorded='';
     const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged,onInfo:text=>{
       const label=find('.dr-service-info');if(label)label.textContent=text;
+      for(const button of panel.querySelectorAll('[data-dr="online-create"],[data-dr="online-join"]'))
+        button.disabled=online.maintenance;
     }});
     const human=()=>game?.current()?.kind==='human' && game.canControl(game.current().id) && !submitting && (!onlineGame||online.connected);
     const pendingAI=()=>onlineGame&&game?.view?.revision===online.session?.pendingAI&&game?.current()?.kind!=='human';
@@ -64,7 +66,7 @@
       if(['creating','joining'].includes(online.status))return '<div class="dr-online-status">'+esc(online.detail)+'</div>';
       if(!session)return `${serverModes()}${onlineForm()}<div class="dr-online-status ${esc(online.status)}">${esc(online.detail||'2–6 台设备可直接真人联机，Char / NPC 均为可选，不强制请求模型。')}</div>
         <label class="dr-invite-label">邀请码<input class="dr-invite" maxlength="6" autocapitalize="characters" placeholder="ABC123"></label>
-        <div class="dr-row">${button('online-create','创建房间','primary')}${button('online-join','输入邀请码加入')}</div>`;
+        <div class="dr-row">${button('online-create','创建房间','primary',online.maintenance)}${button('online-join','输入邀请码加入','',online.maintenance)}</div>`;
       const status=`<div class="dr-online-status ${esc(online.status)}"><b>${esc(session.inviteCode)}</b><span>${esc(online.detail||online.status)}</span></div>`;
       const management=`<div class="dr-row">${online.connected?button('online-leave','断开'):button('online-resume','恢复连接','primary')}${button('online-forget','移除本机凭证')}</div>`;
       if(!state)return serverModes()+onlineForm()+status+management;

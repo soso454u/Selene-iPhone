@@ -98,7 +98,20 @@ test('public maintenance keeps health available and denies admission',async t=>{
     const {call,admin}=await fixture(t,{maintenance:true});
     assert.equal((await call('/health')).data.maintenance,true);
     assert.equal((await call('/health/details',admin)).status,200);
-    assert.equal((await call('/v1/guests','',{})).status,503);
+    for(const path of ['/v1/guests','/v1/rooms','/v1/rooms/ABC123/join']){
+        assert.deepEqual(await call(path,'',{}),{status:503,data:{error:{
+            code:'MAINTENANCE',message:'服务器维护中，请稍后再试'
+        }}});
+    }
+});
+
+test('unknown HTTP exceptions never expose status, code, revision or message',async t=>{
+    const {call}=await fixture(t,{allowRequest(){
+        throw Object.assign(Error('private path'),{status:409,code:'PRIVATE',currentRevision:42});
+    }});
+    assert.deepEqual(await call('/health'),{status:500,data:{error:{
+        code:'INTERNAL_ERROR',message:'服务暂时无法处理请求。'
+    }}});
 });
 
 test('public retention distinguishes idle lobbies, games and finished rooms',()=>{
