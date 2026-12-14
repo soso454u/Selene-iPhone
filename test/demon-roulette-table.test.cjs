@@ -115,3 +115,37 @@ test('handoff cannot reuse previous input and never passes a private view to ano
     assert.equal(table.view.you.currentShell,null);
     assert(reveal(table,'s0'));
 });
+
+test('a private perspective keeps direct invitations and encounters separate from general chatter',()=>{
+    const card=mind('s1',17),other=mind('s2',73);
+    card.t.warmth=.9;
+    for(const m of [card,other]){
+        observe(m,[],{from:'s0',to:'s1',intent:'offer',line:'还按原计划吗？'});
+        observe(m,[{type:'shot',actorSeatId:'s0',data:{targetSeatId:'s1',damage:1}}]);
+    }
+    const a=perspective(card,true),b=perspective(other,false);
+    assert.equal(a.刚才对我说.来自,'s0');
+    assert.equal(a.上次交手.此前有合作意向,true);
+    assert.equal(a.即兴参考,undefined);
+    assert.equal(b.刚才对我说,undefined);
+    assert.equal(b.上次交手,undefined);
+    assert.ok(b.即兴参考.length);
+    assert.notDeepEqual(b.即兴参考,perspective(card,false).即兴参考);
+    observe(card,[{type:'shot',actorSeatId:'s1',data:{targetSeatId:'s0',damage:0}}]);
+    assert.equal(perspective(card,true).刚才对我说,undefined);
+});
+
+test('model echo suppression retains actions, original human lines and individual memory',()=>{
+    const {table}=fixture();
+    const play=(targetSeatId,line)=>table.commit({type:'shoot',targetSeatId},table.view.revision,{line});
+    assert(play('s1','你又来？'));
+    assert(play('s2','你 又 来！'));
+    assert.equal(table.last.speech,null);
+    assert(play('s1','让我想想。'));
+    assert.equal(table.last.speech.line,'让我想想。');
+    assert(play('s1','你又来？'));
+    assert.equal(table.last.speech.line,'你又来？');
+    assert.equal(table.plan().turn.个人视角.上次开口,undefined);
+    assert(play('s0','我不接。'));
+    assert.equal(table.plan().turn.个人视角.上次开口,'让我想想。');
+});

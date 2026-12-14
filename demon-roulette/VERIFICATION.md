@@ -1,3 +1,12 @@
+# v0.1.83 部署交接与角色回归
+
+2026-12-14，在本机一次性容器中限制 2 核、2 GB，使用 Ubuntu 24.04.5 ARM64、Node.js 26.15.0、npm 11.21.3、systemd 255。容器仅用于验证。
+
+- 按 README 最小文件清单运行 npm ci。静态 selene 用户能读取程序、不能改写程序或读取 root 的 server.env。模拟服务管理器注入环境、创建数据目录，以 selene:selene 和 0077 启动 Node。
+- systemd-analyze verify 与 nginx -t 通过。使用临时证书经 Nginx 实测 HTTPS 健康检查、建房、加入和 WSS 认证同步。行动后发送 SIGTERM，再启动新进程，用原凭证取回相同状态（revision 4）。数据目录 0700，rooms.json 为 0600。
+- npm test 通过 268 项。两个独立 Chrome 上下文验证联机、模拟 Char 和 NPC。按需与离线版检查同机换手、角色调用和隐私隔离。
+- 未在真实 VPS 执行 systemctl 托管、开机自启或沙箱挂载测试。未验收公网双实体设备与 iPhone Safari，未调用真实付费模型评估对白质量。
+
 # v0.1.82 验证记录
 
 2026-12-14，本地 Node.js 24.15.0，Chrome 临时上下文，未接触真实存档或 VPS。

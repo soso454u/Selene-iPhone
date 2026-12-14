@@ -341,7 +341,7 @@ return module.exports; })({exports:{}});
     // Vary continuous dispositions once, never inject random errors at decision time.
     const trait=()=>.1+.8*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const t={curiosity:trait(),care:trait(),warmth:trait(),voice:trait(),reactivity:trait(),drive:trait()};
-    return {id,t,interest:trait(),stress:.08,delight:0,focus:'',want:'',mood:'',memory:[],bonds:new Map(),
+    return {id,t,interest:trait(),stress:.08,delight:0,focus:'',want:'',mood:'',memory:[],bonds:new Map(),addressed:null,encounter:null,
       feedback:{},spoken:new Set(),lastSpeech:-10,turns:0};
   }
   function bond(m,id) {
@@ -365,6 +365,8 @@ return module.exports; })({exports:{}});
       if (type==='turn-skipped') continue;
       if (who===m.id) {
         m.turns++;
+        m.addressed=null;
+        if (to && to!==who) m.encounter={对象:to,上次交手:'我对对方',结果:effect};
         const key=d.item || (to===who?'self':'other');
         if (type==='shot') {
           const reward=to===who ? (d.damage?-1:.55) : (d.damage ? .65:-.16);
@@ -377,6 +379,7 @@ return module.exports; })({exports:{}});
       if (!to || to===who) continue;
       const b=bond(m,who);
       if (to===m.id) {
+        m.encounter={对象:who,上次交手:'对方对我',结果:effect,此前有合作意向:!!b.pact};
         const weight=d.item ? .54:d.damage ? .82:.29;
         m.stress=clamp(m.stress+weight*t.reactivity);
         b.pressure=clamp(b.pressure+weight);
@@ -394,6 +397,7 @@ return module.exports; })({exports:{}});
       const {from,to,intent,line}=speech;
       m.memory.push([from,'说',to,line]);
       if (from!==m.id && to===m.id) {
+        m.addressed={来自:from,原话:line,语气:intent==='offer'?'提议合作':intent==='challenge'?'挑战':'搭话'};
         const b=bond(m,from);
         b.attention=1; m.focus=from;
         if (intent==='offer' && b.trust+t.warmth>b.pressure+.32) {
@@ -491,16 +495,32 @@ return module.exports; })({exports:{}});
     if (reply.mood) m.mood=brief(reply.mood);
     if (reply.line) {m.lastSpeech=m.turns; m.spoken.add(reply.line);}
   }
+  // Only compare public dialogue. Keep the legal choice even if its line repeats.
+  const wording=line=>String(line||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'');
+  function freshLine(m,line,recent=[]) {
+    const key=wording(line);
+    if(!key || [...m.spoken].some(old=>wording(old)===key))return '';
+    if(recent.some(old=>wording(old)===key))return '';
+    return line;
+  }
   function perspective(m,fromCard) {
     const t=m.t;
     return {
       上次心情:m.mood,局势感受:feeling(m),私人打算:m.want,
+      上次交手:m.encounter||undefined,刚才对我说:m.addressed||undefined,
+      上次开口:[...m.spoken].at(-1),
+      // A card supplies its own voice. Only unprofiled NPCs need style cues.
+      即兴参考:fromCard?undefined:[
+        t.voice<.35?'惜字，常用行动回应':t.voice>.65?'爱接话，也会主动开话题':'有在意的事才开口',
+        t.warmth>.6?'留意谁在帮谁':t.reactivity>.6?'对挑衅很敏感':'先观察再表态',
+        t.curiosity>t.care?'好奇别人下一步的反应':t.drive>t.warmth?'在乎能否扳回一局':'想掌握自己的节奏',
+      ],
       倾向:fromCard?undefined:Object.fromEntries(Object.entries({好奇:t.curiosity,审慎:t.care,亲和:t.warmth,表达:t.voice,敏感:t.reactivity,竞争:t.drive}).map(([k,v])=>[k,Math.round(v*10)])),
       本人感受:[...m.bonds].map(([id,b])=>[id,b.trust>.15?'亲近':b.trust<-.2?'提防':'未定',b.pressure>.32?'有压力':'',b.pact?'暂时愿合作':'']),
       所见所闻:m.memory,
     };
   }
-  root.RouletteMinds={mind,observe,rank,speak,remember,perspective,feeling};
+  root.RouletteMinds={mind,observe,rank,speak,remember,perspective,feeling,freshLine};
 })(window);
 
 ;
@@ -567,7 +587,7 @@ return module.exports; })({exports:{}});
 // relationships are not rule events and cannot influence the random source.
 (function(root) {
   'use strict';
-  const {mind,observe,remember,speak} = root.RouletteMinds;
+  const {mind,observe,remember,speak,freshLine} = root.RouletteMinds;
   const {choices,strategy,prompt,decode,items} = root.RoulettePlayers;
   const limit=18;
   const modelSeat=p=>p.kind==='char'||p.kind==='smart-npc';
@@ -576,8 +596,8 @@ return module.exports; })({exports:{}});
     game.start();
     const minds=new Map(seats.map((s,i)=>[s.id,mind(s.id,(Date.now()+i*104729+id.length*919)>>>0)]));
     const local=new Set();
-    const history=['星盘开启'];
-    let viewer=seats[0].id, calls=0, queried='', lastLine='', lastEvent=game.projectState(viewer).events.at(-1).id;
+    const history=['星盘开启'],recentLines=[];
+    let viewer=seats[0].id, calls=0, queried='', lastEvent=game.projectState(viewer).events.at(-1).id;
     let view, handoff=false, last=null;
     function refresh() {
       const raw=game.projectState(viewer);
@@ -610,12 +630,12 @@ return module.exports; })({exports:{}});
       const events=game.projectState(viewer).events.filter(e=>e.id>lastEvent && ['shot','item-used','turn-skipped','shells-loaded'].includes(e.type));
       lastEvent=events.at(-1).id;
       let speech=null;
-      const repeated=reply.line===lastLine || self.spoken.has(reply.line) || history.slice(-10).some(s=>s.includes('「'+reply.line+'」'));
-      if (!privateTurn && reply.line && (actor.kind==='human' || !repeated)) {
+      const line=actor.kind==='human'?reply.line:freshLine(self,reply.line,recentLines);
+      if (!privateTurn && line) {
         const recipient=view.players.find(p=>p.id===reply.to && p.alive && p.id!==actor.id);
-        speech={from:actor.id,to:recipient?.id,line:reply.line,intent:reply.intent};
-        lastLine=reply.line;
-        log(actor.name+(recipient?' 对 '+recipient.name:'')+'「'+reply.line+'」');
+        speech={from:actor.id,to:recipient?.id,line,intent:reply.intent};
+        recentLines.push(line);if(recentLines.length>6)recentLines.shift();
+        log(actor.name+(recipient?' 对 '+recipient.name:'')+'「'+line+'」');
       }
       // A response based on an inspection may select an action, but no text
       // from that response is retained or shared, even through later prompts.
@@ -858,7 +878,7 @@ return module.exports; })({exports:{}});
 // Public events and private per-seat projections from the authoritative server.
 (function(root) {
   'use strict';
-  const {mind,observe,remember,speak}=root.RouletteMinds;
+  const {mind,observe,remember,speak,freshLine}=root.RouletteMinds;
   const {choices,strategy,prompt,decode,items}=root.RoulettePlayers;
   const limit=18,modelSeat=p=>p.kind==='char'||p.kind==='smart-npc';
   function onlineTable(client) {
@@ -933,9 +953,10 @@ return module.exports; })({exports:{}});
           await client.save();
           if(!client.connected||client.state(actor.id)?.revision!==revision)throw Error('等待重新同步');
         }
-        await client.act(actor.id,action,revision,!state.you.currentShell&&reply.line?{line:reply.line,to,intent:reply.intent}:null);
+        const line=actor.kind==='human'?reply.line:freshLine(mindFor(actor.id),reply.line,(state.roomSpeech||[]).slice(-6).map(s=>s.line));
+        await client.act(actor.id,action,revision,!state.you.currentShell&&line?{line,to,intent:reply.intent}:null);
         if(actor.kind!=='human'){delete client.session.pendingAI;client.save();}
-        if(actor.kind!=='human'&&!state.you.currentShell)remember(mindFor(actor.id),{...reply,line:reply.line});
+        if(actor.kind!=='human'&&!state.you.currentShell)remember(mindFor(actor.id),{...reply,line});
         if(action.type==='shoot'||view.currentSeatId!==actor.id)queried='';return true;
       },
       takeover(reason){local.add(current().id);log(reason);},retry(){queried='';},

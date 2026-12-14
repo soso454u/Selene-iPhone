@@ -7,7 +7,7 @@
     // Vary continuous dispositions once, never inject random errors at decision time.
     const trait=()=>.1+.8*((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const t={curiosity:trait(),care:trait(),warmth:trait(),voice:trait(),reactivity:trait(),drive:trait()};
-    return {id,t,interest:trait(),stress:.08,delight:0,focus:'',want:'',mood:'',memory:[],bonds:new Map(),
+    return {id,t,interest:trait(),stress:.08,delight:0,focus:'',want:'',mood:'',memory:[],bonds:new Map(),addressed:null,encounter:null,
       feedback:{},spoken:new Set(),lastSpeech:-10,turns:0};
   }
   function bond(m,id) {
@@ -31,6 +31,8 @@
       if (type==='turn-skipped') continue;
       if (who===m.id) {
         m.turns++;
+        m.addressed=null;
+        if (to && to!==who) m.encounter={对象:to,上次交手:'我对对方',结果:effect};
         const key=d.item || (to===who?'self':'other');
         if (type==='shot') {
           const reward=to===who ? (d.damage?-1:.55) : (d.damage ? .65:-.16);
@@ -43,6 +45,7 @@
       if (!to || to===who) continue;
       const b=bond(m,who);
       if (to===m.id) {
+        m.encounter={对象:who,上次交手:'对方对我',结果:effect,此前有合作意向:!!b.pact};
         const weight=d.item ? .54:d.damage ? .82:.29;
         m.stress=clamp(m.stress+weight*t.reactivity);
         b.pressure=clamp(b.pressure+weight);
@@ -60,6 +63,7 @@
       const {from,to,intent,line}=speech;
       m.memory.push([from,'说',to,line]);
       if (from!==m.id && to===m.id) {
+        m.addressed={来自:from,原话:line,语气:intent==='offer'?'提议合作':intent==='challenge'?'挑战':'搭话'};
         const b=bond(m,from);
         b.attention=1; m.focus=from;
         if (intent==='offer' && b.trust+t.warmth>b.pressure+.32) {
@@ -157,14 +161,30 @@
     if (reply.mood) m.mood=brief(reply.mood);
     if (reply.line) {m.lastSpeech=m.turns; m.spoken.add(reply.line);}
   }
+  // Only compare public dialogue. Keep the legal choice even if its line repeats.
+  const wording=line=>String(line||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'');
+  function freshLine(m,line,recent=[]) {
+    const key=wording(line);
+    if(!key || [...m.spoken].some(old=>wording(old)===key))return '';
+    if(recent.some(old=>wording(old)===key))return '';
+    return line;
+  }
   function perspective(m,fromCard) {
     const t=m.t;
     return {
       上次心情:m.mood,局势感受:feeling(m),私人打算:m.want,
+      上次交手:m.encounter||undefined,刚才对我说:m.addressed||undefined,
+      上次开口:[...m.spoken].at(-1),
+      // A card supplies its own voice. Only unprofiled NPCs need style cues.
+      即兴参考:fromCard?undefined:[
+        t.voice<.35?'惜字，常用行动回应':t.voice>.65?'爱接话，也会主动开话题':'有在意的事才开口',
+        t.warmth>.6?'留意谁在帮谁':t.reactivity>.6?'对挑衅很敏感':'先观察再表态',
+        t.curiosity>t.care?'好奇别人下一步的反应':t.drive>t.warmth?'在乎能否扳回一局':'想掌握自己的节奏',
+      ],
       倾向:fromCard?undefined:Object.fromEntries(Object.entries({好奇:t.curiosity,审慎:t.care,亲和:t.warmth,表达:t.voice,敏感:t.reactivity,竞争:t.drive}).map(([k,v])=>[k,Math.round(v*10)])),
       本人感受:[...m.bonds].map(([id,b])=>[id,b.trust>.15?'亲近':b.trust<-.2?'提防':'未定',b.pressure>.32?'有压力':'',b.pact?'暂时愿合作':'']),
       所见所闻:m.memory,
     };
   }
-  root.RouletteMinds={mind,observe,rank,speak,remember,perspective,feeling};
+  root.RouletteMinds={mind,observe,rank,speak,remember,perspective,feeling,freshLine};
 })(window);

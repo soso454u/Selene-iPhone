@@ -1,7 +1,7 @@
 // Public events and private per-seat projections from the authoritative server.
 (function(root) {
   'use strict';
-  const {mind,observe,remember,speak}=root.RouletteMinds;
+  const {mind,observe,remember,speak,freshLine}=root.RouletteMinds;
   const {choices,strategy,prompt,decode,items}=root.RoulettePlayers;
   const limit=18,modelSeat=p=>p.kind==='char'||p.kind==='smart-npc';
   function onlineTable(client) {
@@ -76,9 +76,10 @@
           await client.save();
           if(!client.connected||client.state(actor.id)?.revision!==revision)throw Error('等待重新同步');
         }
-        await client.act(actor.id,action,revision,!state.you.currentShell&&reply.line?{line:reply.line,to,intent:reply.intent}:null);
+        const line=actor.kind==='human'?reply.line:freshLine(mindFor(actor.id),reply.line,(state.roomSpeech||[]).slice(-6).map(s=>s.line));
+        await client.act(actor.id,action,revision,!state.you.currentShell&&line?{line,to,intent:reply.intent}:null);
         if(actor.kind!=='human'){delete client.session.pendingAI;client.save();}
-        if(actor.kind!=='human'&&!state.you.currentShell)remember(mindFor(actor.id),{...reply,line:reply.line});
+        if(actor.kind!=='human'&&!state.you.currentShell)remember(mindFor(actor.id),{...reply,line});
         if(action.type==='shoot'||view.currentSeatId!==actor.id)queried='';return true;
       },
       takeover(reason){local.add(current().id);log(reason);},retry(){queried='';},

@@ -27,9 +27,37 @@ npm run start:demon-roulette
 
 ## Ubuntu 24.04 单机部署
 
-准备 Node.js 26 LTS 和 Nginx。以下示例使用单进程，适合小型私用房间。把仓库发布版放到 `/opt/selene-roulette`，在该目录执行 `npm ci --omit=dev`。服务只需读取 `demon-roulette/`、`node_modules/` 和 `package.json`。确认 `command -v node` 与下方 ExecStart 路径一致。
+使用系统安装的 Node.js 26、npm、Nginx 和已有的静态用户、组 `selene`。以单进程运行。先核对 `id selene`、`getent group selene`、`node -v`、`command -v node`。下方假定 Node 在 `/usr/bin/node`，实际路径不同就同步修改 ExecStart。不要使用用户家目录中的 Node。
 
-创建仅 root 可读的 `/etc/selene-roulette/server.env`（0600），将下方口令替换为本机 `openssl rand -hex 32` 的结果。来源填写**打开酒馆页面的来源**，含协议和非默认端口，多个来源用英文逗号分隔，不含路径。不要使用模型密钥。仅在本机反向代理覆盖转发头时启用 TRUST_PROXY。
+### 文件交接与权限
+
+从同一发布版本复制以下文件，保持相对路径。更新前先停止旧服务，备份已有配置和房档，不要覆盖它们。**如果数据路径是指向 /var/lib/private 的符号链接**，先停服并由管理员将旧房档备份、迁移到静态用户的真实目录，确认内容和属主后再启用新单元。
+
+| 位置 | 文件或用途 | 属主与权限 |
+| --- | --- | --- |
+| `/opt/selene-roulette/` | `package.json`、`package-lock.json`，两者都是 npm ci 的输入 | root:selene，目录 0750，文件 0640 |
+| `/opt/selene-roulette/demon-roulette/` | `server.cjs`、`service.cjs`、`core.cjs`、`realtime.cjs`、`store.cjs` | 同上，只读 |
+| `/opt/selene-roulette/node_modules/` | 在目标机生成，不复制开发机依赖 | root:selene，目录 0750，文件 0640 |
+| `/etc/selene-roulette/` | `server.env`，由系统级 systemd 读取并注入 | root:root，目录 0700，文件 0600 |
+| `/var/lib/selene-roulette/` | `rooms.json` 和同目录临时文件 | selene:selene，目录 0700，文件 0600 |
+
+在已解包的发布目录执行。仅安装后端文件，安装过程不需要模型配置。已有服务更新时先用 `sudo systemctl stop selene-roulette` 等待正常停机。
+
+```sh
+app=/opt/selene-roulette
+sudo install -d -o root -g selene -m 0750 "$app" "$app/demon-roulette"
+sudo install -o root -g selene -m 0640 package.json package-lock.json "$app/"
+sudo install -o root -g selene -m 0640 demon-roulette/{server,service,core,realtime,store}.cjs "$app/demon-roulette/"
+cd "$app"
+sudo npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+sudo chown -R root:selene node_modules
+sudo find node_modules -type d -exec chmod 0750 {} +
+sudo find node_modules -type f -exec chmod 0640 {} +
+sudo -u selene /usr/bin/node -e "require('./demon-roulette/server.cjs')"
+sudo install -d -o root -g root -m 0700 /etc/selene-roulette
+```
+
+安装命令使用 Bash。首次用 `sudoedit /etc/selene-roulette/server.env` 按下方模板创建配置，确认属主 root:root 并执行 `sudo chmod 0600 /etc/selene-roulette/server.env`。用 `openssl rand -hex 32` 生成独立的共享访问口令，替换占位值。来源填写**打开酒馆页面的来源**，含协议和非默认端口，多个来源用英文逗号分隔，不含路径。仅在本机反向代理覆盖转发头时启用 TRUST_PROXY。
 
 ```ini
 DEMON_ROULETTE_HOST=127.0.0.1
@@ -41,7 +69,7 @@ DEMON_ROULETTE_ACCESS_TOKEN=替换为随机口令
 DEMON_ROULETTE_DATA_FILE=/var/lib/selene-roulette/rooms.json
 ```
 
-写入 `/etc/systemd/system/selene-roulette.service`。systemd 负责服务身份与数据目录，SIGTERM 停机等待房档写完。
+写入 `/etc/systemd/system/selene-roulette.service`。使用 root:root 0644。StateDirectory 让 systemd 创建可写数据目录，ProtectSystem=strict 下仍可写入。若已有 rooms.json，先核对其属主和模式。Node 收到 SIGTERM 后关闭连接并等待写入队列完成；不要用强制终止代替正常停机。
 
 ```ini
 [Unit]
@@ -49,13 +77,15 @@ Description=Selene Roulette
 After=network.target
 
 [Service]
-DynamicUser=yes
+User=selene
+Group=selene
 WorkingDirectory=/opt/selene-roulette
 EnvironmentFile=/etc/selene-roulette/server.env
 ExecStart=/usr/bin/node /opt/selene-roulette/demon-roulette/server.cjs
 StateDirectory=selene-roulette
 StateDirectoryMode=0700
 UMask=0077
+KillSignal=SIGTERM
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
@@ -67,15 +97,20 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 ```
 
-在游戏域名已配置有效证书的 HTTPS server 块中加入以下配置。仅对外开放 HTTPS，避免记录请求头、正文和带查询参数的请求行。
+按 [Nginx WebSocket 反代说明](https://nginx.org/en/docs/http/websocket.html)，将 map 放在 http 块内，location 放在游戏专用域名已配置有效证书的 HTTPS server 块内。仅对外开放 HTTPS，避免记录请求头、正文和带查询参数的请求行。
 
 ```nginx
+map $http_upgrade $selene_connection {
+    default upgrade;
+    '' close;
+}
+
 location / {
     access_log off;
     proxy_pass http://127.0.0.1:8787;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
+    proxy_set_header Connection $selene_connection;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_read_timeout 90s;
@@ -84,11 +119,14 @@ location / {
 ```
 
 ```sh
+sudo systemd-analyze verify /etc/systemd/system/selene-roulette.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now selene-roulette
 curl -fsS http://127.0.0.1:8787/health
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+首次建房后，执行 `sudo stat -c "%U:%G %a %n" /var/lib/selene-roulette{,/rooms.json}` 核对权限。用测试房执行 `sudo systemctl restart selene-roulette`，核对原座位、回合及 revision。目录权限和服务沙箱见 [systemd.exec](https://www.freedesktop.org/software/systemd/man/255/systemd.exec.html)。
 
 再从外网检查游戏域名的 `/health`，在小手机填写游戏域名的 HTTPS 地址。浏览器使用同域 WSS 路径。若绕过代理直接启用 TLS，可同时设置 `DEMON_ROULETTE_TLS_KEY` 和 `DEMON_ROULETTE_TLS_CERT` 的文件路径。远程手机只接受 HTTPS/WSS。
 
@@ -102,6 +140,8 @@ sudo nginx -t && sudo systemctl reload nginx
 - 本机凭证和托管设置用 AES-GCM 加密，密钥以不可导出的 CryptoKey 存于当前来源 IndexedDB。不能防范同源恶意脚本。禁用存储或缺少 Web Crypto 时仅本次有效。换设备、清除站点数据或跨来源恢复备份可能无法解锁。
 
 ## 认证、限流和房档
+
+**共享访问口令仅供该游戏服务器使用。** 它允许持有人访问这台服务的受保护接口，包括建房和凭邀请码加入不同房间。所有受邀设备在「服务器访问口令」栏使用同一个值。只私下交给可信玩家，不放进分享链接、截图、仓库或日志。不要填写模型 API Key、酒馆登录密码或 SSH 密码。模型密钥只在各自手机的模型设置中配置。口令泄露时更换 server.env 中的值并重启服务，所有玩家更新口令后再恢复原座位。
 
 - 服务器访问口令：HTTP 使用 `X-Selene-Access`，WebSocket 在首条 `hello` 中提交。它与邀请码、座位令牌是三种不同凭证。
 - 真人座位：建房及输入邀请码加入都会建立独立真人席。每席另有 192 位随机令牌，服务端只保存 SHA-256 哈希。

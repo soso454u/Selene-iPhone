@@ -2,7 +2,7 @@
 // relationships are not rule events and cannot influence the random source.
 (function(root) {
   'use strict';
-  const {mind,observe,remember,speak} = root.RouletteMinds;
+  const {mind,observe,remember,speak,freshLine} = root.RouletteMinds;
   const {choices,strategy,prompt,decode,items} = root.RoulettePlayers;
   const limit=18;
   const modelSeat=p=>p.kind==='char'||p.kind==='smart-npc';
@@ -11,8 +11,8 @@
     game.start();
     const minds=new Map(seats.map((s,i)=>[s.id,mind(s.id,(Date.now()+i*104729+id.length*919)>>>0)]));
     const local=new Set();
-    const history=['星盘开启'];
-    let viewer=seats[0].id, calls=0, queried='', lastLine='', lastEvent=game.projectState(viewer).events.at(-1).id;
+    const history=['星盘开启'],recentLines=[];
+    let viewer=seats[0].id, calls=0, queried='', lastEvent=game.projectState(viewer).events.at(-1).id;
     let view, handoff=false, last=null;
     function refresh() {
       const raw=game.projectState(viewer);
@@ -45,12 +45,12 @@
       const events=game.projectState(viewer).events.filter(e=>e.id>lastEvent && ['shot','item-used','turn-skipped','shells-loaded'].includes(e.type));
       lastEvent=events.at(-1).id;
       let speech=null;
-      const repeated=reply.line===lastLine || self.spoken.has(reply.line) || history.slice(-10).some(s=>s.includes('「'+reply.line+'」'));
-      if (!privateTurn && reply.line && (actor.kind==='human' || !repeated)) {
+      const line=actor.kind==='human'?reply.line:freshLine(self,reply.line,recentLines);
+      if (!privateTurn && line) {
         const recipient=view.players.find(p=>p.id===reply.to && p.alive && p.id!==actor.id);
-        speech={from:actor.id,to:recipient?.id,line:reply.line,intent:reply.intent};
-        lastLine=reply.line;
-        log(actor.name+(recipient?' 对 '+recipient.name:'')+'「'+reply.line+'」');
+        speech={from:actor.id,to:recipient?.id,line,intent:reply.intent};
+        recentLines.push(line);if(recentLines.length>6)recentLines.shift();
+        log(actor.name+(recipient?' 对 '+recipient.name:'')+'「'+line+'」');
       }
       // A response based on an inspection may select an action, but no text
       // from that response is retained or shared, even through later prompts.
