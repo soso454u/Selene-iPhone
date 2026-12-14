@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.84',date:'2026-12-14',changes:[
+        '恶魔轮盘联机服务合并密集存档和多席重连通知，增加连接与房间容量配置、运行诊断。沿用原有房档。',
+    ]},
     {version:'0.1.83',date:'2026-12-14',changes:[
         '恶魔轮盘的 Char 和模型 NPC 会记住最近一次交手和对自己说的话。角色按各自的语气和打算回应，重复台词会略过，行动照常生效。',
         '更新联机服务部署说明，使用静态 selene 用户，补齐文件、权限和共享访问口令说明。',

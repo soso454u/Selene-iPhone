@@ -17,12 +17,15 @@ function sameSecret(actual, expectedHash) {
 
 class RoomService {
     constructor({ rng = cryptoRandom, idFactory = randomUUID, tokenFactory = makeToken, inviteFactory = makeInvite,
-        store = null, now = () => Date.now(), roomTtlMs = 7 * 24 * 60 * 60 * 1000 } = {}) {
+        store = null, maxRooms = 512, now = () => Date.now(), roomTtlMs = 7 * 24 * 60 * 60 * 1000 } = {}) {
         this.rng = rng;
         this.idFactory = idFactory;
         this.tokenFactory = tokenFactory;
         this.inviteFactory = inviteFactory;
+        if (!Number.isSafeInteger(maxRooms) || maxRooms < 1) throw new Error('DEMON_ROULETTE_MAX_ROOMS 必须是正整数。');
+        this.maxRooms = maxRooms;
         this.store = store;
+        this.snapshot = () => this.exportRooms();
         this.now = now;
         this.roomTtlMs = roomTtlMs;
         this.rooms = new Map();
@@ -82,9 +85,15 @@ class RoomService {
         }));
     }
 
+    persist() {
+        if (!this.store) return;
+        if (this.store.schedule) return this.store.schedule(this.snapshot);
+        Promise.resolve(this.store.save(this.exportRooms())).catch(() => console.error('[Selene 恶魔轮盘] 房间持久化失败'));
+    }
+
     changed(room, notify = true) {
         room.updatedAt = this.now();
-        if (this.store) Promise.resolve(this.store.save(this.exportRooms())).catch(error => console.error('[Selene 恶魔轮盘] 房间持久化失败', error.message));
+        this.persist();
         if (notify) for (const listener of room.listeners) listener(room);
     }
 
@@ -92,19 +101,19 @@ class RoomService {
         const cutoff = this.now() - this.roomTtlMs;
         let changed = false;
         for (const [invite, room] of this.rooms) {
-            const connected = Array.from(room.credentials.values()).some(credential => credential.connected);
-            if (room.updatedAt < cutoff && (room.game.state.phase === 'finished' || !connected)) {
+            if (room.updatedAt >= cutoff) continue;
+            if (room.game.state.phase === 'finished' || !Array.from(room.credentials.values()).some(c => c.connected)) {
                 this.rooms.delete(invite);
                 for (const listener of room.listeners) listener(room);
                 changed = true;
             }
         }
-        if (changed && this.store) Promise.resolve(this.store.save(this.exportRooms())).catch(() => {});
+        if (changed) this.persist();
     }
 
     create(options = {}) {
-        this.prune();
-        if (this.rooms.size >= 512) throw new RuleError('SERVER_FULL', '房间已满，请稍后重试。', 429);
+        if (this.rooms.size >= this.maxRooms) this.prune();
+        if (this.rooms.size >= this.maxRooms) throw new RuleError('SERVER_FULL', '房间已满，请稍后重试。', 429);
         const inviteCode = this.uniqueInvite();
         const roomId = this.idFactory();
         const seatId = `s-${this.idFactory()}`;
@@ -267,12 +276,17 @@ class RoomService {
         this.changed(room);
     }
 
-    setConnected(room, seatId, connected) {
-        const credential = room.credentials.get(seatId);
-        if (!credential || credential.connected === connected) return;
-        credential.connected = connected;
-        credential.lastSeenAt = this.now();
-        for (const listener of room.listeners) listener(room);
+    setConnected(room, seats, connected) {
+        let changed = false;
+        for (const id of typeof seats === 'string' ? [seats] : seats) {
+            const credential = room.credentials.get(id);
+            if (!credential || credential.connected === connected) continue;
+            credential.connected = connected;
+            credential.lastSeenAt = this.now();
+            changed = true;
+        }
+        if (changed) for (const listener of room.listeners) listener(room);
+        return changed;
     }
 
     subscribe(room, listener) {

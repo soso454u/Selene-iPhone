@@ -25,19 +25,22 @@ function secretEqual(actual, expected) {
 
 function createRateLimiter(limits = DEFAULT_LIMITS) {
     const buckets = new Map();
+    let nextSweep = 0;
     return (key, type) => {
         const [maximum, windowMs] = limits[type] || DEFAULT_LIMITS[type];
         const now = Date.now();
-        let bucket = buckets.get(key + ':' + type);
-        if (!bucket || now - bucket.started >= windowMs) {
-            bucket = { started: now, count: 0 };
-            buckets.set(key + ':' + type, bucket);
+        if (now >= nextSweep) {
+            for (const [id, value] of buckets) if (now >= value.expires) buckets.delete(id);
+            nextSweep = now + 10000;
         }
-        bucket.count++;
-        if (buckets.size > 10000) {
-            for (const [id, value] of buckets) if (now - value.started >= windowMs) buckets.delete(id);
+        const id = key + ':' + type;
+        let bucket = buckets.get(id);
+        if (!bucket || now >= bucket.expires) {
+            if (!bucket && buckets.size >= 10000) return false;
+            bucket = { expires: now + windowMs, count: 0 };
+            buckets.set(id, bucket);
         }
-        return bucket.count <= maximum;
+        return ++bucket.count <= maximum;
     };
 }
 
@@ -110,6 +113,16 @@ function createHttpServer(service = new RoomService(), options = {}) {
                 return;
             }
             if (!authorizeAccess(request.headers['x-selene-access'])) throw new RuleError('SERVER_ACCESS_REQUIRED', '服务器访问口令无效。', 401);
+            if (request.method === 'GET' && url.pathname === '/health/details') {
+                const { rss, heapUsed } = process.memoryUsage();
+                const store = service.store;
+                send(response, 200, {
+                    ...realtime.diagnostics(), rooms: service.rooms.size, maxRooms: service.maxRooms,
+                    rss, heapUsed, snapshotBytes: store?.sizeBytes ?? null,
+                    writePending: Boolean(store?.pending || store?.writing), writeFailed: Boolean(store?.writeFailed),
+                }, allowedOrigin);
+                return;
+            }
             if (request.method === 'POST' && url.pathname === '/v1/rooms') {
                 if (!allowRequest(`room:${ip}`, 'room')) throw new RuleError('RATE_LIMITED', '创建房间过于频繁，请稍后重试。', 429);
                 send(response, 201, service.create(await readJson(request)), allowedOrigin);
@@ -135,6 +148,7 @@ function createHttpServer(service = new RoomService(), options = {}) {
                     body,
                     after: url.searchParams.get('after'),
                 };
+                if (typeof route.seatId !== 'string' || route.seatId.length > 64) route.seatId = '';
                 if (request.method === 'POST' && operation === 'start') {
                     if (!allowRequest(`action:${ip}:${route.seatId}`, 'action')) throw new RuleError('RATE_LIMITED', '操作过于频繁，请稍后重试。', 429);
                     send(response, 200, service.start(invite, route), allowedOrigin);
@@ -165,7 +179,7 @@ function createHttpServer(service = new RoomService(), options = {}) {
     };
     const server = options.tls ? https.createServer(options.tls, handler) : http.createServer(handler);
     const realtime = createRealtimeServer({ server, service, authorizeAccess, allowRequest,
-        acceptsOrigin, clientIp, heartbeatMs: options.heartbeatMs, authTimeoutMs: options.authTimeoutMs });
+        acceptsOrigin, clientIp, maxConnections: options.maxConnections, heartbeatMs: options.heartbeatMs, authTimeoutMs: options.authTimeoutMs });
     server.roomService = service;
     server.realtime = realtime;
     return server;
@@ -192,12 +206,15 @@ async function startFromEnvironment() {
     if ((publicListen || process.env.DEMON_ROULETTE_PUBLIC === '1') && /[*]|^\s*$/.test(allowedOrigin))
         throw new Error('公网部署必须配置 DEMON_ROULETTE_ALLOWED_ORIGIN。');
     const store = new JsonRoomStore(process.env.DEMON_ROULETTE_DATA_FILE || join(process.cwd(), 'demon-roulette-data', 'rooms.json'));
-    const service = new RoomService({ store });
+    const maxRooms = Number(process.env.DEMON_ROULETTE_MAX_ROOMS ?? 512);
+    const maxConnections = Number(process.env.DEMON_ROULETTE_MAX_CONNECTIONS ?? 1024);
+    const service = new RoomService({ store, maxRooms });
     await service.init();
     const server = createHttpServer(service, {
         accessToken,
         tls,
         trustProxy,
+        maxConnections,
         allowedOrigin,
     });
     const cleanup = setInterval(() => service.prune(), 3600000);
@@ -218,7 +235,10 @@ if (require.main === module) {
             if (closing) return;
             closing = true;
             server.realtime.close();
-            server.close(async () => { await server.store.flush(); process.exit(0); });
+            server.close(async () => {
+                try { await server.store.flush(); process.exit(0); }
+                catch { console.error('[Selene 恶魔轮盘] 停机时房档写入失败'); process.exit(1); }
+            });
         };
         process.on('SIGTERM', shutdown);
         process.on('SIGINT', shutdown);

@@ -3,27 +3,39 @@
 const { WebSocketServer, WebSocket } = require('ws');
 const { RuleError } = require('./core.cjs');
 
-function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess, allowRequest, clientIp = request => request.socket.remoteAddress || 'unknown', heartbeatMs = 30000, authTimeoutMs = 10000 }) {
+function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess, allowRequest, clientIp = request => request.socket.remoteAddress || 'unknown', heartbeatMs = 30000, authTimeoutMs = 10000, maxConnections = 1024 }) {
+    if (!Number.isSafeInteger(maxConnections) || maxConnections < 1) throw new Error('DEMON_ROULETTE_MAX_CONNECTIONS 必须是正整数。');
+    const owners = new WeakMap();
     const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 
-    server.on('upgrade', (request, socket, head) => {
+    function upgrade(request, socket, head) {
         if (!acceptsOrigin(request.headers.origin) || request.url.includes('?')) {
             socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return;
         }
         let path = '';
         try { path = new URL(request.url, 'http://localhost').pathname; } catch {}
         if (path !== '/v1/ws') { socket.destroy(); return; }
+        if (wss.clients.size >= maxConnections) {
+            socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+            return;
+        }
         if (!allowRequest(`ws:${clientIp(request)}`, 'ws')) {
             socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
             socket.destroy();
             return;
         }
         wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
-    });
+    }
+    server.on('upgrade', upgrade);
 
+    function writable(ws) {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        if (ws.bufferedAmount <= 512 * 1024) return true;
+        ws.terminate();
+        return false;
+    }
     function send(ws, message) {
-        if (ws.bufferedAmount > 512 * 1024) return ws.terminate();
-        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+        if (writable(ws)) ws.send(JSON.stringify(message), error => { if (error) ws.terminate(); });
     }
     function errorMessage(error) {
         const status = Number(error.status) || 500;
@@ -31,9 +43,13 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
             ...(error.currentRevision === undefined ? {} : { currentRevision: error.currentRevision }) };
     }
     function sync(ws) {
-        if (!ws.room || !ws.sessions?.size) return;
+        if (!ws.room || !ws.sessions.size || !writable(ws)) return;
         if (!service.rooms.has(ws.room.inviteCode) && ws.room.credentials.size) return ws.close(4404, '房间已结束');
-        for (const id of ws.sessions) if (!ws.room.credentials.has(id)) ws.sessions.delete(id);
+        for (const id of ws.sessions) {
+            if (ws.room.credentials.has(id)) continue;
+            ws.sessions.delete(id);
+            owners.get(ws.room).delete(id);
+        }
         if (!ws.sessions.has(ws.primarySeatId)) return;
         const states = {};
         for (const seatId of ws.sessions) states[seatId] = service.view(ws.room, seatId);
@@ -51,20 +67,13 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
         authTimer.unref?.();
         ws.on('pong', () => { ws.isAlive = true; });
 
-        function attach(room, seatId, token) {
-            service.authenticate(room, seatId, token);
-            if (room.credentials.get(seatId).ownerSeatId !== ws.primarySeatId) throw new RuleError('NOT_OWNER', '托管席认证失败。', 403);
-            for (const other of roomConnections(room)) {
-                if (other !== ws && other.sessions.has(seatId)) {
-                    other.close(4001, '座位已在另一连接恢复');
-                    other.sessions.delete(seatId);
-                }
-            }
+        function attach(room, seatId) {
+            let seats = owners.get(room);
+            if (!seats) owners.set(room, seats = new Map());
+            const previous = seats.get(seatId);
+            if (previous && previous !== ws) previous.close(4001, '座位已在另一连接恢复');
+            seats.set(seatId, ws);
             ws.sessions.add(seatId);
-        }
-
-        function roomConnections(room) {
-            return Array.from(wss.clients).filter(client => client.room === room);
         }
 
         ws.on('message', raw => {
@@ -91,23 +100,25 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
                     ws.primarySeatId = message.seatId;
                     for (const entry of entries) {
                         if (ws.sessions.has(entry.seatId)) continue;
-                        attach(room, entry.seatId, entry.seatToken);
+                        attach(room, entry.seatId);
                     }
                     clearTimeout(authTimer);
-                    ws.unsubscribe = service.subscribe(room, () => sync(ws));
                     ws.authenticated = true;
-                    for (const seatId of ws.sessions) service.setConnected(room, seatId, true);
-                    send(ws, { type: 'ready', primarySeatId: ws.primarySeatId, serverTime: Date.now() });
+                    service.setConnected(room, ws.sessions, true);
+                    ws.unsubscribe = service.subscribe(room, () => sync(ws));
                     sync(ws);
+                    send(ws, { type: 'ready', primarySeatId: ws.primarySeatId, serverTime: Date.now() });
                     return;
                 }
                 if (message.type === 'ping') { send(ws, { type: 'pong', nonce: message.nonce, serverTime: Date.now() }); return; }
                 if (message.type === 'attach-seat') {
                     if (ws.sessions.size >= 6) throw new RuleError('TOO_MANY_SEATS', '每个连接最多管理六个座位。', 403);
-                    attach(ws.room, message.seatId, message.seatToken);
-                    service.setConnected(ws.room, message.seatId, true);
+                    service.authenticate(ws.room, message.seatId, message.seatToken);
+                    if (ws.room.credentials.get(message.seatId).ownerSeatId !== ws.primarySeatId)
+                        throw new RuleError('NOT_OWNER', '托管席认证失败。', 403);
+                    attach(ws.room, message.seatId);
+                    if (!service.setConnected(ws.room, message.seatId, true)) sync(ws);
                     send(ws, { type: 'seat-ready', requestId: message.requestId, seatId: message.seatId });
-                    sync(ws);
                     return;
                 }
                 if (message.type === 'prepare' || message.type === 'leave') {
@@ -141,28 +152,50 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
             ws.unsubscribe?.();
             const room = ws.room;
             ws.room = null;
-            for (const seatId of ws.sessions) {
-                if (!roomConnections(room).some(other => other.sessions.has(seatId))) service.setConnected(room, seatId, false);
+            ws.unsubscribe = null;
+            ws.authenticated = false;
+            if (!room) return;
+            const seats = owners.get(room);
+            const offline = [];
+            for (const id of ws.sessions) {
+                if (seats.get(id) !== ws) continue; // Superseded connections must not clear a restored seat.
+                seats.delete(id);
+                offline.push(id);
             }
             ws.sessions.clear();
+            service.setConnected(room, offline, false);
         });
-        ws.on('error', () => {});
+        ws.on('error', () => ws.terminate());
     });
 
     const heartbeat = setInterval(() => {
         for (const ws of wss.clients) {
-            if (!ws.isAlive) { ws.terminate(); continue; }
+            if (!ws.isAlive || ws.readyState !== WebSocket.OPEN) { ws.terminate(); continue; }
             ws.isAlive = false;
             ws.ping();
         }
     }, heartbeatMs);
     heartbeat.unref?.();
 
-    return {
-        wss,
-        sync,
-        close() { clearInterval(heartbeat); for (const ws of wss.clients) ws.terminate(); wss.close(); },
-    };
+    function close() {
+        clearInterval(heartbeat);
+        server.off('upgrade', upgrade);
+        server.off('close', close);
+        for (const ws of wss.clients) ws.terminate();
+        wss.close();
+    }
+    server.once('close', close);
+    function diagnostics() {
+        let onlineConnections = 0;
+        const rooms = new Set();
+        for (const ws of wss.clients) {
+            if (!ws.authenticated || ws.readyState !== WebSocket.OPEN) continue;
+            onlineConnections++;
+            rooms.add(ws.room);
+        }
+        return { connections: wss.clients.size, maxConnections, onlineConnections, activeRooms: rooms.size };
+    }
+    return { wss, sync, close, diagnostics };
 }
 
 module.exports = { createRealtimeServer };

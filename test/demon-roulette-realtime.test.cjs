@@ -268,3 +268,115 @@ test('SIGTERM flushes a live CLI room and a new process restores the same turn',
     assert.deepEqual(restored,state);
     await second.stop();
 });
+
+test('connection cap covers pending auth, expires idle clients and protects diagnostics', async t=>{
+    const {server,request,pair,connect}=await fixture(t,{maxConnections:1,authTimeoutMs:150,heartbeatMs:1000});
+    const {host}=await pair();
+    const url='ws://127.0.0.1:'+server.address().port+'/v1/ws';
+    const idle=new WebSocket(url);
+    const closed=once(idle,'close');
+    await once(idle,'open');
+    assert.equal(server.realtime.diagnostics().onlineConnections,0);
+    await assert.rejects(once(new WebSocket(url),'open'),/503/);
+    assert.equal((await closed)[0],4401);
+    if(server.realtime.wss.clients.size)await once([...server.realtime.wss.clients][0],'close');
+    const a=await connect(host).ready();
+    assert.equal((await request('/health/details',undefined,'bad')).status,401);
+    assert.equal((await request('/health',undefined,'bad')).body.heapUsed,undefined);
+    const {body}=await request('/health/details');
+    assert.equal(body.connections,1);
+    assert.equal(body.maxConnections,1);
+    assert.equal(body.onlineConnections,1);
+    assert.equal(body.activeRooms,1);
+    assert(body.heapUsed>0&&body.rss>0);
+    assert.equal(body.snapshotBytes,null);
+    assert.doesNotMatch(JSON.stringify(body),/ABC123|seatId|token-|chamber|speech/);
+    a.ws.close();
+});
+
+test('multi-seat resume sends one sync, a replaced socket cannot disconnect its successor, and backlog unsubscribes', async t=>{
+    const {server,service,pair,connect}=await fixture(t,{heartbeatMs:1000});
+    const {host}=await pair();
+    const npc=service.join(host.inviteCode,{ownerSeatId:host.seatId,ownerToken:host.seatToken,kind:'npc'});
+    const room=service.room(host.inviteCode);
+    const extra=[{seatId:npc.seatId,seatToken:npc.seatToken}];
+    let notifications=0;
+    const off=service.subscribe(room,()=>notifications++);
+    const first=await connect(host,'server-pass',extra).ready();
+    assert.equal(notifications,1);
+    assert.equal(first.messages.filter(m=>m.type==='sync').length,1);
+    const oldClosed=once([...server.realtime.wss.clients][0],'close');
+    const second=await connect(host,'server-pass',extra).ready();
+    await oldClosed;
+    off();
+    assert.equal(room.listeners.size,1);
+    assert(room.credentials.get(npc.seatId).connected);
+    const [slow]=server.realtime.wss.clients;
+    const gone=once(slow,'close');
+    Object.defineProperty(slow,'bufferedAmount',{value:600*1024});
+    server.realtime.sync(slow);
+    await gone;
+    assert.equal(room.listeners.size,0);
+    assert.equal(server.realtime.diagnostics().activeRooms,0);
+    assert.equal(room.credentials.get(host.seatId).connected,false);
+    assert.equal(room.credentials.get(npc.seatId).connected,false);
+    second.ws.close();
+});
+
+test('snapshot exports coalesce before serialization and flush observes changes during a write', async()=>{
+    const dir=await mkdtemp(join(tmpdir(),'selene-burst-'));
+    const store=new JsonRoomStore(join(dir,'rooms.json'));
+    const service=new RoomService({store});
+    let exports=0,writes=0;
+    const snapshot=service.exportRooms.bind(service),write=store.write.bind(store);
+    service.exportRooms=()=>{exports++;return snapshot();};
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    store.write=async data=>{writes++;await gate;await write(data);};
+    for(let i=0;i<20;i++)service.create();
+    assert.equal(exports,0);
+    const done=store.flush();
+    assert.equal(exports,1);
+    for(let i=0;i<20;i++)service.create();
+    release();
+    await done;
+    assert.equal(exports,2);assert.equal(writes,2);
+    assert.equal(store.timer,null);
+    assert.equal(store.sizeBytes,(await stat(store.path)).size);
+    const restored=new RoomService({store:new JsonRoomStore(store.path),maxRooms:2});
+    await restored.init();
+    assert.equal(restored.rooms.size,40);
+    assert.equal(restored.store.sizeBytes,store.sizeBytes);
+    assert.throws(()=>restored.create(),{code:'SERVER_FULL'});
+});
+
+test('failed save keeps the latest dirty state, retry clears error and timers', async()=>{
+    const dir=await mkdtemp(join(tmpdir(),'selene-retry-'));
+    const store=new JsonRoomStore(join(dir,'rooms.json'));
+    const service=new RoomService({store});
+    service.create();
+    const write=store.write;
+    store.write=async()=>{throw Error('offline');};
+    await assert.rejects(store.flush(),/offline/);
+    assert(store.writeFailed&&store.pending);
+    service.create();
+    store.write=write;
+    await store.flush();
+    assert.equal((await store.load()).length,2);
+    assert(!store.writeFailed&&!store.pending&&!store.writing&&!store.timer);
+});
+
+test('room capacity reclaims expired rooms without evicting online games',()=>{
+    let now=100;
+    const service=new RoomService({maxRooms:2,roomTtlMs:50,now:()=>now});
+    const a=service.create(),b=service.create();
+    service.join(a.inviteCode);
+    const active=service.room(a.inviteCode);
+    service.startForSeat(active,a.seatId);
+    service.setConnected(active,a.seatId,true);
+    assert.throws(()=>service.create(),{code:'SERVER_FULL'});
+    now+=51;
+    service.create();
+    assert(service.rooms.has(a.inviteCode)&&!service.rooms.has(b.inviteCode));
+    assert.throws(()=>new RoomService({maxRooms:0}),/MAX_ROOMS/);
+});
