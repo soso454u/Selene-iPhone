@@ -18,10 +18,10 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 
 <!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.79/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.80/dist/index.js';
 ```
 
-当前版本：**v0.1.79**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.80**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
 <!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
@@ -86,6 +86,8 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.79/dist/index.
 
 系统与扩展应用的默认图标采用统一底色、图形和尺寸；社交平台保持辨识度。自定义上传图标继续优先，原有主题和桌面排列保留。
 
-## 恶魔轮盘开发服务
+## 恶魔轮盘
 
-`v0.1.79` 包含恶魔轮盘第一阶段的独立规则核心和 HTTP 服务，支持 2–6 个混合座位、五种道具、座位凭证与按权限脱敏的状态。此阶段尚未在游戏厅开放界面，也不请求模型。启动方式、规则、API 和后续边界见 [恶魔轮盘规则服务](demon-roulette/README.md)，参考项目许可证核对见 [REFERENCES](demon-roulette/REFERENCES.md)。
+在「摸鱼游戏厅 → 恶魔轮盘」开启 2–6 席本地对局。星盘支持旋转、缩放、点选目标和五种道具。单人策略 AI 无需服务器。在酒馆单人角色聊天中可选择 Char 对战，角色每次行动会请求当前文字模型，可能产生费用。其余席位由本地 AI 控制。
+
+[独立 HTTP 规则服务](demon-roulette/README.md)保留房间和重连接口。手机端尚未接入在线房间或 WebSocket。详见[参考与许可](demon-roulette/REFERENCES.md)。

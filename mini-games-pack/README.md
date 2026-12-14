@@ -35,10 +35,11 @@
 - `farm-app.js`、`games/homestead.js`、`shared/farm-activities.js` 负责农场与食材结算。`kitchen-app.js`、`shared/bistro-orders.js`、`shared/bistro-art.js` 和 `shared/bistro-dishes.js` 负责食堂流程与插画。
 - `blindbox-app.js`、`drops.js`、`badges.js`、`floating-buddy.js`、`anticheat.js` 负责盲盒、铭牌、桌宠与游戏记录联动。
 
-## 游戏厅（16 款）
+## 游戏厅（17 款）
 
 | 分类 | 游戏 | 文件 |
 | --- | --- | --- |
+| 益智创作 | 恶魔轮盘（2–6 席本地对局，Char 仅在酒馆单人聊天可用） | `games/demon-roulette.js`、`shared/roulette-*.js`、`styles/demon-roulette.css` |
 | 动作街机 | 月光琴阶（选曲闯关、当前曲目或无音乐练习） | `shared/moon-songs.js`、`games/moon-keys.js`、`styles/moon-keys.css` |
 | 动作街机 | 暮光海桥 | `games/subway-runner.js` |
 | 动作街机 | 水晶俄罗斯方块 | `games/tetris.js` |

@@ -81,7 +81,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
 })(window);
 
 ;
-// Selene 小手机 · 游戏厅主控制器（16款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
+// Selene 小手机 · 游戏厅主控制器（17款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
 (function (root) {
   'use strict';
 
@@ -106,6 +106,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
     'tetris',
     'pacman',
     'moon-keys',
+    'demon-roulette',
   ];
 
   const CATEGORIES = [
@@ -120,6 +121,7 @@ addStyle("\n/* ========================\n   游戏大厅 v2（分类 / 推荐 / 
     tetris: 'action',
     pacman: 'action',
     'moon-keys': 'action',
+    'demon-roulette': 'puzzle',
     'dungeon-tactics': 'pixel',
     'bullet-survivor': 'pixel',
     'rhythm-dungeon': 'pixel',
@@ -890,6 +892,14 @@ window.MG_GAMES['bullet-survivor'] = {
     gradient: 'linear-gradient(145deg, #f97316, #dc2626)',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 5.4L20 8.5l-4 4 1 5.5-5-2.7L7 18l1-5.5-4-4 5.4-1.1L12 2z"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>',
     formatStat: (rec) => (rec?.bestSec ? `最长${rec.bestSec}s · ${rec.bestScore || 0}分` : '120s 弹幕生存'),};
+window.MG_GAMES['demon-roulette'] = {
+    id: 'demon-roulette',
+    name: '恶魔轮盘',
+    badge: '3D',
+    desc: '星盘对决 · 本地 AI / Char',
+    gradient: 'linear-gradient(145deg,#a94d71,#241529)',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="8"/><path d="m12 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
+    formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char',};
 window.MG_GAMES['dorm-defense'] = {
     id: 'dorm-defense',
     name: '宿舍防线',

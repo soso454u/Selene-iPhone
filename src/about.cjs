@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.80',date:'2026-12-14',changes:[
+        '摸鱼游戏厅新增恶魔轮盘。可旋转、缩放 3D 星盘，与本地策略对手对战，或邀请当前酒馆角色选招和说话。支持 2–6 席本地对局，尚未开放在线联机。',
+    ]},
     {version:'0.1.79',date:'2026-12-14',changes:[
         '新增恶魔轮盘第一阶段独立规则服务：支持 2–6 个混合座位、五种道具、权威弹仓与回合结算、邀请码和座位凭证，并按座位隔离放大镜信息。手机界面、Char 决策和 WebSocket 将在后续阶段开放。',
     ]},

@@ -23,7 +23,18 @@ module.exports = function buildGames(dir) {
     const files = new Map(), images = new Set();
     const css = read('games.css').replace("url('./assets/farm-bg.jpg'), ", ''); // obsolete fallback, absent in the pack
     const buddyCSS = css.slice(css.indexOf('.fb-root {'), css.indexOf('.mg-pet-info-box {'));
-    const scripts = names => names.map(name => read(name + '.js')).join('\n;\n');
+    // Resolve CommonJS locally so neither the authority nor Three touches the tavern window.
+    function library(name, file, license = '') {
+        return `/* ${license} */
+window.${name} = (function(module){const exports=module.exports;
+${read(file)}
+return module.exports; })({exports:{}});`;
+    }
+    const scripts = names => names.map(name => {
+        if (name === 'roulette-core') return library('RouletteCore','../demon-roulette/core.cjs');
+        if (name === 'three') return library('THREE','vendor/three-0.160.1.min.js',read('vendor/three.LICENSE'));
+        return read(name + '.js');
+    }).join('\n;\n');
     function chunk(key, names, styles = [], extra = '') {
         const style = styles.map(name => name === 'base' ? css.replace(buddyCSS,'') : name === 'buddy' ? buddyCSS : read('styles/' + name + '.css')).join('\n');
         const code = scripts(names).replace(/'\.\/assets\/([\w.-]+)'/g, (_, file) => `asset('${file}')`)
@@ -44,6 +55,10 @@ module.exports = function buildGames(dir) {
     chunk('blindbox', ['blindbox-app']);
     chunk('controls', ['shared/pixel-kit','shared/swipe'], ['casual-games','pixel-games']);
     for (const id of gameIds) {
+        if (id === 'demon-roulette') {
+            chunk(id, ['roulette-core','three','shared/roulette-players','shared/roulette-scene','games/demon-roulette'], [id]);
+            continue;
+        }
         const deps = id === 'moon-keys' ? ['shared/moon-songs','shared/moon-chart','shared/moon-touch','shared/moon-art','shared/moon-stage','shared/moon-roll'] : id === 'subway-runner' ? ['shared/runner-art'] : id === 'jigsaw' ? ['shared/scenery'] : [];
         chunk(id, [...deps, `games/${id}`], id === 'subway-runner' ? ['runner'] : id === 'moon-keys' ? ['moon-keys'] : []);
     }

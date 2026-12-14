@@ -183,6 +183,7 @@ function mount(phone, view, detail) {
         const root = runtime.env.window;
         for (const install of chunks) install(runtime.env);
         container.replaceChildren();
+        if (game === 'demon-roulette') root.rouletteChar = phone.rouletteChar;
         if (game === 'moon-keys') {
             music = phone.musicIsland.gamePlayer();
             root.moonStage = {expand:expandMoon, viewport:()=>phone.viewport()};

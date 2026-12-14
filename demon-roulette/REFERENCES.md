@@ -6,3 +6,7 @@
 - [StreetTT/BuckshotRoulette](https://github.com/StreetTT/BuckshotRoulette)：检查提交 `24558cc126fafe8079e623d91a082af0b13299ff`。下载源码中未找到 LICENSE/COPYING 文件，因此不复制其代码或素材。仅参考“服务端持有对局、WebSocket 保留客户端身份、重连后重新发送状态”的抽象架构；其旧接口会发送完整弹仓，本项目没有沿用该做法。
 
 规则服务及后续 Selene 接入代码均为本仓库独立实现。
+
+## 渲染依赖
+
+[Three.js 0.160.1](https://www.npmjs.com/package/three/v/0.160.1) 的 `build/three.min.js` 原样保存在 [vendor](../mini-games-pack/vendor/three-0.160.1.min.js)。[MIT 许可](../mini-games-pack/vendor/three.LICENSE) 随恶魔轮盘分包和离线脚本一并分发。星盘几何、纹理、着色器和界面均由本项目代码生成。

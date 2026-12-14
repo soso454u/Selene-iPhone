@@ -1,4 +1,4 @@
-// Selene 小手机 · 游戏厅主控制器（16款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
+// Selene 小手机 · 游戏厅主控制器（17款小游戏 + 独立农场联动入口 + 铭牌佩戴系统 + 奇迹盲盒/Q版小宠物图鉴）
 (function (root) {
   'use strict';
 
@@ -23,6 +23,7 @@
     'tetris',
     'pacman',
     'moon-keys',
+    'demon-roulette',
   ];
 
   const CATEGORIES = [
@@ -37,6 +38,7 @@
     tetris: 'action',
     pacman: 'action',
     'moon-keys': 'action',
+    'demon-roulette': 'puzzle',
     'dungeon-tactics': 'pixel',
     'bullet-survivor': 'pixel',
     'rhythm-dungeon': 'pixel',

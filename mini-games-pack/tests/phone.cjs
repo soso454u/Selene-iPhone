@@ -15,6 +15,7 @@ async function run(browser, standalone) {
         if(path==='/') {
             let html = readFileSync(join(root, 'test/browser.html'), 'utf8').replace("this.id === 'tavern-pocket-host'", 'true');
             html=html.replace('dynamic: false', 'dynamic: false, musicIsland:false');
+            html=html.replace('顾砚卿推开办公室的门。','<think>隐藏内容</think><content>顾砚卿推开办公室的门。</content>');
             if(!standalone) html=html.replace('src="../dist/Selene手机.js"','type="module" src="/dist/index.js"');
             return route.fulfill({contentType:'text/html',body:html});
         }
@@ -77,9 +78,11 @@ async function run(browser, standalone) {
         await wait('.home-pages');
         await app('arcade'); await wait('.mg-l-card');
         assert.equal(await read('homestead_v2'),null);
-        assert.equal(await page.locator('.mg-l-card').count(),16);
-        assert(!requests.some(r=>r.includes('subway-runner') || r.includes('moon-keys')));
+        assert.equal(await page.locator('.mg-l-card').count(),17);
+        assert(!requests.some(r=>r.includes('subway-runner') || r.includes('moon-keys') || r.includes('demon-roulette')));
         await shot('lobby');
+        await require('./roulette.cjs')({page,standalone,tap,wait,shot,read});
+        if (process.env.ROULETTE_ONLY) { assert.deepEqual(errors,[]); return; }
         const actions = [['#srStartBtn'],['#dtStartBtn','#dtPauseBtn'],['#bsStartBtn','#bsDashBtn','#bsPauseBtn'],['#rdGoBtn','#rdPauseBtn'],['#ttStartBtn','#ttPauseBtn'],['#ddUpBed','#ddPauseBtn'],
             ['#pcHelpOk','.pc-front.ready','#pcSpeedBtn','#pcRestartBtn'],['#m3Canvas','#m3ShuffleBtn'],['#jgCanvas','ArrowDown','#jgReset'],
             ['ArrowLeft','ArrowRight','#m2ResetBtn'],['#suCanvas','Space','#suReset'],['.tm-tile:not(.blocked)','#tmUndoBtn','#tmReset'],

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./styles/kitchen.css" />
   <link rel="stylesheet" href="./styles/runner.css" />
   <link rel="stylesheet" href="./styles/moon-keys.css" />
+  <link rel="stylesheet" href="./styles/demon-roulette.css" />
   <link rel="stylesheet" href="./styles/pixel-games.css" />
   <style>
     * { box-sizing: border-box; }
@@ -256,6 +257,13 @@
   <script src="./shared/moon-stage.js"></script>
   <script src="./shared/moon-roll.js"></script>
   <script src="./games/moon-keys.js"></script>
+  <script src="./vendor/three-0.160.1.min.js"></script>
+  <script>window.module = {exports:{}};</script>
+  <script src="../demon-roulette/core.cjs"></script>
+  <script>window.RouletteCore = module.exports; delete window.module;</script>
+  <script src="./shared/roulette-players.js"></script>
+  <script src="./shared/roulette-scene.js"></script>
+  <script src="./games/demon-roulette.js"></script>
   <script src="./games/merge2048.js"></script>
   <script src="./games/suika.js"></script>
   <script src="./games/tile-match.js"></script>
