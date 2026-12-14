@@ -1,3 +1,3 @@
-// Selene手机 v0.1.78 · 固定版本入口
-// 固定使用 v0.1.78；升级时复制 README 的新入口。
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.78/dist/index.js';
+// Selene手机 v0.1.79 · 固定版本入口
+// 固定使用 v0.1.79；升级时复制 README 的新入口。
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.79/dist/index.js';

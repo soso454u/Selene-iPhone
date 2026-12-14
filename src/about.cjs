@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.79',date:'2026-12-14',changes:[
+        '新增恶魔轮盘第一阶段独立规则服务：支持 2–6 个混合座位、五种道具、权威弹仓与回合结算、邀请码和座位凭证，并按座位隔离放大镜信息。手机界面、Char 决策和 WebSocket 将在后续阶段开放。',
+    ]},
     {version:'0.1.78',date:'2026-12-13',changes:[
         '修复主屏幕从图标起滑时跳回原页、连续快滑只翻一页，以及长按拖动图标时手势中断的问题。',
     ]},

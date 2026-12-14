@@ -1,7 +1,7 @@
 {
   "name": "tavern-pocket",
-  "version": "0.1.78",
+  "version": "0.1.79",
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/soso454u/Selene-iPhone.git" },
-  "scripts": { "build": "node scripts/build.cjs", "test": "node --test test/*.test.cjs" }
+  "scripts": { "build": "node scripts/build.cjs", "test": "node --test test/*.test.cjs", "start:demon-roulette": "node demon-roulette/server.cjs" }
 }

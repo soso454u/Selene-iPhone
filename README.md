@@ -18,10 +18,10 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 
 <!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.78/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.79/dist/index.js';
 ```
 
-当前版本：**v0.1.78**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.79**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
 <!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
@@ -85,3 +85,7 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.78/dist/index.
 一键更新会先将完整回复保留到当前聊天的本机生成记录，再解析候选。正文推进、编辑、重抽或关闭面板后，可以从「更新手机 → 查看已保留的生成结果」找回；已完成回复在刷新后仍保留。切换聊天后到原聊天查看，不会写进别的角色。选中候选可合并保存到当前剧情；旧分支生活内容作为手动参考保留。草稿不自动注入正文，也不随手机云端备份迁移；清理浏览器数据或清空当前聊天数据会删除本机草稿。
 
 系统与扩展应用的默认图标采用统一底色、图形和尺寸；社交平台保持辨识度。自定义上传图标继续优先，原有主题和桌面排列保留。
+
+## 恶魔轮盘开发服务
+
+`v0.1.79` 包含恶魔轮盘第一阶段的独立规则核心和 HTTP 服务，支持 2–6 个混合座位、五种道具、座位凭证与按权限脱敏的状态。此阶段尚未在游戏厅开放界面，也不请求模型。启动方式、规则、API 和后续边界见 [恶魔轮盘规则服务](demon-roulette/README.md)，参考项目许可证核对见 [REFERENCES](demon-roulette/REFERENCES.md)。
