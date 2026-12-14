@@ -34,7 +34,11 @@ class RoomService {
     async init() {
         if (!this.store) return;
         const records = await this.store.load();
-        for (const record of records) this.restoreRoom(record);
+        for (const record of records) {
+            if (this.guestMode !== undefined && record.credentials?.some(([,c])=>!!c.guestId !== this.guestMode))
+                throw Error('房档与认证模式不匹配，请使用独立数据文件。');
+            this.restoreRoom(record);
+        }
         this.prune();
     }
 
@@ -74,7 +78,7 @@ class RoomService {
             hostSeatId: room.hostSeatId, requireReady: room.requireReady,
             game: { state: room.game.state, initialHealth: gameHealth(room.game) },
             credentials: Array.from(room.credentials, ([id, value]) => [id, {
-                tokenHash: value.tokenHash,
+                tokenHash: value.tokenHash, guestId: value.guestId,
                 ownerSeatId: value.ownerSeatId, ready: value.ready,
                 lastSeenAt: value.lastSeenAt,
             }]),
@@ -98,11 +102,12 @@ class RoomService {
     }
 
     prune() {
-        const cutoff = this.now() - this.roomTtlMs;
+        const now = this.now();
         let changed = false;
         for (const [invite, room] of this.rooms) {
-            if (room.updatedAt >= cutoff) continue;
-            if (room.game.state.phase === 'finished' || !Array.from(room.credentials.values()).some(c => c.connected)) {
+            const ttl = this.guestMode ? { lobby:1800000, playing:86400000, finished:3600000 }[room.game.state.phase] : this.roomTtlMs;
+            if (now - room.updatedAt <= ttl) continue;
+            if (this.guestMode || room.game.state.phase === 'finished' || !Array.from(room.credentials.values()).some(c => c.connected)) {
                 this.rooms.delete(invite);
                 for (const listener of room.listeners) listener(room);
                 changed = true;
@@ -111,7 +116,23 @@ class RoomService {
         if (changed) this.persist();
     }
 
-    create(options = {}) {
+    checkGuest(guestId, joining) {
+        if (!guestId) return;
+        let count = 0;
+        for (const room of this.rooms.values()) {
+            if (room.game.state.phase === 'finished') continue;
+            for (const c of room.credentials.values()) {
+                if (c.guestId !== guestId) continue;
+                if (room === joining) throw new RuleError('ALREADY_JOINED','已在此房间，请恢复原座位。',409);
+                count++;
+                break;
+            }
+        }
+        if (count >= 2) throw new RuleError('GUEST_ROOM_LIMIT','每位访客最多参与两个未结束的房间。',429);
+    }
+
+    create(options = {}, guestId) {
+        this.checkGuest(guestId);
         if (this.rooms.size >= this.maxRooms) this.prune();
         if (this.rooms.size >= this.maxRooms) throw new RuleError('SERVER_FULL', '房间已满，请稍后重试。', 429);
         const inviteCode = this.uniqueInvite();
@@ -125,18 +146,18 @@ class RoomService {
             rng: this.rng,
         });
         const room = {
-            id: roomId, inviteCode, game, hostSeatId: seatId, requireReady: options.requireReady === true, credentials: new Map(),
+            id: roomId, inviteCode, game, hostSeatId: seatId, requireReady: !!guestId || options.requireReady === true, credentials: new Map(),
             speech: [], nextSpeechId: 1, createdAt: this.now(), updatedAt: this.now(), listeners: new Set(),
         };
-        const seatToken = this.issueCredential(room, seatId, seatId);
+        const seatToken = this.issueCredential(room, seatId, seatId, guestId);
         this.rooms.set(inviteCode, room);
         this.changed(room, false);
         return this.credentialsResult(room, seatId, seatToken);
     }
 
-    issueCredential(room, seatId, ownerSeatId) {
+    issueCredential(room, seatId, ownerSeatId, guestId) {
         const token = this.tokenFactory();
-        room.credentials.set(seatId, { tokenHash: hashToken(token), ownerSeatId, ready: seatId === room.hostSeatId || ownerSeatId !== seatId, connected: false, lastSeenAt: this.now() });
+        room.credentials.set(seatId, { tokenHash: hashToken(token), guestId, ownerSeatId, ready: seatId === room.hostSeatId || ownerSeatId !== seatId, connected: false, lastSeenAt: this.now() });
         return token;
     }
 
@@ -154,9 +175,9 @@ class RoomService {
         return room;
     }
 
-    authenticate(room, seatId, token) {
+    authenticate(room, seatId, token, guestId) {
         const credential = room.credentials.get(seatId);
-        if (!credential || !sameSecret(token, credential.tokenHash)) throw new RuleError('INVALID_SEAT_CREDENTIAL', '座位凭证无效。', 401);
+        if (!credential || credential.guestId !== guestId || !sameSecret(token, credential.tokenHash)) throw new RuleError('INVALID_SEAT_CREDENTIAL', '座位凭证无效。', 401);
         credential.lastSeenAt = this.now();
         return room.game.player(seatId);
     }
@@ -167,29 +188,30 @@ class RoomService {
         return match?.[1] || body.seatToken || '';
     }
 
-    join(inviteCode, options = {}) {
+    join(inviteCode, options = {}, guestId) {
         const room = this.room(inviteCode);
         const seatId = `s-${this.idFactory()}`;
+        if (!options.ownerSeatId) this.checkGuest(guestId, room);
         if (options.ownerSeatId || (room.requireReady && options.kind && options.kind !== 'human')) {
-            const owner = this.authenticate(room, options.ownerSeatId, options.ownerToken);
+            const owner = this.authenticate(room, options.ownerSeatId, options.ownerToken, guestId);
             if (owner.kind !== 'human' || !options.kind || options.kind === 'human') throw new RuleError('INVALID_OWNER', '仅真人可添加托管席。', 403);
         }
         room.game.addSeat({ id: seatId, name: options.name || `玩家 ${room.game.state.players.length + 1}`, kind: options.kind || 'human' });
-        const seatToken = this.issueCredential(room, seatId, options.ownerSeatId || seatId);
+        const seatToken = this.issueCredential(room, seatId, options.ownerSeatId || seatId, guestId);
         this.changed(room);
         return this.credentialsResult(room, seatId, seatToken);
     }
 
-    reconnect(inviteCode, options = {}) {
+    reconnect(inviteCode, options = {}, guestId) {
         const room = this.room(inviteCode);
-        this.authenticate(room, options.seatId, options.seatToken);
+        this.authenticate(room, options.seatId, options.seatToken, guestId);
 
         return this.credentialsResult(room, options.seatId, options.seatToken);
     }
 
     start(inviteCode, options = {}) {
         const room = this.room(inviteCode);
-        this.authenticate(room, options.seatId, this.bearerToken(options.headers, options.body));
+        this.authenticate(room, options.seatId, this.bearerToken(options.headers, options.body), options.guestId);
         return this.startForSeat(room, options.seatId);
     }
 
@@ -204,7 +226,7 @@ class RoomService {
 
     act(inviteCode, options = {}) {
         const room = this.room(inviteCode);
-        this.authenticate(room, options.seatId, this.bearerToken(options.headers, options.body));
+        this.authenticate(room, options.seatId, this.bearerToken(options.headers, options.body), options.guestId);
         return this.actForSeat(room, options.seatId, options.body);
     }
 
@@ -236,7 +258,7 @@ class RoomService {
 
     state(inviteCode, options = {}) {
         const room = this.room(inviteCode);
-        this.authenticate(room, options.seatId, this.bearerToken(options.headers, options.body));
+        this.authenticate(room, options.seatId, this.bearerToken(options.headers, options.body), options.guestId);
         return this.view(room, options.seatId);
     }
 

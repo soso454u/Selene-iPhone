@@ -12,6 +12,43 @@
 - `mini-games-pack/shared/roulette-online.js`：游戏专用服务器配置和座位凭证，存于 `selene_phone_demon_roulette_online_v1`，不读取 Selene 模型设置。
 - `roulette-online-table.js`：把在线脱敏状态接入原有星盘、Char 决策和本地 NPC 策略。
 
+## 官方公共服与自建服
+
+新用户进入联机页默认选官方公共服。已有自建配置继续使用原地址和座位。切换模式会断开当前连接，两套身份、访问凭证和房间分开加密保存，切回后可点「恢复连接」。本地对局不读取服务目录，也不需要联网。在线页可见时约每 30 秒查询一次健康状态。
+
+**发布地址**保存在 main 分支的 [official.json](official.json)，只放公开的 HTTPS 根地址。客户端通过 jsDelivr 读取该文件，固定版也跟随这个地址配置。当前 `{"url":""}` 表示官方尚未开放。先完成下方部署、来源设置、外网健康检查和实体设备验收，再将 url 更新为实际地址，等待 CDN 刷新。切勿填入密钥、用户名、查询参数。目录请求不携带玩家凭证，地址变化时已有座位不会被转发到新地址。
+
+### 公共模式配置
+
+复用下方静态用户、systemd、HTTPS 和 Nginx 配置。**自建服升级也要复制 guests.cjs**，不需要启用访客模式。公共模式在同一份 server.env 中另外设置以下值。
+
+| 环境变量 | 公共服配置 |
+| --- | --- |
+| `DEMON_ROULETTE_GUESTS` | 设置为 1。省略时保留自建共享口令模式。 |
+| `DEMON_ROULETTE_GUEST_KEY` | 在服务器上用 `openssl rand -hex 32` 独立生成 HMAC 签名密钥，仅存于服务端。 |
+| `DEMON_ROULETTE_ACCESS_TOKEN` | 再独立生成一个随机值，仅运维读取 /health/details 使用。绝不发给玩家。 |
+| `DEMON_ROULETTE_DATA_FILE` | 指向单独的 `/var/lib/selene-roulette/public-rooms.json`。自建旧档继续由自建模式读取，模式不匹配会停止启动。 |
+| `DEMON_ROULETTE_ALLOWED_ORIGIN` | 逗号分隔的酒馆来源。公共模式额外支持 `loopback` 匹配 localhost、127.0.0.1、[::1] 的 HTTP/HTTPS 各端口。其他酒馆来源需逐个登记。拒绝通配符和 null。 |
+| `DEMON_ROULETTE_MAINTENANCE` | 设为 1 后重启，保留健康检查，暂停签发和游戏请求、拒绝新 WS。取消后重启。 |
+
+公共模式必须配置 TLS，或使用回环监听和可信的 HTTPS 反代。Nginx 必须覆盖 X-Forwarded-For。不要把公网客户端提交的转发头直接作为限流依据。只启用已登记的浏览器来源，未带 Origin 的原生请求仍需认证。Origin 无法证明真实身份。
+
+### 访客生命周期与限流
+
+- `POST /v1/guests` 发送空 JSON 对象，返回 guestToken、expiresAt（毫秒）和 refreshToken。访问凭证有效 30 分钟，续期凭证有效 7 天。向同一路径发送 `{refreshToken}` 可获得同一随机身份的新凭证。两类凭证不能互换。服务使用无状态签名，旧续期凭证在有效期内仍可使用，不要分享。
+- HTTP 通过 X-Selene-Access、WS 通过 hello.accessToken 传递访客访问凭证。连接到期返回 4408，客户端续期并重新同步。恢复座位同时需要匹配的访客身份和该席独立令牌。邀请码只用于找到房间，不能代替两种认证。续期凭证过期或丢失后无法证明原身份；移除本机失效座位可重新建房或加入大厅。
+- 每个 IP 每分钟最多申请 12 次新身份、续期 30 次，每 10 分钟最多提交 8 次建房。每访客每分钟最多建房 4 次、加入 12 次、连接认证 10 次，每 10 秒最多 30 次游戏操作。另有下方通用 IP 和座位限流。未完成认证的连接全局最多 32 条，每 IP 最多 4 条。
+- 每个访客最多同时参与两个未结束房间、保持两条已认证连接。同一房只占一个真人席，托管席须由本人认证添加。重复连接恢复原座位。共享网络可能触发 IP 限制，免注册无法保证一人一号，不能完全阻止分布式滥用。
+- 公共模式默认最多 128 条连接、96 个保留房间。参考 [本机压力记录](VERIFICATION.md)，双人满连接时最多 64 个同时在线的双人房，另外预留离线与结算房位。此为试运行限制，非公网承载保证。可通过下方两个容量变量调整。
+
+### 数据保留、维护与恢复
+
+房档包括公开称呼和类型、房间及权威游戏状态（含隐藏信息）、最近 300 条规则事件、最近 80 条公开对白、随机访客标识、座位令牌哈希及时间。服务不保存原始访客令牌、模型 API Key、角色卡正文、提示词或 RP 聊天记录。主动输入或模型生成的公开台词仍会入档，请勿在台词里放隐私。IP 限流记录位于内存。代理及主机日志另由运营者管理。
+
+公共服每分钟清理一次。按上次游戏或大厅变更计算，大厅闲置 30 分钟、进行中闲置 24 小时、结算后 1 小时清理，即使连接未断也会过期。心跳不延长保留时间。备份不随在线清理删除，建议加密、限制读取并设置独立保留期限。
+
+故障时先查看详细健康指标和磁盘空间。正常停止服务，保留当前房档副本，恢复同模式的最近可用房档及原签名密钥，确认文件为 selene:selene 0600 后启动单进程。签名密钥轮换会同时使全部旧访客凭证失效，原座位将无法认证；仅更改运维口令不影响访客身份。服务端升级需要更新后端文件并重启，更新插件 import 不会替换服务端。
+
 ## 本地开发
 
 推荐 Node.js 22 或更新版本。
@@ -27,7 +64,7 @@ npm run start:demon-roulette
 
 ## Ubuntu 24.04 单机部署
 
-使用系统安装的 Node.js 26、npm、Nginx 和已有的静态用户、组 `selene`。以单进程运行。先核对 `id selene`、`getent group selene`、`node -v`、`command -v node`。下方假定 Node 在 `/usr/bin/node`，实际路径不同就同步修改 ExecStart。不要使用用户家目录中的 Node。
+以下模板默认使用自建共享口令。官方公共服同时应用上面的公共模式配置。使用系统安装的 Node.js 26、npm、Nginx 和已有的静态用户、组 `selene`。以单进程运行。先核对 `id selene`、`getent group selene`、`node -v`、`command -v node`。下方假定 Node 在 `/usr/bin/node`，实际路径不同就同步修改 ExecStart。不要使用用户家目录中的 Node。
 
 ### 文件交接与权限
 
@@ -36,7 +73,7 @@ npm run start:demon-roulette
 | 位置 | 文件或用途 | 属主与权限 |
 | --- | --- | --- |
 | `/opt/selene-roulette/` | `package.json`、`package-lock.json`，两者都是 npm ci 的输入 | root:selene，目录 0750，文件 0640 |
-| `/opt/selene-roulette/demon-roulette/` | `server.cjs`、`service.cjs`、`core.cjs`、`realtime.cjs`、`store.cjs` | 同上，只读 |
+| `/opt/selene-roulette/demon-roulette/` | `server.cjs`、`service.cjs`、`core.cjs`、`realtime.cjs`、`store.cjs`、`guests.cjs` | 同上，只读 |
 | `/opt/selene-roulette/node_modules/` | 在目标机生成，不复制开发机依赖 | root:selene，目录 0750，文件 0640 |
 | `/etc/selene-roulette/` | `server.env`，由系统级 systemd 读取并注入 | root:root，目录 0700，文件 0600 |
 | `/var/lib/selene-roulette/` | `rooms.json` 和同目录临时文件 | selene:selene，目录 0700，文件 0600 |
@@ -47,7 +84,7 @@ npm run start:demon-roulette
 app=/opt/selene-roulette
 sudo install -d -o root -g selene -m 0750 "$app" "$app/demon-roulette"
 sudo install -o root -g selene -m 0640 package.json package-lock.json "$app/"
-sudo install -o root -g selene -m 0640 demon-roulette/{server,service,core,realtime,store}.cjs "$app/demon-roulette/"
+sudo install -o root -g selene -m 0640 demon-roulette/{server,service,core,realtime,store,guests}.cjs "$app/demon-roulette/"
 cd "$app"
 sudo npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 sudo chown -R root:selene node_modules
@@ -141,28 +178,28 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 容量与运行诊断
 
-现有 server.env 可以继续使用。以下两个环境变量均可省略，设置时填写正整数。它们限制的是资源数量，不限制 Node 堆大小。
+下表为自建默认值。现有自建 server.env 可以继续使用。以下两个环境变量均可省略，设置时填写正整数。它们限制的是资源数量，不限制 Node 堆大小。
 
 | 可选变量 | 默认值 | 达到上限后的行为 |
 | --- | ---: | --- |
 | `DEMON_ROULETTE_MAX_CONNECTIONS` | 1024 | 包含等待认证和关闭中的 WebSocket。新升级请求返回 HTTP 503，原连接保持。一个设备托管多个席位仍计一个连接。 |
 | `DEMON_ROULETTE_MAX_ROOMS` | 512 | 包含离线和已结束的保留房间。建房前若已满，先清理过期房间，仍满则拒绝新建。调低上限不裁剪旧档，原有房间仍可加入和重连。 |
 
-保留原有公开 `GET /health`。需要详细指标时调用 `GET /health/details`，与房间接口一样使用 `X-Selene-Access` 请求头。已配置访问口令时，所有持有该口令的玩家都可读汇总数据。接口不返回邀请码、席位、身份、房档路径、游戏内容或密钥。未启用访问口令的开发服务应限本机访问。
+保留原有公开 `GET /health`。需要详细指标时调用 `GET /health/details`，与房间接口一样使用 `X-Selene-Access` 请求头。公共模式仅允许运维口令读取详情，玩家可从 /health 读取 onlinePlayers 和 maintenance。自建模式所有持有口令的玩家都可读汇总数据。接口不返回邀请码、席位、身份、房档路径、游戏内容或密钥。未启用访问口令的开发服务应限本机访问。
 
-- `connections` 为 WebSocket 总数，`onlineConnections` 为已认证且打开的连接数，`activeRooms` 为至少有一个此类连接的房间数（含大厅和结算），`rooms` 为内存中全部保留房间数。上限见 `maxConnections` 与 `maxRooms`。
+- `onlinePlayers` 为去重的在线访客数，自建服按已认证设备连接数统计。`connections` 为 WebSocket 总数，`onlineConnections` 为已认证且打开的连接数，`activeRooms` 为至少有一个此类连接的房间数（含大厅和结算），`rooms` 为内存中全部保留房间数。上限见 `maxConnections` 与 `maxRooms`。
 - `rss` 和 `heapUsed` 为当前进程常驻内存和已用 JS 堆，`snapshotBytes` 为最近加载或成功写入的房档大小，均以字节计。尚未创建房档时为 0，未启用持久化时为 null。
 - `writePending` 表示有待写入或正在写入的快照。`writeFailed` 表示上次落盘失败，后台间隔 5 秒重试，成功后清除。若持续失败，检查磁盘空间和数据目录权限。停机写入失败会以非零状态退出。
 
 ## 认证、限流和房档
 
-**共享访问口令仅供该游戏服务器使用。** 它允许持有人访问这台服务的受保护接口，包括建房和凭邀请码加入不同房间。所有受邀设备在「服务器访问口令」栏使用同一个值。只私下交给可信玩家，不放进分享链接、截图、仓库或日志。不要填写模型 API Key、酒馆登录密码或 SSH 密码。模型密钥只在各自手机的模型设置中配置。口令泄露时更换 server.env 中的值并重启服务，所有玩家更新口令后再恢复原座位。
+**以下共享口令说明仅适用于自建模式。** 它允许持有人访问这台服务的受保护接口，包括建房和凭邀请码加入不同房间。所有受邀设备在「服务器访问口令」栏使用同一个值。只私下交给可信玩家，不放进分享链接、截图、仓库或日志。不要填写模型 API Key、酒馆登录密码或 SSH 密码。模型密钥只在各自手机的模型设置中配置。口令泄露时更换 server.env 中的值并重启服务，所有玩家更新口令后再恢复原座位。
 
 - 服务器访问口令：HTTP 使用 `X-Selene-Access`，WebSocket 在首条 `hello` 中提交。它与邀请码、座位令牌是三种不同凭证。
 - 真人座位：建房及输入邀请码加入都会建立独立真人席。每席另有 192 位随机令牌，服务端只保存 SHA-256 哈希。
 - 默认限流：每 IP 每分钟 240 个 HTTP 请求、30 次建房/加入、30 次 WebSocket 建连；每座位每 10 秒最多 60 次行动。`createRateLimiter()` 可为部署环境覆盖。
 - 心跳：认证等待 10 秒，服务端每 30 秒 ping，超时连接终止。发送前若积压已超过 512 KiB，断开慢连接，客户端重新同步。客户端只在页面可见时重连；收起手机会暂停网络重连和 AI 定时任务。
-- 房档：包含权威弹仓和回合，必须限制服务器文件与备份权限。座位令牌不以明文落盘。结束或断线房间按最后一次变更起算，七天后按小时清理。首次变更后等待 100 毫秒再导出全量 JSON，期间合并后续变更，不推迟游戏广播。写盘期间只保留一次待导出请求。正常停机跳过等待并排空队列。强制断电可能丢失合并窗口和写盘期间尚未落盘的变更。全量序列化仍占用主线程，耗时随房档增长。
+- 房档：包含权威弹仓和回合，必须限制服务器文件与备份权限。座位令牌不以明文落盘。自建模式的结束或断线房间按最后一次变更起算，七天后按小时清理。首次变更后等待 100 毫秒再导出全量 JSON，期间合并后续变更，不推迟游戏广播。写盘期间只保留一次待导出请求。正常停机跳过等待并排空队列。强制断电可能丢失合并窗口和写盘期间尚未落盘的变更。全量序列化仍占用主线程，耗时随房档增长。
 - 当前 JSON 房档只支持**单个 Node 进程**。多实例共享房档需要另行实现数据库与分布式锁，不能把多个进程同时指向同一 JSON 文件。
 
 公网模式强制配置访问口令和明确的 Origin 列表，HTTP 和 WebSocket 均执行检查。无 Origin 的原生客户端仍需认证。本地开发默认允许跨源，仅在可信环境启动。
@@ -170,7 +207,7 @@ sudo nginx -t && sudo systemctl reload nginx
 ## 房间连接步骤
 
 1. 所有设备打开「摸鱼游戏厅 → 恶魔轮盘 → 在线联机」。
-2. 填同一个 HTTPS 服务器地址和服务器访问口令，各自填写桌上称呼。
+2. 所有设备选同一服务。官方服只需填写称呼。自建服填写同一个 HTTPS 服务器地址和游戏访问口令，再填写称呼。
 3. 房主点「创建房间」，把六位邀请码交给其他玩家。
 4. 其他设备输入邀请码并点「输入邀请码加入」。只玩真人时不需要添加其他席位。
 5. 可选：任一设备点「添加 Char / NPC」，该席只由此设备的 Selene 调用现有模型连接；其他设备不会取得其模型配置。
@@ -185,8 +222,10 @@ npm test
 npm run build
 node mini-games-pack/tests/phone.cjs
 node mini-games-pack/tests/roulette-online.cjs
+node mini-games-pack/tests/roulette-online.cjs --public
+node demon-roulette/load-test.cjs 64 2
 ```
 
-浏览器脚本需要 `playwright-core` 和本机 Chrome，使用临时上下文。`roulette-online.cjs` 会启动真实 WebSocket 服务并检查两个隔离浏览器上下文，但这**不等同于两台实体设备验收**。
+浏览器脚本需要 `playwright-core` 和本机 Chrome，公共模式测试另需 openssl 创建临时证书，使用临时上下文。`roulette-online.cjs` 会启动真实 WebSocket 服务并检查两个隔离浏览器上下文，但这**不等同于两台实体设备验收**。
 
 真实双设备验收还应在正式域名下完成：两台设备分别加入，双向开枪与道具同步、各自查验隔离、关闭其中一端后另一端看到离线、重新打开后恢复原座位与修订号，并重启 Node 后再次恢复。没有执行这些步骤时不得宣称公网双设备验收通过。

@@ -1,6 +1,6 @@
 const asset=file=>new URL('./assets/'+file,import.meta.url).href;
 export default function({window,document,performance,localStorage,Image,CustomEvent,ResizeObserver,FileReader,requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,setInterval,clearInterval,addStyle}){
-addStyle(".mg-body.dr-host.no-scroll { padding:0; background:#081325; container-type:size; }\n.dr {\n  position:relative; display:flex; flex-direction:column; flex:1; min-height:0;\n  font:13px/1.45 system-ui,sans-serif; overflow:auto; overscroll-behavior:contain; isolation:isolate;\n}\n.dr button {\n  cursor:pointer; font:inherit; font-weight:600; color:inherit; padding:7px 9px;\n  border:1px solid var(--line); border-radius:7px; background:#ffffff08; min-width:0;\n  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation;\n}\n.dr button.active { color:var(--gold); border-color:#e6b275; background:#f2b06419; }\n.dr button:disabled { opacity:.42; cursor:default; }\n.dr button:enabled:active { transform:scale(.96); }\n.dr header,.dr-row { display:flex; align-items:center; gap:7px; }\n.dr header { padding:6px 12px; font-size:12px; border-bottom:1px solid var(--line); }\n.dr header span { flex:1; letter-spacing:1px; }\n.dr header button,.dr button.dr-reset { font-size:12px; padding:6px 9px; }\n.dr-stage { position:relative; flex:1 0 130px; min-height:130px; overflow:hidden; }\n.dr-stage:before { content:\"\"; position:absolute; inset:0; opacity:.45; mask-image:radial-gradient(ellipse,#000,transparent 74%); }\n.dr-stage canvas { position:absolute; width:100%; height:100%; inset:0; touch-action:none; cursor:grab; }\n.dr-stage canvas:active { cursor:grabbing; }\n.dr-reset { position:absolute; right:10px; bottom:6px; }\n.dr-stamp { position:absolute; pointer-events:none; display:grid; justify-items:center; }\n.dr-stamp b,.dr-result { font:700 24px/1.4 \"Songti SC\",STSong,serif; letter-spacing:5px; color:var(--gold); text-align:center; }\n.dr-stamp small { font:10px Georgia; letter-spacing:3px; }\n.dr-seals,.dr-check { font-weight:650; }\n.dr-panel { display:grid; }\n.dr-row { justify-content:space-between; }\n.dr-row button,.dr-sheet button { flex:1; min-height:42px; }\n.dr-row button.primary { flex:1.35; }\n.dr-count strong { margin-right:5px; color:var(--gold); }\n.dr-count button { min-height:36px; padding:5px; }\n.dr-info,.dr-tip,.dr-wait,.dr-feed { font-size:12px; overflow-wrap:anywhere; }\n.dr-seats { display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:5px; }\n.dr-seats .dr-seat { display:grid; text-align:left; font-size:12px; line-height:1.4; }\n.dr-seat span,.dr-wait span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.dr-items { gap:5px; }\n.dr-items button { display:grid; justify-items:center; gap:4px; font-size:11px; padding:7px 0; }\n.dr-items svg { stroke:var(--gold); fill:none; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round; width:22px; height:22px; }\n.dr-wait { min-height:42px; justify-content:center; }\n.dr-wait button { flex:0 0 auto; }\n.dr-sheet:not([hidden]) { position:absolute; inset:0; display:grid; align-items:end; z-index:2; }\n.dr-sheet article { min-height:0; max-height:96%; display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:18px 18px 0 0; }\n.dr-sheet h3,.dr-sheet b { margin:0; color:var(--gold); }\n.dr-sheet article div { overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; }\n.dr-sheet p { margin:4px 0 12px; line-height:1.6; }\n.dr-sheet button { flex:none; }\n.dr-sheet hr { border:0; border-top:1px solid var(--line); }\n.dr { --gold:#f9d59b; --jade:#87ede1; --line:#94c7d22e; color:#f3eee3;\n  background:radial-gradient(ellipse at 48% 35%,#195567 0%,#10283c 36%,#081325 72%); }\n.dr header { background:#09152882; gap:5px; padding-inline:12px; }\n.dr header span { color:var(--jade); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font:600 13px system-ui; }\n.dr header button,.dr button.dr-reset { border:0; border-radius:4px; color:#cad8df; background:none; }\n.dr button.dr-reset { font-size:11px; background:#0715268c; color:#d8e4e9; }\n.dr-stage:before { background:repeating-radial-gradient(circle at 50% 52%,transparent 0 48px,#80dae01a 49px,transparent 50px 53px,#80dae01a 54px,transparent 55px 68px),\n  repeating-conic-gradient(from 0deg at 50% 52%,#99fdec33 0deg,transparent 1deg,transparent 15deg); }\n.dr-stage:after { content:\"\"; position:absolute; inset:0; pointer-events:none; opacity:.8;\n  background:radial-gradient(circle at 20% 23%,#fff 0 1px,transparent 1.4px) 0 0/97px 87px,\n    radial-gradient(circle at 44% 63%,#ffffff80 0 .5px,transparent 1px) 0 0/63px 77px; }\n.dr-stamp { inset:5px 0 auto; z-index:1; text-shadow:0 2px 6px #07122c; }\n.dr-stamp b { font-size:25px; letter-spacing:7px; text-indent:7px; text-shadow:0 0 15px #e7b97566,0 1px 3px #050e15; }\n.dr-stamp small { color:#dfbb89; }\n.dr-seals,.dr-check { font-variant-numeric:tabular-nums; color:#c4f7f3; font-size:12px; letter-spacing:1px; padding:4px 10px; background:#091a2ecf; border-radius:6px; }\n.dr-check { color:var(--gold); border:1px solid #dfbd8499; }\n.dr-panel { position:relative; padding:12px; gap:10px; grid-template-columns:minmax(0,1fr);\n  background:linear-gradient(#122538,#0b1526); border-top:1px solid #c39a6785; }\n.dr-panel:before { content:\"✦\"; position:absolute; top:-10px; left:calc(50% - 13px); width:26px; text-align:center; color:var(--gold);\n  background:radial-gradient(#102436,#102436a0 58%,transparent 70%); font-size:13px; }\n.dr button.primary { background:linear-gradient(113deg,#d9aa6e,#ffebbc 45%,#e3bd82); color:#25201b;\n  box-shadow:inset 0 0 0 2px #f8ddb4,inset 0 0 0 3px #8a5c3570,0 2px 8px #02091255; }\n.dr-count button { font:600 16px Georgia; color:#b9cdd8; background:transparent; border-color:transparent; }\n.dr-count button.active { color:var(--gold); border-color:#cfaa70; background:#73573340; }\n.dr-count strong { font-weight:500; letter-spacing:2px; }\n.dr-lineup { display:flex; align-items:flex-start; justify-content:space-evenly; }\n.dr-lineup button { min-width:0; flex:1; display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; padding:3px 0; gap:3px; background:none; border:none; }\n.dr-lineup button:disabled { opacity:1; }\n.dr-lineup button>span:not(.dr-face),.dr-lineup small { overflow:hidden; max-width:100%; text-overflow:ellipsis; }\n.dr-lineup small,.dr-info { font-size:11px; color:#b2cad5; font-weight:400; }\n.dr-info { text-align:center; min-height:0; }\n.dr-lineup small { color:var(--gold); }\n.dr-face { position:relative; flex:none; display:inline-grid; place-items:center; width:38px; height:38px; border-radius:50%;\n  background:radial-gradient(#273f56,#091627); border:1px solid var(--ink); color:var(--ink); box-shadow:0 0 0 2px #0b1c30,0 0 0 3px #9cb7ca38; overflow:hidden; }\n.dr-face svg { width:88%; }\n.dr-face img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }\n.dr-lineup .dr-face { margin:4px 0; width:32px; width:clamp(30px,10cqw,46px); height:auto; aspect-ratio:1; }\n.dr-seat .dr-face { grid-row:1/3; align-self:center; width:27px; height:27px; }\n.dr-seats .dr-seat { position:relative; grid-template-columns:auto minmax(0,1fr); align-items:center; padding:7px; column-gap:7px; }\n.dr-seat small { position:absolute; right:4px; bottom:4px; font-size:9px; color:#b7ccd6; font-weight:500; }\n.dr-seat b { color:#ff948d; font-size:11px; }\n.dr-seats .turn { background:linear-gradient(120deg,#18625c88,#103e4788); border-color:#4fbfb5; }\n.dr-seats .turn small,.dr-seats .turn b { color:var(--jade); }\n.dr-seat.active small { color:var(--gold); }\n.dr-seats.compact .dr-seat { padding:6px 4px; column-gap:4px; }\n.dr-seats.compact .dr-face { width:23px; height:23px; margin-left:2px; }\n.dr-seats.compact small { display:none; }\n.dr-seats.compact :is(.turn,.active) small { display:block; right:3px; bottom:2px; }\n.dr-seats.compact b { letter-spacing:0; }\n.dr-feed { display:flex; align-items:center; gap:10px; min-height:42px; color:#d6e3e8; }\n.dr-feed .dr-face { width:30px; height:30px; margin-left:3px; }\n.dr-feed q { display:block; color:#ffdcac; quotes:none; }\n.dr-feed em,.dr-tip { font-style:normal; color:#e8c59b; }\n.dr-items button { background:linear-gradient(#203a4a,#102334); color:#efdcba; }\n.dr-items button:disabled { opacity:.55; }\n.dr-items button.active { background:#7255366b; }\n.dr-wait { color:#b0dcd9; }\n.dr-result { display:flex; align-items:center; justify-content:center; gap:14px; padding:10px; background:linear-gradient(90deg,transparent,#d69f3520,transparent); font-size:21px; overflow-wrap:anywhere; }\n.dr-sheet:not([hidden]) { background:#020d1cd9; grid-template-rows:minmax(0,1fr); }\n.dr-sheet article { background:#101f30; border:1px solid #b8a47759; }\n.dr-sheet label { display:grid; gap:6px; margin-bottom:12px; color:#c2d9df; }\n.dr-sheet label[hidden] { display:none; }\n.dr-sheet :is(input,textarea,select) { width:100%; background:#0a1727; border:1px solid #5a797c; color:white; padding:9px; border-radius:7px; font:16px system-ui; }\n.dr-sheet textarea { min-height:78px; resize:vertical; }\n.dr-sheet div>button { width:100%; }\n.dr-sheet.pass:not([hidden]) { background:#071427; align-items:center; text-align:center; }\n.dr-sheet.pass article { border:0; background:none; }\n.dr-sheet.pass .dr-face { margin:20px; width:76px; height:76px; }\n.dr-online-seat small { white-space:normal; }\n.dr .dr-online-seat button { min-height:40px; min-width:36px; margin-left:auto; }\n.dr .dr-online-status { font-size:12px; }\n.dr-modes { padding:4px; border:1px solid var(--line); border-radius:9px; background:#07142488; }\n.dr-modes button { min-height:36px; border:0; }\n.dr-online-config { border:1px solid var(--line); border-radius:9px; padding:8px 10px; color:#c2d9df; }\n.dr-online-config summary { cursor:pointer; color:var(--gold); min-height:28px; }\n.dr-online-config label,.dr-invite-label { display:grid; gap:5px; margin:8px 0; font-size:12px; }\n.dr-panel :is(.dr-server,.dr-access,.dr-player-name,.dr-invite) { width:100%; box-sizing:border-box; background:#0a1727; border:1px solid #5a797c; color:white; padding:9px; border-radius:7px; font:16px system-ui; }\n.dr-invite { text-transform:uppercase; letter-spacing:5px; text-align:center; }\n.dr-online-status { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:8px; background:#081727; color:#b9d8df; overflow-wrap:anywhere; }\n.dr-online-status b { color:var(--gold); font:700 22px Georgia; letter-spacing:5px; }\n.dr-online-status.online { border-left:3px solid var(--jade); }\n.dr-online-status.error { border-left:3px solid #ff8b91; }\n.dr-online-roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }\n.dr-online-seat { display:flex; align-items:center; gap:7px; min-width:0; padding:6px; border:1px solid var(--line); border-radius:8px; }\n.dr-online-seat>span:not(.dr-face) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.dr-online-seat small { display:block; color:#a9c7d1; font-size:10px; }\n.dr-online-seat .dr-face { width:28px; height:28px; }\n.dr-fx { display:flex; align-items:center; gap:8px; color:#ecfff5; position:absolute; top:64px; font:700 21px STSong,serif; letter-spacing:3px;\n  padding:8px 18px; background:linear-gradient(90deg,transparent,#081426e0 18% 82%,transparent); opacity:0; }\n.dr-fx.hit { color:#ffaca0; }\n.dr-fx svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.5; }\n@media (prefers-reduced-motion:no-preference) {\n  .dr-fx { animation:dr-flash 1s both; }\n  .dr-result,.dr-feed.reveal { animation:dr-appear .34s ease-out; }\n  .dr-seat.turn .dr-face { animation:dr-breathe 2.6s ease-in-out infinite alternate; }\n  .dr button { transition:background-color .2s,transform .12s; }\n}\n@keyframes dr-flash { 0% { opacity:0; transform:translateY(12px) scale(.85) } 16%,64% { opacity:1; } 100% { opacity:0; transform:translateY(-12px); } }\n@keyframes dr-appear { from { opacity:.1; transform:translateY(5px) } }\n@keyframes dr-breathe { to { box-shadow:0 0 11px #72e4d778; } }\n@container (max-height:540px) {\n  .dr header { padding:4px 10px; }\n  .dr-stamp small { display:none; }\n  .dr-seat span,.dr-seat b { font-size:11px; }\n  .dr-stage { flex-basis:112px; min-height:112px; }\n  .dr-panel { gap:6px; padding:8px 10px; }\n  .dr-count button { min-height:32px; }\n  .dr-feed { min-height:34px; }\n  .dr-seat small { font-size:10px; }\n  .dr-items button { min-height:44px; padding:4px 0; }\n  .dr-stamp b { font-size:20px; }\n}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
+addStyle(".mg-body.dr-host.no-scroll { padding:0; background:#081325; container-type:size; }\n.dr {\n  position:relative; display:flex; flex-direction:column; flex:1; min-height:0;\n  font:13px/1.45 system-ui,sans-serif; overflow:auto; overscroll-behavior:contain; isolation:isolate;\n}\n.dr button {\n  cursor:pointer; font:inherit; font-weight:600; color:inherit; padding:7px 9px;\n  border:1px solid var(--line); border-radius:7px; background:#ffffff08; min-width:0;\n  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation;\n}\n.dr button.active { color:var(--gold); border-color:#e6b275; background:#f2b06419; }\n.dr button:disabled { opacity:.42; cursor:default; }\n.dr button:enabled:active { transform:scale(.96); }\n.dr header,.dr-row { display:flex; align-items:center; gap:7px; }\n.dr header { padding:6px 12px; font-size:12px; border-bottom:1px solid var(--line); }\n.dr header span { flex:1; letter-spacing:1px; }\n.dr header button,.dr button.dr-reset { font-size:12px; padding:6px 9px; }\n.dr-stage { position:relative; flex:1 0 130px; min-height:130px; overflow:hidden; }\n.dr-stage:before { content:\"\"; position:absolute; inset:0; opacity:.45; mask-image:radial-gradient(ellipse,#000,transparent 74%); }\n.dr-stage canvas { position:absolute; width:100%; height:100%; inset:0; touch-action:none; cursor:grab; }\n.dr-stage canvas:active { cursor:grabbing; }\n.dr-reset { position:absolute; right:10px; bottom:6px; }\n.dr-stamp { position:absolute; pointer-events:none; display:grid; justify-items:center; }\n.dr-stamp b,.dr-result { font:700 24px/1.4 \"Songti SC\",STSong,serif; letter-spacing:5px; color:var(--gold); text-align:center; }\n.dr-stamp small { font:10px Georgia; letter-spacing:3px; }\n.dr-seals,.dr-check { font-weight:650; }\n.dr-panel { display:grid; }\n.dr-row { justify-content:space-between; }\n.dr-row button,.dr-sheet button { flex:1; min-height:42px; }\n.dr-row button.primary { flex:1.35; }\n.dr-count strong { margin-right:5px; color:var(--gold); }\n.dr-count button { min-height:36px; padding:5px; }\n.dr-info,.dr-tip,.dr-wait,.dr-feed { font-size:12px; overflow-wrap:anywhere; }\n.dr-seats { display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:5px; }\n.dr-seats .dr-seat { display:grid; text-align:left; font-size:12px; line-height:1.4; }\n.dr-seat span,.dr-wait span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.dr-items { gap:5px; }\n.dr-items button { display:grid; justify-items:center; gap:4px; font-size:11px; padding:7px 0; }\n.dr-items svg { stroke:var(--gold); fill:none; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round; width:22px; height:22px; }\n.dr-wait { min-height:42px; justify-content:center; }\n.dr-wait button { flex:0 0 auto; }\n.dr-sheet:not([hidden]) { position:absolute; inset:0; display:grid; align-items:end; z-index:2; }\n.dr-sheet article { min-height:0; max-height:96%; display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:18px 18px 0 0; }\n.dr-sheet h3,.dr-sheet b { margin:0; color:var(--gold); }\n.dr-sheet article div { overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; }\n.dr-sheet p { margin:4px 0 12px; line-height:1.6; }\n.dr-sheet button { flex:none; }\n.dr-sheet hr { border:0; border-top:1px solid var(--line); }\n.dr { --gold:#f9d59b; --jade:#87ede1; --line:#94c7d22e; color:#f3eee3;\n  background:radial-gradient(ellipse at 48% 35%,#195567 0%,#10283c 36%,#081325 72%); }\n.dr header { background:#09152882; gap:5px; padding-inline:12px; }\n.dr header span { color:var(--jade); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font:600 13px system-ui; }\n.dr header button,.dr button.dr-reset { border:0; border-radius:4px; color:#cad8df; background:none; }\n.dr button.dr-reset { font-size:11px; background:#0715268c; color:#d8e4e9; }\n.dr-stage:before { background:repeating-radial-gradient(circle at 50% 52%,transparent 0 48px,#80dae01a 49px,transparent 50px 53px,#80dae01a 54px,transparent 55px 68px),\n  repeating-conic-gradient(from 0deg at 50% 52%,#99fdec33 0deg,transparent 1deg,transparent 15deg); }\n.dr-stage:after { content:\"\"; position:absolute; inset:0; pointer-events:none; opacity:.8;\n  background:radial-gradient(circle at 20% 23%,#fff 0 1px,transparent 1.4px) 0 0/97px 87px,\n    radial-gradient(circle at 44% 63%,#ffffff80 0 .5px,transparent 1px) 0 0/63px 77px; }\n.dr-stamp { inset:5px 0 auto; z-index:1; text-shadow:0 2px 6px #07122c; }\n.dr-stamp b { font-size:25px; letter-spacing:7px; text-indent:7px; text-shadow:0 0 15px #e7b97566,0 1px 3px #050e15; }\n.dr-stamp small { color:#dfbb89; }\n.dr-seals,.dr-check { font-variant-numeric:tabular-nums; color:#c4f7f3; font-size:12px; letter-spacing:1px; padding:4px 10px; background:#091a2ecf; border-radius:6px; }\n.dr-check { color:var(--gold); border:1px solid #dfbd8499; }\n.dr-panel { position:relative; padding:12px; gap:10px; grid-template-columns:minmax(0,1fr);\n  background:linear-gradient(#122538,#0b1526); border-top:1px solid #c39a6785; }\n.dr-panel:before { content:\"✦\"; position:absolute; top:-10px; left:calc(50% - 13px); width:26px; text-align:center; color:var(--gold);\n  background:radial-gradient(#102436,#102436a0 58%,transparent 70%); font-size:13px; }\n.dr button.primary { background:linear-gradient(113deg,#d9aa6e,#ffebbc 45%,#e3bd82); color:#25201b;\n  box-shadow:inset 0 0 0 2px #f8ddb4,inset 0 0 0 3px #8a5c3570,0 2px 8px #02091255; }\n.dr-count button { font:600 16px Georgia; color:#b9cdd8; background:transparent; border-color:transparent; }\n.dr-count button.active { color:var(--gold); border-color:#cfaa70; background:#73573340; }\n.dr-count strong { font-weight:500; letter-spacing:2px; }\n.dr-lineup { display:flex; align-items:flex-start; justify-content:space-evenly; }\n.dr-lineup button { min-width:0; flex:1; display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; padding:3px 0; gap:3px; background:none; border:none; }\n.dr-lineup button:disabled { opacity:1; }\n.dr-lineup button>span:not(.dr-face),.dr-lineup small { overflow:hidden; max-width:100%; text-overflow:ellipsis; }\n.dr-lineup small,.dr-info { font-size:11px; color:#b2cad5; font-weight:400; }\n.dr-info { text-align:center; min-height:0; }\n.dr-lineup small { color:var(--gold); }\n.dr-face { position:relative; flex:none; display:inline-grid; place-items:center; width:38px; height:38px; border-radius:50%;\n  background:radial-gradient(#273f56,#091627); border:1px solid var(--ink); color:var(--ink); box-shadow:0 0 0 2px #0b1c30,0 0 0 3px #9cb7ca38; overflow:hidden; }\n.dr-face svg { width:88%; }\n.dr-face img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }\n.dr-lineup .dr-face { margin:4px 0; width:32px; width:clamp(30px,10cqw,46px); height:auto; aspect-ratio:1; }\n.dr-seat .dr-face { grid-row:1/3; align-self:center; width:27px; height:27px; }\n.dr-seats .dr-seat { position:relative; grid-template-columns:auto minmax(0,1fr); align-items:center; padding:7px; column-gap:7px; }\n.dr-seat small { position:absolute; right:4px; bottom:4px; font-size:9px; color:#b7ccd6; font-weight:500; }\n.dr-seat b { color:#ff948d; font-size:11px; }\n.dr-seats .turn { background:linear-gradient(120deg,#18625c88,#103e4788); border-color:#4fbfb5; }\n.dr-seats .turn small,.dr-seats .turn b { color:var(--jade); }\n.dr-seat.active small { color:var(--gold); }\n.dr-seats.compact .dr-seat { padding:6px 4px; column-gap:4px; }\n.dr-seats.compact .dr-face { width:23px; height:23px; margin-left:2px; }\n.dr-seats.compact small { display:none; }\n.dr-seats.compact :is(.turn,.active) small { display:block; right:3px; bottom:2px; }\n.dr-seats.compact b { letter-spacing:0; }\n.dr-feed { display:flex; align-items:center; gap:10px; min-height:42px; color:#d6e3e8; }\n.dr-feed .dr-face { width:30px; height:30px; margin-left:3px; }\n.dr-feed q { display:block; color:#ffdcac; quotes:none; }\n.dr-feed em,.dr-tip { font-style:normal; color:#e8c59b; }\n.dr-items button { background:linear-gradient(#203a4a,#102334); color:#efdcba; }\n.dr-items button:disabled { opacity:.55; }\n.dr-items button.active { background:#7255366b; }\n.dr-wait { color:#b0dcd9; }\n.dr-result { display:flex; align-items:center; justify-content:center; gap:14px; padding:10px; background:linear-gradient(90deg,transparent,#d69f3520,transparent); font-size:21px; overflow-wrap:anywhere; }\n.dr-sheet:not([hidden]) { background:#020d1cd9; grid-template-rows:minmax(0,1fr); }\n.dr-sheet article { background:#101f30; border:1px solid #b8a47759; }\n.dr-sheet label { display:grid; gap:6px; margin-bottom:12px; color:#c2d9df; }\n.dr-sheet label[hidden] { display:none; }\n.dr-sheet :is(input,textarea,select) { width:100%; background:#0a1727; border:1px solid #5a797c; color:white; padding:9px; border-radius:7px; font:16px system-ui; }\n.dr-sheet textarea { min-height:78px; resize:vertical; }\n.dr-sheet div>button { width:100%; }\n.dr-sheet.pass:not([hidden]) { background:#071427; align-items:center; text-align:center; }\n.dr-sheet.pass article { border:0; background:none; }\n.dr-sheet.pass .dr-face { margin:20px; width:76px; height:76px; }\n.dr-online-seat small { white-space:normal; }\n.dr .dr-online-seat button { min-height:40px; min-width:36px; margin-left:auto; }\n.dr .dr-online-status { font-size:12px; }\n.dr-modes { padding:4px; border:1px solid var(--line); border-radius:9px; background:#07142488; }\n.dr-modes button { min-height:36px; border:0; }\n.dr-service-info { color:var(--gold); font-size:12px; text-align:center; overflow-wrap:anywhere; }\n.dr-service-info:empty { display:none; }\n.dr-online-config { border:1px solid var(--line); border-radius:9px; padding:8px 10px; color:#c2d9df; }\n.dr-online-config summary { cursor:pointer; color:var(--gold); min-height:28px; }\n.dr-online-config label,.dr-invite-label { display:grid; gap:5px; margin:8px 0; font-size:12px; }\n.dr-panel :is(.dr-server,.dr-access,.dr-player-name,.dr-invite) { width:100%; box-sizing:border-box; background:#0a1727; border:1px solid #5a797c; color:white; padding:9px; border-radius:7px; font:16px system-ui; }\n.dr-invite { text-transform:uppercase; letter-spacing:5px; text-align:center; }\n.dr-online-status { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:8px; background:#081727; color:#b9d8df; overflow-wrap:anywhere; }\n.dr-online-status b { color:var(--gold); font:700 22px Georgia; letter-spacing:5px; }\n.dr-online-status.online { border-left:3px solid var(--jade); }\n.dr-online-status.error { border-left:3px solid #ff8b91; }\n.dr-online-roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }\n.dr-online-seat { display:flex; align-items:center; gap:7px; min-width:0; padding:6px; border:1px solid var(--line); border-radius:8px; }\n.dr-online-seat>span:not(.dr-face) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.dr-online-seat small { display:block; color:#a9c7d1; font-size:10px; }\n.dr-online-seat .dr-face { width:28px; height:28px; }\n.dr-fx { display:flex; align-items:center; gap:8px; color:#ecfff5; position:absolute; top:64px; font:700 21px STSong,serif; letter-spacing:3px;\n  padding:8px 18px; background:linear-gradient(90deg,transparent,#081426e0 18% 82%,transparent); opacity:0; }\n.dr-fx.hit { color:#ffaca0; }\n.dr-fx svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.5; }\n@media (prefers-reduced-motion:no-preference) {\n  .dr-fx { animation:dr-flash 1s both; }\n  .dr-result,.dr-feed.reveal { animation:dr-appear .34s ease-out; }\n  .dr-seat.turn .dr-face { animation:dr-breathe 2.6s ease-in-out infinite alternate; }\n  .dr button { transition:background-color .2s,transform .12s; }\n}\n@keyframes dr-flash { 0% { opacity:0; transform:translateY(12px) scale(.85) } 16%,64% { opacity:1; } 100% { opacity:0; transform:translateY(-12px); } }\n@keyframes dr-appear { from { opacity:.1; transform:translateY(5px) } }\n@keyframes dr-breathe { to { box-shadow:0 0 11px #72e4d778; } }\n@container (max-height:540px) {\n  .dr header { padding:4px 10px; }\n  .dr-stamp small { display:none; }\n  .dr-seat span,.dr-seat b { font-size:11px; }\n  .dr-stage { flex-basis:112px; min-height:112px; }\n  .dr-panel { gap:6px; padding:8px 10px; }\n  .dr-count button { min-height:32px; }\n  .dr-feed { min-height:34px; }\n  .dr-seat small { font-size:10px; }\n  .dr-items button { min-height:44px; padding:4px 0; }\n  .dr-stamp b { font-size:20px; }\n}\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
 /*  */
 window.RouletteCore = (function(module){const exports=module.exports;
 'use strict';
@@ -683,6 +683,7 @@ return module.exports; })({exports:{}});
 // Network credentials are game-only. Model profiles and API keys never enter it.
 (function(root) {
   'use strict';
+  const DIRECTORY='https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/demon-roulette/official.json';
   const KEY='selene_phone_demon_roulette_online_v1';
   const escInvite=value=>String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
   function normalizeServer(value) {
@@ -714,9 +715,10 @@ return module.exports; })({exports:{}});
       };
     });
   }
-  function create({storage,onChange=()=>{}}) {
+  function create({storage,onChange=()=>{},onInfo=()=>{}}) {
     const saved=read(storage);
-    let config={serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
+    let alternate=null,info='',infoTimer,visible=false,epoch=0,renewing,discovery;
+    let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
     let session=saved.session&&typeof saved.session==='object'?saved.session:null;
     let socket,active=false,attempts=0,reconnectTimer,sequence=0,status='idle',detail='',states={};
     const requests=new Map();
@@ -727,12 +729,12 @@ return module.exports; })({exports:{}});
         key=await deviceKey();
         const bytes=Uint8Array.from(atob(saved.data),c=>c.charCodeAt(0));
         const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
-        ({config,session}=JSON.parse(new TextDecoder().decode(plain)));
+        ({config,session,alternate=null}=JSON.parse(new TextDecoder().decode(plain)));
       }catch{detail='此浏览器无法解锁上次的座位';}
-      loading=false;notify();
+      loading=false;notify();if(visible)watch(true);
     }
     function save() {
-      const bytes=new TextEncoder().encode(JSON.stringify({config,session}));
+      const bytes=new TextEncoder().encode(JSON.stringify({config,session,alternate}));
       queue=queue.then(async()=>{
         key=key||await deviceKey();
         const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -744,19 +746,103 @@ return module.exports; })({exports:{}});
     }
     if(loading)restore();else if(saved.session||saved.accessToken)save();
     function setStatus(value,text='') {status=value;detail=text;notify();}
+    function switchMode(official) {
+      if(loading||!!config.official===official||['creating','joining'].includes(status))return;
+      suspend();epoch++;renewing=discovery=null;
+      const old={config,session};
+      config=alternate?.config||{official,serverUrl:'',accessToken:'',playerName:'你'};
+      session=alternate?.session||null;alternate=old;states={};attempts=0;info='';
+      save();setStatus('idle');watch(true);
+    }
+    async function readPublic(url){
+      const res=await root.fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+      if(!res.ok)throw Error('服务器暂时不可用');
+      return res.json();
+    }
+    async function discover(){
+      if(!config.official||discovery)return discovery;
+      const current=config;
+      discovery=readPublic(DIRECTORY).then(data=>{
+        if(config!==current)return;
+        if(!data.url)throw Error('官方服务尚未开放，可切换自建服务器');
+        const url=normalizeServer(data.url);
+        if(!url.startsWith('https://'))throw Error('官方服务地址无效');
+        if(current.serverUrl!==url){
+          if(session)throw Error('官方地址已更换，原凭证不会转发');
+          current.serverUrl=url;delete current.guest;
+        }
+      }).catch(error=>{if(config===current)discovery=null;throw error;});
+      return discovery;
+    }
+    async function watch(show){
+      visible=show;clearTimeout(infoTimer);
+      if(!show||disposed||loading)return;
+      const current=config;
+      try{
+        if(current.official)await discover();
+        if(config!==current||!visible||disposed)return;
+        if(!current.serverUrl)return;
+        const health=await readPublic(current.serverUrl+'/health');
+        if(config!==current)return;
+        if(health.maintenance)info='服务器维护中';
+        else if(current.official&&!health.guestMode)info='官方服务暂不可用';
+        else info=Number.isInteger(health.onlinePlayers)?'在线 '+health.onlinePlayers+' 人':'服务器可用';
+      }catch(error){if(config===current)info=error.message.startsWith('官方')?error.message:'服务器连接失败，请检查网络';}
+      if(config===current&&visible&&!disposed){
+        onInfo(info);
+        clearTimeout(infoTimer);infoTimer=setTimeout(()=>watch(true),30000);
+      }
+    }
     function configure(next) {
-      config={serverUrl:normalizeServer(next.serverUrl),accessToken:String(next.accessToken||''),playerName:String(next.playerName||'你').trim().slice(0,32)||'你'};
-      save(); return config;
+      if(config.official){
+        config.playerName=String(next.playerName||'你').trim().slice(0,32)||'你';save();return;
+      }
+      const serverUrl=normalizeServer(next.serverUrl);
+      if(config.serverUrl&&serverUrl!==config.serverUrl&&config.accessToken&&next.accessToken===config.accessToken)
+        throw Error('地址已更换，请先清空旧服务器口令再保存');
+      config={serverUrl,accessToken:String(next.accessToken||''),playerName:String(next.playerName||'你').trim().slice(0,32)||'你'};
+      info='';save();if(visible)watch(true);return config;
+    }
+    async function authenticate(){
+      if(!config.official)return config.accessToken;
+      const current=config;
+      await discover();
+      if(config!==current||disposed)throw Error('联机已暂停');
+      if(current.guest?.expiresAt>Date.now()+15000)return current.guest.guestToken;
+      if(renewing)return renewing;
+      const refreshToken=current.guest?.refreshToken;
+      if(!refreshToken&&session)throw Error('无法恢复访客身份，请移除已失效的座位');
+      renewing=(async()=>{
+        try{
+          const issue=refreshToken=>root.fetch(current.serverUrl+'/v1/guests',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
+            signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken})});
+          let res=await issue(refreshToken);
+          // Only a seat-free profile may start over with a new identity.
+          if(res.status===401&&refreshToken&&!session&&current===config&&!disposed)res=await issue();
+          const data=await res.json();
+          if(!res.ok){
+            if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。移除本机凭证后可重新加入。');
+            throw Error(data.error?.message||'访客认证失败，请稍后重试');
+          }
+          if(!data.guestToken||!data.refreshToken||!Number.isFinite(data.expiresAt))throw Error('访客认证响应无效');
+          if(current!==config||disposed)throw Error('联机已暂停');
+          current.guest=data;await save();return data.guestToken;
+        }finally{if(config===current)renewing=null;}
+      })();
+      return renewing;
     }
     async function request(path,{method='GET',body,seatToken}={}) {
-      const base=config.serverUrl||normalizeServer(config.serverUrl);
-      const response=await root.fetch(base+path,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{
+      const current=config,token=await authenticate();
+      if(current!==config||disposed)throw Error('联机已暂停');
+      const base=normalizeServer(config.serverUrl);
+      const response=await root.fetch(base+path,{method,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{
         ...(body?{'Content-Type':'application/json'}:{}),
-        'X-Selene-Access':config.accessToken,
+        'X-Selene-Access':token,
         ...(seatToken?{Authorization:'Bearer '+seatToken}:{}),
       },body:body?JSON.stringify(body):undefined});
       const result=await response.json();
       if(!response.ok) {
+        if(current===config&&current.official&&result.error?.code==='GUEST_EXPIRED'&&current.guest)current.guest.expiresAt=0;
         const error=Error(result.error?.message||'联机请求失败');error.code=result.error?.code;error.currentRevision=result.error?.currentRevision;throw error;
       }
       return result;
@@ -776,8 +862,8 @@ return module.exports; })({exports:{}});
       try {await adopt(await request('/v1/rooms/'+inviteCode+'/join',{method:'POST',body:{name:config.playerName,kind:'human'}}));}
       catch(error){setStatus('error',error.message);throw error;}
     }
-    function hello() {
-      return {type:'hello',accessToken:config.accessToken,inviteCode:session.inviteCode,seatId:session.seatId,seatToken:session.seatToken,
+    function hello(accessToken) {
+      return {type:'hello',accessToken,inviteCode:session.inviteCode,seatId:session.seatId,seatToken:session.seatToken,
         seats:Object.entries(session.controlled||{}).map(([seatId,seat])=>({seatId,seatToken:seat.seatToken}))};
     }
     async function recover() {
@@ -788,13 +874,23 @@ return module.exports; })({exports:{}});
         states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
       }catch{/* The socket reconnect remains scheduled. */}
     }
-    function connect() {
+    async function connect() {
       if(disposed||!active||!session||socket&&(socket.readyState===0||socket.readyState===1))return;
       clearTimeout(reconnectTimer);setStatus(attempts?'reconnecting':'connecting',attempts?'正在恢复原座位':'正在连接服务器');
+      const attempt=++epoch;
+      let token;
+      try{token=await authenticate();}
+      catch(error){
+        if(disposed||!active||attempt!==epoch)return;
+        setStatus('error',error.message);
+        if(attempts>0)reconnectTimer=setTimeout(connect,15000);
+        return;
+      }
+      if(disposed||!active||attempt!==epoch)return;
       const wsUrl=normalizeServer(config.serverUrl).replace(/^http/,'ws')+'/v1/ws';
       try {socket=new root.WebSocket(wsUrl);} catch(error){setStatus('error',error.message);return;}
       const current=socket;
-      current.onopen=()=>{if(current===socket)current.send(JSON.stringify(hello()));};
+      current.onopen=()=>{if(current===socket)current.send(JSON.stringify(hello(token)));};
       current.onmessage=event=>{
         if(current!==socket)return;
         let message;try{message=JSON.parse(event.data);}catch{return;}
@@ -802,6 +898,7 @@ return module.exports; })({exports:{}});
         if(message.type==='sync'){
           const next=message.states?.[session.seatId];
           if(!next||next.revision<(states[session.seatId]?.revision||0))return;
+          if(status!=='online'&&visible)watch(true);
           attempts=0;states=message.states;setStatus('online','实时同步');return;
         }
         if(message.type==='seat-ready'||message.type==='action-result'){
@@ -819,8 +916,9 @@ return module.exports; })({exports:{}});
         if(current!==socket)return;socket=null;rejectRequests(Error('连接已断开'));
         if(!active)return;
         if([4001,4401,4403,4404].includes(event.code)){active=false;setStatus('error',event.reason||'认证失败或座位已在别处恢复');return;}
-        const delay=Math.min(15000,800*2**Math.min(attempts++,4));
-        setStatus('reconnecting','连接中断，'+Math.ceil(delay/1000)+' 秒后恢复原座位');
+        if(event.code===4408&&config.guest)config.guest.expiresAt=0;
+        const delay=event.code===4429?30000:Math.min(15000,800*2**Math.min(attempts++,4))+Math.floor(Math.random()*400);
+        setStatus('reconnecting',(event.code===4429?'连接频繁，':'连接中断，')+Math.ceil(delay/1000)+' 秒后恢复原座位');
         recover();reconnectTimer=setTimeout(connect,delay);
       };
       current.onerror=()=>{if(current===socket&&status!=='online')detail='无法连接服务器';};
@@ -852,7 +950,7 @@ return module.exports; })({exports:{}});
       delete session.controlled[targetSeatId];delete states[targetSeatId];await save();notify();
     }
     function suspend() {
-      active=false;clearTimeout(reconnectTimer);rejectRequests(Error('联机已暂停'));
+      epoch++;active=false;clearTimeout(reconnectTimer);rejectRequests(Error('联机已暂停'));
       if(socket){const old=socket;socket=null;old.close(1000,'客户端暂停');}
       setStatus(session?'offline':'idle',session?'已断开，凭证保留':'');
     }
@@ -864,11 +962,11 @@ return module.exports; })({exports:{}});
       get connected(){return status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
-      configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
+      get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},
       act(seatId,action,expectedRevision,speech){return send('action',{seatId,action,expectedRevision,speech});},
-      destroy(){disposed=true;active=false;clearTimeout(reconnectTimer);rejectRequests(Error('游戏已关闭'));if(socket){socket.close(1000,'游戏关闭');socket=null;}requests.clear();},
+      destroy(){disposed=true;watch(false);active=false;clearTimeout(reconnectTimer);rejectRequests(Error('游戏已关闭'));if(socket){socket.close(1000,'游戏关闭');socket=null;}requests.clear();},
     };
   }
   root.RouletteOnline={create,read,normalizeServer,escInvite,KEY};
@@ -1400,7 +1498,9 @@ return module.exports; })({exports:{}});
     let bridge=root.rouletteChar?.(), setup=roster(bridge), game, target, serial=0;
     let timer,timeout,request,deferred,remark,dead=false,overlay='',item='',notice='';
     let mode='local',onlineGame=false,submitting=false,recorded='';
-    const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged});
+    const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged,onInfo:text=>{
+      const label=find('.dr-service-info');if(label)label.textContent=text;
+    }});
     const human=()=>game?.current()?.kind==='human' && game.canControl(game.current().id) && !submitting && (!onlineGame||online.connected);
     const pendingAI=()=>onlineGame&&game?.view?.revision===online.session?.pendingAI&&game?.current()?.kind!=='human';
     const paused=()=>onlineGame&&(!online.connected||pendingAI()) || dead || document.hidden || !!overlay;
@@ -1419,8 +1519,15 @@ return module.exports; })({exports:{}});
     function modeTabs() {
       return `<div class="dr-row dr-modes">${button('mode-local','本地对局',mode==='local'?'active':'')}${button('mode-online','在线联机',mode==='online'?'active':'')}</div>`;
     }
+    function serverModes(){
+      const official=online.config.official;
+      return `<div class="dr-row dr-modes">${button('server-official','官方公共服',official?'active':'')}${button('server-custom','自建服务器',official?'':'active')}</div>
+        <div class="dr-service-info" role="status">${esc(online.info||(official?'正在查询官方服务…':'填写自己的服务器地址和访问口令'))}</div>`;
+    }
     function onlineForm() {
       const config=online.config,locked=!!online.session;
+      if(config.official)return locked?'':`<div class="dr-online-config"><label>桌上称呼<input class="dr-player-name" maxlength="32" value="${esc(config.playerName)}"></label>
+        <small>免注册 · 建房或加入时获取访客身份。桌上称呼、行动和公开对白会存入房档。</small></div>`;
       return `<details class="dr-online-config" ${locked?'':'open'}><summary>服务器与玩家身份</summary>
         <label>服务器地址<input class="dr-server" type="url" placeholder="https://roulette.example.com" value="${esc(config.serverUrl)}" ${locked?'disabled':''}></label>
         <label>服务器访问口令<input class="dr-access" type="password" autocomplete="off" value="${esc(config.accessToken)}"></label>
@@ -1431,12 +1538,12 @@ return module.exports; })({exports:{}});
       const session=online.session,state=online.primaryState;
       if(online.loading)return '<div class="dr-online-status">正在恢复本机凭证</div>';
       if(['creating','joining'].includes(online.status))return '<div class="dr-online-status">'+esc(online.detail)+'</div>';
-      if(!session)return `${onlineForm()}<div class="dr-online-status ${esc(online.status)}">${esc(online.detail||'2–6 台设备可直接真人联机，Char / NPC 均为可选，不强制请求模型。')}</div>
+      if(!session)return `${serverModes()}${onlineForm()}<div class="dr-online-status ${esc(online.status)}">${esc(online.detail||'2–6 台设备可直接真人联机，Char / NPC 均为可选，不强制请求模型。')}</div>
         <label class="dr-invite-label">邀请码<input class="dr-invite" maxlength="6" autocapitalize="characters" placeholder="ABC123"></label>
         <div class="dr-row">${button('online-create','创建房间','primary')}${button('online-join','输入邀请码加入')}</div>`;
       const status=`<div class="dr-online-status ${esc(online.status)}"><b>${esc(session.inviteCode)}</b><span>${esc(online.detail||online.status)}</span></div>`;
       const management=`<div class="dr-row">${online.connected?button('online-leave','断开'):button('online-resume','恢复连接','primary')}${button('online-forget','移除本机凭证')}</div>`;
-      if(!state)return onlineForm()+status+management;
+      if(!state)return serverModes()+onlineForm()+status+management;
       const lobby=state.phase==='lobby',host=state.hostSeatId===session.seatId;
       const roster=state.players.map((p,i)=>{
         const tag=p.id===state.hostSeatId?'房主':p.ready?'已准备':'待准备';
@@ -1448,7 +1555,7 @@ return module.exports; })({exports:{}});
         button('online-ready',state.players.find(p=>p.id===session.seatId)?.ready?'取消准备':'准备','primary',!online.connected)}</div>`:
         button('online-return','返回对局','primary',!online.connected);
       const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}${button('quit-room','退出房间','',!online.connected)}</div>`:'';
-      return onlineForm()+status+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
+      return serverModes()+onlineForm()+status+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
     }
     async function shareCode(share){
       const code=online.session.inviteCode;
@@ -1457,6 +1564,7 @@ return module.exports; })({exports:{}});
       const label=find('.dr-online-status span');if(label)label.textContent='邀请码已复制';
     }
     function saveOnline() {
+      if(online.config.official){online.configure({playerName:find('.dr-player-name').value});return;}
       const old=online.config.serverUrl;
       const next=root.RouletteOnline.normalizeServer(find('.dr-server').value);
       if(online.session&&old!==next)throw Error('更换服务器前请先移除本机房间凭证');
@@ -1553,7 +1661,7 @@ return module.exports; })({exports:{}});
       find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${button('menu','换桌')}`;
       stamp.innerHTML=`<span class="dr-seals">余印　${s.remaining}　${'◆'.repeat(s.remaining)}${s.sawedOff?'　×2':''}</span>`+
         (you.currentShell?`<span class="dr-check">仅你可见 · ${you.currentShell==='live'?'蚀印':'空印'}</span>`:'');
-      panel.innerHTML=(onlineGame&&!online.connected?'<div class="dr-online-status">'+esc(online.detail)+'</div>':'')+`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
+      panel.innerHTML=(onlineGame&&online.connected?'<div class="dr-service-info">'+esc(online.info)+'</div>':'')+(onlineGame&&!online.connected?'<div class="dr-online-status">'+esc(online.detail)+'</div>':'')+`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
         ${feedback()}${controls()}`;
       if (reveal) {
         const last=game.last;
@@ -1692,6 +1800,7 @@ return module.exports; })({exports:{}});
     }
     function visibility() {
       if(mode==='online') {
+        online.watch(!document.hidden);
         if(document.hidden){stop();online.suspend();}
         else {if(online.session)online.resume();schedule();}
         return;
@@ -1705,7 +1814,8 @@ return module.exports; })({exports:{}});
     el.onclick=e=>{
       const id=e.target.closest('[data-dr]')?.dataset.dr;
       if (!id || document.hidden || dead || (overlay && !sheet.contains(e.target))) return;
-      if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();return;}
+      if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();online.watch(mode==='online');return;}
+      if(id==='server-official'||id==='server-custom'){online.switchMode(id==='server-official');return;}
       if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
       if(id==='copy-code'||id==='share-code')return run(shareCode(id==='share-code'));
       if(id==='quit-room')return run(online.leaveSeat(online.session.seatId));

@@ -1,6 +1,7 @@
 // Network credentials are game-only. Model profiles and API keys never enter it.
 (function(root) {
   'use strict';
+  const DIRECTORY='https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/demon-roulette/official.json';
   const KEY='selene_phone_demon_roulette_online_v1';
   const escInvite=value=>String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
   function normalizeServer(value) {
@@ -32,9 +33,10 @@
       };
     });
   }
-  function create({storage,onChange=()=>{}}) {
+  function create({storage,onChange=()=>{},onInfo=()=>{}}) {
     const saved=read(storage);
-    let config={serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
+    let alternate=null,info='',infoTimer,visible=false,epoch=0,renewing,discovery;
+    let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
     let session=saved.session&&typeof saved.session==='object'?saved.session:null;
     let socket,active=false,attempts=0,reconnectTimer,sequence=0,status='idle',detail='',states={};
     const requests=new Map();
@@ -45,12 +47,12 @@
         key=await deviceKey();
         const bytes=Uint8Array.from(atob(saved.data),c=>c.charCodeAt(0));
         const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
-        ({config,session}=JSON.parse(new TextDecoder().decode(plain)));
+        ({config,session,alternate=null}=JSON.parse(new TextDecoder().decode(plain)));
       }catch{detail='此浏览器无法解锁上次的座位';}
-      loading=false;notify();
+      loading=false;notify();if(visible)watch(true);
     }
     function save() {
-      const bytes=new TextEncoder().encode(JSON.stringify({config,session}));
+      const bytes=new TextEncoder().encode(JSON.stringify({config,session,alternate}));
       queue=queue.then(async()=>{
         key=key||await deviceKey();
         const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -62,19 +64,103 @@
     }
     if(loading)restore();else if(saved.session||saved.accessToken)save();
     function setStatus(value,text='') {status=value;detail=text;notify();}
+    function switchMode(official) {
+      if(loading||!!config.official===official||['creating','joining'].includes(status))return;
+      suspend();epoch++;renewing=discovery=null;
+      const old={config,session};
+      config=alternate?.config||{official,serverUrl:'',accessToken:'',playerName:'你'};
+      session=alternate?.session||null;alternate=old;states={};attempts=0;info='';
+      save();setStatus('idle');watch(true);
+    }
+    async function readPublic(url){
+      const res=await root.fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+      if(!res.ok)throw Error('服务器暂时不可用');
+      return res.json();
+    }
+    async function discover(){
+      if(!config.official||discovery)return discovery;
+      const current=config;
+      discovery=readPublic(DIRECTORY).then(data=>{
+        if(config!==current)return;
+        if(!data.url)throw Error('官方服务尚未开放，可切换自建服务器');
+        const url=normalizeServer(data.url);
+        if(!url.startsWith('https://'))throw Error('官方服务地址无效');
+        if(current.serverUrl!==url){
+          if(session)throw Error('官方地址已更换，原凭证不会转发');
+          current.serverUrl=url;delete current.guest;
+        }
+      }).catch(error=>{if(config===current)discovery=null;throw error;});
+      return discovery;
+    }
+    async function watch(show){
+      visible=show;clearTimeout(infoTimer);
+      if(!show||disposed||loading)return;
+      const current=config;
+      try{
+        if(current.official)await discover();
+        if(config!==current||!visible||disposed)return;
+        if(!current.serverUrl)return;
+        const health=await readPublic(current.serverUrl+'/health');
+        if(config!==current)return;
+        if(health.maintenance)info='服务器维护中';
+        else if(current.official&&!health.guestMode)info='官方服务暂不可用';
+        else info=Number.isInteger(health.onlinePlayers)?'在线 '+health.onlinePlayers+' 人':'服务器可用';
+      }catch(error){if(config===current)info=error.message.startsWith('官方')?error.message:'服务器连接失败，请检查网络';}
+      if(config===current&&visible&&!disposed){
+        onInfo(info);
+        clearTimeout(infoTimer);infoTimer=setTimeout(()=>watch(true),30000);
+      }
+    }
     function configure(next) {
-      config={serverUrl:normalizeServer(next.serverUrl),accessToken:String(next.accessToken||''),playerName:String(next.playerName||'你').trim().slice(0,32)||'你'};
-      save(); return config;
+      if(config.official){
+        config.playerName=String(next.playerName||'你').trim().slice(0,32)||'你';save();return;
+      }
+      const serverUrl=normalizeServer(next.serverUrl);
+      if(config.serverUrl&&serverUrl!==config.serverUrl&&config.accessToken&&next.accessToken===config.accessToken)
+        throw Error('地址已更换，请先清空旧服务器口令再保存');
+      config={serverUrl,accessToken:String(next.accessToken||''),playerName:String(next.playerName||'你').trim().slice(0,32)||'你'};
+      info='';save();if(visible)watch(true);return config;
+    }
+    async function authenticate(){
+      if(!config.official)return config.accessToken;
+      const current=config;
+      await discover();
+      if(config!==current||disposed)throw Error('联机已暂停');
+      if(current.guest?.expiresAt>Date.now()+15000)return current.guest.guestToken;
+      if(renewing)return renewing;
+      const refreshToken=current.guest?.refreshToken;
+      if(!refreshToken&&session)throw Error('无法恢复访客身份，请移除已失效的座位');
+      renewing=(async()=>{
+        try{
+          const issue=refreshToken=>root.fetch(current.serverUrl+'/v1/guests',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
+            signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken})});
+          let res=await issue(refreshToken);
+          // Only a seat-free profile may start over with a new identity.
+          if(res.status===401&&refreshToken&&!session&&current===config&&!disposed)res=await issue();
+          const data=await res.json();
+          if(!res.ok){
+            if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。移除本机凭证后可重新加入。');
+            throw Error(data.error?.message||'访客认证失败，请稍后重试');
+          }
+          if(!data.guestToken||!data.refreshToken||!Number.isFinite(data.expiresAt))throw Error('访客认证响应无效');
+          if(current!==config||disposed)throw Error('联机已暂停');
+          current.guest=data;await save();return data.guestToken;
+        }finally{if(config===current)renewing=null;}
+      })();
+      return renewing;
     }
     async function request(path,{method='GET',body,seatToken}={}) {
-      const base=config.serverUrl||normalizeServer(config.serverUrl);
-      const response=await root.fetch(base+path,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{
+      const current=config,token=await authenticate();
+      if(current!==config||disposed)throw Error('联机已暂停');
+      const base=normalizeServer(config.serverUrl);
+      const response=await root.fetch(base+path,{method,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{
         ...(body?{'Content-Type':'application/json'}:{}),
-        'X-Selene-Access':config.accessToken,
+        'X-Selene-Access':token,
         ...(seatToken?{Authorization:'Bearer '+seatToken}:{}),
       },body:body?JSON.stringify(body):undefined});
       const result=await response.json();
       if(!response.ok) {
+        if(current===config&&current.official&&result.error?.code==='GUEST_EXPIRED'&&current.guest)current.guest.expiresAt=0;
         const error=Error(result.error?.message||'联机请求失败');error.code=result.error?.code;error.currentRevision=result.error?.currentRevision;throw error;
       }
       return result;
@@ -94,8 +180,8 @@
       try {await adopt(await request('/v1/rooms/'+inviteCode+'/join',{method:'POST',body:{name:config.playerName,kind:'human'}}));}
       catch(error){setStatus('error',error.message);throw error;}
     }
-    function hello() {
-      return {type:'hello',accessToken:config.accessToken,inviteCode:session.inviteCode,seatId:session.seatId,seatToken:session.seatToken,
+    function hello(accessToken) {
+      return {type:'hello',accessToken,inviteCode:session.inviteCode,seatId:session.seatId,seatToken:session.seatToken,
         seats:Object.entries(session.controlled||{}).map(([seatId,seat])=>({seatId,seatToken:seat.seatToken}))};
     }
     async function recover() {
@@ -106,13 +192,23 @@
         states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
       }catch{/* The socket reconnect remains scheduled. */}
     }
-    function connect() {
+    async function connect() {
       if(disposed||!active||!session||socket&&(socket.readyState===0||socket.readyState===1))return;
       clearTimeout(reconnectTimer);setStatus(attempts?'reconnecting':'connecting',attempts?'正在恢复原座位':'正在连接服务器');
+      const attempt=++epoch;
+      let token;
+      try{token=await authenticate();}
+      catch(error){
+        if(disposed||!active||attempt!==epoch)return;
+        setStatus('error',error.message);
+        if(attempts>0)reconnectTimer=setTimeout(connect,15000);
+        return;
+      }
+      if(disposed||!active||attempt!==epoch)return;
       const wsUrl=normalizeServer(config.serverUrl).replace(/^http/,'ws')+'/v1/ws';
       try {socket=new root.WebSocket(wsUrl);} catch(error){setStatus('error',error.message);return;}
       const current=socket;
-      current.onopen=()=>{if(current===socket)current.send(JSON.stringify(hello()));};
+      current.onopen=()=>{if(current===socket)current.send(JSON.stringify(hello(token)));};
       current.onmessage=event=>{
         if(current!==socket)return;
         let message;try{message=JSON.parse(event.data);}catch{return;}
@@ -120,6 +216,7 @@
         if(message.type==='sync'){
           const next=message.states?.[session.seatId];
           if(!next||next.revision<(states[session.seatId]?.revision||0))return;
+          if(status!=='online'&&visible)watch(true);
           attempts=0;states=message.states;setStatus('online','实时同步');return;
         }
         if(message.type==='seat-ready'||message.type==='action-result'){
@@ -137,8 +234,9 @@
         if(current!==socket)return;socket=null;rejectRequests(Error('连接已断开'));
         if(!active)return;
         if([4001,4401,4403,4404].includes(event.code)){active=false;setStatus('error',event.reason||'认证失败或座位已在别处恢复');return;}
-        const delay=Math.min(15000,800*2**Math.min(attempts++,4));
-        setStatus('reconnecting','连接中断，'+Math.ceil(delay/1000)+' 秒后恢复原座位');
+        if(event.code===4408&&config.guest)config.guest.expiresAt=0;
+        const delay=event.code===4429?30000:Math.min(15000,800*2**Math.min(attempts++,4))+Math.floor(Math.random()*400);
+        setStatus('reconnecting',(event.code===4429?'连接频繁，':'连接中断，')+Math.ceil(delay/1000)+' 秒后恢复原座位');
         recover();reconnectTimer=setTimeout(connect,delay);
       };
       current.onerror=()=>{if(current===socket&&status!=='online')detail='无法连接服务器';};
@@ -170,7 +268,7 @@
       delete session.controlled[targetSeatId];delete states[targetSeatId];await save();notify();
     }
     function suspend() {
-      active=false;clearTimeout(reconnectTimer);rejectRequests(Error('联机已暂停'));
+      epoch++;active=false;clearTimeout(reconnectTimer);rejectRequests(Error('联机已暂停'));
       if(socket){const old=socket;socket=null;old.close(1000,'客户端暂停');}
       setStatus(session?'offline':'idle',session?'已断开，凭证保留':'');
     }
@@ -182,11 +280,11 @@
       get connected(){return status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
-      configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
+      get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},
       act(seatId,action,expectedRevision,speech){return send('action',{seatId,action,expectedRevision,speech});},
-      destroy(){disposed=true;active=false;clearTimeout(reconnectTimer);rejectRequests(Error('游戏已关闭'));if(socket){socket.close(1000,'游戏关闭');socket=null;}requests.clear();},
+      destroy(){disposed=true;watch(false);active=false;clearTimeout(reconnectTimer);rejectRequests(Error('游戏已关闭'));if(socket){socket.close(1000,'游戏关闭');socket=null;}requests.clear();},
     };
   }
   root.RouletteOnline={create,read,normalizeServer,escInvite,KEY};

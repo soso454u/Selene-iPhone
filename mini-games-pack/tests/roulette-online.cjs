@@ -17,11 +17,23 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
     let server = createHttpServer(service, options);
     server.listen(0, '127.0.0.1');await once(server, 'listening');
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
+    const publicTest=process.argv.includes('--public');
+    let official,officialUrl='',clock=Date.now();
+    if(publicTest){
+        const key=path+'.key',cert=path+'.crt';
+        require('node:child_process').execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-subj','/CN=127.0.0.1','-days','1'],{stdio:'ignore'});
+        official=createHttpServer(new RoomService(),{tls:{key:readFileSync(key),cert:readFileSync(cert)},guestKey:require('node:crypto').randomBytes(32).toString('hex'),
+            accessToken:'admin-only-test',allowedOrigin:serverUrl,heartbeatMs:250,now:()=>clock});
+        official.listen(0,'127.0.0.1');await once(official,'listening');
+        officialUrl='https://127.0.0.1:'+official.address().port;
+    }
     const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
         args: ['--disable-features=LocalNetworkAccessChecks'] });
-    const contexts = await Promise.all([browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })]);
+    const contexts = await Promise.all(Array.from({length:publicTest?4:2},()=>browser.newContext({
+        viewport:{width:390,height:844},hasTouch:true,isMobile:true,ignoreHTTPSErrors:publicTest
+    })));
     async function install(page, name) {
-        await page.evaluate(async ({ name, serverUrl }) => {
+        await page.evaluate(async ({ name }) => {
             const install = (await import('/dist/games/demon-roulette.js')).default;
             const style = css => { const node = document.createElement('style'); node.textContent = css; document.head.append(node); };
             install({ window, document, performance, localStorage, Image, CustomEvent, ResizeObserver, FileReader,
@@ -35,15 +47,23 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             window.modelCalls = 0;
             window.game = window.MG_GAMES['demon-roulette'].create({ container: document.querySelector('#mount'), getRecord: () => ({}), onSaveRecord() {} });
             document.querySelector('[data-dr="mode-online"]').click();
-            if(!document.querySelector('.dr-server'))return;
-            document.querySelector('.dr-server').value = serverUrl;
-            document.querySelector('.dr-access').value = 'browser-access';
-            document.querySelector('.dr-player-name').value = name;
-        }, { name, serverUrl });
+        }, { name });
+        if(!publicTest&&await page.locator('[data-dr="server-official"].active').count()){
+            await page.getByText(/官方服务尚未开放/).waitFor();
+            await page.locator('[data-dr="server-custom"]').click();
+        }
+        if(await page.locator('.dr-player-name').count()&&!await page.locator('[data-dr="online-resume"]').count()){
+            if(!publicTest){
+                await page.locator('.dr-server').fill(serverUrl);
+                await page.locator('.dr-access').fill('browser-access');
+            }
+            await page.locator('.dr-player-name').fill(name);
+        }
     }
     async function pageFor(context, name) {
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
+        await page.route('**/demon-roulette/official.json',route=>route.fulfill({json:{url:officialUrl},headers:{'Access-Control-Allow-Origin':'*'}}));
         await page.route(serverUrl+'/**', route => {
             const path = new URL(route.request().url()).pathname;
             if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width"><body><div id="mount"></div><script type="module" src="/dist/games/demon-roulette.js"></script>' });
@@ -55,6 +75,74 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
         return page;
     }
     try {
+        if(publicTest){
+            const pages=await Promise.all(contexts.map((c,i)=>pageFor(c,'访客'+i)));
+            const players=[],errors=[];
+            for(const page of pages){
+                page.on('pageerror',e=>errors.push(e.message));
+                page.on('request',req=>{
+                    const token=req.headers()['x-selene-access'];
+                    if(req.url().startsWith(officialUrl)&&token==='browser-access')errors.push('custom token forwarded');
+                    if(req.url().startsWith(serverUrl)&&token?.startsWith('g1.'))errors.push('guest token forwarded');
+                });
+                await page.getByText('在线 0 人',{exact:true}).waitFor();
+            }
+            async function enter(i,code){
+                const page=pages[i];
+                if(code)await page.locator('.dr-invite').fill(code);
+                const issued=page.waitForResponse(r=>r.url().endsWith('/v1/guests')&&r.status()===201);
+                const seated=page.waitForResponse(r=>r.url().includes('/v1/rooms')&&r.status()===201);
+                await page.locator(code?'[data-dr="online-join"]':'[data-dr="online-create"]').click();
+                players[i]={...(await (await issued).json()),...(await (await seated).json())};
+                await page.locator('.dr-online-status.online').waitFor();
+                return players[i].inviteCode;
+            }
+            const first=await enter(0),second=await enter(2);
+            await Promise.all([enter(1,first),enter(3,second)]);
+            assert.equal(new Set(players.map(p=>p.guestToken)).size,4);
+            assert.equal(official.realtime.diagnostics().activeRooms,2);
+            assert.equal(official.realtime.diagnostics().onlinePlayers,4);
+            const status=await pages[1].evaluate(async ({base,code,id,seat,guest})=>{
+                const r=await fetch(base+'/v1/rooms/'+code+'/actions',{method:'POST',headers:{'X-Selene-Access':guest,Authorization:'Bearer '+seat,'Content-Type':'application/json'},
+                    body:JSON.stringify({seatId:id,expectedRevision:2,action:{type:'shoot',targetSeatId:id}})});
+                return r.status;
+            },{base:officialUrl,code:first,id:players[0].seatId,seat:players[0].seatToken,guest:players[1].guestToken});
+            assert.equal(status,401);
+            const host=pages[0];
+            await host.locator('[data-dr="server-custom"]').click();
+            await host.locator('.dr-server').fill(serverUrl);
+            await host.locator('.dr-access').fill('browser-access');
+            await host.locator('[data-dr="online-create"]').click();
+            await host.locator('.dr-online-status.online').waitFor();
+            assert.equal(service.rooms.size,1);
+            await host.locator('[data-dr="server-official"]').click();
+            await host.locator('[data-dr="online-resume"]').click();
+            await host.locator('.dr-online-status.online').waitFor();
+            assert.equal(await host.locator('.dr-online-status b').innerText(),first);
+            for(const i of [0,2]){
+                await pages[i+1].locator('[data-dr="online-ready"]').click();
+                await pages[i].locator('[data-dr="online-start"]').click();
+                await pages[i].locator('[data-dr="other"]').click();
+                await pages[i+1].locator('[data-dr="other"]').waitFor();
+            }
+            const revision=official.roomService.room(first).game.state.revision;
+            const slow=[...official.realtime.wss.clients].find(ws=>ws.primarySeatId===players[1].seatId);
+            Object.defineProperty(slow,'bufferedAmount',{value:600*1024});
+            official.realtime.sync(slow);
+            await pages[1].getByText(/正在重连|连接中断/).waitFor();
+            await pages[1].locator('[data-dr="other"]').waitFor();
+            const refreshed=pages.map(page=>page.waitForResponse(r=>r.url().endsWith('/v1/guests')&&r.status()===201));
+            clock+=31*60000;
+            await Promise.all(refreshed);
+            for(const i of [1,3])await pages[i].locator('[data-dr="other"]').waitFor();
+            assert.equal(official.roomService.room(first).game.state.revision,revision);
+            assert.equal(official.roomService.room(first).game.state.currentSeatId,players[1].seatId);
+            await pages[1].locator('[data-dr="other"]').click();
+            await host.locator('[data-dr="other"]').waitFor();
+            assert.deepEqual(errors,[]);
+            console.log('通过：4 个隔离上下文、HTTPS/WSS、双房并行、访客隔离、越权拒绝、切服、模拟积压重连、加速到期续签');
+            return;
+        }
         const host = await pageFor(contexts[0], '设备甲');
         await host.locator('[data-dr="online-create"]').click();
         await host.locator('.dr-online-status.online').waitFor();
@@ -185,6 +273,6 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
         console.log('通过：两个独立浏览器上下文、纯真人邀请码房间、双向行动、准备、查验隔离、刷新及重启恢复、同步结算');
     } finally {
         await Promise.all(contexts.map(context => context.close()));
-        await browser.close();server.realtime.close();await new Promise(resolve => server.close(resolve));
+        await browser.close();if(official){official.realtime.close();await new Promise(r=>official.close(r));}server.realtime.close();await new Promise(resolve => server.close(resolve));
     }
 })().catch(error => { console.error(error); process.exitCode = 1; });

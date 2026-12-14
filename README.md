@@ -18,10 +18,10 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js'
 
 <!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.84/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.85/dist/index.js';
 ```
 
-当前版本：**v0.1.84**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.85**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
 <!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。
@@ -90,6 +90,6 @@ import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.84/dist/index.
 
 在「摸鱼游戏厅 → 恶魔轮盘」选择本地对局或在线联机。本地保留同机换手、多张酒馆角色卡、本地 NPC 和模型 NPC。在线支持 2–6 台设备全部真人，也可加入可选 Char/NPC；邀请码、行动、道具、回合、对白和结算通过 WebSocket 同步。查验仅所属设备可见。主位保存已完成的局数与胜场。
 
-本地模式无需规则服务器。纯真人在线局不请求模型；模型席使用所属设备的小手机当前文字连接，可能产生费用，每局最多 18 次。详见[玩法与隐私说明](使用说明书.md#恶魔轮盘)。
+本地模式无需规则服务器。首次进入在线联机默认选择官方公共服，地址尚未发布时可切换自建服务器。官方服开放后免注册，自建服务器继续使用自己的游戏口令。纯真人在线局不请求模型；模型席使用所属设备的小手机当前文字连接，可能产生费用，每局最多 18 次。详见[玩法与隐私说明](使用说明书.md#恶魔轮盘)。
 
 [独立规则服务](demon-roulette/README.md)支持 HTTPS/WSS、服务器访问口令、限流、心跳、原座位恢复和原子 JSON 房档。公网部署配置与真实双设备验收清单见该文档。参考许可仍见[参考与许可](demon-roulette/REFERENCES.md)。

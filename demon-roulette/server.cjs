@@ -10,10 +10,13 @@ const { RoomService } = require('./service.cjs');
 const { RuleError } = require('./core.cjs');
 const { createRealtimeServer } = require('./realtime.cjs');
 const { JsonRoomStore } = require('./store.cjs');
+const { guestAuth } = require('./guests.cjs');
 const { version } = require('../package.json');
 
 const JSON_LIMIT = 16 * 1024;
-const DEFAULT_LIMITS = { http: [240, 60000], room: [30, 60000], ws: [30, 60000], frame: [300, 10000], action: [60, 10000] };
+const DEFAULT_LIMITS = {
+    createIp: [8,600000], guest: [12,60000], refresh: [30,60000], create: [4,60000], join: [12,60000],
+    connect: [10,60000], play: [30,10000], http: [240, 60000], room: [30, 60000], ws: [30, 60000], frame: [300, 10000], action: [60, 10000] };
 
 function secretEqual(actual, expected) {
     if (!expected) return true;
@@ -82,10 +85,26 @@ function routeParts(pathname) {
 
 function createHttpServer(service = new RoomService(), options = {}) {
     const accessToken = options.accessToken || '';
+    const guests = options.guestKey ? guestAuth(options.guestKey,options.now,options.accessMs) : null;
+    service.guestMode = !!guests;
+    const maintenance = !!options.maintenance;
+    if (guests && (!accessToken || accessToken === options.guestKey)) throw Error('公共模式需要独立的运维口令。');
     const origins = (options.allowedOrigin || '*').split(',').map(s => s.trim());
-    const acceptsOrigin = origin => !origin || origins.includes('*') || origins.includes(origin);
+    if (guests && origins.some(o => !o || o === '*' || o === 'null')) throw Error('公共模式需要明确的酒馆 Origin 列表。');
+    const acceptsOrigin = origin => {
+        if (!origin || origins.includes('*') || origins.includes(origin)) return true;
+        if (!guests || !origins.includes('loopback')) return false;
+        try {
+            const u = new URL(origin);
+            return u.origin === origin && ['http:','https:'].includes(u.protocol)
+                && ['localhost','127.0.0.1','[::1]'].includes(u.hostname);
+        } catch { return false; }
+    };
     const allowRequest = options.allowRequest || createRateLimiter(options.rateLimits);
     const authorizeAccess = token => secretEqual(token, accessToken);
+    function quota(id, type) {
+        if (id && !allowRequest('guest:'+id, type)) throw new RuleError('RATE_LIMITED','操作过于频繁，请稍后重试。',429);
+    }
     const clientIp = request => {
         if (options.trustProxy) {
             const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -101,19 +120,23 @@ function createHttpServer(service = new RoomService(), options = {}) {
         response.setHeader('Access-Control-Allow-Origin', allowedOrigin);
         response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Selene-Access');
         response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
+
         try {
             const ip = clientIp(request);
             if (!allowRequest(`http:${ip}`, 'http')) throw new RuleError('RATE_LIMITED', '请求过于频繁，请稍后重试。', 429);
+            if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
             const url = new URL(request.url, 'http://localhost');
             const parts = routeParts(url.pathname);
             if (request.method === 'GET' && url.pathname === '/health') {
                 send(response, 200, { ok: true, service: 'selene-demon-roulette', version, rooms: service.rooms.size,
+                    onlinePlayers: realtime.diagnostics().onlinePlayers, guestMode: !!guests, maintenance,
                     websocket: true, persistence: Boolean(service.store), accessRequired: Boolean(accessToken) }, allowedOrigin);
                 return;
             }
-            if (!authorizeAccess(request.headers['x-selene-access'])) throw new RuleError('SERVER_ACCESS_REQUIRED', '服务器访问口令无效。', 401);
-            if (request.method === 'GET' && url.pathname === '/health/details') {
+            const token = request.headers['x-selene-access'];
+            const details = request.method === 'GET' && url.pathname === '/health/details';
+            if ((!guests || details) && !authorizeAccess(token)) throw new RuleError('SERVER_ACCESS_REQUIRED', '服务器访问口令无效。', 401);
+            if (details) {
                 const { rss, heapUsed } = process.memoryUsage();
                 const store = service.store;
                 send(response, 200, {
@@ -123,9 +146,19 @@ function createHttpServer(service = new RoomService(), options = {}) {
                 }, allowedOrigin);
                 return;
             }
+            if (maintenance) throw new RuleError('MAINTENANCE','服务器维护中，请稍后再试。',503);
+            if (guests && request.method === 'POST' && url.pathname === '/v1/guests') {
+                const body = await readJson(request);
+                quota(ip, body.refreshToken === undefined ? 'guest' : 'refresh');
+                send(response,201,guests.session(body.refreshToken),allowedOrigin);
+                return;
+            }
+            const guestId = guests?.verify(token).id;
             if (request.method === 'POST' && url.pathname === '/v1/rooms') {
+                if (guestId) quota(ip,'createIp');
+                quota(guestId,'create');
                 if (!allowRequest(`room:${ip}`, 'room')) throw new RuleError('RATE_LIMITED', '创建房间过于频繁，请稍后重试。', 429);
-                send(response, 201, service.create(await readJson(request)), allowedOrigin);
+                send(response, 201, service.create(await readJson(request),guestId), allowedOrigin);
                 return;
             }
             if (parts[0] === 'v1' && parts[1] === 'rooms' && parts[2]) {
@@ -133,16 +166,18 @@ function createHttpServer(service = new RoomService(), options = {}) {
                 const operation = parts[3];
                 if (parts.length !== 4) throw new RuleError('NOT_FOUND', '接口不存在。', 404);
                 if (request.method === 'POST' && operation === 'join') {
+                    quota(guestId,'join');
                     if (!allowRequest(`room:${ip}`, 'room')) throw new RuleError('RATE_LIMITED', '加入房间过于频繁，请稍后重试。', 429);
-                    send(response, 201, service.join(invite, { ...await readJson(request), ownerToken: service.bearerToken(request.headers) }), allowedOrigin);
+                    send(response, 201, service.join(invite, { ...await readJson(request), ownerToken: service.bearerToken(request.headers) },guestId), allowedOrigin);
                     return;
                 }
                 if (request.method === 'POST' && operation === 'reconnect') {
-                    send(response, 200, service.reconnect(invite, await readJson(request)), allowedOrigin);
+                    send(response, 200, service.reconnect(invite, await readJson(request),guestId), allowedOrigin);
                     return;
                 }
                 const body = request.method === 'POST' ? await readJson(request) : {};
                 const route = {
+                    guestId,
                     seatId: url.searchParams.get('seatId') || body.seatId,
                     headers: request.headers,
                     body,
@@ -150,11 +185,13 @@ function createHttpServer(service = new RoomService(), options = {}) {
                 };
                 if (typeof route.seatId !== 'string' || route.seatId.length > 64) route.seatId = '';
                 if (request.method === 'POST' && operation === 'start') {
+                    quota(guestId,'play');
                     if (!allowRequest(`action:${ip}:${route.seatId}`, 'action')) throw new RuleError('RATE_LIMITED', '操作过于频繁，请稍后重试。', 429);
                     send(response, 200, service.start(invite, route), allowedOrigin);
                     return;
                 }
                 if (request.method === 'POST' && operation === 'actions') {
+                    quota(guestId,'play');
                     if (!allowRequest(`action:${ip}:${route.seatId}`, 'action')) throw new RuleError('RATE_LIMITED', '行动过于频繁，请稍后重试。', 429);
                     send(response, 200, service.act(invite, route), allowedOrigin);
                     return;
@@ -179,7 +216,7 @@ function createHttpServer(service = new RoomService(), options = {}) {
     };
     const server = options.tls ? https.createServer(options.tls, handler) : http.createServer(handler);
     const realtime = createRealtimeServer({ server, service, authorizeAccess, allowRequest,
-        acceptsOrigin, clientIp, maxConnections: options.maxConnections, heartbeatMs: options.heartbeatMs, authTimeoutMs: options.authTimeoutMs });
+        guests, maintenance, quota, acceptsOrigin, clientIp, maxConnections: options.maxConnections ?? (guests ? 128 : 1024), heartbeatMs: options.heartbeatMs, authTimeoutMs: options.authTimeoutMs });
     server.roomService = service;
     server.realtime = realtime;
     return server;
@@ -190,6 +227,9 @@ async function startFromEnvironment() {
     const port = Number(process.env.DEMON_ROULETTE_PORT || 8787);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('DEMON_ROULETTE_PORT 无效。');
     const publicListen = !['127.0.0.1', '::1', 'localhost'].includes(host);
+    const guestMode = process.env.DEMON_ROULETTE_GUESTS === '1';
+    const guestKey = guestMode ? process.env.DEMON_ROULETTE_GUEST_KEY : undefined;
+    if (guestMode && !guestKey) throw Error('必须设置 DEMON_ROULETTE_GUEST_KEY。');
     const accessToken = process.env.DEMON_ROULETTE_ACCESS_TOKEN || '';
     if ((publicListen || process.env.DEMON_ROULETTE_PUBLIC === '1') && !accessToken) {
         throw new Error('公网部署必须设置 DEMON_ROULETTE_ACCESS_TOKEN。');
@@ -202,22 +242,25 @@ async function startFromEnvironment() {
     if (publicListen && !tls && !trustProxy && process.env.DEMON_ROULETTE_ALLOW_INSECURE !== '1') {
         throw new Error('公网监听必须配置 HTTPS/WSS，或在受信反向代理后设置 DEMON_ROULETTE_TRUST_PROXY=1。');
     }
+    if (guestMode && !tls && (!trustProxy || publicListen)) throw Error('公共模式需要 TLS 或回环地址上的可信 HTTPS 反代。');
     const allowedOrigin = process.env.DEMON_ROULETTE_ALLOWED_ORIGIN || '*';
     if ((publicListen || process.env.DEMON_ROULETTE_PUBLIC === '1') && /[*]|^\s*$/.test(allowedOrigin))
         throw new Error('公网部署必须配置 DEMON_ROULETTE_ALLOWED_ORIGIN。');
+    if (guestMode && !process.env.DEMON_ROULETTE_DATA_FILE) throw Error('公共模式需要单独设置 DEMON_ROULETTE_DATA_FILE。');
     const store = new JsonRoomStore(process.env.DEMON_ROULETTE_DATA_FILE || join(process.cwd(), 'demon-roulette-data', 'rooms.json'));
-    const maxRooms = Number(process.env.DEMON_ROULETTE_MAX_ROOMS ?? 512);
-    const maxConnections = Number(process.env.DEMON_ROULETTE_MAX_CONNECTIONS ?? 1024);
+    const maxRooms = Number(process.env.DEMON_ROULETTE_MAX_ROOMS ?? (guestMode ? 96 : 512));
+    const maxConnections = Number(process.env.DEMON_ROULETTE_MAX_CONNECTIONS ?? (guestMode ? 128 : 1024));
     const service = new RoomService({ store, maxRooms });
+    service.guestMode = guestMode;
     await service.init();
     const server = createHttpServer(service, {
-        accessToken,
+        accessToken, guestKey, maintenance: process.env.DEMON_ROULETTE_MAINTENANCE === '1',
         tls,
         trustProxy,
         maxConnections,
         allowedOrigin,
     });
-    const cleanup = setInterval(() => service.prune(), 3600000);
+    const cleanup = setInterval(() => service.prune(), guestMode ? 60000 : 3600000);
     cleanup.unref();
     server.once('close', () => clearInterval(cleanup));
     server.store = store;

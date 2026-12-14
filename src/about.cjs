@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.85',date:'2026-12-15',changes:[
+        '恶魔轮盘支持官方公共服与自建服务器切换，分开保存凭证和座位。官方服开放后可免注册获取访客身份，查看在线人数和服务状态。',
+    ]},
     {version:'0.1.84',date:'2026-12-14',changes:[
         '恶魔轮盘联机服务合并密集存档和多席重连通知，增加连接与房间容量配置、运行诊断。沿用原有房档。',
     ]},

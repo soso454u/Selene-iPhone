@@ -3,8 +3,11 @@
 const { WebSocketServer, WebSocket } = require('ws');
 const { RuleError } = require('./core.cjs');
 
-function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess, allowRequest, clientIp = request => request.socket.remoteAddress || 'unknown', heartbeatMs = 30000, authTimeoutMs = 10000, maxConnections = 1024 }) {
+function createRealtimeServer({ server, service, guests, maintenance, quota, acceptsOrigin, authorizeAccess, allowRequest, clientIp = request => request.socket.remoteAddress || 'unknown', heartbeatMs = 30000, authTimeoutMs = 10000, maxConnections = 1024 }) {
     if (!Number.isSafeInteger(maxConnections) || maxConnections < 1) throw new Error('DEMON_ROULETTE_MAX_CONNECTIONS 必须是正整数。');
+    const players = new Map();
+    const pending = new Map();
+    let pendingCount = 0;
     const owners = new WeakMap();
     const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 
@@ -15,13 +18,17 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
         let path = '';
         try { path = new URL(request.url, 'http://localhost').pathname; } catch {}
         if (path !== '/v1/ws') { socket.destroy(); return; }
-        if (wss.clients.size >= maxConnections) {
+        if (maintenance || wss.clients.size >= maxConnections || (guests && pendingCount >= 32)) {
             socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
             return;
         }
         if (!allowRequest(`ws:${clientIp(request)}`, 'ws')) {
             socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
             socket.destroy();
+            return;
+        }
+        if (guests && (pending.get(clientIp(request)) || 0) >= 4) {
+            socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
             return;
         }
         wss.handleUpgrade(request, socket, head, ws => wss.emit('connection', ws, request));
@@ -44,6 +51,7 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
     }
     function sync(ws) {
         if (!ws.room || !ws.sessions.size || !writable(ws)) return;
+        if (ws.guest && ws.guest.expiresAt <= guests.now()) return ws.close(4408,'访客凭证到期');
         if (!service.rooms.has(ws.room.inviteCode) && ws.room.credentials.size) return ws.close(4404, '房间已结束');
         for (const id of ws.sessions) {
             if (ws.room.credentials.has(id)) continue;
@@ -63,6 +71,16 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
         ws.authenticated = false;
         ws.unsubscribe = null;
         const ip = clientIp(request);
+        let waiting = !!guests;
+        if (waiting) { pendingCount++; pending.set(ip,(pending.get(ip)||0)+1); }
+        function finishHandshake() {
+            clearTimeout(authTimer);
+            if (!waiting) return;
+            waiting = false;
+            pendingCount--;
+            const left = pending.get(ip)-1;
+            if (left) pending.set(ip,left); else pending.delete(ip);
+        }
         const authTimer = setTimeout(() => ws.close(4401, '认证超时'), authTimeoutMs);
         authTimer.unref?.();
         ws.on('pong', () => { ws.isAlive = true; });
@@ -87,14 +105,27 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
             try {
                 if (!ws.room) {
                     if (message.type !== 'hello') throw new RuleError('AUTH_REQUIRED', '请先发送座位认证。', 401);
-                    if (!authorizeAccess(message.accessToken)) { ws.close(4401, '服务器访问认证失败'); return; }
+                    const guest = guests?.verify(message.accessToken);
+                    if (guest) quota(guest.id,'connect');
+                    if (!guest && !authorizeAccess(message.accessToken)) { ws.close(4401, '服务器访问认证失败'); return; }
                     const room = service.room(message.inviteCode);
                     const entries = [{ seatId: message.seatId, seatToken: message.seatToken }, ...(Array.isArray(message.seats) ? message.seats : [])];
                     if (entries.length > 6) throw new RuleError('TOO_MANY_SEATS', '每个连接最多管理六个座位。', 403);
                     for (const entry of entries) {
-                        service.authenticate(room, entry?.seatId, entry?.seatToken);
+                        service.authenticate(room, entry?.seatId, entry?.seatToken, guest?.id);
                         if (room.credentials.get(entry.seatId).ownerSeatId !== message.seatId)
                             throw new RuleError('NOT_OWNER', '托管席认证失败。', 403);
+                    }
+                    if (guest) {
+                        const connections = players.get(guest.id) || new Set();
+                        for (const old of connections) {
+                            if (old.readyState !== WebSocket.OPEN) connections.delete(old);
+                        }
+                        if (connections.size >= 2 && ![...connections].some(c=>c.room===room))
+                            throw new RuleError('CONNECTION_LIMIT','此访客连接过多。',429);
+                        ws.guest = guest;
+                        connections.add(ws);
+                        players.set(guest.id,connections);
                     }
                     ws.room = room;
                     ws.primarySeatId = message.seatId;
@@ -102,7 +133,7 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
                         if (ws.sessions.has(entry.seatId)) continue;
                         attach(room, entry.seatId);
                     }
-                    clearTimeout(authTimer);
+                    finishHandshake();
                     ws.authenticated = true;
                     service.setConnected(room, ws.sessions, true);
                     ws.unsubscribe = service.subscribe(room, () => sync(ws));
@@ -110,10 +141,12 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
                     send(ws, { type: 'ready', primarySeatId: ws.primarySeatId, serverTime: Date.now() });
                     return;
                 }
+                if (ws.guest && ws.guest.expiresAt <= guests.now()) return ws.close(4408,'访客凭证到期');
                 if (message.type === 'ping') { send(ws, { type: 'pong', nonce: message.nonce, serverTime: Date.now() }); return; }
+                if (ws.guest) quota(ws.guest.id,'play');
                 if (message.type === 'attach-seat') {
                     if (ws.sessions.size >= 6) throw new RuleError('TOO_MANY_SEATS', '每个连接最多管理六个座位。', 403);
-                    service.authenticate(ws.room, message.seatId, message.seatToken);
+                    service.authenticate(ws.room, message.seatId, message.seatToken, ws.guest?.id);
                     if (ws.room.credentials.get(message.seatId).ownerSeatId !== ws.primarySeatId)
                         throw new RuleError('NOT_OWNER', '托管席认证失败。', 403);
                     attach(ws.room, message.seatId);
@@ -143,12 +176,21 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
                 throw new RuleError('INVALID_MESSAGE', '不支持的实时消息类型。');
             } catch (error) {
                 send(ws, { type: 'error', requestId: message.requestId, error: errorMessage(error) });
-                if (!ws.authenticated && [401, 403, 404].includes(error.status)) ws.close(4403, '座位认证失败');
+                if (!ws.authenticated) {
+                    if (error.code === 'GUEST_EXPIRED') ws.close(4408,'访客凭证到期');
+                    else if (error.status === 429) ws.close(4429,'连接过于频繁');
+                    else if ([401,403,404].includes(error.status)) ws.close(4403,'座位认证失败');
+                }
             }
         });
 
         ws.on('close', () => {
-            clearTimeout(authTimer);
+            finishHandshake();
+            if (ws.guest) {
+                const connections = players.get(ws.guest.id);
+                connections?.delete(ws);
+                if (!connections?.size) players.delete(ws.guest.id);
+            }
             ws.unsubscribe?.();
             const room = ws.room;
             ws.room = null;
@@ -171,6 +213,7 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
     const heartbeat = setInterval(() => {
         for (const ws of wss.clients) {
             if (!ws.isAlive || ws.readyState !== WebSocket.OPEN) { ws.terminate(); continue; }
+            if (ws.guest && ws.guest.expiresAt <= guests.now()) { ws.close(4408,'访客凭证到期'); continue; }
             ws.isAlive = false;
             ws.ping();
         }
@@ -187,13 +230,14 @@ function createRealtimeServer({ server, service, acceptsOrigin, authorizeAccess,
     server.once('close', close);
     function diagnostics() {
         let onlineConnections = 0;
-        const rooms = new Set();
+        const rooms = new Set(), online = new Set();
         for (const ws of wss.clients) {
             if (!ws.authenticated || ws.readyState !== WebSocket.OPEN) continue;
             onlineConnections++;
             rooms.add(ws.room);
+            if (ws.guest) online.add(ws.guest.id);
         }
-        return { connections: wss.clients.size, maxConnections, onlineConnections, activeRooms: rooms.size };
+        return { onlinePlayers: guests ? online.size : onlineConnections, connections: wss.clients.size, maxConnections, onlineConnections, activeRooms: rooms.size };
     }
     return { wss, sync, close, diagnostics };
 }
