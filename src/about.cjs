@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.92',date:'2026-12-15',changes:[
+        '恶魔轮盘联机兼容缺少 AbortSignal.timeout 的 WebView。官方公共服会显示连接失败的阶段，可手动重新检测。',
+    ]},
     {version:'0.1.91',date:'2026-12-15',changes:[
         '恶魔轮盘联机统一使用「退出房间」，对局中退出按退赛处理。刷新后回到联机页自动恢复座位。',
         '官方公共服支持 TauriTavern 的 tauri://localhost 来源。',

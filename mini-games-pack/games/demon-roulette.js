@@ -25,6 +25,7 @@
     let hallTimer,hallPage=1,hallEpoch=0;
     const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged,onInfo:text=>{
       const label=find('.dr-service-info');if(label)label.textContent=text;
+      const retry=find('.dr-retry');if(retry)retry.hidden=!online.retryable;
       const tools=find('.dr-public-tools');if(tools)tools.hidden=!online.publicLobby;
       if((online.maintenance||!online.publicLobby)&&['hall','no-match'].includes(overlay))close();
       for(const button of panel.querySelectorAll('[data-dr="online-create"],[data-dr="online-join"],.dr-public-tools button'))
@@ -51,7 +52,8 @@
     function serverModes(){
       const official=online.config.official;
       return `<div class="dr-row dr-modes">${button('server-official','官方公共服',official?'active':'')}${button('server-custom','自建服务器',official?'':'active')}</div>
-        <div class="dr-service-info" role="status">${esc(online.info||(official?'正在查询官方服务…':'填写自己的服务器地址和访问口令'))}</div>`;
+        <div class="dr-service-info" role="status">${esc(online.info||(official?'正在查询官方服务…':'填写自己的服务器地址和访问口令'))}</div>
+        <div class="dr-retry" ${online.retryable?'':'hidden'}>${button('server-retry','重新检测')}</div>`;
     }
     function onlineForm() {
       const config=online.config,locked=!!online.session;
@@ -415,6 +417,7 @@
       const id=e.target.closest('[data-dr]')?.dataset.dr;
       if (!id || document.hidden || dead || online.status==='leaving' || (overlay && !sheet.contains(e.target))) return;
       if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();online.watch(mode==='online');return;}
+      if(id==='server-retry')return online.retry();
       if(id==='server-official'||id==='server-custom'){online.switchMode(id==='server-official');return;}
       if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
       if(id==='copy-code'||id==='share-code')return run(shareCode(id==='share-code'));

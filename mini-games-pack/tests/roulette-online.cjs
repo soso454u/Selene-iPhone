@@ -73,8 +73,25 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             if (path.startsWith('/dist/') && existsSync(join(root, path))) return route.fulfill({ path: join(root, path) });
             return site===serverUrl?route.continue():route.abort();
         });
+        const legacy=lobbyTest&&context===contexts[0];
+        if(legacy){
+            await page.addInitScript(()=>{delete AbortSignal.timeout;});
+            await page.route('**/demon-roulette/official.json',route=>route.abort(),{times:1});
+            await page.route(officialUrl+'/health',route=>route.fulfill({
+                status:503,headers:{'Access-Control-Allow-Origin':site},json:{}
+            }),{times:1});
+        }
         await page.goto(site+'/');
         await install(page, name);
+        if(legacy){
+            const retry=page.locator('[data-dr="server-retry"]');
+            await page.getByText(/官方目录加载失败/).waitFor();
+            await retry.click();
+            await page.getByText(/健康检查失败（HTTP 503）/).waitFor();
+            await retry.click();
+            await page.getByText(/在线 \d+ 人/).waitFor();
+            assert(!await retry.isVisible());
+        }
         return page;
     }
     try {

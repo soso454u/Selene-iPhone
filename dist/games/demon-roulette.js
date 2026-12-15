@@ -727,13 +727,20 @@ return module.exports; })({exports:{}});
   }
   // The non-exportable key stays in this browser's origin, outside phone backups.
   async function deviceKey() {
+    if(!globalThis.crypto?.subtle||!globalThis.indexedDB)throw Error('加密存储不可用');
     const candidate=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
     return new Promise((resolve,reject)=>{
       const open=indexedDB.open(KEY,1);
       open.onupgradeneeded=()=>open.result.createObjectStore('keys');
       open.onerror=()=>reject(open.error);
+      let blocked=false;
+      open.onblocked=()=>{blocked=true;reject(Error('存储被占用'));};
       open.onsuccess=()=>{
-        const db=open.result,tx=db.transaction('keys','readwrite'),keys=tx.objectStore('keys'),get=keys.get('device');
+        const db=open.result;
+        if(blocked){db.close();return;}
+        let tx,keys,get;
+        try{tx=db.transaction('keys','readwrite');keys=tx.objectStore('keys');get=keys.get('device');}
+        catch(error){db.close();reject(error);return;}
         get.onsuccess=()=>{if(!get.result)keys.put(candidate,'device');};
         tx.oncomplete=()=>{db.close();resolve(get.result||candidate);};
         tx.onabort=()=>{db.close();reject(tx.error);};
@@ -742,6 +749,7 @@ return module.exports; })({exports:{}});
   }
   function create({storage,onChange=()=>{},onInfo=()=>{}}) {
     const saved=read(storage);
+    let retryable=false,watchId=0,locked=false;
     let maintenance=false,maintenanceRevision=0,publicLobby=false;
     let alternate=null,info='',infoTimer,visible=false,epoch=0,renewing,discovery;
     let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
@@ -757,12 +765,14 @@ return module.exports; })({exports:{}});
         const bytes=Uint8Array.from(atob(saved.data),c=>c.charCodeAt(0));
         const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
         ({config,session,alternate=null}=JSON.parse(new TextDecoder().decode(plain)));
-      }catch{key=null;detail='此浏览器无法解锁上次的座位';}
+      }catch{key=null;locked=true;detail='此浏览器无法解锁上次的座位';}
       loading=false;notify();if(visible)watch(true);
     }
     function save() {
-      const bytes=new TextEncoder().encode(JSON.stringify({config,session,alternate}));
+      if(locked)return Promise.resolve();
+      const snapshot=JSON.stringify({config,session,alternate});
       queue=queue.then(async()=>{
+        const bytes=new TextEncoder().encode(snapshot);
         key=key||await deviceKey();
         const iv=crypto.getRandomValues(new Uint8Array(12));
         const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes));
@@ -792,21 +802,44 @@ return module.exports; })({exports:{}});
       suspend();epoch++;renewing=discovery=null;
       const old={config,session};
       config=alternate?.config||{official,serverUrl:'',accessToken:'',playerName:'你'};
-      session=alternate?.session||null;alternate=old;publicLobby=false;states={};attempts=0;info='';
+      session=alternate?.session||null;alternate=old;publicLobby=false;states={};attempts=0;info='';retryable=false;
       save();setStatus('idle');watch(true);
     }
-    async function readPublic(url){
-      const res=await root.fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
-      if(!res.ok)throw Error('服务器暂时不可用');
-      return res.json();
+    // Use the host's fetch, including TT's cross-origin delegate. Keep the
+    // deadline active until the body has been read, even on older WebViews.
+    const pendingFetches=new Set();
+    async function fetchJSON(stage,url,options={},timeout=10000){
+      if(typeof root.fetch!=='function')throw Error(stage+'失败：缺少 Fetch API');
+      if(typeof AbortController!=='function')throw Error(stage+'失败：缺少 AbortController API');
+      const controller=new AbortController();
+      pendingFetches.add(controller);
+      let expired=false,response;
+      const timer=setTimeout(()=>{expired=true;controller.abort();},timeout);
+      try{
+        response=await root.fetch(url,{...options,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+        const data=await response.json();
+        if(!data||typeof data!=='object'||Array.isArray(data))throw new SyntaxError();
+        return {response,data};
+      }catch(error){
+        if(expired)throw Error(stage+'超时');
+        if(response&&!response.ok)throw Error(stage+'失败（HTTP '+response.status+'）');
+        if(error?.name==='SyntaxError')throw Error(stage+'失败：响应格式不兼容');
+        if(error?.name==='NotSupportedError')throw Error(stage+'失败：网络 API 不兼容');
+        throw Error(stage+'失败，原因未明');
+      }finally{clearTimeout(timer);pendingFetches.delete(controller);}
+    }
+    async function readPublic(stage,url){
+      const {response,data}=await fetchJSON(stage,url,{},8000);
+      if(!response.ok)throw Error(stage+'失败（HTTP '+response.status+'）');
+      return data;
     }
     async function discover(){
       if(!config.official||discovery)return discovery;
       const current=config;
-      discovery=readPublic(DIRECTORY).then(data=>{
+      discovery=readPublic('官方目录加载',DIRECTORY).then(data=>{
         if(config!==current)return;
         if(!data.url)throw Error('官方服务尚未开放，可切换自建服务器');
-        const url=normalizeServer(data.url);
+        let url;try{url=normalizeServer(data.url);}catch{throw Error('官方服务地址无效');}
         if(!url.startsWith('https://'))throw Error('官方服务地址无效');
         if(current.serverUrl!==url){
           if(session)throw Error('官方地址已更换，原凭证不会转发');
@@ -825,25 +858,31 @@ return module.exports; })({exports:{}});
       if(maintenance)throw Object.assign(Error(MAINTENANCE),{code:'MAINTENANCE'});
     }
     async function watch(show){
-      visible=show;clearTimeout(infoTimer);
+      const id=++watchId;visible=show;clearTimeout(infoTimer);
       if(!show||disposed||loading)return;
       if(session&&!active&&!leaving&&['idle','offline'].includes(status))resume();
       const current=config;
       try{
         if(current.official)await discover();
-        if(config!==current||!visible||disposed)return;
+        if(id!==watchId||config!==current||!visible||disposed)return;
         if(!current.serverUrl)return;
         const revision=maintenanceRevision;
-        const health=await readPublic(current.serverUrl+'/health');
-        if(config!==current)return;
+        const health=await readPublic('健康检查',current.serverUrl+'/health');
+        if(id!==watchId||config!==current)return;
+        if(current.official&&typeof health.guestMode!=='boolean')throw Error('健康检查失败：服务 API 不兼容');
+        retryable=false;
         publicLobby=!!(current.official&&health.guestMode&&health.publicLobby);
         if(current.official&&revision===maintenanceRevision)maintenance=health.maintenance===true;
         if(current.official&&maintenance)info=MAINTENANCE;
         else if(health.maintenance)info='服务器维护中';
         else if(current.official&&!health.guestMode)info='官方服务暂不可用';
         else info=Number.isInteger(health.onlinePlayers)?'在线 '+health.onlinePlayers+' 人':'服务器可用';
-      }catch(error){if(config===current)info=current.official&&maintenance?MAINTENANCE:error.message.startsWith('官方')?error.message:'服务器连接失败，请检查网络';}
-      if(config===current&&visible&&!disposed){
+      }catch(error){
+        if(id!==watchId||config!==current)return;
+        retryable=true;
+        info=error.message;
+      }
+      if(id===watchId&&config===current&&visible&&!disposed){
         onInfo(info);
         clearTimeout(infoTimer);infoTimer=setTimeout(()=>watch(true),30000);
       }
@@ -858,7 +897,7 @@ return module.exports; })({exports:{}});
       if(config.serverUrl&&serverUrl!==config.serverUrl&&config.accessToken&&next.accessToken===config.accessToken)
         throw Error('地址已更换，请先清空旧服务器口令再保存');
       config={serverUrl,accessToken:String(next.accessToken||''),playerName:String(next.playerName||'你').trim().slice(0,32)||'你'};
-      info='';save();if(visible)watch(true);return config;
+      info='';retryable=false;save();if(visible)watch(true);return config;
     }
     async function authenticate(){
       if(!config.official)return config.accessToken;
@@ -872,13 +911,11 @@ return module.exports; })({exports:{}});
       if(!refreshToken&&session)throw Error('无法恢复访客身份，请退出房间后重新加入');
       renewing=(async()=>{
         try{
-          const issue=refreshToken=>root.fetch(current.serverUrl+'/v1/guests',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
-            signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken})});
-          let res=await issue(refreshToken);
+          const issue=refreshToken=>fetchJSON('访客认证',current.serverUrl+'/v1/guests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken})});
+          let {response:res,data}=await issue(refreshToken);
           // Only a seat-free profile may start over with a new identity.
           if(res.status===401)checkMaintenance(current);
-          if(res.status===401&&refreshToken&&!session&&current===config&&!disposed)res=await issue();
-          const data=await res.json();
+          if(res.status===401&&refreshToken&&!session&&current===config&&!disposed)({response:res,data}=await issue());
           if(!res.ok){
             checkMaintenance(current,data.error);
             if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。退出房间后可重新加入。');
@@ -895,12 +932,11 @@ return module.exports; })({exports:{}});
       const current=config,token=await authenticate();
       if(current!==config||disposed)throw Error('联机已暂停');
       const base=normalizeServer(config.serverUrl);
-      const response=await root.fetch(base+path,{method,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{
+      const {response,data:result}=await fetchJSON('房间请求',base+path,{method,headers:{
         ...(body?{'Content-Type':'application/json'}:{}),
         'X-Selene-Access':token,
         ...(seatToken?{Authorization:'Bearer '+seatToken}:{}),
       },body:body?JSON.stringify(body):undefined});
-      const result=await response.json();
       if(!response.ok) {
         checkMaintenance(current,result.error);
         if(current===config&&current.official&&result.error?.code==='GUEST_EXPIRED'&&current.guest)current.guest.expiresAt=0;
@@ -949,7 +985,7 @@ return module.exports; })({exports:{}});
       try{
         const state=await request('/v1/rooms/'+original.inviteCode+'/state?seatId='+encodeURIComponent(original.seatId),{seatToken:original.seatToken});
         if(leaving||!active||session!==original||status!=='reconnecting'||state.revision<(states[original.seatId]?.revision||0))return;
-        trackMatch(state);states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
+        trackMatch(state);states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连 '+(config.serverUrl.startsWith('https:')?'WSS':'WS'));
       }catch{/* The socket reconnect remains scheduled. */}
     }
     async function connect() {
@@ -966,7 +1002,9 @@ return module.exports; })({exports:{}});
       }
       if(disposed||!active||attempt!==epoch)return;
       const wsUrl=normalizeServer(config.serverUrl).replace(/^http/,'ws')+'/v1/ws';
-      try {socket=new root.WebSocket(wsUrl);} catch(error){setStatus('error',error.message);return;}
+      const protocol=wsUrl.startsWith('wss:')?'WSS':'WS';
+      if(typeof root.WebSocket!=='function')return setStatus('error','缺少 WebSocket API');
+      try {socket=new root.WebSocket(wsUrl);} catch{return setStatus('error',protocol+' 连接失败');}
       const current=socket;
       current.onopen=()=>{if(current===socket)current.send(JSON.stringify(hello(token)));};
       current.onmessage=event=>{
@@ -997,10 +1035,10 @@ return module.exports; })({exports:{}});
         if([4001,4401,4403,4404].includes(event.code)){active=false;setStatus('error',event.reason||'认证失败或座位已在别处恢复');return;}
         if(event.code===4408&&config.guest)config.guest.expiresAt=0;
         const delay=event.code===4429?30000:Math.min(15000,800*2**Math.min(attempts++,4))+Math.floor(Math.random()*400);
-        setStatus('reconnecting',(event.code===4429?'连接频繁，':'连接中断，')+Math.ceil(delay/1000)+' 秒后恢复原座位');
+        setStatus('reconnecting',(event.code===4429?'连接频繁，':protocol+' 连接失败，')+Math.ceil(delay/1000)+' 秒后恢复原座位');
         recover();reconnectTimer=setTimeout(connect,delay);
       };
-      current.onerror=()=>{if(current===socket&&status!=='online')detail='无法连接服务器';};
+      current.onerror=()=>{if(current===socket&&status!=='online')setStatus(status,protocol+' 连接失败');};
     }
     function rejectRequests(error) {for(const pending of requests.values()){clearTimeout(pending.timer);pending.reject(error);}requests.clear();}
     function send(type,data={}) {
@@ -1073,17 +1111,23 @@ return module.exports; })({exports:{}});
     }
     function setMainAvatar(avatar){if(session){session.mainAvatar=String(avatar||'');save();}}
     return {
-      get config(){return {...config};},get session(){return session;},get status(){return leaving?'leaving':status;},get loading(){return loading;},get detail(){return volatile?'凭证仅本次有效，请勿刷新':detail;},
+      get config(){return {...config};},get session(){return session;},get status(){return leaving?'leaving':status;},get loading(){return loading;},get detail(){return [detail,locked?'原凭证未解锁，未覆盖旧档':volatile?'加密存储不可用，凭证仅本次有效':''].filter(Boolean).join(' · ');},
       get connected(){return !leaving&&status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
       get publicLobby(){return publicLobby;},nickname,listRooms,match:()=>joinRoom('',true),
       rematch:()=>send('rematch',{matchId:states[session.seatId]?.id}),
-      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,suspend,leaveRoom,setMainAvatar,
+      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},get retryable(){return retryable;},
+      retry(){
+        if(!retryable||!visible||disposed)return;
+        retryable=false;info='正在重试…';onInfo(info);
+        if(session&&status==='error'&&!socket)connect();
+        return watch(true);
+      },watch,switchMode,configure,createRoom,joinRoom,addSeat,suspend,leaveRoom,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},
       act(seatId,action,expectedRevision,speech){return send('action',{seatId,action,expectedRevision,speech});},
-      destroy(){disposed=true;watch(false);leaveHandshake?.(false);disconnect();},
+      destroy(){disposed=true;watch(false);for(const controller of pendingFetches)controller.abort();leaveHandshake?.(false);disconnect();},
     };
   }
   root.RouletteOnline={create,read,normalizeServer,escInvite,KEY};
@@ -1618,6 +1662,7 @@ return module.exports; })({exports:{}});
     let hallTimer,hallPage=1,hallEpoch=0;
     const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged,onInfo:text=>{
       const label=find('.dr-service-info');if(label)label.textContent=text;
+      const retry=find('.dr-retry');if(retry)retry.hidden=!online.retryable;
       const tools=find('.dr-public-tools');if(tools)tools.hidden=!online.publicLobby;
       if((online.maintenance||!online.publicLobby)&&['hall','no-match'].includes(overlay))close();
       for(const button of panel.querySelectorAll('[data-dr="online-create"],[data-dr="online-join"],.dr-public-tools button'))
@@ -1644,7 +1689,8 @@ return module.exports; })({exports:{}});
     function serverModes(){
       const official=online.config.official;
       return `<div class="dr-row dr-modes">${button('server-official','官方公共服',official?'active':'')}${button('server-custom','自建服务器',official?'':'active')}</div>
-        <div class="dr-service-info" role="status">${esc(online.info||(official?'正在查询官方服务…':'填写自己的服务器地址和访问口令'))}</div>`;
+        <div class="dr-service-info" role="status">${esc(online.info||(official?'正在查询官方服务…':'填写自己的服务器地址和访问口令'))}</div>
+        <div class="dr-retry" ${online.retryable?'':'hidden'}>${button('server-retry','重新检测')}</div>`;
     }
     function onlineForm() {
       const config=online.config,locked=!!online.session;
@@ -2008,6 +2054,7 @@ return module.exports; })({exports:{}});
       const id=e.target.closest('[data-dr]')?.dataset.dr;
       if (!id || document.hidden || dead || online.status==='leaving' || (overlay && !sheet.contains(e.target))) return;
       if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();online.watch(mode==='online');return;}
+      if(id==='server-retry')return online.retry();
       if(id==='server-official'||id==='server-custom'){online.switchMode(id==='server-official');return;}
       if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
       if(id==='copy-code'||id==='share-code')return run(shareCode(id==='share-code'));
