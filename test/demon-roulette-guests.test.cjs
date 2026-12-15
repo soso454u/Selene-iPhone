@@ -203,3 +203,114 @@ test('public CORS and WS accept canonical HTTPS and local HTTP only, never subst
     assert.equal(native.status,401);
     assert(!native.headers.has('access-control-allow-origin'));
 });
+
+test('public list only exposes waiting seats, match reserves the last seat once under concurrent HTTP requests',async t=>{
+    const {call,guest,hello,service}=await fixture(t);
+    const list='/v1/rooms/public',match='/v1/rooms/match';
+    const keys=await Promise.all(Array.from({length:6},async()=> (await guest()).guestToken));
+    assert.equal((await call(list)).status,401);
+    assert.equal((await call(match,'',{})).status,401);
+    const hidden=(await call('/v1/rooms',keys[0],{name:'私密'})).data;
+    await hello(keys[0],hidden);
+    assert.equal((await call(match,keys[1],{})).data.error.code,'NO_MATCH');
+    assert.equal(service.rooms.size,1);
+    const host=(await call('/v1/rooms',keys[1],{public:true,maxSeats:2,name:'公开'})).data;
+    await hello(keys[1],host);
+    assert.deepEqual((await call(list,keys[2])).data,{page:1,hasMore:false,rooms:[
+        {inviteCode:host.inviteCode,hostName:'公开',count:1,maxSeats:2,phase:'lobby'}
+    ]});
+    assert.deepEqual((await call(list,keys[1])).data.rooms,[]);
+    const outcomes=await Promise.all(keys.slice(2).map(token=>call(match,token,{name:'访客',kind:'char',inviteCode:hidden.inviteCode})));
+    assert.deepEqual(outcomes.map(o=>o.status).sort(),[201,409,409,409]);
+    const entered=outcomes.find(o=>o.status===201).data;
+    assert.equal(entered.inviteCode,host.inviteCode);
+    assert.equal(entered.state.players[1].kind,'human');
+    assert.equal(service.rooms.size,2);
+    assert.equal(service.room(host.inviteCode).credentials.size,2);
+    assert.deepEqual((await call(list,keys[0])).data.rooms,[]);
+});
+
+test('public pagination and oldest eligible room use server time and exclude inactive tables',()=>{
+    let time=1;
+    const s=new RoomService({now:()=>time++});
+    const rooms=Array.from({length:15},(_,i)=>{
+        const host=s.create({public:true},'host'+i),room=s.room(host.inviteCode);
+        if(i)s.setConnected(room,host.seatId,true);
+        return room;
+    });
+    rooms[1].game.state.phase='playing';rooms[2].game.state.phase='finished';
+    assert.throws(()=>s.listRooms('viewer',0),{code:'INVALID_PAGE'});
+    assert.deepEqual(s.listRooms('viewer',1).rooms.map(r=>r.inviteCode),rooms.slice(3,13).map(r=>r.inviteCode));
+    assert.equal(s.listRooms('viewer',1).hasMore,true);
+    assert.equal(s.listRooms('viewer',2).rooms.length,2);
+    assert.equal(s.match('viewer','甲').inviteCode,rooms[3].inviteCode);
+    assert.equal(s.match('viewer','甲').inviteCode,rooms[4].inviteCode);
+    assert.throws(()=>s.match('viewer','甲'),{code:'GUEST_ROOM_LIMIT'});
+    const legacy=JSON.parse(JSON.stringify(s.exportRooms()[3]));
+    delete legacy.public;
+    const restored=new RoomService();restored.restoreRoom(legacy);
+    assert.equal(restored.room(legacy.inviteCode).public,false);
+});
+
+test('fresh match after unanimous consent and reconnect survives JSON restart, exit revokes managed seats only',async()=>{
+    const {mkdtemp}=require('node:fs/promises');
+    const {join}=require('node:path');
+    const path=join(await mkdtemp(join(require('node:os').tmpdir(),'selene-rematch-')),'rooms.json');
+    const {JsonRoomStore}=require('../demon-roulette/store.cjs');
+    async function open(){
+        const service=new RoomService({store:new JsonRoomStore(path)});
+        service.guestMode=true;await service.init();return service;
+    }
+    let s=await open();
+    const a=s.create({public:true,health:4},'a'),code=a.inviteCode,b=s.join(code,{},'b');
+    const managed=['char','npc'].map(kind=>s.join(code,{kind,ownerSeatId:a.seatId,ownerToken:a.seatToken},'a'));
+    let room=s.room(code);
+    const ids=[...room.credentials.keys()];
+    s.setConnected(room,ids,true);s.lobby(room,b.seatId,{type:'prepare',ready:true});
+    s.startForSeat(room,a.seatId);
+    const finish=()=>{
+        for(const p of room.game.state.players.slice(1)){p.health=0;p.alive=false;}
+        room.game.finish();
+    };
+    finish();
+    const previous=room.game.state;
+    previous.private.inspected[a.seatId]='live';
+    previous.players[0].items.glass=77;
+    room.speech.push({id:1,line:'上一局'});
+    assert.throws(()=>s.vote(room,managed[0].seatId,previous.id),{code:'INVALID_VOTER'});
+    assert.throws(()=>s.vote(room,a.seatId,'wrong'),{code:'MATCH_CHANGED'});
+    s.vote(room,a.seatId,previous.id);s.vote(room,a.seatId,previous.id);
+    assert.deepEqual(s.view(room,b.seatId).rematch,{total:2,votes:1,voted:false});
+    await s.store.flush();s=await open();room=s.room(code);
+    assert.equal(room.public,true);
+    assert.equal(s.reconnect(code,a,'a').state.rematch.voted,true);
+    s.setConnected(room,b.seatId,true);s.vote(room,b.seatId,previous.id);
+    assert.equal(room.game.state.phase,'finished');
+    s.setConnected(room,a.seatId,true);
+    assert.equal(room.game.state.phase,'finished');
+    s.setConnected(room,managed.map(c=>c.seatId),true);
+    const next=s.view(room,a.seatId);
+    assert.equal(next.phase,'playing');assert.notEqual(next.id,previous.id);
+    assert.equal(next.winnerSeatId,null);assert.equal(next.you.currentShell,null);
+    assert.equal(next.currentSeatId,a.seatId);assert(next.shotgun.remaining>=2);
+    assert.deepEqual(next.players.map(p=>p.id),ids);
+    assert(next.players.every(p=>p.alive&&p.health===4&&p.items.glass!==77));
+    assert(next.revision>previous.revision&&next.events.every(e=>e.id>=previous.nextEventId));
+    assert.deepEqual(next.roomSpeech,[]);
+    for(const seat of managed){
+        assert.equal(s.reconnect(code,seat,'a').roomId,a.roomId);
+        assert.equal(room.credentials.get(seat.seatId).ownerSeatId,a.seatId);
+    }
+    assert.throws(()=>s.actForSeat(room,a.seatId,{expectedRevision:previous.revision}),{code:'REVISION_CONFLICT'});
+    finish();
+    assert.throws(()=>s.lobby(room,a.seatId,{type:'leave',targetSeatId:b.seatId}),{code:'NOT_OWNER'});
+    s.lobby(room,a.seatId,{type:'leave'});
+    for(const seat of [a,...managed])assert.throws(()=>s.reconnect(code,seat,'a'),{code:'INVALID_SEAT_CREDENTIAL'});
+    assert.equal(s.reconnect(code,b,'b').state.winnerSeatId,a.seatId);
+    assert.throws(()=>s.vote(room,b.seatId,next.id),{code:'NOT_ENOUGH_PLAYERS'});
+    await s.store.flush();s=await open();room=s.room(code);
+    assert.equal(room.credentials.size,1);
+    s.lobby(room,b.seatId,{type:'leave'});
+    assert.equal(s.rooms.size,0);
+    await s.store.flush();assert.equal((await open()).rooms.size,0);
+});

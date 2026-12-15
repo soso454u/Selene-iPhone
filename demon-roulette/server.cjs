@@ -15,7 +15,7 @@ const { version } = require('../package.json');
 
 const JSON_LIMIT = 16 * 1024;
 const DEFAULT_LIMITS = {
-    createIp: [8,600000], guest: [12,60000], refresh: [30,60000], create: [4,60000], join: [12,60000],
+    list: [20,60000], createIp: [8,600000], guest: [12,60000], refresh: [30,60000], create: [4,60000], join: [12,60000],
     connect: [10,60000], play: [30,10000], http: [240, 60000], room: [30, 60000], ws: [30, 60000], frame: [300, 10000], action: [60, 10000] };
 
 function secretEqual(actual, expected) {
@@ -132,7 +132,7 @@ function createHttpServer(service = new RoomService(), options = {}) {
             const parts = routeParts(url.pathname);
             if (request.method === 'GET' && url.pathname === '/health') {
                 send(response, 200, { ok: true, service: 'selene-demon-roulette', version, rooms: service.rooms.size,
-                    onlinePlayers: realtime.diagnostics().onlinePlayers, guestMode: !!guests, maintenance,
+                    onlinePlayers: realtime.diagnostics().onlinePlayers, guestMode: !!guests, publicLobby: !!guests, maintenance,
                     websocket: true, persistence: Boolean(service.store), accessRequired: Boolean(accessToken) }, allowedOrigin);
                 return;
             }
@@ -157,6 +157,18 @@ function createHttpServer(service = new RoomService(), options = {}) {
                 return;
             }
             const guestId = guests?.verify(token).id;
+            if (guestId && request.method === 'GET' && url.pathname === '/v1/rooms/public') {
+                quota(guestId, 'list');
+                send(response, 200, service.listRooms(guestId, Number(url.searchParams.get('page') ?? 1)), allowedOrigin);
+                return;
+            }
+            if (guestId && request.method === 'POST' && url.pathname === '/v1/rooms/match') {
+                quota(guestId, 'join');
+                if (!allowRequest('room:' + ip, 'room')) throw new RuleError('RATE_LIMITED', '加入房间过于频繁，请稍后重试。', 429);
+                const { name } = await readJson(request);
+                send(response, 201, service.match(guestId, name), allowedOrigin);
+                return;
+            }
             if (request.method === 'POST' && url.pathname === '/v1/rooms') {
                 if (guestId) quota(ip,'createIp');
                 quota(guestId,'create');

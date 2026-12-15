@@ -17,7 +17,8 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
     let server = createHttpServer(service, options);
     server.listen(0, '127.0.0.1');await once(server, 'listening');
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
-    const publicTest=process.argv.includes('--public');
+    const lobbyTest=process.argv.includes('--lobby');
+    const publicTest=lobbyTest||process.argv.includes('--public');
     let official,officialUrl='',clock=Date.now();
     if(publicTest){
         const key=path+'.key',cert=path+'.crt';
@@ -57,7 +58,7 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
                 await page.locator('.dr-server').fill(serverUrl);
                 await page.locator('.dr-access').fill('browser-access');
             }
-            await page.locator('.dr-player-name').fill(name);
+            if(name)await page.locator('.dr-player-name').fill(name);
         }
     }
     async function pageFor(context, name) {
@@ -77,6 +78,86 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
         return page;
     }
     try {
+        if(lobbyTest){
+            const [host,peer,other,privateHost]=await Promise.all(contexts.map(c=>pageFor(c)));
+            const rooms=official.roomService.rooms;
+            const errors=[];
+            for(const p of [host,peer,other,privateHost])p.on('pageerror',e=>errors.push(e.message));
+            const btn=(p,key)=>p.locator('[data-dr="'+key+'"]');
+            const click=(p,key)=>btn(p,key).click();
+            const name=host.locator('.dr-player-name');
+            const initial=await name.inputValue();
+            assert(initial.length>=3&&/^[一-龥]+$/.test(initial));
+            await host.reload();await install(host);
+            await name.waitFor();assert.equal(await name.inputValue(),initial);
+            await name.fill('星夜旅人');
+            await click(host,'mode-local');await click(host,'mode-online');
+            assert.equal(await name.inputValue(),'星夜旅人');
+            await click(privateHost,'online-create');
+            await privateHost.locator('.dr-online-status.online').waitFor();
+            assert.equal([...rooms.values()][0].public,false);
+            await click(host,'quick');
+            await host.getByText('暂时没有可加入的房间',{exact:true}).first().waitFor();
+            assert.equal(rooms.size,1);
+            await click(host,'create-public');
+            await host.locator('.dr-online-status.online').waitFor();
+            const code=await host.locator('.dr-online-status b').innerText();
+            const room=rooms.get(code);assert(room.public);
+            const counts=new Map([[peer,0],[other,0]]);
+            for(const page of counts.keys()) {
+                page.on('request',r=>{if(r.url().includes('/v1/rooms/public?'))counts.set(page,counts.get(page)+1);});
+                await click(page,'hall');
+                await page.locator('.dr-hall-list section').waitFor();
+            }
+            const hide=value=>peer.evaluate(v=>{
+                Object.defineProperty(document,'hidden',{configurable:true,value:v});
+                document.dispatchEvent(new Event('visibilitychange'));
+            },value);
+            await hide(true);
+            await other.waitForResponse(r=>r.url().includes('/v1/rooms/public?'),{timeout:40000});
+            assert.equal(counts.get(peer),1);assert.equal(counts.get(other),2);
+            assert.equal(official.realtime.diagnostics().onlineConnections,2);
+            await hide(false);await click(peer,'close');
+            console.log('通过：大厅 30 秒刷新，隐藏后暂停，无额外 WS');
+            assert.equal(await other.locator('.dr-hall-list section').count(),1);
+            assert.match(await other.locator('.dr-hall-list').innerText(),/星夜旅人/);
+            await click(other,'hall-refresh');
+            await click(other,'join-'+code);
+            await other.locator('.dr-online-status.online').waitFor();
+            await click(other,'quit-room');await btn(other,'online-create').waitFor();
+            await click(peer,'quick');
+            await peer.locator('.dr-online-status.online').waitFor();
+            assert.equal(await peer.locator('.dr-online-status b').innerText(),code);
+            await click(peer,'online-ready');await click(host,'online-start');
+            const ids=room.game.state.players.map(p=>p.id);
+            async function finish(){
+                for(let i=0;i<60&&room.game.state.phase==='playing';i++){
+                    const actor=room.game.state.currentSeatId===ids[0]?host:peer;
+                    await click(actor,'other');
+                    await (actor===host?peer:host).locator('[data-dr="other"],.dr-result').first().waitFor();
+                }
+                await Promise.all([host,peer].map(p=>p.locator('.dr-result').waitFor()));
+            }
+            await finish();
+            const before=room.game.state.id;
+            await click(host,'rematch');await host.getByText('已同意',{exact:true}).waitFor();
+            assert.equal(room.game.state.phase,'finished');
+            await host.reload();await install(host);await click(host,'online-resume');
+            await host.getByText('已同意',{exact:true}).waitFor();
+            await click(peer,'rematch');await btn(host,'other').waitFor();
+            assert.notEqual(room.game.state.id,before);
+            assert.deepEqual(room.game.state.players.map(p=>p.id),ids);
+            await finish();
+            await click(host,'quit-room');await btn(host,'online-create').waitFor();
+            assert.equal(await name.inputValue(),'星夜旅人');
+            assert.equal(room.credentials.size,1);
+            assert.equal(await peer.locator('.dr-result').count(),1);
+            await click(peer,'quit-room');await btn(peer,'online-create').waitFor();
+            assert(!rooms.has(code));
+            assert.deepEqual(errors,[]);
+            console.log('通过：随机昵称与改名恢复、仅邀请码、空匹配、公开大厅、手动加入与快配、两局实战、投票刷新、依次退出');
+            return;
+        }
         if(publicTest){
             // Cover both a maintenance health check and maintenance starting after it.
             const headers={'Access-Control-Allow-Origin':serverUrl};

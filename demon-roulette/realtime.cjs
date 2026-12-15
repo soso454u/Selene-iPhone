@@ -154,6 +154,11 @@ function createRealtimeServer({ server, service, guests, maintenance, quota, acc
                     send(ws, { type: 'seat-ready', requestId: message.requestId, seatId: message.seatId });
                     return;
                 }
+                if (message.type === 'rematch' && ws.guest) {
+                    service.vote(ws.room, ws.primarySeatId, message.matchId);
+                    send(ws, { type: 'action-result', requestId: message.requestId, revision: ws.room.game.state.revision });
+                    return;
+                }
                 if (message.type === 'prepare' || message.type === 'leave') {
                     service.lobby(ws.room, ws.primarySeatId, message);
                     send(ws, { type: 'action-result', requestId: message.requestId, revision: ws.room.game.state.revision });

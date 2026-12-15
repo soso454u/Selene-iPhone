@@ -67,17 +67,24 @@ const PHONE_VIEWPORT = {
         dragHandle(this.statusBar, event => {
             if (event.composedPath().includes(this.camera) && (this.musicIsland?.interactive() || this.callIsland?.session)) return;
             const { left, top, width, height } = this.panel.getBoundingClientRect();
+            const frame = this.viewport();
+            let x = left, y = top;
+            const paint = () => {
+                this.dragFrame = null;
+                this.panel.style.transform = `translate3d(${x - left}px,${y - top}px,0) scale(var(--scale,1))`;
+            };
             return {
                 move: (dx, dy) => {
-                    // Only translate the panel. Scaling, keyboard and chat layout belong to bound().
-                    const v = this.viewport();
-                    const x = clamp(left + dx, v.left + 8, v.left + v.width - width - 8);
-                    const y = clamp(top + dy, v.top + 8, v.top + v.height - height - 8);
-                    this.position = [x, y];
-                    this.panel.style.left = `${x}px`;
-                    this.panel.style.top = `${y}px`;
+                    // Coalesce pointer samples without layout reads or moving the fixed panel's box.
+                    x = clamp(left + dx, frame.left + 8, frame.left + frame.width - width - 8);
+                    y = clamp(top + dy, frame.top + 8, frame.top + frame.height - height - 8);
+                    if (this.dragFrame == null) this.dragFrame = this.host.requestAnimationFrame(paint);
                 },
                 end: commit => {
+                    if (this.dragFrame != null) this.host.cancelAnimationFrame(this.dragFrame);
+                    this.dragFrame = null;
+                    this.panel.style.removeProperty('transform');
+                    this.position = [x, y];
                     const v = this.viewport();
                     const start = v.left + 8, end = v.left + v.width - width - 8;
                     if (!commit) this.position = [left, top];

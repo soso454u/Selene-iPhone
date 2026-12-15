@@ -2477,6 +2477,7 @@ class Phone {
         this.shadow.removeEventListener('focusout', this.onInputBlur, true);
         this.doc.removeEventListener('focusout', this.onInputBlur, true);
         this.host.clearTimeout(this.keyboardTimer);
+        if (this.dragFrame != null) this.host.cancelAnimationFrame(this.dragFrame);
         if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);
         if (this.wandFrame != null) this.host.cancelAnimationFrame(this.wandFrame);
         this.musicApp?.dispose();

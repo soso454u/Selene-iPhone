@@ -5,6 +5,11 @@
   const MAINTENANCE='服务器维护中，请稍后再试';
   const KEY='selene_phone_demon_roulette_online_v1';
   const escInvite=value=>String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  function randomName(){
+    const pick=list=>list[Math.floor(Math.random()*list.length)];
+    return pick(['月下','星野','晚风','晴空','雾里','流光','微雨','长夜','落雪','南风','青山','花间'])+
+      pick(['白鹿','夜猫','小熊','飞鸟','云雀','旅人','海棠','小狐','锦鲤','星星','水母','萤火'])+pick('零一二三四五六七八九');
+  }
   function normalizeServer(value) {
     const url=new URL(String(value||'').trim());
     if(!['http:','https:','ws:','wss:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)
@@ -36,7 +41,7 @@
   }
   function create({storage,onChange=()=>{},onInfo=()=>{}}) {
     const saved=read(storage);
-    let maintenance=false,maintenanceRevision=0;
+    let maintenance=false,maintenanceRevision=0,publicLobby=false;
     let alternate=null,info='',infoTimer,visible=false,epoch=0,renewing,discovery;
     let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
     let session=saved.session&&typeof saved.session==='object'?saved.session:null;
@@ -50,7 +55,7 @@
         const bytes=Uint8Array.from(atob(saved.data),c=>c.charCodeAt(0));
         const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
         ({config,session,alternate=null}=JSON.parse(new TextDecoder().decode(plain)));
-      }catch{detail='此浏览器无法解锁上次的座位';}
+      }catch{key=null;detail='此浏览器无法解锁上次的座位';}
       loading=false;notify();if(visible)watch(true);
     }
     function save() {
@@ -65,13 +70,20 @@
       return queue;
     }
     if(loading)restore();else if(saved.session||saved.accessToken)save();
+    function nickname(){
+      if(config.official&&!session&&!loading&&!config.nicknameSet&&(!config.playerName||config.playerName==='你')){
+        config.playerName=randomName();config.nicknameSet=true;
+        if(!saved.data||key)save();
+      }
+      return config.playerName;
+    }
     function setStatus(value,text='') {status=value;detail=text;notify();}
     function switchMode(official) {
       if(loading||!!config.official===official||['creating','joining'].includes(status))return;
       suspend();epoch++;renewing=discovery=null;
       const old={config,session};
       config=alternate?.config||{official,serverUrl:'',accessToken:'',playerName:'你'};
-      session=alternate?.session||null;alternate=old;states={};attempts=0;info='';
+      session=alternate?.session||null;alternate=old;publicLobby=false;states={};attempts=0;info='';
       save();setStatus('idle');watch(true);
     }
     async function readPublic(url){
@@ -114,6 +126,7 @@
         const revision=maintenanceRevision;
         const health=await readPublic(current.serverUrl+'/health');
         if(config!==current)return;
+        publicLobby=!!(current.official&&health.guestMode&&health.publicLobby);
         if(current.official&&revision===maintenanceRevision)maintenance=health.maintenance===true;
         if(current.official&&maintenance)info=MAINTENANCE;
         else if(health.maintenance)info='服务器维护中';
@@ -127,7 +140,9 @@
     }
     function configure(next) {
       if(config.official){
-        config.playerName=String(next.playerName||'你').trim().slice(0,32)||'你';save();return;
+        const name=String(next.playerName||'').trim().slice(0,32);
+        if(name&&name!==config.playerName){config.playerName=name;config.nicknameSet=true;save();}
+        return;
       }
       const serverUrl=normalizeServer(next.serverUrl);
       if(config.serverUrl&&serverUrl!==config.serverUrl&&config.accessToken&&next.accessToken===config.accessToken)
@@ -184,21 +199,27 @@
       return result;
     }
     async function adopt(result) {
-      session={inviteCode:result.inviteCode,seatId:result.seatId,seatToken:result.seatToken,controlled:{},mainAvatar:session?.mainAvatar||''};
-      states={[result.seatId]:result.state};await save();if(!disposed&&!document.hidden){active=true;connect();}
+      session={matchId:result.state.id,inviteCode:result.inviteCode,seatId:result.seatId,seatToken:result.seatToken,controlled:{},mainAvatar:session?.mainAvatar||''};
+      states={[result.seatId]:result.state};await save();if(visible&&!disposed&&!document.hidden){active=true;connect();}else if(!disposed)setStatus('offline','已保留座位，可恢复连接');
     }
-    async function createRoom() {
+    async function listRooms(page){
+      if(!config.official||!publicLobby||session||!visible)throw Error('公共大厅暂不可用');
+      return request('/v1/rooms/public?page='+page);
+    }
+    async function createRoom(isPublic=false) {
+      if(isPublic&&!publicLobby)throw Error('公共大厅暂不可用');
       setStatus('creating','正在创建房间');
-      try {await adopt(await request('/v1/rooms',{method:'POST',body:{name:config.playerName,maxSeats:6,requireReady:true}}));}
+      try {await adopt(await request('/v1/rooms',{method:'POST',body:{name:config.playerName,maxSeats:6,requireReady:true,...(publicLobby&&isPublic?{public:true}:{})}}));}
       catch(error){
         if(config.official&&error.code==='MAINTENANCE')return setStatus('idle');
         setStatus('error',error.message);throw error;
       }
     }
-    async function joinRoom(invite) {
-      const inviteCode=escInvite(invite);if(inviteCode.length!==6)throw Error('邀请码是六位字母或数字');
-      setStatus('joining','正在加入房间');
-      try {await adopt(await request('/v1/rooms/'+inviteCode+'/join',{method:'POST',body:{name:config.playerName,kind:'human'}}));}
+    async function joinRoom(invite,quick=false) {
+      if(quick&&(!config.official||!publicLobby))throw Error('快速匹配暂不可用');
+      const inviteCode=escInvite(invite);if(!quick&&inviteCode.length!==6)throw Error('邀请码是六位字母或数字');
+      setStatus('joining',quick?'正在寻找公开房间':'正在加入房间');
+      try {await adopt(await request(quick?'/v1/rooms/match':'/v1/rooms/'+inviteCode+'/join',{method:'POST',body:{name:config.playerName,kind:'human'}}));}
       catch(error){
         if(config.official&&error.code==='MAINTENANCE')return setStatus('idle');
         setStatus('error',error.message);throw error;
@@ -208,12 +229,17 @@
       return {type:'hello',accessToken,inviteCode:session.inviteCode,seatId:session.seatId,seatToken:session.seatToken,
         seats:Object.entries(session.controlled||{}).map(([seatId,seat])=>({seatId,seatToken:seat.seatToken}))};
     }
+    function trackMatch(state){
+      if(session.matchId===state.id)return;
+      if(session.matchId){session.calls=0;delete session.pendingAI;}
+      session.matchId=state.id;save();
+    }
     async function recover() {
       const original=session;
       try{
         const state=await request('/v1/rooms/'+original.inviteCode+'/state?seatId='+encodeURIComponent(original.seatId),{seatToken:original.seatToken});
         if(!active||session!==original||status!=='reconnecting'||state.revision<(states[original.seatId]?.revision||0))return;
-        states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
+        trackMatch(state);states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
       }catch{/* The socket reconnect remains scheduled. */}
     }
     async function connect() {
@@ -241,7 +267,7 @@
           const next=message.states?.[session.seatId];
           if(!next||next.revision<(states[session.seatId]?.revision||0))return;
           if(status!=='online'&&visible)watch(true);
-          attempts=0;states=message.states;setStatus('online','实时同步');return;
+          trackMatch(next);attempts=0;states=message.states;setStatus('online','实时同步');return;
         }
         if(message.type==='seat-ready'||message.type==='action-result'){
           const pending=requests.get(message.requestId);if(pending){requests.delete(message.requestId);clearTimeout(pending.timer);pending.resolve(message);}return;
@@ -304,6 +330,8 @@
       get connected(){return status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
+      get publicLobby(){return publicLobby;},nickname,listRooms,match:()=>joinRoom('',true),
+      rematch:()=>send('rematch',{matchId:states[session.seatId]?.id}),
       get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},

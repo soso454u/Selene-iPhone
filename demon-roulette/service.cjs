@@ -57,7 +57,7 @@ class RoomService {
         game.initialHealth = record.game.initialHealth;
         const room = {
             id: record.id,
-            inviteCode: record.inviteCode,
+            inviteCode: record.inviteCode, public: record.public === true,
             game,
             hostSeatId: record.hostSeatId, requireReady: !!record.requireReady,
             credentials: new Map(record.credentials.map(([id, value]) => [id, { ...value, connected: false }])),
@@ -74,12 +74,12 @@ class RoomService {
     exportRooms() {
         return Array.from(this.rooms.values(), room => ({
             id: room.id,
-            inviteCode: room.inviteCode,
+            inviteCode: room.inviteCode, public: room.public,
             hostSeatId: room.hostSeatId, requireReady: room.requireReady,
             game: { state: room.game.state, initialHealth: gameHealth(room.game) },
             credentials: Array.from(room.credentials, ([id, value]) => [id, {
                 tokenHash: value.tokenHash, guestId: value.guestId,
-                ownerSeatId: value.ownerSeatId, ready: value.ready,
+                ownerSeatId: value.ownerSeatId, ready: value.ready, rematch: !!value.rematch,
                 lastSeenAt: value.lastSeenAt,
             }]),
             speech: room.speech,
@@ -139,20 +139,47 @@ class RoomService {
         const roomId = this.idFactory();
         const seatId = `s-${this.idFactory()}`;
         const game = createGame({
-            id: roomId,
+            id: guestId ? this.idFactory() : roomId,
             seats: [{ id: seatId, name: options.name || '玩家 1', kind: 'human' }],
             maxSeats: options.maxSeats ?? 6,
             health: options.health ?? 3,
             rng: this.rng,
         });
         const room = {
-            id: roomId, inviteCode, game, hostSeatId: seatId, requireReady: !!guestId || options.requireReady === true, credentials: new Map(),
+            id: roomId, inviteCode, game, public: !!guestId && options.public === true, hostSeatId: seatId, requireReady: !!guestId || options.requireReady === true, credentials: new Map(),
             speech: [], nextSpeechId: 1, createdAt: this.now(), updatedAt: this.now(), listeners: new Set(),
         };
         const seatToken = this.issueCredential(room, seatId, seatId, guestId);
         this.rooms.set(inviteCode, room);
         this.changed(room, false);
         return this.credentialsResult(room, seatId, seatToken);
+    }
+
+    waitingRooms(guestId) {
+        if (!guestId) throw new RuleError('GUEST_REQUIRED', '请先获取访客身份。', 401);
+        return [...this.rooms.values()].filter(room => room.public && room.game.state.phase === 'lobby'
+            && room.credentials.get(room.hostSeatId)?.connected
+            && room.game.state.players.length < room.game.state.maxSeats
+            && ![...room.credentials.values()].some(c => c.guestId === guestId))
+            .sort((a, b) => a.createdAt - b.createdAt);
+    }
+
+    listRooms(guestId, page) {
+        if (!Number.isSafeInteger(page) || page < 1) throw new RuleError('INVALID_PAGE', '页码无效。');
+        const waiting = this.waitingRooms(guestId);
+        page = Math.min(page, Math.ceil(waiting.length / 10) || 1);
+        const rooms = waiting.slice((page - 1) * 10, page * 10).map(room => ({
+            inviteCode: room.inviteCode, hostName: room.game.player(room.hostSeatId).name,
+            count: room.game.state.players.length, maxSeats: room.game.state.maxSeats, phase: 'lobby',
+        }));
+        return { rooms, page, hasMore: page * 10 < waiting.length };
+    }
+
+    match(guestId, name) {
+        // No await between selection and join: the single process reserves the seat atomically.
+        const room = this.waitingRooms(guestId)[0];
+        if (!room) throw new RuleError('NO_MATCH', '暂时没有可加入的房间', 409);
+        return this.join(room.inviteCode, { name }, guestId);
     }
 
     issueCredential(room, seatId, ownerSeatId, guestId) {
@@ -269,8 +296,62 @@ class RoomService {
         return { revision: view.revision, events: view.events.filter(event => event.id > after) };
     }
 
+    vote(room, seatId, matchId) {
+        const state = room.game.state;
+        const voter = room.credentials.get(seatId);
+        if (state.phase !== 'finished' || state.id !== matchId)
+            throw new RuleError('MATCH_CHANGED', '本局已变化，请重新同步。', 409);
+        if (!voter?.guestId || !voter.connected || room.game.player(seatId)?.kind !== 'human')
+            throw new RuleError('INVALID_VOTER', '仅在线真人可投票。', 403);
+        const humans = state.players.filter(p => p.kind === 'human' && room.credentials.has(p.id));
+        if (humans.length < 2) throw new RuleError('NOT_ENOUGH_PLAYERS', '至少需要两位真人同意。', 409);
+        if (voter.rematch) return;
+        this.checkGuest(voter.guestId);
+        voter.rematch = true;
+        try { this.restartIfReady(room); }
+        catch (error) { voter.rematch = false; throw error; }
+        this.changed(room);
+    }
+
+    restartIfReady(room) {
+        const old = room.game, state = old.state;
+        if (state.phase !== 'finished') return false;
+        const seats = state.players.filter(p => room.credentials.has(p.id));
+        const humans = seats.filter(p => p.kind === 'human');
+        if (humans.length < 2 || !humans.every(p => room.credentials.get(p.id).rematch)
+            || seats.some(p => !room.credentials.get(p.id).connected)) return false;
+        // A guest may have entered other rooms while waiting for the last vote.
+        for (const seat of humans) this.checkGuest(room.credentials.get(seat.id).guestId);
+        const game = createGame({ id: this.idFactory(), seats: [], rng: this.rng,
+            maxSeats: state.maxSeats, health: gameHealth(old) });
+        game.state.revision = state.revision;
+        game.state.nextEventId = state.nextEventId;
+        for (const { id, kind, name } of seats) game.addSeat({ id, kind, name });
+        game.start();
+        room.game = game;
+        room.speech = [];
+        for (const c of room.credentials.values()) c.rematch = false;
+        return true;
+    }
+
+    leaveFinished(room, seatId, target) {
+        if (seatId !== target || !room.credentials.has(seatId))
+            throw new RuleError('NOT_OWNER', '只能退出自己的座位。', 403);
+        // Leave the final scoreboard intact, even if the winner leaves first.
+        for (const [id, c] of room.credentials) {
+            if (c.ownerSeatId === seatId) room.credentials.delete(id);
+            else c.rematch = false;
+        }
+        if (room.hostSeatId === seatId)
+            room.hostSeatId = room.game.state.players.find(p => p.kind === 'human' && room.credentials.has(p.id))?.id;
+        if (!room.hostSeatId) this.rooms.delete(room.inviteCode);
+        room.game.state.revision++;
+        this.changed(room);
+    }
+
     lobby(room, seatId, message) {
         const state = room.game.state;
+        if (state.phase === 'finished' && message.type === 'leave') return this.leaveFinished(room, seatId, message.targetSeatId || seatId);
         if (state.phase !== 'lobby') throw new RuleError('NOT_LOBBY', '对局已开始。', 409);
         const target = message.targetSeatId || seatId;
         const credential = room.credentials.get(target);
@@ -307,6 +388,14 @@ class RoomService {
             credential.lastSeenAt = this.now();
             changed = true;
         }
+        if (changed && connected && room.game.state.phase === 'finished') {
+            try { if (this.restartIfReady(room)) this.changed(room, false); }
+            catch (error) {
+                if (error.code !== 'GUEST_ROOM_LIMIT') throw error;
+                for (const c of room.credentials.values()) c.rematch = false;
+                this.changed(room, false);
+            }
+        }
         if (changed) for (const listener of room.listeners) listener(room);
         return changed;
     }
@@ -319,6 +408,12 @@ class RoomService {
     view(room, seatId) {
         const view = room.game.projectState(seatId);
         view.hostSeatId = room.hostSeatId;
+        view.public = room.public;
+        if (view.phase === 'finished' && room.credentials.get(seatId)?.guestId) {
+            const humans = view.players.filter(p => p.kind === 'human' && room.credentials.has(p.id));
+            view.rematch = { total: humans.length, votes: humans.filter(p => room.credentials.get(p.id).rematch).length,
+                voted: !!room.credentials.get(seatId)?.rematch };
+        }
         view.players = view.players.map(player => ({ ...player, ready: !!room.credentials.get(player.id)?.ready, connected: room.credentials.get(player.id)?.connected === true }));
         view.roomSpeech = room.speech;
         return view;

@@ -80,6 +80,22 @@ async function run(browser, tauri, scale) {
     await page.goto('https://selene.test/');
     await page.locator('.launcher').tap();
     await page.locator('.home-pages').waitFor();
+    // The scaled panel should follow the pointer without mutating layout until release.
+    const start = await panel.boundingBox();
+    const bar = await page.locator('.status').boundingBox();
+    const x = bar.x + 28, y = bar.y + 18;
+    const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x, y - 45, { steps: 10 }); await frame();
+    assert(Math.abs((await panel.boundingBox()).y - start.y + 45) < 1);
+    assert(await panel.evaluate(p => p.style.transform.startsWith('translate3d(')));
+    await page.locator('.status').dispatchEvent('pointercancel', {pointerId:1});
+    await page.mouse.up(); await frame();
+    assert.deepEqual(await panel.boundingBox(), start);
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x, y - 35, { steps: 6 }); await page.mouse.up(); await frame();
+    assert(Math.abs((await panel.boundingBox()).y - start.y + 35) < 1);
+    assert.equal(await panel.evaluate(p => p.style.transform), '');
     await checkHomeSwipes(page);
     const thirdPage = page.locator('.home-page-dot').nth(2);
     await thirdPage.tap();

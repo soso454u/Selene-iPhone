@@ -160,3 +160,10 @@
   .dr-items button { min-height:44px; padding:4px 0; }
   .dr-stamp b { font-size:20px; }
 }
+.dr-public-tools label,.dr-hall-list section,.dr-sheet nav { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.dr-public-tools label { margin-top:9px; color:var(--gold); }
+.dr-visibility { font:16px system-ui; color:white; padding:7px; background:#0a1727; border:1px solid #5a797c; border-radius:7px; }
+.dr-hall-list section { padding:9px 0; border-bottom:1px solid var(--line); }
+.dr-hall-list small { display:block; color:#b9d8df; }
+.dr-hall-pages:empty { display:none; }
+.dr-sheet nav button { flex:1; }

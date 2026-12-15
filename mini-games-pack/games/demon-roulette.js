@@ -22,9 +22,12 @@
     let bridge=root.rouletteChar?.(), setup=roster(bridge), game, target, serial=0;
     let timer,timeout,request,deferred,remark,dead=false,overlay='',item='',notice='';
     let mode='local',onlineGame=false,submitting=false,recorded='';
+    let hallTimer,hallPage=1,hallEpoch=0;
     const online=root.RouletteOnline.create({storage:localStorage,onChange:onlineChanged,onInfo:text=>{
       const label=find('.dr-service-info');if(label)label.textContent=text;
-      for(const button of panel.querySelectorAll('[data-dr="online-create"],[data-dr="online-join"]'))
+      const tools=find('.dr-public-tools');if(tools)tools.hidden=!online.publicLobby;
+      if((online.maintenance||!online.publicLobby)&&['hall','no-match'].includes(overlay))close();
+      for(const button of panel.querySelectorAll('[data-dr="online-create"],[data-dr="online-join"],.dr-public-tools button'))
         button.disabled=online.maintenance;
     }});
     const human=()=>game?.current()?.kind==='human' && game.canControl(game.current().id) && !submitting && (!onlineGame||online.connected);
@@ -52,8 +55,8 @@
     }
     function onlineForm() {
       const config=online.config,locked=!!online.session;
-      if(config.official)return locked?'':`<div class="dr-online-config"><label>桌上称呼<input class="dr-player-name" maxlength="32" value="${esc(config.playerName)}"></label>
-        <small>免注册 · 建房或加入时获取访客身份。桌上称呼、行动和公开对白会存入房档。</small></div>`;
+      if(config.official)return locked?'':`<div class="dr-online-config"><label>桌上称呼<input class="dr-player-name" maxlength="32" value="${esc(online.nickname())}"></label>
+        <small>查看大厅、建房或加入时获取访客身份。称呼、行动和公开对白会存入房档。</small></div>`;
       return `<details class="dr-online-config" ${locked?'':'open'}><summary>服务器与玩家身份</summary>
         <label>服务器地址<input class="dr-server" type="url" placeholder="https://roulette.example.com" value="${esc(config.serverUrl)}" ${locked?'disabled':''}></label>
         <label>服务器访问口令<input class="dr-access" type="password" autocomplete="off" value="${esc(config.accessToken)}"></label>
@@ -65,6 +68,9 @@
       if(online.loading)return '<div class="dr-online-status">正在恢复本机凭证</div>';
       if(['creating','joining'].includes(online.status))return '<div class="dr-online-status">'+esc(online.detail)+'</div>';
       if(!session)return `${serverModes()}${onlineForm()}<div class="dr-online-status ${esc(online.status)}">${esc(online.detail||'2–6 台设备可直接真人联机，Char / NPC 均为可选，不强制请求模型。')}</div>
+        ${online.config.official?`<div class="dr-public-tools" ${online.publicLobby?'':'hidden'}>
+          <div class="dr-row">${button('hall','公共大厅','',online.maintenance)}${button('quick','快速匹配','',online.maintenance)}</div>
+          <label>创建房间<select class="dr-visibility"><option value="private">仅邀请码</option><option value="public">公开房间</option></select></label></div>`:''}
         <label class="dr-invite-label">邀请码<input class="dr-invite" maxlength="6" autocapitalize="characters" placeholder="ABC123"></label>
         <div class="dr-row">${button('online-create','创建房间','primary',online.maintenance)}${button('online-join','输入邀请码加入','',online.maintenance)}</div>`;
       const status=`<div class="dr-online-status ${esc(online.status)}"><b>${esc(session.inviteCode)}</b><span>${esc(online.detail||online.status)}</span></div>`;
@@ -81,7 +87,7 @@
         button('online-ready',state.players.find(p=>p.id===session.seatId)?.ready?'取消准备':'准备','primary',!online.connected)}</div>`:
         button('online-return','返回对局','primary',!online.connected);
       const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}${button('quit-room','退出房间','',!online.connected)}</div>`:'';
-      return serverModes()+onlineForm()+status+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
+      return serverModes()+onlineForm()+status+(lobby&&online.config.official?'<small>'+(state.public?'公开房间 · 大厅可见':'仅邀请码')+'</small>':'')+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
     }
     async function shareCode(share){
       const code=online.session.inviteCode;
@@ -97,8 +103,53 @@
       online.configure({serverUrl:find('.dr-server').value,accessToken:find('.dr-access').value,playerName:find('.dr-player-name').value});
       online.setMainAvatar(bridge?.avatar||'');
     }
-    async function onlineCreate(){saveOnline();await online.createRoom();}
-    async function onlineJoin(){saveOnline();await online.joinRoom(find('.dr-invite').value);}
+    async function onlineCreate(isPublic=find('.dr-visibility')?.value==='public'){
+      saveOnline();close();await online.createRoom(isPublic);
+    }
+    async function onlineJoin(invite=find('.dr-invite').value){
+      saveOnline();close();await online.joinRoom(invite);
+    }
+    async function quickMatch(){
+      saveOnline();close();
+      try{await online.match();}
+      catch(error){
+        if(dead||mode!=='online'||!online.config.official)return;
+        if(error.code!=='NO_MATCH')throw error;
+        overlay='no-match';el.scrollTop=0;sheet.hidden=false;
+        sheet.innerHTML='<article><h3>暂时没有可加入的房间</h3><p>创建后，其他访客可以看到你的昵称并加入。</p>'+
+          button('create-public','创建公开房间','primary')+button('close','取消')+'</article>';
+      }
+    }
+    function stopHall(){clearTimeout(hallTimer);hallEpoch++;}
+    async function refreshHall(page){
+      stopHall();
+      if(dead||document.hidden||overlay!=='hall'||online.maintenance)return;
+      const epoch=hallEpoch,list=find('.dr-hall-list'),refresh=find('[data-dr="hall-refresh"]');
+      refresh.disabled=true;
+      try{
+        const result=await online.listRooms(page);
+        if(epoch!==hallEpoch)return;
+        hallPage=result.page;
+        const rows=result.rooms.map(r=>`<section><span>${esc(r.hostName)}<small>${r.count} / ${r.maxSeats} 席 · 等待中</small></span>
+          ${button('join-'+esc(r.inviteCode),'加入')}</section>`).join('');
+        const html=rows||'<p>暂时没有可加入的房间</p>';
+        if(list.innerHTML!==html)list.innerHTML=html;
+        find('.dr-hall-pages').innerHTML=hallPage>1||result.hasMore?
+          button('hall-prev','上一页','',hallPage===1)+'第 '+hallPage+' 页'+button('hall-next','下一页','',!result.hasMore):'';
+      }catch(error){if(epoch===hallEpoch)list.textContent=error.message;}
+      finally{
+        if(epoch===hallEpoch){
+          refresh.disabled=false;
+          hallTimer=setTimeout(()=>refreshHall(hallPage),30000);
+        }
+      }
+    }
+    function openHall(){
+      saveOnline();overlay='hall';el.scrollTop=0;sheet.hidden=false;
+      sheet.innerHTML='<article><h3>公共大厅</h3><div class="dr-hall-list">正在查找房间…</div>'+
+        '<nav class="dr-hall-pages"></nav><nav>'+button('hall-refresh','刷新')+button('quick','快速匹配','primary')+button('close','返回')+'</nav></article>';
+      refreshHall(1);
+    }
     function beginOnline() {
       if(!online.primaryState||online.primaryState.phase==='lobby')return;
       el.classList.remove('dr-home');onlineGame=true;game=root.RouletteOnlineTable.onlineTable(online);
@@ -108,6 +159,10 @@
     function onlineChanged() {
       if(dead||mode!=='online')return;
       if(onlineGame&&game){
+        if(!online.session){stop();close();onlineGame=false;game=null;menu();return;}
+        if(online.primaryState&&game.view.id!==online.primaryState.id){
+          stop();close();beginOnline();return;
+        }
         if(!online.connected)stop();
         const before=game.view.revision;
         game.sync();
@@ -154,6 +209,14 @@
     }
     function controls() {
       const {players,winnerSeatId:winner}=game.view;
+      if(winner&&onlineGame&&online.config.official&&game.view.rematch){
+        const {votes,total,voted}=game.view.rematch;
+        const message=total<2?'至少需要两位真人才能再开局':votes===total?'等待所有座位重新连接':'再开一局 · '+votes+' / '+total+' 位真人同意';
+        return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
+          <div class="dr-service-info dr-vote">${message}</div>
+          <div class="dr-row">${button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2)}
+          ${button('quit-room','退出房间','',!online.connected)}${button('leave','返回房间')}</div>`;
+      }
       if (winner) return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
         <div class="dr-row">${button('leave',onlineGame?'返回房间':'重新组桌')}${onlineGame?'':button('start','再来一局','primary')}</div>`;
       const actor=game.current(),me=players.find(p=>p.id===actor.id);
@@ -316,7 +379,7 @@
       if (edit) setup.adjust(sheet);
     }
     function close() {
-      sheet.hidden=true; sheet.replaceChildren(); overlay='';
+      stopHall();sheet.hidden=true; sheet.replaceChildren(); overlay='';
     }
     function leave() {
       if(onlineGame)online.suspend();
@@ -327,8 +390,13 @@
     function visibility() {
       if(mode==='online') {
         online.watch(!document.hidden);
+        if(overlay==='hall'){
+          if(document.hidden)stopHall();else refreshHall(hallPage);
+          return;
+        }
+        if(!online.session)return;
         if(document.hidden){stop();online.suspend();}
-        else {if(online.session)online.resume();schedule();}
+        else {online.resume();schedule();}
         return;
       }
       if (document.hidden) {
@@ -337,6 +405,9 @@
       } else schedule();
     }
     sheet.onchange=e=>{if(e.target.matches('.dr-kind'))setup.adjust(sheet,true);if(e.target.matches('.dr-online-kind'))adjustOnlineAdd();};
+    panel.oninput=e=>{
+      if(!e.isComposing&&online.config.official&&e.target.matches('.dr-player-name'))online.configure({playerName:e.target.value});
+    };
     el.onclick=e=>{
       const id=e.target.closest('[data-dr]')?.dataset.dr;
       if (!id || document.hidden || dead || (overlay && !sheet.contains(e.target))) return;
@@ -344,6 +415,12 @@
       if(id==='server-official'||id==='server-custom'){online.switchMode(id==='server-official');return;}
       if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
       if(id==='copy-code'||id==='share-code')return run(shareCode(id==='share-code'));
+      if(id==='hall')return openHall();
+      if(id==='hall-refresh'||id==='hall-next'||id==='hall-prev')return refreshHall(hallPage+(id==='hall-next'?1:id==='hall-prev'?-1:0));
+      if(id.startsWith('join-'))return run(onlineJoin(id.slice(5)));
+      if(id==='quick')return run(quickMatch());
+      if(id==='create-public')return run(onlineCreate(true));
+      if(id==='rematch')return run(online.rematch());
       if(id==='quit-room')return run(online.leaveSeat(online.session.seatId));
       if(id.startsWith('remove-'))return run(online.leaveSeat(online.primaryState.players[Number(id.slice(7))].id));
       if(id==='online-ready')return run(online.prepare(!online.primaryState.players.find(p=>p.id===online.session.seatId).ready));
@@ -394,9 +471,9 @@
     document.addEventListener('visibilitychange',visibility);
     menu();
     return {destroy(){
-      dead=true; stop();online.destroy();scene.destroy(); game=null;
+      dead=true; stopHall();stop();online.destroy();scene.destroy(); game=null;
       document.removeEventListener('visibilitychange',visibility);
-      el.onclick=sheet.onchange=null; container.classList.remove('dr-host');
+      el.onclick=panel.oninput=sheet.onchange=null; container.classList.remove('dr-host');
     }};
   }
 
