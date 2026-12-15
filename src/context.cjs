@@ -27,7 +27,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, showWindowZoom: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -36,6 +36,7 @@ function phoneSettings(input) {
     settings.outputLimitVersion = 1;
     settings.autoCloud = input?.autoCloudDefaultVersion === 1 ? input.autoCloud !== false : true;
     settings.autoCloudDefaultVersion = 1;
+    settings.showWindowZoom = settings.showWindowZoom !== false;
     settings.showLauncher = settings.showLauncher !== false;
     settings.lifeSync = settings.lifeSync !== false;
     settings.autoCompressImages = settings.autoCompressImages !== false;

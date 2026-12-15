@@ -56,7 +56,13 @@ class Phone {
         this.statusBar = this.el('div', 'status');
         this.clock = this.el('span', 'clock');
         this.camera = this.el('div', 'camera');
-        this.statusBar.append(this.clock, this.camera, this.el('span', 'signals', this.icon('wifi'), this.icon('battery')));
+        this.zoomButton = this.iconButton('expandWindow', '放大窗口', () => this.setWindowZoom(!this.windowZoom), 'window-zoom');
+        this.zoomButton.setAttribute('aria-pressed', 'false');
+        this.statusBar.append(this.clock, this.camera, this.el('span', 'signals', this.icon('wifi'), this.icon('battery'), this.zoomButton));
+        this.panel.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || !this.windowZoom || this.pop || event.defaultPrevented) return;
+            event.preventDefault(); event.stopPropagation(); this.setWindowZoom(false);
+        });
         this.statusBar.title = '拖动手机到你喜欢的位置';
         this.nav = this.el('header', 'nav');
         this.banner = this.el('div', 'banner');
@@ -162,6 +168,7 @@ class Phone {
     }
 
     minimize() {
+        if (this.windowZoom) this.setWindowZoom(false);
         this.callIsland.cancel();
         this.homeEditing = false;
         this.musicApp.setActive(false);
@@ -275,6 +282,8 @@ class Phone {
 
     appearance(settings) {
         this.settings = settings;
+        this.zoomButton.hidden = settings.showWindowZoom === false;
+        if (this.zoomButton.hidden && this.windowZoom) this.setWindowZoom(false);
         this.musicIsland?.setEnabled(settings.musicIsland !== false);
         this.launch.hidden = this.visible || !settings.showLauncher;
         this.launchPosition = settings.launcherPosition ? { ...settings.launcherPosition } : null;
@@ -451,6 +460,7 @@ class Phone {
         else node = this.debug(state);
         if (this.content.firstElementChild !== node || this.content.childElementCount !== 1) this.content.replaceChildren(node);
         if (this.view !== 'music') this.musicApp.setActive(false);
+        if (this.windowZoom) this.bound();
         this.gamePage?.visibility();
         games.syncDesktop(this);
         if (this.view === 'home') { if (!reuseHome) this.restoreHomePage?.(); }
@@ -2149,6 +2159,7 @@ class Phone {
         const previewScale = () => {
             scaleValue.textContent = `${scale.value}%`;
             scale.setAttribute('aria-valuetext', `${scale.value}%`);
+            if (this.windowZoom) this.setWindowZoom(false);
             this.windowScale = Number(scale.value) / 100; this.bound();
         };
         scale.oninput = previewScale;
@@ -2226,6 +2237,8 @@ class Phone {
                 field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]),
                 field('wallpaper', '壁纸', 'choice', [...Object.entries(WALLPAPERS).map(([id, item]) => [id, item.name]), ...settings.wallpaperLibrary.map(item => [`saved:${item.id}`, `我的壁纸 · ${item.name}`])]),
                 scaleControl,
+                field('showWindowZoom', '显示一键放大按钮', 'checkbox'),
+                this.small('点状态栏右上角的四角图标放大窗口，再点还原。玩游戏时会收起导航栏，不改变窗口缩放设置。'),
                 subsection('壁纸与应用背景',this.backgroundPages(state),this.small('本地图片上传按用途适量压缩；小图保留原文件，动图保留动画。'),
                     field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'), field('lockWallpaper','锁屏专属壁纸链接（留空跟随桌面）'), field('notifyBanner','收起手机时显示来消息横幅','checkbox'),this.button('预览来消息横幅',()=>this.showIncomingBanner({title:'Selene 小手机',text:'这是一条通知预览',view:'messages'}),'outline'),
                     this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),

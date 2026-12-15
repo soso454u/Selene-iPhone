@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.90',date:'2026-12-15',changes:[
+        '点手机右上角四角图标即可放大或还原窗口，恶魔轮盘等游戏可在原局切换。设置 → 外观可隐藏按钮。',
+    ]},
     {version:'0.1.89',date:'2026-12-15',changes:[
         '恶魔轮盘官方联机新增随机昵称、公开大厅、快速匹配和同房再开一局。建房默认仅邀请码。',
         '优化拖动手机窗口时的跟手表现，保留缩放、贴边与取消还原。',

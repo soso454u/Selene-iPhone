@@ -74,7 +74,7 @@ test('skin appearance changes the shared geometry and mounts handheld controls o
     const node = (tag, cls, ...kids) => ({ tag, cls, kids, remove() { children.splice(children.indexOf(this), 1); } });
     Object.assign(phone, {
         panel: { dataset: {}, style: { setProperty: (key, value) => vars.set(key,value), getPropertyValue: key => vars.get(key) }, append: n => children.push(n) },
-        launch: {}, el: node, button: (name, run, cls, label) => ({name,run,cls,label}), scheduleBound() {}, wallpaperStatus() {},
+        launch: {}, zoomButton: {}, el: node, button: (name, run, cls, label) => ({name,run,cls,label}), scheduleBound() {}, wallpaperStatus() {},
         wallpaperSourceKey: 'https://example.test/wall.png', wallpaperResolved: 'https://example.test/wall.png'
     });
     const settings = phoneSettings({ wallpaperImage: 'https://example.test/wall.png' });
@@ -87,9 +87,11 @@ test('skin appearance changes the shared geometry and mounts handheld controls o
     const controls = children[0];
     phone.appearance({ ...settings, skin:'handheld' });
     assert.equal(children[0], controls); assert.equal(children.length, 1);
-    phone.appearance({ ...settings, skin:'obsidian' });
+    phone.appearance({ ...settings, skin:'obsidian', showWindowZoom:false });
+    assert.equal(phone.zoomButton.hidden,true);
     assert.equal(vars.get('--home-columns'), '2'); assert.equal(children.length, 0);
     phone.appearance(settings);
+    assert.equal(phone.zoomButton.hidden,false);
     assert.equal(vars.get('--home-columns'), '4'); assert.equal(children.length, 0);
 });
 

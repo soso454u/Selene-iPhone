@@ -23,6 +23,17 @@ h1, h2, h3, p { margin: 0; }
 .camera::after { content: ''; display: block; width: 6px; height: 6px; margin: 7px 10px 0 auto; border-radius: 50%; background: #343456; box-shadow: inset 0 0 0 1px #53536b; }
 .signals { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .signals svg { width: 16px; height: 16px; }
+.signals .window-zoom { color:inherit; display:grid; place-items:center; width:40px; height:40px; margin:-5px -10px -5px -3px; padding:0; touch-action:manipulation; }
+.signals .window-zoom:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
+.signals .window-zoom[hidden] { display:none; }
+.signals .window-zoom svg { width:19px; height:19px; stroke-width:2.2; }
+.phone.window-expanded { width:var(--zoom-width); height:var(--zoom-height); border:0; border-radius:0;
+    padding:calc(env(safe-area-inset-top,0px) / var(--scale)) calc(env(safe-area-inset-right,0px) / var(--scale))
+        calc(env(safe-area-inset-bottom,0px) / var(--scale)) calc(env(safe-area-inset-left,0px) / var(--scale)); }
+.phone.window-expanded .status { cursor:default; }
+.phone.window-expanded.window-playing > :is(.nav,.home-indicator,.handheld-controls) { display:none; }
+.phone.window-expanded.window-playing > .status { background:#10182c; color:#f1e8d4; padding-block:0; }
+.phone.window-expanded.window-playing > .content { overflow:hidden; }
 .camera { position: relative; flex: none; transition: width .42s cubic-bezier(.22,.8,.25,1), height .42s cubic-bezier(.22,.8,.25,1), background .3s; }
 .camera.music-active { width: 148px; height: 28px; background: #000; box-shadow: none; cursor: pointer; }
 .camera.music-active::after { opacity: 0; }

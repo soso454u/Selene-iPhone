@@ -65,6 +65,7 @@ const PHONE_VIEWPORT = {
 
     installDrag() {
         dragHandle(this.statusBar, event => {
+            if (this.windowZoom || event.composedPath().includes(this.zoomButton)) return;
             if (event.composedPath().includes(this.camera) && (this.musicIsland?.interactive() || this.callIsland?.session)) return;
             const { left, top, width, height } = this.panel.getBoundingClientRect();
             const frame = this.viewport();
@@ -97,6 +98,20 @@ const PHONE_VIEWPORT = {
                 },
             };
         });
+    },
+
+    setWindowZoom(expanded) {
+        this.windowZoom = expanded;
+        this.panel.classList.toggle('window-expanded', expanded);
+        if (!expanded) this.panel.classList.remove('window-playing');
+        this.statusBar.title = expanded ? '' : '拖动手机到你喜欢的位置';
+        this.zoomButton.title = expanded ? '还原窗口' : '放大窗口';
+        this.zoomButton.setAttribute('aria-label', this.zoomButton.title);
+        this.zoomButton.setAttribute('aria-pressed', String(expanded));
+        this.zoomButton.replaceChildren(this.icon(expanded ? 'shrinkWindow' : 'expandWindow'));
+        this.bound();
+        // Keep keyboard controls in the same game instance after tapping the status bar.
+        this.content.querySelector('.selene-games')?.focus({preventScroll:true});
     },
 
     viewport() {
@@ -141,6 +156,22 @@ const PHONE_VIEWPORT = {
         const messages = this.view === 'chat' && this.content.querySelector('.bubbles');
         const atEnd = messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 2;
         this.panel.classList.toggle('keyboard-open', !!reduced && previous.height - viewport.height > 100);
+        if (this.windowZoom) {
+            // Keep the resting position, user scale and keyboard restore point untouched.
+            const playing = this.view === 'arcade' && !!this.gameDetail;
+            this.panel.classList.toggle('window-playing', playing);
+            const scale = Math.min(2, viewport.width / 392, this.restingViewport.height / 706);
+            this.displayScale = Math.max(.01, playing ? Math.max(.75, scale) : scale);
+            const width = playing ? viewport.width : 392 * this.displayScale;
+            this.panel.style.removeProperty('height');
+            this.panel.style.setProperty('--scale', this.displayScale);
+            this.panel.style.setProperty('--zoom-width', width / this.displayScale + 'px');
+            this.panel.style.setProperty('--zoom-height', viewport.height / this.displayScale + 'px');
+            Object.assign(this.panel.style, { left: viewport.left + (viewport.width - width) / 2 + 'px',
+                top: viewport.top + 'px', right: 'auto', bottom: 'auto' });
+            if (atEnd) messages.scrollTop = messages.scrollHeight;
+            return;
+        }
         if (!this.keyboardLayout) this.panel.style.removeProperty('height');
         const fullHeight = this.keyboardLayout?.height ?? this.panel.offsetHeight;
         this.displayScale = Math.max(.01, Math.min(this.windowScale || 1, (viewport.width - 16) / this.panel.offsetWidth,

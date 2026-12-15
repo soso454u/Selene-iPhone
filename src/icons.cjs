@@ -2,6 +2,8 @@ const { GAME_ICONS } = require('../mini-games-pack/apps.cjs');
 
 const ICONS = {
     ...GAME_ICONS,
+    expandWindow: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+    shrinkWindow: '<path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/>',
     notes: '<path d="M5 4h14v11l-5 5H5V4Z"/><path d="M14 15v5M8 9h8M8 13h5"/>',
     fortune: '<path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2Z"/><path d="M12 18v4"/>',
     sleep: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
