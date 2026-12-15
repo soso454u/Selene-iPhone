@@ -162,6 +162,36 @@ test('HTTPS transport also serves authenticated WSS connections', async t => {
     assert.equal(message.type,'sync');
     assert.equal(message.states[host.seatId].you.seatId,host.seatId);
     ws.close();
+
+    const guestServer=createHttpServer(new RoomService(),{guestKey:require('node:crypto').randomBytes(32).toString('hex'),
+        accessToken:'tls-admin',tls:{key:readFileSync(key),cert:readFileSync(cert)}});
+    guestServer.listen(0,'127.0.0.1');await once(guestServer,'listening');
+    t.after(()=>new Promise(resolve=>{guestServer.realtime.close();guestServer.close(resolve);}));
+    const endpoint={host:'127.0.0.1',port:guestServer.address().port,rejectUnauthorized:false};
+    for(const origin of ['tauri://localhost','https://qq.soso123.xyz']){
+        const call=(method,path,token='')=>new Promise((resolve,reject)=>{
+            const req=https.request({...endpoint,method,path,headers:{Origin:origin,'X-Selene-Access':token,'Content-Type':'application/json'}},res=>{
+                let text='';res.on('data',c=>text+=c);
+                res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,text}));
+            });
+            req.on('error',reject);req.end(method==='POST'?'{}':undefined);
+        });
+        for(const [method,path,status] of [['GET','/health',200],['OPTIONS','/v1/rooms',204]]){
+            const res=await call(method,path);
+            assert.equal(res.status,status);
+            assert.equal(res.headers['access-control-allow-origin'],origin);
+            assert.equal(res.headers.vary,'Origin');
+        }
+        const {guestToken}=JSON.parse((await call('POST','/v1/guests')).text);
+        const {inviteCode,seatId,seatToken}=JSON.parse((await call('POST','/v1/rooms',guestToken)).text);
+        const socket=new WebSocket('wss://127.0.0.1:'+endpoint.port+'/v1/ws',{origin,rejectUnauthorized:false});
+        await once(socket,'open');
+        socket.send(JSON.stringify({type:'hello',accessToken:guestToken,inviteCode,seatId,seatToken}));
+        const sync=JSON.parse((await once(socket,'message'))[0]);
+        assert.equal(sync.type,'sync');
+        assert.equal(sync.states[seatId].you.seatId,seatId);
+        socket.close();
+    }
 });
 
 test('a Selene client can control an attached NPC without sharing its credentials or private view', async t => {
@@ -209,9 +239,11 @@ test('HTTP and WS enforce the same origin list before room access', async t => {
     const base='http://127.0.0.1:'+server.address().port;
     const good=await fetch(base+'/health',{headers:{Origin:'https://two.example'}});
     assert.equal(good.headers.get('access-control-allow-origin'),'https://two.example');
-    assert.equal((await fetch(base+'/health',{headers:{Origin:'https://wrong.example'}})).status,403);
-    const socket=new WebSocket(base.replace('http','ws')+'/v1/ws',{origin:'https://wrong.example'});
-    await assert.rejects(once(socket,'open'),/403/);
+    for(const origin of ['https://wrong.example','tauri://localhost']){
+        assert.equal((await fetch(base+'/health',{headers:{Origin:origin}})).status,403);
+        const socket=new WebSocket(base.replace('http','ws')+'/v1/ws',{origin});
+        await assert.rejects(once(socket,'open'),/403/);
+    }
 });
 
 test('lobby owner authentication, host migration, readiness and stale actions', async t=>{

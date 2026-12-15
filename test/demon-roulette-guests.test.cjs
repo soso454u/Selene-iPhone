@@ -167,10 +167,10 @@ test('public CLI uses separate secrets and restores its original guest after res
     await second.stop();
 });
 
-test('public CORS and WS accept canonical HTTPS and local HTTP only, never substitute Origin for credentials',async t=>{
+test('public CORS and WS accept canonical HTTPS, local HTTP and exact Tauri, never substitute Origin for credentials',async t=>{
     const {base}=await fixture(t);
     const url=base+'/v1/rooms',wsUrl=base.replace('http','ws')+'/v1/ws';
-    for(const source of ['https://23.94.194.240','https://qq.soso123.xyz','https://other.example:8443',
+    for(const source of ['tauri://localhost','https://23.94.194.240','https://qq.soso123.xyz','https://other.example:8443',
         'https://[2001:db8::1]:8080','http://localhost:8000','http://127.0.0.1:7777','http://[::1]:8080']){
         const headers={Origin:source};
         const pre=await fetch(url,{method:'OPTIONS',headers:{...headers,'Access-Control-Request-Method':'POST',
@@ -189,7 +189,8 @@ test('public CORS and WS accept canonical HTTPS and local HTTP only, never subst
         assert.equal(JSON.parse((await once(ws,'message'))[0]).error.code,'GUEST_INVALID');
         ws.close();
     }
-    for(const source of ['null','http://qq.soso123.xyz','http://localhost.evil.test','http://192.168.1.2:8000',
+    for(const source of ['null','http://tauri.localhost','tauri://localhost/','tauri://localhost:123','tauri://other',
+        'tauri://LOCALHOST','custom://localhost','tauri://*','http://qq.soso123.xyz','http://localhost.evil.test','http://192.168.1.2:8000',
         'https://a.test/','https://a.test?query','https://a.test#frag','https://user@a.test',
         'https://a.test,https://b.test','https://*','file://host','wss://a.test','https://a.test:70000']){
         for(const method of ['OPTIONS','GET']){
@@ -313,4 +314,30 @@ test('fresh match after unanimous consent and reconnect survives JSON restart, e
     s.lobby(room,b.seatId,{type:'leave'});
     assert.equal(s.rooms.size,0);
     await s.store.flush();assert.equal((await open()).rooms.size,0);
+});
+
+test('playing leave retires only the controller and managed seats and advances the turn',()=>{
+    const s=new RoomService();
+    const a=s.create({},'a'),code=a.inviteCode,b=s.join(code,{},'b'),c=s.join(code,{},'c');
+    const npc=s.join(code,{kind:'npc',ownerSeatId:a.seatId,ownerToken:a.seatToken},'a');
+    const room=s.room(code);
+    s.setConnected(room,[...room.credentials.keys()],true);
+    for(const seat of [b,c])s.lobby(room,seat.seatId,{type:'prepare',ready:true});
+    s.startForSeat(room,a.seatId);
+    assert.throws(()=>s.lobby(room,a.seatId,{type:'leave',targetSeatId:b.seatId}),{code:'NOT_OWNER'});
+    assert.equal(room.game.state.currentSeatId,a.seatId);
+    s.lobby(room,a.seatId,{type:'leave'});
+    for(const seat of [a,npc]){
+        assert(!room.credentials.has(seat.seatId));
+        assert.equal(room.game.player(seat.seatId).alive,false);
+        assert.throws(()=>s.reconnect(code,seat,'a'));
+    }
+    assert.equal(room.hostSeatId,b.seatId);
+    assert.equal(s.reconnect(code,b,'b').state.currentSeatId,b.seatId);
+    assert.equal(s.reconnect(code,c,'c').state.phase,'playing');
+    s.lobby(room,c.seatId,{type:'leave'});
+    assert.equal(room.game.state.phase,'finished');
+    assert.equal(room.game.state.winnerSeatId,b.seatId);
+    s.lobby(room,b.seatId,{type:'leave'});
+    assert(!s.rooms.has(code));
 });

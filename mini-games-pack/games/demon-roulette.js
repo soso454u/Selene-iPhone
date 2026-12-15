@@ -74,7 +74,7 @@
         <label class="dr-invite-label">邀请码<input class="dr-invite" maxlength="6" autocapitalize="characters" placeholder="ABC123"></label>
         <div class="dr-row">${button('online-create','创建房间','primary',online.maintenance)}${button('online-join','输入邀请码加入','',online.maintenance)}</div>`;
       const status=`<div class="dr-online-status ${esc(online.status)}"><b>${esc(session.inviteCode)}</b><span>${esc(online.detail||online.status)}</span></div>`;
-      const management=`<div class="dr-row">${online.connected?button('online-leave','断开'):button('online-resume','恢复连接','primary')}${button('online-forget','移除本机凭证')}</div>`;
+      const management='<div class="dr-row">'+button('quit-room','退出房间')+'</div>';
       if(!state)return serverModes()+onlineForm()+status+management;
       const lobby=state.phase==='lobby',host=state.hostSeatId===session.seatId;
       const roster=state.players.map((p,i)=>{
@@ -86,7 +86,7 @@
         button('online-start','开始对局','primary',state.players.length<2||!online.connected||state.players.some(p=>!p.connected||!p.ready)):
         button('online-ready',state.players.find(p=>p.id===session.seatId)?.ready?'取消准备':'准备','primary',!online.connected)}</div>`:
         button('online-return','返回对局','primary',!online.connected);
-      const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}${button('quit-room','退出房间','',!online.connected)}</div>`:'';
+      const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}</div>`:'';
       return serverModes()+onlineForm()+status+(lobby&&online.config.official?'<small>'+(state.public?'公开房间 · 大厅可见':'仅邀请码')+'</small>':'')+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
     }
     async function shareCode(share){
@@ -158,6 +158,10 @@
     }
     function onlineChanged() {
       if(dead||mode!=='online')return;
+      if(online.status==='leaving'){
+        stop();close();el.scrollTop=0;
+        panel.innerHTML='<div class="dr-online-status">正在退出房间…</div>';return;
+      }
       if(onlineGame&&game){
         if(!online.session){stop();close();onlineGame=false;game=null;menu();return;}
         if(online.primaryState&&game.view.id!==online.primaryState.id){
@@ -196,7 +200,7 @@
       const flag=active?'行动':selected?'目标':p.skipTurns?'锁定':'';
       const status=p.alive?'♥'.repeat(p.health)+'♡'.repeat(p.maxHealth-p.health)+(p.skipTurns?' ⊘':''):'出局';
       return button('seat'+i,`${portrait(game.seats[i])}<span>${esc(p.name)}</span><b>${status}</b>
-        <small>${onlineGame&&!p.connected?'离线 · '+roles[p.kind]:flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
+        <small>${p.left?'已退出':onlineGame&&!p.connected?'离线 · '+roles[p.kind]:flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
     }
     function feedback() {
       const last=game.last;
@@ -209,16 +213,17 @@
     }
     function controls() {
       const {players,winnerSeatId:winner}=game.view;
-      if(winner&&onlineGame&&online.config.official&&game.view.rematch){
-        const {votes,total,voted}=game.view.rematch;
+      if(onlineGame&&game.view.phase==='finished'){
+        const result=winner?portrait(player(winner))+'<strong>'+esc(game.name(winner))+' 获胜</strong>':'<strong>本局结束 · 无人获胜</strong>';
+        const vote=online.config.official&&game.view.rematch;
+        const {votes,total,voted}=vote||{};
         const message=total<2?'至少需要两位真人才能再开局':votes===total?'等待所有座位重新连接':'再开一局 · '+votes+' / '+total+' 位真人同意';
-        return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
-          <div class="dr-service-info dr-vote">${message}</div>
-          <div class="dr-row">${button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2)}
-          ${button('quit-room','退出房间','',!online.connected)}${button('leave','返回房间')}</div>`;
+        return '<div class="dr-result">'+result+'</div>'+
+          (vote?'<div class="dr-service-info dr-vote">'+message+'</div>':'')+
+          '<div class="dr-row">'+(vote?button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2):'')+button('quit-room','退出房间')+'</div>';
       }
       if (winner) return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
-        <div class="dr-row">${button('leave',onlineGame?'返回房间':'重新组桌')}${onlineGame?'':button('start','再来一局','primary')}</div>`;
+        <div class="dr-row">${button('leave','重新组桌')}${button('start','再来一局','primary')}</div>`;
       const actor=game.current(),me=players.find(p=>p.id===actor.id);
       const bag=Object.keys(items).map(k=>button('item-'+k,`${icon(k)}<span>${items[k][0]} ${me.items[k]}</span>`,
         item===k?'active':'',!human()||!me.items[k])).join('');
@@ -246,8 +251,8 @@
         }
       }
       const actor=game.current();
-      const title=winnerSeatId?'终局':notice&&!onlineGame?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
-      find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${button('menu','换桌')}`;
+      const title=winnerSeatId||game.view.phase==='finished'?'终局':notice&&!onlineGame?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
+      find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${onlineGame?(game.view.phase==='playing'?button('quit-room','退出房间'):''):button('menu','换桌')}`;
       stamp.innerHTML=`<span class="dr-seals">余印　${s.remaining}　${'◆'.repeat(s.remaining)}${s.sawedOff?'　×2':''}</span>`+
         (you.currentShell?`<span class="dr-check">仅你可见 · ${you.currentShell==='live'?'蚀印':'空印'}</span>`:'');
       panel.innerHTML=(onlineGame&&online.connected?'<div class="dr-service-info">'+esc(online.info)+'</div>':'')+(onlineGame&&!online.connected?'<div class="dr-online-status">'+esc(online.detail)+'</div>':'')+`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
@@ -278,7 +283,7 @@
           target=players.find(p=>p.alive && p.id!==game.current()?.id)?.id;
       } catch(error) {failed=error;}
       finally {submitting=false;}
-      if(!game||original!==game)return;
+      if(!game||original!==game||online.status==='leaving')return;
       if(failed){notice=failed.message;render();schedule();return;}
       if(committed){render(true);schedule();}
     }
@@ -343,15 +348,14 @@
       await online.addSeat({kind,name:name||'NPC',key:card?.key,avatar:card?.avatar,bio:sheet.querySelector('.dr-online-bio').value});
       if(!game){close();menu();}
     }
-    function run(task) {Promise.resolve(task).catch(error=>{if(dead||error.name==='AbortError')return;
+    function run(task) {Promise.resolve(task).catch(error=>{if(dead||online.status==='leaving'||error.name==='AbortError')return;
       if(game){notice=error.message;render();}
       else {const field=find('.dr-sheet:not([hidden]) p')||find('.dr-online-status span')||find('.dr-online-status');if(field)field.textContent=error.message;}});}
     function show(which) {
-      if(which==='online-add'||which==='online-forget') {
+      if(which==='online-add') {
         overlay=which;clearTimeout(timer);
-        sheet.innerHTML=`<article><h3>${which==='online-add'?'添加本机管理席位':'移除房间凭证？'}</h3><div>${which==='online-add'?onlineAddEditor():
-          '<p>本机将忘记邀请码和座位凭证，服务器会为其他玩家保留原座位。没有这份凭证将无法恢复原座位。</p>'+button('online-forget-confirm','确认移除','primary')}</div>${button('close','返回')}</article>`;
-        sheet.hidden=false;if(which==='online-add')adjustOnlineAdd();return;
+        sheet.innerHTML='<article><h3>添加本机管理席位</h3><div>'+onlineAddEditor()+'</div>'+button('close','返回')+'</article>';
+        sheet.hidden=false;adjustOnlineAdd();return;
       }
       overlay=which; clearTimeout(timer); el.scrollTop=0;
       const edit=which.startsWith('edit'),pass=which==='pass';
@@ -371,7 +375,7 @@
       } else if (edit) html=setup.editor(Number(which.slice(-1)));
       else if(pass)html=portrait(game.current())+'<p>'+esc(game.current().name)+'，确认由你操作后再继续。</p>';
       else if (which==='stale') html='席位已刷新，请重新选择本局角色。';
-      else if (which==='menu') html=(onlineGame?'<p>断开并保留座位，可从大厅恢复。</p>':'<p>本局进度会丢失，已结算的战绩保留。</p>')+button('leave','离开对局');
+      else if (which==='menu') html='<p>本局进度会丢失，已结算的战绩保留。</p>'+button('leave','离开对局');
       else html='<p>请求已取消。继续会重新请求一次文字模型，也可改由本地 AI 完成此席。</p>'+button('auto','此席本地接管');
       sheet.classList.toggle('pass',pass);
       sheet.innerHTML=`<article><h3>${title}</h3><div>${html}</div>${button('close',pass?'我已接手':which==='resume'?'继续请求':'返回',edit?'':'primary')}</article>`;
@@ -382,7 +386,6 @@
       stopHall();sheet.hidden=true; sheet.replaceChildren(); overlay='';
     }
     function leave() {
-      if(onlineGame)online.suspend();
       stop(); close(); game=null;onlineGame=false;remark=null;
       if (!bridge?.valid()) {bridge=root.rouletteChar?.(); setup=roster(bridge);}
       menu();
@@ -396,7 +399,7 @@
         }
         if(!online.session)return;
         if(document.hidden){stop();online.suspend();}
-        else {online.resume();schedule();}
+        else schedule();
         return;
       }
       if (document.hidden) {
@@ -410,7 +413,7 @@
     };
     el.onclick=e=>{
       const id=e.target.closest('[data-dr]')?.dataset.dr;
-      if (!id || document.hidden || dead || (overlay && !sheet.contains(e.target))) return;
+      if (!id || document.hidden || dead || online.status==='leaving' || (overlay && !sheet.contains(e.target))) return;
       if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();online.watch(mode==='online');return;}
       if(id==='server-official'||id==='server-custom'){online.switchMode(id==='server-official');return;}
       if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
@@ -421,16 +424,12 @@
       if(id==='quick')return run(quickMatch());
       if(id==='create-public')return run(onlineCreate(true));
       if(id==='rematch')return run(online.rematch());
-      if(id==='quit-room')return run(online.leaveSeat(online.session.seatId));
+      if(id==='quit-room')return run(online.leaveRoom());
       if(id.startsWith('remove-'))return run(online.leaveSeat(online.primaryState.players[Number(id.slice(7))].id));
       if(id==='online-ready')return run(online.prepare(!online.primaryState.players.find(p=>p.id===online.session.seatId).ready));
       if(id==='online-save')return run((async()=>{saveOnline();menu();})());
       if(id==='online-create')return run(onlineCreate());
       if(id==='online-join')return run(onlineJoin());
-      if(id==='online-resume')return run((async()=>{online.resume();})());
-      if(id==='online-leave'){online.suspend();if(game)leave();else menu();return;}
-      if(id==='online-forget')return show('online-forget');
-      if(id==='online-forget-confirm'){online.forget();close();if(game)leave();else menu();return;}
       if(id==='online-add')return show('online-add');
       if(id==='online-add-save'){
         const btn=sheet.querySelector('[data-dr="online-add-save"]');btn.disabled=true;

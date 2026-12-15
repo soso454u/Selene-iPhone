@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.91',date:'2026-12-15',changes:[
+        '恶魔轮盘联机统一使用「退出房间」，对局中退出按退赛处理。刷新后回到联机页自动恢复座位。',
+        '官方公共服支持 TauriTavern 的 tauri://localhost 来源。',
+    ]},
     {version:'0.1.90',date:'2026-12-15',changes:[
         '点手机右上角四角图标即可放大或还原窗口，恶魔轮盘等游戏可在原局切换。设置 → 外观可隐藏按钮。',
     ]},

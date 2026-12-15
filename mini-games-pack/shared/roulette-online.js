@@ -46,6 +46,7 @@
     let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
     let session=saved.session&&typeof saved.session==='object'?saved.session:null;
     let socket,active=false,attempts=0,reconnectTimer,sequence=0,status='idle',detail='',states={};
+    let leaving=false,leaveHandshake;
     const requests=new Map();
     const notify=()=>onChange({status,detail});
     let key,queue=Promise.resolve(),loading=!!saved.data,volatile=false,disposed=false;
@@ -77,9 +78,16 @@
       }
       return config.playerName;
     }
-    function setStatus(value,text='') {status=value;detail=text;notify();}
+    function setStatus(value,text='') {
+      status=value;detail=text;
+      if(leaving){
+        if(value==='online'||value==='error')leaveHandshake?.(value==='online');
+        return;
+      }
+      notify();
+    }
     function switchMode(official) {
-      if(loading||!!config.official===official||['creating','joining'].includes(status))return;
+      if(loading||leaving||!!config.official===official||['creating','joining'].includes(status))return;
       suspend();epoch++;renewing=discovery=null;
       const old={config,session};
       config=alternate?.config||{official,serverUrl:'',accessToken:'',playerName:'你'};
@@ -118,6 +126,7 @@
     async function watch(show){
       visible=show;clearTimeout(infoTimer);
       if(!show||disposed||loading)return;
+      if(session&&!active&&!leaving&&['idle','offline'].includes(status))resume();
       const current=config;
       try{
         if(current.official)await discover();
@@ -159,7 +168,7 @@
       if(current.guest?.expiresAt>Date.now()+15000)return current.guest.guestToken;
       if(renewing)return renewing;
       const refreshToken=current.guest?.refreshToken;
-      if(!refreshToken&&session)throw Error('无法恢复访客身份，请移除已失效的座位');
+      if(!refreshToken&&session)throw Error('无法恢复访客身份，请退出房间后重新加入');
       renewing=(async()=>{
         try{
           const issue=refreshToken=>root.fetch(current.serverUrl+'/v1/guests',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
@@ -171,7 +180,7 @@
           const data=await res.json();
           if(!res.ok){
             checkMaintenance(current,data.error);
-            if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。移除本机凭证后可重新加入。');
+            if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。退出房间后可重新加入。');
             throw Error(data.error?.message||'访客认证失败，请稍后重试');
           }
           if(!data.guestToken||!data.refreshToken||!Number.isFinite(data.expiresAt))throw Error('访客认证响应无效');
@@ -200,7 +209,7 @@
     }
     async function adopt(result) {
       session={matchId:result.state.id,inviteCode:result.inviteCode,seatId:result.seatId,seatToken:result.seatToken,controlled:{},mainAvatar:session?.mainAvatar||''};
-      states={[result.seatId]:result.state};await save();if(visible&&!disposed&&!document.hidden){active=true;connect();}else if(!disposed)setStatus('offline','已保留座位，可恢复连接');
+      states={[result.seatId]:result.state};await save();if(visible&&!disposed&&!document.hidden){active=true;connect();}else if(!disposed)setStatus('offline','已保留座位，返回后自动连接');
     }
     async function listRooms(page){
       if(!config.official||!publicLobby||session||!visible)throw Error('公共大厅暂不可用');
@@ -238,7 +247,7 @@
       const original=session;
       try{
         const state=await request('/v1/rooms/'+original.inviteCode+'/state?seatId='+encodeURIComponent(original.seatId),{seatToken:original.seatToken});
-        if(!active||session!==original||status!=='reconnecting'||state.revision<(states[original.seatId]?.revision||0))return;
+        if(leaving||!active||session!==original||status!=='reconnecting'||state.revision<(states[original.seatId]?.revision||0))return;
         trackMatch(state);states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
       }catch{/* The socket reconnect remains scheduled. */}
     }
@@ -251,7 +260,7 @@
       catch(error){
         if(disposed||!active||attempt!==epoch)return;
         setStatus('error',error.message);
-        if(attempts>0)reconnectTimer=setTimeout(connect,15000);
+        if(!leaving&&attempts>0)reconnectTimer=setTimeout(connect,15000);
         return;
       }
       if(disposed||!active||attempt!==epoch)return;
@@ -266,7 +275,7 @@
         if(message.type==='sync'){
           const next=message.states?.[session.seatId];
           if(!next||next.revision<(states[session.seatId]?.revision||0))return;
-          if(status!=='online'&&visible)watch(true);
+          if(!leaving&&status!=='online'&&visible)watch(true);
           trackMatch(next);attempts=0;states=message.states;setStatus('online','实时同步');return;
         }
         if(message.type==='seat-ready'||message.type==='action-result'){
@@ -282,6 +291,7 @@
       };
       current.onclose=event=>{
         if(current!==socket)return;socket=null;rejectRequests(Error('连接已断开'));
+        if(leaving){leaveHandshake?.(false);return;}
         if(!active)return;
         if([4001,4401,4403,4404].includes(event.code)){active=false;setStatus('error',event.reason||'认证失败或座位已在别处恢复');return;}
         if(event.code===4408&&config.guest)config.guest.expiresAt=0;
@@ -293,10 +303,10 @@
     }
     function rejectRequests(error) {for(const pending of requests.values()){clearTimeout(pending.timer);pending.reject(error);}requests.clear();}
     function send(type,data={}) {
-      if(status!=='online'||!socket||socket.readyState!==1)return Promise.reject(Error('实时连接尚未就绪'));
+      if((leaving&&type!=='leave')||status!=='online'||!socket||socket.readyState!==1)return Promise.reject(Error('实时连接尚未就绪'));
       const requestId='r'+(++sequence);
       return new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>{requests.delete(requestId);reject(Error('操作未确认，正在重新同步'));socket?.close();},12000);
+        const timer=setTimeout(()=>{requests.delete(requestId);reject(Error('操作未确认，正在重新同步'));socket?.close();},type==='leave'?5000:12000);
         requests.set(requestId,{resolve,reject,timer});
         socket.send(JSON.stringify({type,requestId,...data}));
       });
@@ -314,29 +324,65 @@
     }
     async function leaveSeat(targetSeatId){
       await send('leave',{targetSeatId});
-      if(targetSeatId===session.seatId)return forget();
+      if(!session)return;
       delete session.controlled[targetSeatId];delete states[targetSeatId];await save();notify();
     }
-    function suspend() {
+    function disconnect() {
       epoch++;active=false;clearTimeout(reconnectTimer);rejectRequests(Error('联机已暂停'));
       if(socket){const old=socket;socket=null;old.close(1000,'客户端暂停');}
-      setStatus(session?'offline':'idle',session?'已断开，凭证保留':'');
     }
-    function resume(){if(!session)throw Error('没有可恢复的房间');active=true;connect();}
-    function forget(){suspend();session=null;states={};save();setStatus('idle','房间凭证已从本机移除');}
+    function suspend(){
+      if(leaving)return;
+      disconnect();setStatus(session?'offline':'idle',session?'座位已保留':'');
+    }
+    function resume(){
+      if(!session||leaving||active)return;
+      active=true;connect();
+    }
+    // One bounded recovery, using the regular authenticated hello. Normal retries
+    // and AI actions stay paused until the server acknowledges leave or we give up.
+    async function leaveRoom(){
+      if(!session||leaving)return;
+      leaving=true;clearTimeout(reconnectTimer);notify();
+      let confirmed=false;
+      try{
+        if(status==='online'&&socket?.readyState===1){
+          try{await send('leave');confirmed=true;}
+          catch(error){if(error.code)throw error;}
+        }
+        if(!confirmed&&!disposed){
+          disconnect();active=true;
+          const restored=await new Promise(resolve=>{
+            const timer=setTimeout(()=>leaveHandshake?.(false),6000);
+            leaveHandshake=ok=>{clearTimeout(timer);leaveHandshake=null;resolve(ok);};
+            connect();
+          });
+          if(restored){
+            try{await send('leave');confirmed=true;}
+            catch(error){if(error.code)throw error;}
+          }
+        }
+      }catch(error){
+        leaving=false;notify();throw error;
+      }
+      disconnect();session=null;states={};attempts=0;
+      await save();
+      leaving=false;
+      setStatus('idle',confirmed?'已退出房间':'未能确认服务器离席，已在本机退出。原座位将由服务器回收。');
+    }
     function setMainAvatar(avatar){if(session){session.mainAvatar=String(avatar||'');save();}}
     return {
-      get config(){return {...config};},get session(){return session;},get status(){return status;},get loading(){return loading;},get detail(){return volatile?'凭证仅本次有效，请勿刷新':detail;},
-      get connected(){return status==='online';},get primaryState(){return session?states[session.seatId]:null;},
+      get config(){return {...config};},get session(){return session;},get status(){return leaving?'leaving':status;},get loading(){return loading;},get detail(){return volatile?'凭证仅本次有效，请勿刷新':detail;},
+      get connected(){return !leaving&&status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
       get publicLobby(){return publicLobby;},nickname,listRooms,match:()=>joinRoom('',true),
       rematch:()=>send('rematch',{matchId:states[session.seatId]?.id}),
-      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
+      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,suspend,leaveRoom,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},
       act(seatId,action,expectedRevision,speech){return send('action',{seatId,action,expectedRevision,speech});},
-      destroy(){disposed=true;watch(false);active=false;clearTimeout(reconnectTimer);rejectRequests(Error('游戏已关闭'));if(socket){socket.close(1000,'游戏关闭');socket=null;}requests.clear();},
+      destroy(){disposed=true;watch(false);leaveHandshake?.(false);disconnect();},
     };
   }
   root.RouletteOnline={create,read,normalizeServer,escInvite,KEY};

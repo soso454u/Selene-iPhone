@@ -53,7 +53,7 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             await page.getByText(/官方服务尚未开放/).waitFor();
             await page.locator('[data-dr="server-custom"]').click();
         }
-        if(await page.locator('.dr-player-name').count()&&!await page.locator('[data-dr="online-resume"]').count()){
+        if(await page.locator('[data-dr="online-create"]').count()){
             if(!publicTest){
                 await page.locator('.dr-server').fill(serverUrl);
                 await page.locator('.dr-access').fill('browser-access');
@@ -142,7 +142,7 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             const before=room.game.state.id;
             await click(host,'rematch');await host.getByText('已同意',{exact:true}).waitFor();
             assert.equal(room.game.state.phase,'finished');
-            await host.reload();await install(host);await click(host,'online-resume');
+            await host.reload();await install(host);
             await host.getByText('已同意',{exact:true}).waitFor();
             await click(peer,'rematch');await btn(host,'other').waitFor();
             assert.notEqual(room.game.state.id,before);
@@ -154,6 +154,37 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             assert.equal(await peer.locator('.dr-result').count(),1);
             await click(peer,'quit-room');await btn(peer,'online-create').waitFor();
             assert(!rooms.has(code));
+
+            // A lost socket while playing must not race the ordinary reconnect timer.
+            const [pending]=rooms.values(),oldHost=pending.hostSeatId;
+            await other.locator('.dr-invite').fill(pending.inviteCode);
+            await click(other,'online-join');
+            await other.locator('.dr-online-status.online').waitFor();
+            assert.equal(await other.locator('[data-dr="online-leave"],[data-dr="online-forget"],[data-dr="online-resume"]').count(),0);
+            await click(other,'online-ready');await click(privateHost,'online-start');
+            await btn(privateHost,'other').waitFor();
+            for(const ws of official.realtime.wss.clients)if(ws.primarySeatId===oldHost)ws.terminate();
+            await privateHost.locator('.dr-online-status').waitFor();
+            await click(privateHost,'quit-room');await btn(privateHost,'online-create').waitFor();
+            await other.locator('.dr-result').waitFor();
+            assert(!pending.credentials.has(oldHost));
+            assert.equal(pending.game.state.winnerSeatId,pending.hostSeatId);
+            const remaining=pending.credentials.get(pending.hostSeatId);
+            // Force the recovery handshake to fail. The saved guest must survive a reload.
+            await other.evaluate(()=>{window.WebSocket=class{constructor(){throw Error('offline');}};});
+            for(const ws of official.realtime.wss.clients)if(ws.primarySeatId===pending.hostSeatId)ws.terminate();
+            await other.locator('.dr-online-status').waitFor();
+            await click(other,'quit-room');await other.getByText(/未能确认服务器离席/).waitFor();
+            assert.equal(pending.credentials.size,1);
+            await other.reload();await install(other);
+            await click(other,'online-create');await other.locator('.dr-online-status.online').waitFor();
+            const next=rooms.get(await other.locator('.dr-online-status b').innerText());
+            assert.equal(next.credentials.get(next.hostSeatId).guestId,remaining.guestId);
+            assert.equal(remaining.connected,false);
+            await click(other,'quit-room');await btn(other,'online-create').waitFor();
+            assert(!rooms.has(next.inviteCode));
+            console.log('通过：中途断线重连退赛、离线回退、刷新后沿用访客新建并退出');
+
             assert.deepEqual(errors,[]);
             console.log('通过：随机昵称与改名恢复、仅邀请码、空匹配、公开大厅、手动加入与快配、两局实战、投票刷新、依次退出');
             return;
@@ -226,7 +257,6 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             await host.locator('.dr-online-status.online').waitFor();
             assert.equal(service.rooms.size,1);
             await host.locator('[data-dr="server-official"]').click();
-            await host.locator('[data-dr="online-resume"]').click();
             await host.locator('.dr-online-status.online').waitFor();
             assert.equal(await host.locator('.dr-online-status b').innerText(),first);
             for(const i of [0,2]){
@@ -298,7 +328,6 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
         const revision = room.game.state.revision;
         await guest.reload();
         await install(guest, '设备乙');
-        await guest.locator('[data-dr="online-resume"]').click();
         await guest.locator('.dr-seals').waitFor();
         assert.equal(room.game.state.revision, revision);
         await host.waitForFunction(()=>!document.querySelector('.dr-seats').textContent.includes('离线'));
@@ -339,9 +368,8 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             assert.equal(await page.evaluate(()=>modelCalls),0);
         }
         for(const page of [host,guest]){
-            await page.locator('[data-dr="leave"]').click();
-            await page.locator('[data-dr="online-forget"]').click();
-            await page.locator('[data-dr="online-forget-confirm"]').click();
+            await page.locator('[data-dr="quit-room"]').click();
+            await page.locator('[data-dr="online-create"]').waitFor();
         }
         await host.locator('[data-dr="online-create"]').click();
         await host.locator('.dr-online-status.online').waitFor();

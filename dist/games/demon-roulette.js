@@ -241,6 +241,25 @@ class DemonRouletteGame {
         if (item === 'drink' && !this.state.shotgun.chamber.length) this.loadShells();
     }
 
+    // The room supplies only seats whose controller explicitly left.
+    forfeit(seatIds) {
+        const state = this.state;
+        requireRule(state.phase === 'playing', 'NOT_PLAYING', '当前没有进行中的对局。', 409);
+        for (const id of seatIds) {
+            const player = this.player(id);
+            player.alive = false;
+            player.health = 0;
+            delete state.private.inspected[id];
+            this.emit('seat-left', id);
+        }
+        if (this.livingPlayers().length <= 1) this.finish();
+        else if (seatIds.includes(state.currentSeatId)) {
+            state.shotgun.sawedOff = false;
+            this.advanceTurn(state.currentSeatId);
+        }
+        state.revision++;
+    }
+
     advanceTurn(fromSeatId) {
         const players = this.state.players;
         const start = players.findIndex(player => player.id === fromSeatId);
@@ -728,6 +747,7 @@ return module.exports; })({exports:{}});
     let config={official:!saved.serverUrl&&!saved.session,serverUrl:saved.serverUrl||'',accessToken:saved.accessToken||'',playerName:saved.playerName||'你'};
     let session=saved.session&&typeof saved.session==='object'?saved.session:null;
     let socket,active=false,attempts=0,reconnectTimer,sequence=0,status='idle',detail='',states={};
+    let leaving=false,leaveHandshake;
     const requests=new Map();
     const notify=()=>onChange({status,detail});
     let key,queue=Promise.resolve(),loading=!!saved.data,volatile=false,disposed=false;
@@ -759,9 +779,16 @@ return module.exports; })({exports:{}});
       }
       return config.playerName;
     }
-    function setStatus(value,text='') {status=value;detail=text;notify();}
+    function setStatus(value,text='') {
+      status=value;detail=text;
+      if(leaving){
+        if(value==='online'||value==='error')leaveHandshake?.(value==='online');
+        return;
+      }
+      notify();
+    }
     function switchMode(official) {
-      if(loading||!!config.official===official||['creating','joining'].includes(status))return;
+      if(loading||leaving||!!config.official===official||['creating','joining'].includes(status))return;
       suspend();epoch++;renewing=discovery=null;
       const old={config,session};
       config=alternate?.config||{official,serverUrl:'',accessToken:'',playerName:'你'};
@@ -800,6 +827,7 @@ return module.exports; })({exports:{}});
     async function watch(show){
       visible=show;clearTimeout(infoTimer);
       if(!show||disposed||loading)return;
+      if(session&&!active&&!leaving&&['idle','offline'].includes(status))resume();
       const current=config;
       try{
         if(current.official)await discover();
@@ -841,7 +869,7 @@ return module.exports; })({exports:{}});
       if(current.guest?.expiresAt>Date.now()+15000)return current.guest.guestToken;
       if(renewing)return renewing;
       const refreshToken=current.guest?.refreshToken;
-      if(!refreshToken&&session)throw Error('无法恢复访客身份，请移除已失效的座位');
+      if(!refreshToken&&session)throw Error('无法恢复访客身份，请退出房间后重新加入');
       renewing=(async()=>{
         try{
           const issue=refreshToken=>root.fetch(current.serverUrl+'/v1/guests',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
@@ -853,7 +881,7 @@ return module.exports; })({exports:{}});
           const data=await res.json();
           if(!res.ok){
             checkMaintenance(current,data.error);
-            if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。移除本机凭证后可重新加入。');
+            if(res.status===401&&session)throw Error('访客身份失效，无法恢复原座位。退出房间后可重新加入。');
             throw Error(data.error?.message||'访客认证失败，请稍后重试');
           }
           if(!data.guestToken||!data.refreshToken||!Number.isFinite(data.expiresAt))throw Error('访客认证响应无效');
@@ -882,7 +910,7 @@ return module.exports; })({exports:{}});
     }
     async function adopt(result) {
       session={matchId:result.state.id,inviteCode:result.inviteCode,seatId:result.seatId,seatToken:result.seatToken,controlled:{},mainAvatar:session?.mainAvatar||''};
-      states={[result.seatId]:result.state};await save();if(visible&&!disposed&&!document.hidden){active=true;connect();}else if(!disposed)setStatus('offline','已保留座位，可恢复连接');
+      states={[result.seatId]:result.state};await save();if(visible&&!disposed&&!document.hidden){active=true;connect();}else if(!disposed)setStatus('offline','已保留座位，返回后自动连接');
     }
     async function listRooms(page){
       if(!config.official||!publicLobby||session||!visible)throw Error('公共大厅暂不可用');
@@ -920,7 +948,7 @@ return module.exports; })({exports:{}});
       const original=session;
       try{
         const state=await request('/v1/rooms/'+original.inviteCode+'/state?seatId='+encodeURIComponent(original.seatId),{seatToken:original.seatToken});
-        if(!active||session!==original||status!=='reconnecting'||state.revision<(states[original.seatId]?.revision||0))return;
+        if(leaving||!active||session!==original||status!=='reconnecting'||state.revision<(states[original.seatId]?.revision||0))return;
         trackMatch(state);states[original.seatId]=state;setStatus('reconnecting','HTTP 已同步 · 只读，正在重连');
       }catch{/* The socket reconnect remains scheduled. */}
     }
@@ -933,7 +961,7 @@ return module.exports; })({exports:{}});
       catch(error){
         if(disposed||!active||attempt!==epoch)return;
         setStatus('error',error.message);
-        if(attempts>0)reconnectTimer=setTimeout(connect,15000);
+        if(!leaving&&attempts>0)reconnectTimer=setTimeout(connect,15000);
         return;
       }
       if(disposed||!active||attempt!==epoch)return;
@@ -948,7 +976,7 @@ return module.exports; })({exports:{}});
         if(message.type==='sync'){
           const next=message.states?.[session.seatId];
           if(!next||next.revision<(states[session.seatId]?.revision||0))return;
-          if(status!=='online'&&visible)watch(true);
+          if(!leaving&&status!=='online'&&visible)watch(true);
           trackMatch(next);attempts=0;states=message.states;setStatus('online','实时同步');return;
         }
         if(message.type==='seat-ready'||message.type==='action-result'){
@@ -964,6 +992,7 @@ return module.exports; })({exports:{}});
       };
       current.onclose=event=>{
         if(current!==socket)return;socket=null;rejectRequests(Error('连接已断开'));
+        if(leaving){leaveHandshake?.(false);return;}
         if(!active)return;
         if([4001,4401,4403,4404].includes(event.code)){active=false;setStatus('error',event.reason||'认证失败或座位已在别处恢复');return;}
         if(event.code===4408&&config.guest)config.guest.expiresAt=0;
@@ -975,10 +1004,10 @@ return module.exports; })({exports:{}});
     }
     function rejectRequests(error) {for(const pending of requests.values()){clearTimeout(pending.timer);pending.reject(error);}requests.clear();}
     function send(type,data={}) {
-      if(status!=='online'||!socket||socket.readyState!==1)return Promise.reject(Error('实时连接尚未就绪'));
+      if((leaving&&type!=='leave')||status!=='online'||!socket||socket.readyState!==1)return Promise.reject(Error('实时连接尚未就绪'));
       const requestId='r'+(++sequence);
       return new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>{requests.delete(requestId);reject(Error('操作未确认，正在重新同步'));socket?.close();},12000);
+        const timer=setTimeout(()=>{requests.delete(requestId);reject(Error('操作未确认，正在重新同步'));socket?.close();},type==='leave'?5000:12000);
         requests.set(requestId,{resolve,reject,timer});
         socket.send(JSON.stringify({type,requestId,...data}));
       });
@@ -996,29 +1025,65 @@ return module.exports; })({exports:{}});
     }
     async function leaveSeat(targetSeatId){
       await send('leave',{targetSeatId});
-      if(targetSeatId===session.seatId)return forget();
+      if(!session)return;
       delete session.controlled[targetSeatId];delete states[targetSeatId];await save();notify();
     }
-    function suspend() {
+    function disconnect() {
       epoch++;active=false;clearTimeout(reconnectTimer);rejectRequests(Error('联机已暂停'));
       if(socket){const old=socket;socket=null;old.close(1000,'客户端暂停');}
-      setStatus(session?'offline':'idle',session?'已断开，凭证保留':'');
     }
-    function resume(){if(!session)throw Error('没有可恢复的房间');active=true;connect();}
-    function forget(){suspend();session=null;states={};save();setStatus('idle','房间凭证已从本机移除');}
+    function suspend(){
+      if(leaving)return;
+      disconnect();setStatus(session?'offline':'idle',session?'座位已保留':'');
+    }
+    function resume(){
+      if(!session||leaving||active)return;
+      active=true;connect();
+    }
+    // One bounded recovery, using the regular authenticated hello. Normal retries
+    // and AI actions stay paused until the server acknowledges leave or we give up.
+    async function leaveRoom(){
+      if(!session||leaving)return;
+      leaving=true;clearTimeout(reconnectTimer);notify();
+      let confirmed=false;
+      try{
+        if(status==='online'&&socket?.readyState===1){
+          try{await send('leave');confirmed=true;}
+          catch(error){if(error.code)throw error;}
+        }
+        if(!confirmed&&!disposed){
+          disconnect();active=true;
+          const restored=await new Promise(resolve=>{
+            const timer=setTimeout(()=>leaveHandshake?.(false),6000);
+            leaveHandshake=ok=>{clearTimeout(timer);leaveHandshake=null;resolve(ok);};
+            connect();
+          });
+          if(restored){
+            try{await send('leave');confirmed=true;}
+            catch(error){if(error.code)throw error;}
+          }
+        }
+      }catch(error){
+        leaving=false;notify();throw error;
+      }
+      disconnect();session=null;states={};attempts=0;
+      await save();
+      leaving=false;
+      setStatus('idle',confirmed?'已退出房间':'未能确认服务器离席，已在本机退出。原座位将由服务器回收。');
+    }
     function setMainAvatar(avatar){if(session){session.mainAvatar=String(avatar||'');save();}}
     return {
-      get config(){return {...config};},get session(){return session;},get status(){return status;},get loading(){return loading;},get detail(){return volatile?'凭证仅本次有效，请勿刷新':detail;},
-      get connected(){return status==='online';},get primaryState(){return session?states[session.seatId]:null;},
+      get config(){return {...config};},get session(){return session;},get status(){return leaving?'leaving':status;},get loading(){return loading;},get detail(){return volatile?'凭证仅本次有效，请勿刷新':detail;},
+      get connected(){return !leaving&&status==='online';},get primaryState(){return session?states[session.seatId]:null;},
       state(seatId){return states[seatId]||null;},
       controls(seatId){return Boolean(session&&(session.seatId===seatId||session.controlled?.[seatId]));},
       get publicLobby(){return publicLobby;},nickname,listRooms,match:()=>joinRoom('',true),
       rematch:()=>send('rematch',{matchId:states[session.seatId]?.id}),
-      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,connect:resume,suspend,resume,forget,setMainAvatar,
+      get maintenance(){return !!config.official&&maintenance;},get info(){return info;},watch,switchMode,configure,createRoom,joinRoom,addSeat,suspend,leaveRoom,setMainAvatar,
       prepare(ready){return send('prepare',{ready});},leaveSeat,save,
       start(){return send('start');},
       act(seatId,action,expectedRevision,speech){return send('action',{seatId,action,expectedRevision,speech});},
-      destroy(){disposed=true;watch(false);active=false;clearTimeout(reconnectTimer);rejectRequests(Error('游戏已关闭'));if(socket){socket.close(1000,'游戏关闭');socket=null;}requests.clear();},
+      destroy(){disposed=true;watch(false);leaveHandshake?.(false);disconnect();},
     };
   }
   root.RouletteOnline={create,read,normalizeServer,escInvite,KEY};
@@ -1602,7 +1667,7 @@ return module.exports; })({exports:{}});
         <label class="dr-invite-label">邀请码<input class="dr-invite" maxlength="6" autocapitalize="characters" placeholder="ABC123"></label>
         <div class="dr-row">${button('online-create','创建房间','primary',online.maintenance)}${button('online-join','输入邀请码加入','',online.maintenance)}</div>`;
       const status=`<div class="dr-online-status ${esc(online.status)}"><b>${esc(session.inviteCode)}</b><span>${esc(online.detail||online.status)}</span></div>`;
-      const management=`<div class="dr-row">${online.connected?button('online-leave','断开'):button('online-resume','恢复连接','primary')}${button('online-forget','移除本机凭证')}</div>`;
+      const management='<div class="dr-row">'+button('quit-room','退出房间')+'</div>';
       if(!state)return serverModes()+onlineForm()+status+management;
       const lobby=state.phase==='lobby',host=state.hostSeatId===session.seatId;
       const roster=state.players.map((p,i)=>{
@@ -1614,7 +1679,7 @@ return module.exports; })({exports:{}});
         button('online-start','开始对局','primary',state.players.length<2||!online.connected||state.players.some(p=>!p.connected||!p.ready)):
         button('online-ready',state.players.find(p=>p.id===session.seatId)?.ready?'取消准备':'准备','primary',!online.connected)}</div>`:
         button('online-return','返回对局','primary',!online.connected);
-      const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}${button('quit-room','退出房间','',!online.connected)}</div>`:'';
+      const invite=lobby?`<div class="dr-row">${button('copy-code','复制邀请码')}${button('share-code','分享')}</div>`:'';
       return serverModes()+onlineForm()+status+(lobby&&online.config.official?'<small>'+(state.public?'公开房间 · 大厅可见':'仅邀请码')+'</small>':'')+invite+`<div class="dr-online-roster">${roster}</div>${controls}${management}`;
     }
     async function shareCode(share){
@@ -1686,6 +1751,10 @@ return module.exports; })({exports:{}});
     }
     function onlineChanged() {
       if(dead||mode!=='online')return;
+      if(online.status==='leaving'){
+        stop();close();el.scrollTop=0;
+        panel.innerHTML='<div class="dr-online-status">正在退出房间…</div>';return;
+      }
       if(onlineGame&&game){
         if(!online.session){stop();close();onlineGame=false;game=null;menu();return;}
         if(online.primaryState&&game.view.id!==online.primaryState.id){
@@ -1724,7 +1793,7 @@ return module.exports; })({exports:{}});
       const flag=active?'行动':selected?'目标':p.skipTurns?'锁定':'';
       const status=p.alive?'♥'.repeat(p.health)+'♡'.repeat(p.maxHealth-p.health)+(p.skipTurns?' ⊘':''):'出局';
       return button('seat'+i,`${portrait(game.seats[i])}<span>${esc(p.name)}</span><b>${status}</b>
-        <small>${onlineGame&&!p.connected?'离线 · '+roles[p.kind]:flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
+        <small>${p.left?'已退出':onlineGame&&!p.connected?'离线 · '+roles[p.kind]:flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
     }
     function feedback() {
       const last=game.last;
@@ -1737,16 +1806,17 @@ return module.exports; })({exports:{}});
     }
     function controls() {
       const {players,winnerSeatId:winner}=game.view;
-      if(winner&&onlineGame&&online.config.official&&game.view.rematch){
-        const {votes,total,voted}=game.view.rematch;
+      if(onlineGame&&game.view.phase==='finished'){
+        const result=winner?portrait(player(winner))+'<strong>'+esc(game.name(winner))+' 获胜</strong>':'<strong>本局结束 · 无人获胜</strong>';
+        const vote=online.config.official&&game.view.rematch;
+        const {votes,total,voted}=vote||{};
         const message=total<2?'至少需要两位真人才能再开局':votes===total?'等待所有座位重新连接':'再开一局 · '+votes+' / '+total+' 位真人同意';
-        return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
-          <div class="dr-service-info dr-vote">${message}</div>
-          <div class="dr-row">${button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2)}
-          ${button('quit-room','退出房间','',!online.connected)}${button('leave','返回房间')}</div>`;
+        return '<div class="dr-result">'+result+'</div>'+
+          (vote?'<div class="dr-service-info dr-vote">'+message+'</div>':'')+
+          '<div class="dr-row">'+(vote?button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2):'')+button('quit-room','退出房间')+'</div>';
       }
       if (winner) return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
-        <div class="dr-row">${button('leave',onlineGame?'返回房间':'重新组桌')}${onlineGame?'':button('start','再来一局','primary')}</div>`;
+        <div class="dr-row">${button('leave','重新组桌')}${button('start','再来一局','primary')}</div>`;
       const actor=game.current(),me=players.find(p=>p.id===actor.id);
       const bag=Object.keys(items).map(k=>button('item-'+k,`${icon(k)}<span>${items[k][0]} ${me.items[k]}</span>`,
         item===k?'active':'',!human()||!me.items[k])).join('');
@@ -1774,8 +1844,8 @@ return module.exports; })({exports:{}});
         }
       }
       const actor=game.current();
-      const title=winnerSeatId?'终局':notice&&!onlineGame?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
-      find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${button('menu','换桌')}`;
+      const title=winnerSeatId||game.view.phase==='finished'?'终局':notice&&!onlineGame?'本地接管 · '+actor.name:actor.name.slice(0,6)+' 行动';
+      find('header').innerHTML=`<span>${esc(title)}</span>${human()&&!you.currentShell?button('say',remark?'改话':'搭话'):''}${button('log','记录')}${button('help','玩法')}${onlineGame?(game.view.phase==='playing'?button('quit-room','退出房间'):''):button('menu','换桌')}`;
       stamp.innerHTML=`<span class="dr-seals">余印　${s.remaining}　${'◆'.repeat(s.remaining)}${s.sawedOff?'　×2':''}</span>`+
         (you.currentShell?`<span class="dr-check">仅你可见 · ${you.currentShell==='live'?'蚀印':'空印'}</span>`:'');
       panel.innerHTML=(onlineGame&&online.connected?'<div class="dr-service-info">'+esc(online.info)+'</div>':'')+(onlineGame&&!online.connected?'<div class="dr-online-status">'+esc(online.detail)+'</div>':'')+`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
@@ -1806,7 +1876,7 @@ return module.exports; })({exports:{}});
           target=players.find(p=>p.alive && p.id!==game.current()?.id)?.id;
       } catch(error) {failed=error;}
       finally {submitting=false;}
-      if(!game||original!==game)return;
+      if(!game||original!==game||online.status==='leaving')return;
       if(failed){notice=failed.message;render();schedule();return;}
       if(committed){render(true);schedule();}
     }
@@ -1871,15 +1941,14 @@ return module.exports; })({exports:{}});
       await online.addSeat({kind,name:name||'NPC',key:card?.key,avatar:card?.avatar,bio:sheet.querySelector('.dr-online-bio').value});
       if(!game){close();menu();}
     }
-    function run(task) {Promise.resolve(task).catch(error=>{if(dead||error.name==='AbortError')return;
+    function run(task) {Promise.resolve(task).catch(error=>{if(dead||online.status==='leaving'||error.name==='AbortError')return;
       if(game){notice=error.message;render();}
       else {const field=find('.dr-sheet:not([hidden]) p')||find('.dr-online-status span')||find('.dr-online-status');if(field)field.textContent=error.message;}});}
     function show(which) {
-      if(which==='online-add'||which==='online-forget') {
+      if(which==='online-add') {
         overlay=which;clearTimeout(timer);
-        sheet.innerHTML=`<article><h3>${which==='online-add'?'添加本机管理席位':'移除房间凭证？'}</h3><div>${which==='online-add'?onlineAddEditor():
-          '<p>本机将忘记邀请码和座位凭证，服务器会为其他玩家保留原座位。没有这份凭证将无法恢复原座位。</p>'+button('online-forget-confirm','确认移除','primary')}</div>${button('close','返回')}</article>`;
-        sheet.hidden=false;if(which==='online-add')adjustOnlineAdd();return;
+        sheet.innerHTML='<article><h3>添加本机管理席位</h3><div>'+onlineAddEditor()+'</div>'+button('close','返回')+'</article>';
+        sheet.hidden=false;adjustOnlineAdd();return;
       }
       overlay=which; clearTimeout(timer); el.scrollTop=0;
       const edit=which.startsWith('edit'),pass=which==='pass';
@@ -1899,7 +1968,7 @@ return module.exports; })({exports:{}});
       } else if (edit) html=setup.editor(Number(which.slice(-1)));
       else if(pass)html=portrait(game.current())+'<p>'+esc(game.current().name)+'，确认由你操作后再继续。</p>';
       else if (which==='stale') html='席位已刷新，请重新选择本局角色。';
-      else if (which==='menu') html=(onlineGame?'<p>断开并保留座位，可从大厅恢复。</p>':'<p>本局进度会丢失，已结算的战绩保留。</p>')+button('leave','离开对局');
+      else if (which==='menu') html='<p>本局进度会丢失，已结算的战绩保留。</p>'+button('leave','离开对局');
       else html='<p>请求已取消。继续会重新请求一次文字模型，也可改由本地 AI 完成此席。</p>'+button('auto','此席本地接管');
       sheet.classList.toggle('pass',pass);
       sheet.innerHTML=`<article><h3>${title}</h3><div>${html}</div>${button('close',pass?'我已接手':which==='resume'?'继续请求':'返回',edit?'':'primary')}</article>`;
@@ -1910,7 +1979,6 @@ return module.exports; })({exports:{}});
       stopHall();sheet.hidden=true; sheet.replaceChildren(); overlay='';
     }
     function leave() {
-      if(onlineGame)online.suspend();
       stop(); close(); game=null;onlineGame=false;remark=null;
       if (!bridge?.valid()) {bridge=root.rouletteChar?.(); setup=roster(bridge);}
       menu();
@@ -1924,7 +1992,7 @@ return module.exports; })({exports:{}});
         }
         if(!online.session)return;
         if(document.hidden){stop();online.suspend();}
-        else {online.resume();schedule();}
+        else schedule();
         return;
       }
       if (document.hidden) {
@@ -1938,7 +2006,7 @@ return module.exports; })({exports:{}});
     };
     el.onclick=e=>{
       const id=e.target.closest('[data-dr]')?.dataset.dr;
-      if (!id || document.hidden || dead || (overlay && !sheet.contains(e.target))) return;
+      if (!id || document.hidden || dead || online.status==='leaving' || (overlay && !sheet.contains(e.target))) return;
       if(id==='mode-local'||id==='mode-online') {mode=id==='mode-online'?'online':'local';close();if(mode==='local'&&online.session)online.suspend();menu();online.watch(mode==='online');return;}
       if(id==='server-official'||id==='server-custom'){online.switchMode(id==='server-official');return;}
       if(id==='continue-ai'&&pendingAI()){delete online.session.pendingAI;online.save();notice='';render();schedule();return;}
@@ -1949,16 +2017,12 @@ return module.exports; })({exports:{}});
       if(id==='quick')return run(quickMatch());
       if(id==='create-public')return run(onlineCreate(true));
       if(id==='rematch')return run(online.rematch());
-      if(id==='quit-room')return run(online.leaveSeat(online.session.seatId));
+      if(id==='quit-room')return run(online.leaveRoom());
       if(id.startsWith('remove-'))return run(online.leaveSeat(online.primaryState.players[Number(id.slice(7))].id));
       if(id==='online-ready')return run(online.prepare(!online.primaryState.players.find(p=>p.id===online.session.seatId).ready));
       if(id==='online-save')return run((async()=>{saveOnline();menu();})());
       if(id==='online-create')return run(onlineCreate());
       if(id==='online-join')return run(onlineJoin());
-      if(id==='online-resume')return run((async()=>{online.resume();})());
-      if(id==='online-leave'){online.suspend();if(game)leave();else menu();return;}
-      if(id==='online-forget')return show('online-forget');
-      if(id==='online-forget-confirm'){online.forget();close();if(game)leave();else menu();return;}
       if(id==='online-add')return show('online-add');
       if(id==='online-add-save'){
         const btn=sheet.querySelector('[data-dr="online-add-save"]');btn.disabled=true;

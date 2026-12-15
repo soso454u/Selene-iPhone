@@ -334,24 +334,23 @@ class RoomService {
         return true;
     }
 
-    leaveFinished(room, seatId, target) {
+    leaveMatch(room, seatId, target) {
         if (seatId !== target || !room.credentials.has(seatId))
             throw new RuleError('NOT_OWNER', '只能退出自己的座位。', 403);
-        // Leave the final scoreboard intact, even if the winner leaves first.
-        for (const [id, c] of room.credentials) {
-            if (c.ownerSeatId === seatId) room.credentials.delete(id);
-            else c.rematch = false;
-        }
+        const removed = [...room.credentials].filter(([, c]) => c.ownerSeatId === seatId).map(([id]) => id);
+        if (room.game.state.phase === 'playing') room.game.forfeit(removed);
+        else room.game.state.revision++; // Keep the final scoreboard even if the winner leaves first.
+        for (const id of removed) room.credentials.delete(id);
+        for (const c of room.credentials.values()) c.rematch = false;
         if (room.hostSeatId === seatId)
             room.hostSeatId = room.game.state.players.find(p => p.kind === 'human' && room.credentials.has(p.id))?.id;
         if (!room.hostSeatId) this.rooms.delete(room.inviteCode);
-        room.game.state.revision++;
         this.changed(room);
     }
 
     lobby(room, seatId, message) {
         const state = room.game.state;
-        if (state.phase === 'finished' && message.type === 'leave') return this.leaveFinished(room, seatId, message.targetSeatId || seatId);
+        if (state.phase !== 'lobby' && message.type === 'leave') return this.leaveMatch(room, seatId, message.targetSeatId || seatId);
         if (state.phase !== 'lobby') throw new RuleError('NOT_LOBBY', '对局已开始。', 409);
         const target = message.targetSeatId || seatId;
         const credential = room.credentials.get(target);
@@ -414,7 +413,7 @@ class RoomService {
             view.rematch = { total: humans.length, votes: humans.filter(p => room.credentials.get(p.id).rematch).length,
                 voted: !!room.credentials.get(seatId)?.rematch };
         }
-        view.players = view.players.map(player => ({ ...player, ready: !!room.credentials.get(player.id)?.ready, connected: room.credentials.get(player.id)?.connected === true }));
+        view.players = view.players.map(player => ({ ...player, left: !room.credentials.has(player.id), ready: !!room.credentials.get(player.id)?.ready, connected: room.credentials.get(player.id)?.connected === true }));
         view.roomSpeech = room.speech;
         return view;
     }

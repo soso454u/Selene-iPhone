@@ -236,6 +236,25 @@ class DemonRouletteGame {
         if (item === 'drink' && !this.state.shotgun.chamber.length) this.loadShells();
     }
 
+    // The room supplies only seats whose controller explicitly left.
+    forfeit(seatIds) {
+        const state = this.state;
+        requireRule(state.phase === 'playing', 'NOT_PLAYING', '当前没有进行中的对局。', 409);
+        for (const id of seatIds) {
+            const player = this.player(id);
+            player.alive = false;
+            player.health = 0;
+            delete state.private.inspected[id];
+            this.emit('seat-left', id);
+        }
+        if (this.livingPlayers().length <= 1) this.finish();
+        else if (seatIds.includes(state.currentSeatId)) {
+            state.shotgun.sawedOff = false;
+            this.advanceTurn(state.currentSeatId);
+        }
+        state.revision++;
+    }
+
     advanceTurn(fromSeatId) {
         const players = this.state.players;
         const start = players.findIndex(player => player.id === fromSeatId);

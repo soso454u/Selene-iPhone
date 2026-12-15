@@ -96,6 +96,8 @@ function createHttpServer(service = new RoomService(), options = {}) {
         if (origin === undefined) return true;
         if (!origin || origin === 'null' || /[,\s*]/.test(origin)) return false;
         if (!guests) return origins.includes('*') || origins.includes(origin);
+        // The Tauri WebView sends this exact string; URL.origin would serialize it as "null".
+        if (origin === 'tauri://localhost') return true;
         try {
             const u = new URL(origin);
             if (u.origin !== origin || u.port === '0') return false;

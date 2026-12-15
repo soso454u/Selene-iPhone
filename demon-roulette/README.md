@@ -14,7 +14,7 @@
 
 ## 官方公共服与自建服
 
-新用户进入联机页默认选官方公共服。已有自建配置继续使用原地址和座位。切换模式会断开当前连接，两套身份、访问凭证和房间分开加密保存，切回后可点「恢复连接」。本地对局不读取服务目录，也不需要联网。在线页可见时约每 30 秒查询一次健康状态。
+新用户进入联机页默认选官方公共服。已有自建配置继续使用原地址和座位。切换模式会断开当前连接，两套身份、访问凭证和房间分开加密保存，切回后自动恢复原座位。本地对局不读取服务目录，也不需要联网。在线页可见时约每 30 秒查询一次健康状态。
 
 **发布地址**保存在 main 分支的 [official.json](official.json)，只放公开的 HTTPS 根地址。客户端通过 jsDelivr 读取该文件，固定版也跟随这个地址配置。若设置为 `{"url":""}`，插件会显示官方尚未开放。先完成下方部署、跨来源验证、外网健康检查和实体设备验收，再将 url 更新为实际地址，等待 CDN 刷新。切勿填入密钥、用户名、查询参数。目录请求不携带玩家凭证，地址变化时已有座位不会被转发到新地址。
 
@@ -37,14 +37,14 @@
 
 升级时更新服务端并重启。仅 `DEMON_ROULETTE_GUESTS=1` 启用动态策略。单独设置 `DEMON_ROULETTE_PUBLIC=1` 仍按公网自建服校验白名单。
 
-- HTTP 请求、OPTIONS 预检和 WebSocket 握手共用校验。Origin 使用酒馆页面的来源，允许规范的 HTTPS 域名或 IP 及非默认端口。HTTP 仅允许 `localhost`、`127.0.0.1`、`[::1]`。连接公共服仍需 HTTPS/WSS。
+- HTTP 请求、OPTIONS 预检和 WebSocket 握手共用校验。Origin 使用酒馆页面的来源，允许规范的 HTTPS 域名或 IP 及非默认端口。HTTP 仅允许 `localhost`、`127.0.0.1`、`[::1]`。公共访客模式额外精确接受 TauriTavern 的 `tauri://localhost`，不包含 `http://tauri.localhost` 或其他自定义来源。连接公共服仍需 HTTPS/WSS。
 - 通过时按实际来源返回 `Access-Control-Allow-Origin` 和 `Vary: Origin`，不开放跨站 Cookie。预检不授予游戏权限。拒绝 `Origin: null`（如部分沙盒页面）、多来源及带路径的值，返回 403。缺少 Origin 的原生请求仍可使用协议，认证和限流照常执行。
 - 任何 HTTPS 网站都能申请访客，非浏览器客户端也能伪造来源。请监控签发量和连接数，保留 IP、访客及座位限制。需要限定网站时使用自建模式。
 
 ### 访客生命周期与限流
 
 - `POST /v1/guests` 发送空 JSON 对象，返回 guestToken、expiresAt（毫秒）和 refreshToken。访问凭证有效 30 分钟，续期凭证有效 7 天。向同一路径发送 `{refreshToken}` 可获得同一随机身份的新凭证。两类凭证不能互换。服务使用无状态签名，旧续期凭证在有效期内仍可使用，不要分享。
-- HTTP 通过 X-Selene-Access、WS 通过 hello.accessToken 传递访客访问凭证。连接到期返回 4408，客户端续期并重新同步。恢复座位同时需要匹配的访客身份和该席独立令牌。邀请码只用于找到房间，不能代替两种认证。续期凭证过期或丢失后无法证明原身份；移除本机失效座位可重新建房或加入大厅。
+- HTTP 通过 X-Selene-Access、WS 通过 hello.accessToken 传递访客访问凭证。连接到期返回 4408，客户端续期并重新同步。恢复座位同时需要匹配的访客身份和该席独立令牌。邀请码只用于找到房间，不能代替两种认证。续期凭证过期或丢失后无法证明原身份；点「退出房间」清除失效座位后可重新建房或加入大厅。
 - 每个 IP 每分钟最多申请 12 次新身份、续期 30 次，每 10 分钟最多提交 8 次建房。每访客每分钟最多建房 4 次、加入 12 次、连接认证 10 次，每 10 秒最多 30 次游戏操作。另有下方通用 IP 和座位限流。未完成认证的连接全局最多 32 条，每 IP 最多 4 条。
 - 每个访客最多同时参与两个未结束房间、保持两条已认证连接。同一房只占一个真人席，托管席须由本人认证添加。重复连接恢复原座位。共享网络可能触发 IP 限制，免注册无法保证一人一号，不能完全阻止分布式滥用。
 - 公共模式默认最多 128 条连接、96 个保留房间。参考 [本机压力记录](VERIFICATION.md)，双人满连接时最多 64 个同时在线的双人房，另外预留离线与结算房位。此为试运行限制，非公网承载保证。可通过下方两个容量变量调整。
@@ -179,7 +179,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 - `POST /v1/rooms` 使用 `{name,requireReady:true}` 建房，`POST /v1/rooms/{code}/join` 用 `{name,kind}` 加入。返回邀请码、本席 ID、一次分配的座位令牌和本席视图。添加托管席需额外提供 ownerSeatId 和所属真人的 Bearer 令牌。
 - 保留同一路径下 `POST start/actions/reconnect`、`GET state/events`。状态与事件使用 seatId 和可选 after 游标，座位令牌放 Authorization Bearer，请勿拼进 URL。reconnect 兼容原版 JSON 认证。旧 HTTP 房间未启用 requireReady 时仍可独立开局。
-- `/v1/ws` 首帧 `hello` 携带 accessToken、inviteCode、seatId、seatToken 和可选 seats 数组（托管席各自的 seatId、seatToken）。认证即订阅，`ready` 表示连接通过认证。后续可发 `attach-seat`、`prepare`（ready 布尔值）、`leave`（本人或自己的 targetSeatId）、`start`、`action`。
+- `/v1/ws` 首帧 `hello` 携带 accessToken、inviteCode、seatId、seatToken 和可选 seats 数组（托管席各自的 seatId、seatToken）。认证即订阅，`ready` 表示连接通过认证。后续可发 `attach-seat`、`prepare`（ready 布尔值）、`leave`（本人，等待时也可指定自己的托管席 targetSeatId）、`start`、`action`。
 - `action` 携带 requestId、seatId、expectedRevision、action 和可选公开 speech。服务端按 revision 串行裁决，过期或重复行动返回 REVISION_CONFLICT。响应为 action-result、seat-ready 或 error。每次变更及重连推送 sync，states 按已认证的座位 ID 分开，每席由 core.projectState 生成。
 - 断线时只读 HTTP 同步主位，自动退避重连。最近 300 条规则事件按权限过滤，另有最近 80 条公开对白，本机按各自 ID 去重。未确认行动不重发，托管席遇到未确认的同一修订号时需手动继续。游戏中断开保留原座位，不代打。
 - 本机凭证和托管设置用 AES-GCM 加密，密钥以不可导出的 CryptoKey 存于当前来源 IndexedDB。不能防范同源恶意脚本。禁用存储或缺少 Web Crypto 时仅本次有效。换设备、清除站点数据或跨来源恢复备份可能无法解锁。
@@ -190,7 +190,7 @@ sudo nginx -t && sudo systemctl reload nginx
 - 建房默认仅邀请码。只有访客显式提交 `public: true` 才公开。携带访客凭证访问 `GET /v1/rooms/public?page=1`，每页最多 10 桌，每访客每分钟最多 20 次。返回可加入的公开等待桌，排除房主离线、已满和自己已入席的房间。列表仅含房主称呼、人数、容量、等待状态及邀请码，关闭大厅即停刷新。
 - `POST /v1/rooms/match` 提交 `{name}`，使用加入房间限额。服务端按建房时间优先分配，单次匹配失败返回 `409 NO_MATCH`，不会建房。大厅点名加入仍走原邀请码接口。
 - 终局后通过原 WS 提交 `{type:"rematch",matchId,requestId}`，matchId 取本席视图的 id。只计算已认证的本人投票。至少两位真人留席，所有真人同意且所有席位上线时自动开新局。换局保留 roomId、邀请码、座位和归属，新 id、新规则状态及对白，revision 和事件编号递增。旧档默认私密、未投票。
-- 刷新或断开保留席位与投票。终局主动 `leave` 撤销本人及托管凭证，保留原结算供他人查看，余下真人重新确认。最后一位真人离开时删除房间，否则沿用原 TTL。
+- 刷新或断开保留席位与投票。「退出房间」发送 `leave`，撤销本人及托管席凭证。进行中按退赛处理，必要时顺延回合或结算。终局保留原结算供他人查看，余下真人重新确认。退出遇断线会尝试一次重连，无法确认离席时仅清除本机房间凭证。最后一位真人离开时删除房间，否则沿用原 TTL。
 
 ## 容量与运行诊断
 
@@ -227,7 +227,7 @@ sudo nginx -t && sudo systemctl reload nginx
 3. 房主点「创建房间」，把六位邀请码交给其他玩家。
 4. 其他设备输入邀请码并点「输入邀请码加入」。只玩真人时不需要添加其他席位。
 5. 可选：任一设备点「添加 Char / NPC」，该席只由此设备的 Selene 调用现有模型连接；其他设备不会取得其模型配置。
-6. 访客点准备，全员在线后房主开始。大厅可退出或移除自己添加的席位，房主离开后顺位转交。行动、道具、公开对白、回合和结算通过 WebSocket 同步；断线后点「恢复连接」，以本机保存的原座位令牌恢复。
+6. 访客点准备，全员在线后房主开始。大厅可退出或移除自己添加的席位，房主离开后顺位转交。行动、道具、公开对白、回合和结算通过 WebSocket 同步；断线后以本机保存的原座位令牌自动恢复。
 
 本地模式保留「同机真人」、主位真人、Char、本地 NPC、模型 NPC、原有战绩和其他全部存档。联机房间不写入原始 RP 聊天。
 
