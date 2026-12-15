@@ -6,6 +6,7 @@
 | --- | --- |
 | 入口与桌面 | `src/app-catalog.cjs` 汇总应用，`home-layout.cjs` 定义默认顺序，`home-board.cjs` 计算排布。`home-view.cjs` 渲染和复用桌面，`home-editing.cjs` 处理长按和跨页，`home-widgets.cjs` 管理组件与图标。编辑状态改变时还要检查 `ui.cjs` 的 `reuseHome`。 |
 | 悬浮与移动端 | `src/phone-viewport.cjs` 管理拖动、缩放、键盘和 TauriTavern 安全视口。`icons.cjs` 提供月牙与通用图标，`launcher-icons.cjs` 提供彩色应用图标。`phone.css` 和 `skins.css` 为基础样式，`launcher.css` 管桌面与入口，`app-pages.css` 管内页。消息列表保留基础样式。 |
+| 联系人扫描 | `contact-scan.cjs` 本地提取当前角色卡、启用的世界书和最近 30 条正文中的候选，`ui.cjs` 预览勾选，`main.cjs` 对当前聊天的 `{scope}:contacts` 去重追加。原有档案自动识别在 `context.cjs`。 |
 | 社交互动 | `src/social-views.cjs` 绘制六个平台，`social-counts.cjs` 汇总原始计数、名单和用户操作。`main.cjs` 写互动，`event-index.cjs` 按作者或帖子查记录，`media.cjs` 取每人的最新状态。`phone-preset.cjs` 与 `batch-phone.cjs` 分别负责单次和批量生成。 |
 | 生图 | `src/image-settings.cjs` 管设置，`image-v2.cjs` 存默认 XML，`image-rules.cjs` 识别旧默认，`image-styles.cjs` 存 A–K。`context.cjs` 组装文字任务，`image-service.cjs` 发送图片请求。`inherit` 表示不叠加额外画风。 |
 | 游戏生命周期 | `mini-games-pack/apps.cjs` 注册入口，`phone.cjs` 隔离挂载、暂停与回收，`build.cjs` 将游戏、样式和资源打成分包。`game-center.js` 管大厅，`badges.js` 管铭牌，`drops.js` 管盲盒和宠物。`preview.html` 只用于开发。 |

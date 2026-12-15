@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.88',date:'2026-12-15',changes:[
+        '通讯录和消息页新增扫描联系人。多人卡可从角色卡、世界书和近期正文查找人物，预览去重后勾选批量添加，保留原有资料。',
+    ]},
     {version:'0.1.87',date:'2026-12-15',changes:[
         '恶魔轮盘官方服维护时显示提示，暂停创建和加入房间，服务恢复后自动开放入口。',
     ]},

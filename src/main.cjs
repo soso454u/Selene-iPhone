@@ -12,6 +12,7 @@ const { PLAYER, active, visibleInPhone, before, clip, digest, dialogue, eventSta
 const { PHONE_SECTIONS, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, compactPhoneDisclosure, disclosureEvents } = require('./character-phone.cjs');
 const { DEFAULTS, phoneSettings, normalizeOutput, basePeople, scanPeople, buildContext, loadModule } = require('./context.cjs');
 const { DEFAULT_PRESET, PRESET_LIMIT, validatePreset, postCounts, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts } = require('./phone-preset.cjs');
+const { scanContacts, newContacts, nameKey } = require('./contact-scan.cjs');
 const { Ledger, conversationMemory, checkpoint } = require('./storage.cjs');
 const { Sync, reconcileStories, postSyncEnabled } = require('./sync.cjs');
 const { Transport, parseReply, replyJson, filterPlayerComments } = require('./api.cjs');
@@ -279,7 +280,9 @@ function mountPhone(frame, host, context, getContext) {
             try { scan = { scope, people: await scanPeople(host, st, people) }; }
             catch { scan = { scope, people, failed: true }; }
         }
-        people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id)) : []), ...(manual || [])];
+        // A book may become available after a local scan. Keep the saved contact's ID and conversations.
+        const imported = new Set((manual || []).filter(person => person.source === '扫描添加').map(person => nameKey(person.name)));
+        people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id) && !imported.has(nameKey(person.name))) : []), ...(manual || [])];
         people = screenPeople(chat, people, state.settings);
         const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), [...socialAliases(state.settings)]]);
         const index = await eventIndex.load(scope);
@@ -871,6 +874,25 @@ function mountPhone(frame, host, context, getContext) {
         const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current;
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
+        if (name === 'scanContacts' || name === 'importContacts') {
+            const valid = () => session.valid() && data.scope === scope && data.tail === trail.tail;
+            if (!valid()) throw new Error('聊天或剧情已变化，请重新扫描。');
+            if (name === 'scanContacts') {
+                const result = await scanContacts(session, async () => (await loadModule(host, 'scripts/world-info.js')).getSortedEntries());
+                if (!valid()) throw new Error('聊天或剧情已变化，请重新扫描。');
+                return result;
+            }
+            let count = 0;
+            await ledger.updateMeta(scope + ':contacts', (manual = []) => {
+                if (!valid()) throw new Error('聊天或剧情已变化，请重新扫描。');
+                const added = newContacts(session, manual, data.names);
+                count = added.length;
+                if (count) return [...manual, ...added];
+            });
+            if (count) queueCloud(session);
+            setNotice(count ? '已添加 ' + count + ' 位联系人' : '所选联系人已存在');
+            return refresh();
+        }
         if(name==='batchPhoneDrafts') {
             if(data.scope!==scope)throw new Error('请回到原聊天查看生成记录。');
             return (await batchDrafts.list(scope)).map(d=>({id:d.id,created:d.created,actor:d.plan.actor?.name||'生成结果',count:d.items.filter(i=>!d.savedIds?.includes(i.id)).length,error:d.error||''}));
@@ -1528,7 +1550,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => ['scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     // Resolve cards by stable avatar key. The game gets display data and an
     // isolated decision endpoint, never the host context or other cards' text.
     phone.rouletteChar = () => {

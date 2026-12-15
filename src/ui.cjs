@@ -717,8 +717,72 @@ class Phone {
     inboxMenu(state) {
         this.dialog('发起聊天', this.el('div', 'form',
             this.button('添加联系人', () => this.contactEditor(), 'outline'),
+            this.button('扫描联系人', () => this.contactScanner(state), 'outline'),
             this.button('发起群聊', () => this.groupEditor(state), 'outline'),
             this.button('角色与 NPC 聊天', () => this.characterPhone.chatPicker(state), 'outline')));
+    }
+
+    async contactScanner(state) {
+        const anchor = { scope: state.scope, tail: state.trail.tail };
+        const status = this.small('正在本地查找角色卡、世界书和近期正文中的人物…');
+        status.setAttribute('role', 'status');
+        const body = this.el('div', 'wechat-page-body group-picker contact-scanner', status);
+        this.fullPage('扫描联系人', body, null, () => this.closeDialog());
+        const opened = this.pop;
+        const result = await this.action('scanContacts', anchor);
+        if (this.pop !== opened) return;
+        if (!result) { status.textContent = '扫描未完成，请返回当前聊天重试。'; return; }
+        const { candidates, limited, loreFailed } = result;
+        status.textContent = [loreFailed ? '酒馆世界书未能读取，已扫描角色卡、内嵌条目和近期正文。' : '已扫描角色卡、世界书和最近 30 条正文。',
+            limited ? '内容较多，仅展示部分结果。' : '', candidates.length ? '只添加勾选的姓名。' : '没有发现新联系人。'].join('');
+        if (!candidates.length) {
+            body.append(this.button('手动添加联系人', () => this.contactEditor(), 'outline'));
+            return;
+        }
+        const search = this.input('search', '', '搜索姓名或来源');
+        search.setAttribute('aria-label', '搜索姓名或来源');
+        const list = this.el('div', 'group-contact-list');
+        const rows = candidates.map(person => {
+            const check = this.input('checkbox', false);
+            check.setAttribute('aria-label', person.name);
+            const label = this.el('span', 'scan-name', this.el('strong', '', person.name), this.el('small', '', person.sources.join(' · ')));
+            const row = this.el('label', 'group-contact-row', check, this.avatar(person), label);
+            list.append(row);
+            check.onchange = () => update();
+            return { row, check, name: person.name, text: label.textContent.toLowerCase() };
+        });
+        const select = this.button('全选', () => {
+            const visible = rows.filter(item => !item.row.hidden);
+            const checked = !visible.every(item => item.check.checked);
+            for (const item of visible) item.check.checked = checked;
+            update();
+        }, 'link');
+        let saving = false;
+        const done = this.button('添加', async () => {
+            if (done.disabled || saving) return;
+            saving = true; update();
+            const names = rows.filter(item => item.check.checked).map(item => item.name);
+            const ok = await this.action('importContacts', { ...anchor, names });
+            if (this.pop !== opened) return;
+            if (ok) this.closeDialog();
+            else { saving = false; status.textContent = '未能保存，请确认当前聊天后重新扫描。'; update(); }
+        }, 'wechat-primary group-picker-done');
+        const count = this.el('small');
+        function update() {
+            const query = search.value.trim().toLowerCase();
+            for (const item of rows) { item.row.hidden = !item.text.includes(query); item.check.disabled = saving; }
+            const visible = rows.filter(item => !item.row.hidden);
+            const total = rows.filter(item => item.check.checked).length;
+            count.textContent = visible.length ? '找到 ' + visible.length + ' 人' : '无匹配';
+            select.textContent = visible.length && visible.every(item => item.check.checked) ? '取消全选' : '全选';
+            select.disabled = saving || !visible.length;
+            done.disabled = saving || !total;
+            done.textContent = saving ? '保存中…' : '添加（' + total + '）';
+        }
+        search.oninput = update;
+        body.append(this.el('label', 'group-contact-search', this.icon('search'), search), list,
+            this.el('div', 'scan-footer', count, select, done));
+        update();
     }
 
     contactEditor(owner = '', initial = {}) {
@@ -1626,7 +1690,16 @@ class Phone {
             row.append(this.avatar(person), this.el('span', 'list-info', this.el('strong', '', person.name), this.el('small', '', person.source || '手动联系人')), this.icon('right'));
             list.append(row);
         }
-        return this.el('div', 'screen contacts-screen', this.heading('通讯录', 'PEOPLE', this.iconButton('add', '新增联系人', () => this.contactEditor())), this.el('div','contact-directory-bar',this.el('span','contact-directory-count',this.icon('contacts'),this.el('strong','',`${people.length} 位联系人`)),this.iconButton('more','联系人管理',()=>this.dialog('联系人管理',this.el('div','form',this.button('重新扫描',()=>{this.closeDialog();this.action('scan');},'outline'),this.button('已删除',()=>this.deletedConversations(this.state),'outline'))))), state.scanFailed ? this.small('世界书扫描不可用，目前仅列出角色卡与手动联系人。') : null, list);
+        const scan = () => this.contactScanner(state);
+        const manage = () => this.dialog('联系人管理', this.el('div', 'form',
+            this.button('扫描联系人', scan, 'outline'),
+            this.button('刷新已有档案', () => { this.closeDialog(); this.action('scan'); }, 'outline'),
+            this.button('已删除', () => this.deletedConversations(this.state), 'outline')));
+        const bar = this.el('div', 'contact-directory-bar',
+            this.el('span', 'contact-directory-count', this.icon('contacts'), this.el('strong', '', people.length + ' 位联系人')),
+            this.button('扫描联系人', scan, 'link scan-trigger'), this.iconButton('more', '联系人管理', manage));
+        return this.el('div', 'screen contacts-screen', this.heading('通讯录', 'PEOPLE', this.iconButton('add', '新增联系人', () => this.contactEditor())),
+            bar, state.scanFailed ? this.small('世界书暂不可用，仍可扫描角色卡和近期正文。') : null, list);
     }
 
     contactProfile(person) {
