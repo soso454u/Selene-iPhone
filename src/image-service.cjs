@@ -9,8 +9,17 @@ const { photoSource, dataImageBlob, validImageBlob } = require('./photos.cjs');
 const { imageRules, IMAGE_RULES_LIMIT } = require('./image-rules.cjs');
 
 const MODES = ['tavern', 'direct', 'proxy'];
+const NAI5_NEGATIVE = 'worst quality, bad quality, lowres, artistic error, bad anatomy, bad proportions, malformed hands, extra fingers, missing fingers, fused fingers, extra limbs, disconnected limbs, distorted perspective, oversized head, elongated neck, distorted torso, stiff pose, photorealistic, photograph, live action, 3d render, plastic skin, excessive skin texture, heavy makeup, harsh outlines, excessive bloom, overexposure, washed out colors, collage, multiple views, split screen, comic panels, character sheet, duplicate characters, watermark, signature, logo';
 const BUILTIN_IMAGE_PRESETS=[
     {id:'builtin:default',name:'默认提示词 · 画风留空',builtin:true,values:{style:'inherit',customStyle:'',extraPrompt:'',negativePrompt:''}},
+    {id:'builtin:nai5-daily',name:'NAI5松弛感·日常',builtin:true,values:{
+        style:'inherit',customStyle:'',negativePrompt:NAI5_NEGATIVE,
+        extraPrompt:'0.9::artist:ciloranko::, 0.8::artist:ask (askzy)::, 0.55::artist:rella::, 0.35::artist:lack::, painterly illustration, understated linework, natural gestures, relaxed body language, candid moment, environmental storytelling, balanced composition, selective brushwork, natural color harmony',
+    }},
+    {id:'builtin:nai5-painterly',name:'精致感厚涂NAI 5',builtin:true,values:{
+        style:'inherit',customStyle:'',negativePrompt:NAI5_NEGATIVE,
+        extraPrompt:'[artist:cogecha],{{artist:ciloranko}},artist:rella,[ask (askzy)],mignon,artist:kawacy,artist:minaba hideo,[artist:pigeon666]',
+    }},
     {id:'builtin:legacy-anime',name:'旧版 · 动漫正负词',builtin:true,values:{style:'anime',customStyle:'',extraPrompt:'masterpiece, best quality, high quality, detailed, anime style',negativePrompt:'low quality, worst quality, blurry, bad anatomy, bad hands, watermark, text, logo'}},
     {id:'builtin:none',name:'不额外叠加',builtin:true,values:{style:'inherit',customStyle:'',extraPrompt:'',negativePrompt:''}},
 ];
@@ -141,10 +150,18 @@ class ImageService {
         root.profiles[root.mode] = { ...root.profiles[root.mode], ...preset.values }; root.activePromptPreset = preset.id;
         await this.ledger.saveMeta(this.key, root); this.config = root;
     }
+    // A per-image selection replaces only style fields, never connection settings.
+    promptConfig(root, id) {
+        const config = { ...root.profiles[root.mode] };
+        if (!id) return config;
+        const preset = [...BUILTIN_IMAGE_PRESETS,...root.promptPresets].find(row => row.id === id);
+        if (!preset) throw new Error('这套提示词方案已不存在，请重新选择画师串。');
+        return { ...config, ...preset.values };
+    }
     async applyPromptPreset(id) {
-        const root = structuredClone(await this.load()); const preset = [...BUILTIN_IMAGE_PRESETS,...root.promptPresets].find(row => row.id === id);
-        if (!preset) throw new Error('这套提示词方案已不存在。');
-        root.profiles[root.mode] = { ...root.profiles[root.mode], ...preset.values }; root.activePromptPreset = id;
+        const root = structuredClone(await this.load());
+        root.profiles[root.mode] = this.promptConfig(root, id);
+        root.activePromptPreset = id;
         await this.ledger.saveMeta(this.key, root); this.config = root;
     }
     async deletePromptPreset(id) {
@@ -247,7 +264,7 @@ class ImageService {
         }
     }
     async run(task, job) {
-        const root = await this.load(); const config = { ...root.profiles[root.mode] }; job.mode = root.mode;
+        const root = await this.load(); const config = this.promptConfig(root,task.imagePresetId); job.mode = root.mode;
         if (!clip(task.prompt, 6000) && !clip(task.description)) throw new Error('请填写生图提示词或画面描述。');
         const signal = job.controller.signal;
         const timeout = this.host.setTimeout(() => job.controller.abort(), 180000);

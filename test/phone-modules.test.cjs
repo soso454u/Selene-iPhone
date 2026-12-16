@@ -36,6 +36,10 @@ test('关注按作者跨页生效，不使自己的帖子进入关注页', () =>
 
 test('V3 规则与 A–K 画风独立，默认空，保留自定义提示词', () => {
     const prior = require('../src/image-v2.cjs');
+    const v3 = DEFAULT_IMAGE_RULES.replace(/<CHARACTER_AESTHETICS>[\s\S]*?<\/CHARACTER_AESTHETICS>\n\n/, '');
+    assert.ok(DEFAULT_IMAGE_RULES.includes('Apply these principles only to visible characters.'));
+    assert.equal(imageRules(v3),DEFAULT_IMAGE_RULES);
+    assert.equal(imageRules(v3+' custom'),v3+' custom');
     assert.equal(imageRules(prior), DEFAULT_IMAGE_RULES);
     assert.equal(imageRules(prior+' user edit'), prior+' user edit');
     assert.match(DEFAULT_IMAGE_RULES, /<VERSION>3<\/VERSION>/);

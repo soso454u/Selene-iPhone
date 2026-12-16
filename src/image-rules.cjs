@@ -1,4 +1,6 @@
 const DEFAULT_IMAGE_RULES = require('./image-v3.cjs');
+// Match only the unmodified V3 shipped in 0.1.95.
+const ORIGINAL_V3_RULES = DEFAULT_IMAGE_RULES.replace(/<CHARACTER_AESTHETICS>[\s\S]*?<\/CHARACTER_AESTHETICS>\n\n/, '');
 const V2_IMAGE_RULES = require('./image-v2.cjs');
 const IMAGE_RULES_LIMIT = 40000;
 const LEGACY_IMAGE_RULES = `【IMAGE GENERATION RULES】
@@ -239,7 +241,7 @@ const PREVIOUS_FULL_DEFAULT_IMAGE_RULES = PREVIOUS_DEFAULT_IMAGE_RULES.replace('
 const V1_IMAGE_RULES=PREVIOUS_FULL_DEFAULT_IMAGE_RULES.replace('Do not unnecessarily shorten rich visual descriptions into generic tags.','Aim for roughly 20–60 English words while retaining scene-defining details. Use more words only when a complex scene needs them; omit redundant quality or style adjectives.');
 
 function imageRules(value) {
-    if (value === V2_IMAGE_RULES || value === V1_IMAGE_RULES || value === LEGACY_IMAGE_RULES || value === LEGACY_PROMPT_WRITING_RULES || value === PREVIOUS_DEFAULT_IMAGE_RULES || value === PREVIOUS_FULL_DEFAULT_IMAGE_RULES) return DEFAULT_IMAGE_RULES;
+    if (value === ORIGINAL_V3_RULES || value === V2_IMAGE_RULES || value === V1_IMAGE_RULES || value === LEGACY_IMAGE_RULES || value === LEGACY_PROMPT_WRITING_RULES || value === PREVIOUS_DEFAULT_IMAGE_RULES || value === PREVIOUS_FULL_DEFAULT_IMAGE_RULES) return DEFAULT_IMAGE_RULES;
     return typeof value === 'string' ? value.slice(0, IMAGE_RULES_LIMIT) : DEFAULT_IMAGE_RULES;
 }
 const isEnglishPrompt = value => typeof value === 'string' && !!value.trim() && !/[^\p{Script=Latin}\P{Letter}]/u.test(value);

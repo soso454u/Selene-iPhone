@@ -109,3 +109,38 @@ test('NiniJoker OpenAI transport with NAI model uses documented independent nega
  assert.equal(imageAdapter({format:'json',model:'SDXL'}).tags,true);
  assert.equal(imageAdapter({format:'openai',model:'custom',promptSystem:'tags',openaiNegative:'negative_prompt'}).negative,'separate');
 });
+
+test('NAI5 artist presets replace both prompt fields per image without changing the selected plan', async()=>{
+ const requests=[];
+ const ledger={readMeta:async()=>undefined,saveMeta:async()=>{}};
+ const service=new ImageService({setTimeout,clearTimeout,fetch:async(url,options)=>{
+  requests.push(JSON.parse(options.body));
+  return new Response(new Blob(['fake'],{type:'image/png'}));
+ }},ledger,'nai5');
+ await service.save({mode:'direct',model:'nai-diffusion-5-full',format:'json',endpoint:'https://image.test'});
+ await service.savePromptPreset('用户方案',{style:'custom',customStyle:'my style',extraPrompt:'my extra',negativePrompt:'my negative'});
+ const before=await service.publicConfig();
+ const [daily,paint]=['NAI5松弛感·日常','精致感厚涂NAI 5'].map(name=>before.promptPresets.find(p=>p.name===name));
+ assert.ok(daily.builtin && paint.builtin);
+ assert.equal(daily.values.negativePrompt,paint.values.negativePrompt);
+ assert.match(daily.values.negativePrompt,/multiple views, split screen, comic panels/);
+ for(const preset of [daily,paint]){
+  await service.generate({...task,imagePresetId:preset.id});
+  const body=requests.at(-1);
+  assert.equal(body.prompt,task.prompt+', '+preset.values.extraPrompt);
+  assert.equal(body.negative_prompt,preset.values.negativePrompt);
+  assert.equal(body.model,before.model);
+ }
+ assert.match(requests[0].prompt,/0\.9::artist:ciloranko::, 0\.8::artist:ask \(askzy\)::/);
+ assert.ok(requests[1].prompt.includes('[artist:cogecha],{{artist:ciloranko}}'));
+ assert.deepEqual(await service.publicConfig(),before);
+ await assert.rejects(service.generate({...task,imagePresetId:'missing'}),/重新选择/);
+ assert.equal(requests.length,2);
+ await service.applyPromptPreset(daily.id);
+ await service.generate(task);
+ assert.equal(requests[2].prompt,requests[0].prompt);
+ await service.generate({...task,imagePresetId:before.activePromptPreset});
+ assert.match(requests[3].prompt,/my style, my extra/);
+ assert.equal(requests[3].negative_prompt,'my negative');
+ assert.equal((await service.publicConfig()).activePromptPreset,daily.id);
+});

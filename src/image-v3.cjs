@@ -109,6 +109,41 @@ For multiple characters, associate each appearance, position, action, and expres
 Avoid merging identities, duplicating characters, or inventing unnecessary physical traits.
 </CHARACTER_IDENTITY>
 
+<CHARACTER_AESTHETICS>
+Preserve each character's established age, identity,
+individual beauty, physique, and distinctive presence.
+
+For adult characters, favor age-appropriate facial maturity,
+refined bone structure, naturally proportioned eyes,
+subtle facial planes, expressive eyelids, and understated
+facial expressions.
+
+Preserve individual differences in facial structure,
+body shape, posture, temperament, and personal style.
+
+Convey physical attractiveness through harmonious
+proportions, natural gestures, distinctive features,
+and believable expressions.
+
+Favor graceful silhouettes, relaxed shoulders,
+natural spinal alignment, balanced head-to-body ratios,
+and convincing weight distribution.
+
+Let clothing follow the underlying anatomy through
+natural tension, compression, gravity, and fabric weight.
+
+Avoid automatically infantilizing adult characters,
+enlarging their eyes, rounding their faces, shortening
+their limbs, or exaggerating physical characteristics.
+
+Preserve youthful or mature features whenever explicitly
+established by the character profile.
+
+Apply these principles only to visible characters.
+Keep objects, landscapes, animals, and partial compositions
+free from unrelated human appearance descriptions.
+</CHARACTER_AESTHETICS>
+
 <FIGURE_AND_PROPORTIONS>
 Maintain aesthetically coherent human proportions appropriate to each character's established physique and age.
 

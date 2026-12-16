@@ -2427,7 +2427,10 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .album-scroll { margin:0 -14px; padding:10px 14px 14px; overflow-x:hidden; }
 .image-editor { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .image-editor .image-options,.image-editor .image-tools {display:flex;flex-direction:column;gap:10px;min-width:0}
-.image-editor.quick-image {gap:10px}
+.image-preset-picker {display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;font-weight:550}
+.image-preset-picker > span {flex:none;color:var(--muted)}
+.form .image-preset-picker > select {flex:1;min-width:0;width:0;min-height:40px;margin:0;padding:7px 9px;font-size:13px;text-overflow:ellipsis}
+.image-editor.quick-image {gap:9px}
 .image-editor.quick-image > textarea {min-height:82px;max-height:148px;font-size:14px;line-height:1.55}
 .quick-image .image-more {min-width:0;border:1px solid var(--line);border-radius:13px;padding:0 11px}
 .quick-image .image-more > summary {font-size:13px;font-weight:600;line-height:1.6;cursor:pointer;padding:10px 0;overflow-wrap:anywhere}

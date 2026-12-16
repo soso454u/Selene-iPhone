@@ -113,6 +113,9 @@ async function run(browser, offline) {
         const editPrompt = async (before, after, n) => {
             await tile.dblclick();
             const editor = page.locator('.image-editor.quick-image');
+            const artist = editor.locator('[aria-label="本次画师串"]');
+            assert.equal(await artist.inputValue(),'');
+            if (n===1) await artist.selectOption({label:'NAI5松弛感·日常'});
             await editor.locator('.image-prompt-fields > summary').first().tap();
             const prompt = editor.locator('[aria-label="英文生图提示词"]');
             assert.equal(await prompt.inputValue(),before);
@@ -123,12 +126,19 @@ async function run(browser, offline) {
             return page.evaluate(()=>fixture.slashRequests.at(-1).prompt);
         };
         assert.match(await editPrompt('old original portrait','blue glass vase',1),/blue glass vase/);
+        assert.match(await page.evaluate(()=>fixture.slashRequests[0].prompt),/0\.9::artist:ciloranko::/);
         await tile.locator('img').first().waitFor();
         assert.match(await editPrompt('blue glass vase','',2),/侧脸/);
         await tile.tap();
+        assert.doesNotMatch(await page.evaluate(()=>fixture.slashRequests[1].prompt),/artist:/);
+        await page.locator('.photo-viewer [aria-label="本次画师串"]').selectOption({label:'精致感厚涂NAI 5'});
         await tap('.photo-quick .primary');
         await page.waitForFunction(()=>fixture.slashRequests.length===3);
-        assert.match(await page.evaluate(()=>fixture.slashRequests.at(-1).prompt),/侧脸/);
+        const sentImages=await page.evaluate(()=>fixture.slashRequests);
+        assert.match(sentImages[2].prompt,/侧脸/);
+        assert.ok(sentImages[2].prompt.includes('[artist:cogecha],{{artist:ciloranko}}'));
+        assert.match(sentImages[0].args.negative,/malformed hands/);
+        assert.equal(sentImages[0].args.negative,sentImages[2].args.negative);
         await tap('[aria-label="关闭对话框"]:visible');
         await report.locator('.discussion-open').tap();
         await checkImage(page.locator('.discussion-main-post .post-media-tile').first(),()=>tap('[aria-label="关闭输入面板"]'));

@@ -1859,6 +1859,16 @@ class Phone {
         } finally { button.disabled = false; }
     }
 
+    imagePresetPicker(photo) {
+        const config = this.state?.imageConfig;
+        const presets = config?.promptPresets || [];
+        const current = presets.find(p => p.id === config.activePromptPreset);
+        const picker = this.select([['',current ? '跟随设置 · '+current.name : '跟随生图设置'], ...presets.map(p=>[p.id,p.name])], photo.imagePresetId || '');
+        if (picker.selectedIndex < 0) picker.value = '';
+        picker.setAttribute('aria-label','本次画师串');
+        return this.el('label','image-preset-picker',this.el('span','','本次画师串'),picker);
+    }
+
     photoViewer(photo, gallery = []) {
         const source = this.state?.rows.find(row => row.id === photo.sourceId && row.kind === 'post');
         photo = this.photoDraft(photo);
@@ -1880,9 +1890,12 @@ class Phone {
             const now = Date.now();
             if (lastTouch && now - lastTouch < 380 && content.isConnected) { lastTouch = 0; this.imageEditor(photo); } else lastTouch = now;
         });
+        const artist = !photo.readOnly && (photo.description || photo.prompt) ? this.imagePresetPicker(photo) : null;
+        if (artist) artist.onchange = event => { photo = { ...photo, imagePresetId:event.target.value }; };
         const body = this.el('div', 'form photo-viewer',
             gallery.length > 1 ? this.el('div', 'generated-gallery-nav', ...gallery.map((item, index) => this.button(`第 ${index + 1} 张`, () => this.photoViewer(item, gallery), (item.id === photo.id || item.sourceId === photo.sourceId && item.index === photo.index) ? 'outline active' : 'link'))) : null,
-            !photo.readOnly && (photo.description || photo.prompt) ? this.el('div','photo-quick',
+            artist,
+            artist ? this.el('div','photo-quick',
                 this.button(url ? '重新生成图片' : '生成图片', event => this.quickGenerate(photo,event.currentTarget,gallery), 'primary'),
                 this.button('编辑', () => this.imageEditor(photo), 'outline')) : null,
             content, url && photo.description ? this.el('p', 'photo-description', photo.description) : null,
@@ -1962,6 +1975,8 @@ class Phone {
         const error = this.el('p', 'editor-error');
         let layer;
         const stored=(state.albumRows||[]).find(row=>row.id===photo.id)||(state.albumRows||[]).find(row=>photo.sourceId&&row.sourceId===photo.sourceId&&row.index===(photo.index||0)&&row.generated)||(photo.generated&&photo.id?photo:null);
+        const artist = this.imagePresetPicker(photo);
+        const preset = artist.querySelector('select');
         const personField = this.el('label', 'field', photo.sourceId ? '图片人物' : '图片人物 / 相册', owner);
         const promptField = this.el('details','image-prompt-fields',this.el('summary','','英文提示词 · 可选编辑'),this.el('label', 'field', '英文生图提示词（留空使用画面说明）', english));
         const fields = this.el('div', 'form image-options',
@@ -1969,7 +1984,7 @@ class Phone {
                 const button = event.currentTarget; const title = button.textContent;
                 button.disabled = true; button.textContent = '正在重新生成提示词…';
                 try {
-                    const result = await this.action('draftImagePrompt', { ...photo,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
+                    const result = await this.action('draftImagePrompt', { ...photo,imagePresetId:preset.value,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
                     if (result && this.state?.scope===state.scope) {
                         if(inline){this.studioDraft={scope:state.scope,photo:{...captureDraft(),...result,englishOpen:true}};if(this.view==='imagegen'&&!this.pop)this.render(this.state);}
                         else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';updateSummary();}
@@ -1988,7 +2003,7 @@ class Phone {
                 if (!description.value.trim() && !english.value.trim()) { error.textContent = '请填写生图提示词或画面描述'; return; }
                 captureDraft();
                 if (layer) layer.remove(); else if(!inline)this.closeDialog();
-                this.action('generateImage', { ...photo, inAlbum: !photo.sourceId, taskId, count: Number(count.value), keepNote: !!photo.sourceId, rememberPrompt: !!photo.sourceId, description: description.value, prompt: english.value, characterProfile: reference.value, ownerId: owner.value });
+                this.action('generateImage', { ...photo, imagePresetId:preset.value, inAlbum: !photo.sourceId, taskId, count: Number(count.value), keepNote: !!photo.sourceId, rememberPrompt: !!photo.sourceId, description: description.value, prompt: english.value, characterProfile: reference.value, ownerId: owner.value });
             }, 'primary');
         const tools = this.el('div','form image-tools', photo.url ? this.button('保存当前图片到相册', () => this.action('savePhoto', photo), 'outline') : null,
             stored ? this.button('删除当前生成图',async()=>{
@@ -2020,18 +2035,18 @@ class Phone {
         };
         const more = this.el('details','image-more',summary);
         const body = this.el('div','form image-editor');
-        if(inline) body.append(personField,description,promptField,fields,error,submit,tools);
+        if(inline) body.append(personField,description,artist,promptField,fields,error,submit,tools);
         else {
             more.append(personField,fields,tools);
             more.open=!!photo.moreOpen;
             body.classList.add('quick-image');
-            body.append(description,promptField,more,this.el('div','image-submit',error,submit));
+            body.append(description,artist,promptField,more,this.el('div','image-submit',error,submit));
             body.addEventListener('input',updateSummary);
             body.addEventListener('change',updateSummary);
             updateSummary();
         }
         const captureDraft=()=>{
-            const draft={...photo,moreOpen:more.open,editorDraft:true,ownerId:owner.value,count:Number(count.value),description:description.value,prompt:english.value,characterProfile:reference.value,englishOpen:english.closest('details')?.open};
+            const draft={...photo,imagePresetId:preset.value,moreOpen:more.open,editorDraft:true,ownerId:owner.value,count:Number(count.value),description:description.value,prompt:english.value,characterProfile:reference.value,englishOpen:english.closest('details')?.open};
             if(inline)this.studioDraft={scope:state.scope,photo:draft};return draft;
         };
         if(photo.englishOpen)english.closest('details').open=true;
