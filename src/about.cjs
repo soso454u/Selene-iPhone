@@ -2,6 +2,11 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.95',date:'2026-12-17',changes:[
+        '方案名称默认留空，输入名称再点保存才会新建或更新方案。',
+        '生图规则升级到 V3，保留已编辑的规则。可在生图设置恢复默认。',
+        '六个平台的正文动态重新排版。点评论数字展开或收起，也能点赞、转发。请在酒馆联动更新社交动态正则。',
+    ]},
     {version:'0.1.94',date:'2026-12-16',changes:[
         '配图可直接生成。改英文提示词后点重新生成即可应用。抖音点右侧评论按钮看评论，左上角配图可生图。',
         '公开动态可选热门，按单帖补足 15 条互动评论并模拟点赞。日常帖随剧情。',

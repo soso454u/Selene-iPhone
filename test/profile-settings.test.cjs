@@ -74,7 +74,7 @@ test('linked avatars use circles, native char fallback and final-message alignme
     assert.match(html, /border-radius:50%/);
     assert.match(html, /align-self:flex-end/);
     assert.match(html, /\{\{charAvatarPath\}\}/);
-    assert.match(DEFAULT_IMAGE_RULES, /single frame/);
+    assert.match(DEFAULT_IMAGE_RULES, /one continuous image, one physical scene, one viewpoint/);
     assert.match(IMAGE_DRAFT_PROTOCOL, /exact panel count/);
 });
 

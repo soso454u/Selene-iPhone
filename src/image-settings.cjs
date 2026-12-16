@@ -24,7 +24,7 @@ const IMAGE_SETTINGS = {
     },
 
     imagePromptPresets(config, fields) {
-        const name = this.input('text', '', '方案名称，例如：柔光动漫'); name.maxLength = 80; name.setAttribute('aria-label', '生图提示词方案名称');
+        const name = this.input('text', '', '方案名称，例如：柔光动漫'); name.maxLength = 80; name.autocomplete = 'off'; name.setAttribute('aria-label', '生图提示词方案名称');
         const select = this.select([], ''); select.setAttribute('aria-label', '已保存的生图提示词方案');
         const status = this.el('small'); const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert');
         const sync = () => {
@@ -32,7 +32,9 @@ const IMAGE_SETTINGS = {
             select.replaceChildren(...[['', '选择已保存的方案'], ...(config.promptPresets || []).map(row => [row.id, row.name])].map(([id, title]) => { const option = this.el('option', '', title); option.value = id; return option; }));
             select.value = config.activePromptPreset || '';
             const current = config.promptPresets?.find(row => row.id === select.value);
-            name.value = current?.name || ''; status.textContent = current ? `当前使用：${current.name}` : '保存多套画风和正负向提示词，随时切换';
+            name.value = '';
+            save.disabled = true;
+            status.textContent = current ? `当前使用：${current.name}` : '保存多套画风和正负向提示词，随时切换';
             remove.disabled = !select.value||current?.builtin===true;
         };
         const remove = this.button('删除方案', async () => { await this.flushAutosaves(); if (await this.action('deleteImagePromptPreset', { id: select.value })) sync(); }, 'link danger');
@@ -49,14 +51,24 @@ const IMAGE_SETTINGS = {
             } finally { select.disabled = false; sync(); }
         };
         const save = this.button('保存当前提示词为方案', async () => {
-            if (!name.value.trim()) { error.textContent = '请填写方案名称'; name.focus(); return; }
-            error.textContent = '';
-            await this.flushAutosaves();
-            const values = Object.fromEntries(IMAGE_PROMPT_FIELDS.map(key => [key, fields[key]?.value || '']));
-            if (await this.action('saveImagePromptPreset', { name: name.value, values })) sync();
+            const title = name.value.trim();
+            if (!title || save.disabled) return;
+            save.disabled = name.disabled = select.disabled = true;
+            remove.disabled = true;
+            try {
+                await this.flushAutosaves();
+                const values = Object.fromEntries(IMAGE_PROMPT_FIELDS.map(key => [key, fields[key]?.value || '']));
+                if (await this.action('saveImagePromptPreset', { name: title, values })) sync();
+                else error.textContent = '未保存，请重试。';
+            } finally {
+                name.disabled = select.disabled = false;
+                save.disabled = !name.value.trim();
+                remove.disabled = !select.value || this.state?.imageConfig?.promptPresets?.find(row=>row.id===select.value)?.builtin===true;
+            }
         }, 'outline image-preset-save');
+        name.oninput = () => { save.disabled = !name.value.trim() || select.disabled; error.textContent = ''; };
         const node = this.el('section', 'image-prompt-presets', this.el('div', 'image-presets-heading', this.icon('star'), this.el('strong', '', '我的提示词方案')),
-            status, select, this.el('div', 'image-preset-actions', this.small('选择方案即切换'), remove), name, save, this.small('保存画风、自定义画风和正负向补充词；同名保存会更新原方案。'), error);
+            status, select, this.el('div', 'image-preset-actions', this.small('选择方案即切换'), remove), name, save, this.small('输入名称并点保存，才会保存当前画风和正负向补充词。同名会更新原方案。'), error);
         sync(); return node;
     },
 
@@ -137,7 +149,7 @@ const IMAGE_SETTINGS = {
             field('style', '额外画风', 'text', STYLE_CHOICES), library, field('customStyle', '自定义画风'),
             field('extraPrompt', '正向补充提示词', 'area'), field('negativePrompt', '负面提示词', 'area'));
         const body = this.el('div', 'wechat-page-body image-settings form', connectionSection, styleSection,
-            section('生图规则提示词', 'V2 · XML 分区 · 自动保存', false,
+            section('生图规则提示词', 'V3 · XML 分区 · 自动保存', false,
                 this.small('用于文本模型理解画面并生成英文提示词；所有连接方式共用，切换画风方案不覆盖。'), ruleField, restoreRules),
             section('角色外貌参考', '按画面中的人物匹配', false, profiles.node),
             section('尺寸与生成参数', '小手机独立保存 · 按连接方式分别保留', false, params));

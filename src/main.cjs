@@ -1,3 +1,4 @@
+const { storyCards, bindStorySocial } = require('./story-social.cjs');
 const { publicMetrics, publicReplies, parseLikes } = require('./social-counts.cjs');
 const { storyPlan, autoMessages, autoRecords, audienceContext } = require('./story-auto.cjs');
 const { imageAdapter } = require('./image-adapter.cjs');
@@ -320,6 +321,10 @@ function mountPhone(frame, host, context, getContext) {
                 if(saved)paintStoryImage(node,saved.url);
                 else if(node.querySelector('img.selene-story-image'))showStoryDescription(node);
             }
+        }
+        if (valid() && host.document.querySelector('.mes[mesid] .sn-card')) {
+            const cardsIndex = await eventIndex.load(scope);
+            if (valid()) storyCards(host.document,cardsIndex,{...state,trail,parser,prefs},accepts);
         }
         return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: { ...settings.conversationBackgrounds, ...(settings.conversationBackgrounds.$character ? { [threadKey([PLAYER, 'card:' + card.avatar])]: settings.conversationBackgrounds.$character } : {}) } } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
     }
@@ -747,7 +752,7 @@ function mountPhone(frame, host, context, getContext) {
         return { ...fresh, rows: page.rows, thread };
     }
 
-    async function performAction(name, data = {}, request = null) {
+    async function performAction(name, data = {}, request = null, storySession = null) {
         if (disposed) return;
         if (clearing) throw new Error('正在清空数据，请稍候。');
         if (name === 'open') { invalidateReadCaches(); return refresh(); }
@@ -781,7 +786,7 @@ function mountPhone(frame, host, context, getContext) {
             if (name === 'saveImagePromptPreset') await images.savePromptPreset(data.name, data.values);
             else if (name === 'applyImagePromptPreset') await images.applyPromptPreset(data.id);
             else await images.deletePromptPreset(data.id);
-            setNotice(name === 'deleteImagePromptPreset' ? '提示词方案已删除。' : '提示词方案已保存并应用。');
+            setNotice(name === 'deleteImagePromptPreset' ? '提示词方案已删除。' : name === 'applyImagePromptPreset' ? '已切换提示词方案。' : '提示词方案已保存并应用。');
             return refresh();
         }
         if (name === 'imageSettings' || name === 'imageSettingsAuto') {
@@ -943,7 +948,7 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current;
+        const session = storySession || (request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current);
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
         if (name === 'scanContacts' || name === 'importContacts') {
@@ -1687,6 +1692,18 @@ function mountPhone(frame, host, context, getContext) {
             },
         };
     };
+    const unbindStorySocial = bindStorySocial(host.document, async (card,kind) => {
+        const session = await loadSession();
+        if (!session?.valid() || !card.isConnected) throw Error('当前聊天不可用。');
+        const index = await eventIndex.load(session.scope);
+        if (!session.valid()) throw Error('聊天已切换。');
+        const match = storyCards(host.document,index,session,accepts).get(card);
+        if (!match) throw Error('没有匹配到当前帖子。请检查正文 → 手机及社交动态正则。');
+        if (kind==='repost' && match.active(kind)) return;
+        await performAction(kind,{id:match.post.id},null,session);
+        const updated = await eventIndex.load(session.scope);
+        if (session.valid()) storyCards(host.document,updated,session,accepts);
+    },fail);
     const storyImageDoubleClick=async event=>{
         const target=storyImageTarget(event.target);if(!target)return;
         event.preventDefault();event.stopPropagation();
@@ -1732,6 +1749,7 @@ function mountPhone(frame, host, context, getContext) {
         host.document.removeEventListener('dblclick',storyImageDoubleClick);
         host.document.removeEventListener('click',storyImageClick);
         for(const image of host.document.querySelectorAll('img.selene-story-image'))showStoryDescription(image.closest('.im-photo,.custom-im-photo'));
+        unbindStorySocial();
         storyAvatars.remove();
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);

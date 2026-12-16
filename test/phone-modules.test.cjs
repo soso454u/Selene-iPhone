@@ -34,8 +34,11 @@ test('关注按作者跨页生效，不使自己的帖子进入关注页', () =>
     assert.deepEqual(index.related('follow', ['author'], row=>!row.deleted), []);
 });
 
-test('V2 规则与 A–K 画风独立，默认空，保留自定义提示词', () => {
-    assert.match(DEFAULT_IMAGE_RULES, /<VERSION>2<\/VERSION>/);
+test('V3 规则与 A–K 画风独立，默认空，保留自定义提示词', () => {
+    const prior = require('../src/image-v2.cjs');
+    assert.equal(imageRules(prior), DEFAULT_IMAGE_RULES);
+    assert.equal(imageRules(prior+' user edit'), prior+' user edit');
+    assert.match(DEFAULT_IMAGE_RULES, /<VERSION>3<\/VERSION>/);
     assert.equal(imageRules('自定义文字'), '自定义文字');
     assert.equal(styleXML(imageSettings().style), '');
     assert.equal(ART_STYLES.map(row=>row[0]).join(''), 'ABCDEFGHIJK');

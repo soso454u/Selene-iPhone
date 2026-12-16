@@ -9,6 +9,8 @@ function projectEvent(row) {
     const wallet = walletParts(row);
     const calls=(Array.isArray(row.payload?.components)?row.payload.components:[]).filter(part=>part.type==='call').map(part=>({state:String(part.fields?.state||part.fields?.status||'').slice(0,30),type:String(part.fields?.type||'').slice(0,20),sec:String(part.fields?.sec||'').slice(0,10)}));
     return { id, scope, stamp, thread, kind, origin, parser, deleted, anchor, echoOf, participants, audience, names, speakerId, speaker, text: isMessage(row) || row.thread==='treehole'&&kind==='comment' ? text : undefined, reference, target, revision,
+        ...(kind==='post' && origin==='tavern' ? {floor:row.floor,text} : {}),
+        ...(row.payload?.reactionActive===false ? {payload:{reactionActive:false}} : {}),
         ...((kind==='call'||calls.length) ? {calls,rpTime:row.rpTime}:{}),
         ...(wallet.length ? { wallet, rpTime: row.rpTime } : {}),
         ...(isMessage(row) && participants?.length >= 3 && row.payload?.group ? { payload: { group: { name: row.payload.group.name } } } : {}) };
@@ -24,7 +26,7 @@ function remove(map, key, id) {
 }
 class ScopeIndex {
     constructor(scope, revision, rows) {
-        Object.assign(this, { scope, revision, rows: new Map(), threads: new Map(), targets: new Map(), follows: new Map(), echoes: new Map(), groups: new Map(), privateRows: new Map(), moneyRows: new Map(), calls: new Map(), dirtyPrivate: new Set(), dirtyThreads: new Set(), summaries: new Map() });
+        Object.assign(this, { scope, revision, rows: new Map(), storyPosts: new Map(), threads: new Map(), targets: new Map(), follows: new Map(), echoes: new Map(), groups: new Map(), privateRows: new Map(), moneyRows: new Map(), calls: new Map(), dirtyPrivate: new Set(), dirtyThreads: new Set(), summaries: new Map() });
         for (const row of rows) this.upsert(row);
     }
     upsert(row) {
@@ -36,6 +38,7 @@ class ScopeIndex {
                 if (author !== old.speakerId) remove(this.follows, author, old.id);
             }
             remove(this.echoes, old.echoOf, old.id);
+            this.storyPosts.delete(old.id);
             this.groups.delete(old.id);
             this.privateRows.delete(old.id);
             this.moneyRows.delete(old.id);
@@ -44,6 +47,7 @@ class ScopeIndex {
             if (isMessage(old)) this.dirtyThreads.add(old.thread);
         }
         this.rows.set(row.id, row);
+        if (row.kind==='post' && row.origin==='tavern' && !row.deleted) this.storyPosts.set(row.id,row);
         if(row.calls && !row.deleted && !row.echoOf) this.calls.set(row.id,row);
         if (row.wallet?.length && !row.deleted && !row.echoOf) this.moneyRows.set(row.id, row);
         if (isMessage(row)) {
