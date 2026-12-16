@@ -13,6 +13,8 @@ async function run(browser, offline) {
         const path = decodeURIComponent(new URL(route.request().url()).pathname);
         if (path === '/') {
             let html = readFileSync(join(__dirname, 'browser.html'), 'utf8');
+            html=html.replace('const content = imageDraft ?', `const content = body.messages?.some(m=>m.content.includes('仅模拟指定的剧情平台')) ? {items:[{kind:'weibo',author:'娱乐记者',text:'自动联动测试博文',images:['片场'],comments:comments(15)}]} : imageDraft ?`);
+            html=html.replace('comments: comments(15) } } : { messages:', 'comments: comments(4), likeCount:845 } } : { messages:');
             if (!offline) html = html.replace('src="../dist/Selene手机.js"', 'type="module" src="/dist/index.js"');
             return route.fulfill({ contentType: 'text/html', body: html });
         }
@@ -74,7 +76,7 @@ async function run(browser, offline) {
         await page.evaluate(async () => {
             const replies = Array.from({length:15}, (_,i) => `<s-comment name="观众${i}">讨论${i}</s-comment>`).join('');
             fixture.context.chat.push({ name:'林遥', is_user:true, mes:'有娱乐记者发布了路透图在微博上。' },
-                { name:'顾砚卿', is_user:false, mes:`<content>她打开微博。<social name="片场快讯" platform="微博"><s-text>今天的片场路透</s-text><s-gallery><s-image>侧脸</s-image><s-image>背影</s-image></s-gallery><s-comments>${replies}</s-comments></social></content>` });
+                { name:'顾砚卿', is_user:false, mes:`<content>她打开微博。<social name="片场快讯" platform="微博"><s-text>今天的片场路透</s-text><s-gallery><s-image prompt="old original portrait">侧脸</s-image><s-image>背影</s-image></s-gallery><s-comments>${replies}</s-comments></social></content>` });
             await fixture.context.saveChat();
         });
         await page.reload();
@@ -84,11 +86,150 @@ async function run(browser, offline) {
         const report = page.locator('.weibo-post-card').filter({hasText:'片场快讯'});
         await report.waitFor();
         assert.equal(await report.locator('.post-media-tile').count(), 2);
+        // Both the feed dialog and detail sheet keep the primary action on screen.
+        await page.setViewportSize({width:320,height:568});
+        const checkImage = async (tile,close) => {
+            await tile.dblclick();
+            const editor=page.locator('.image-editor.quick-image');
+            const primary=editor.locator('.image-submit .primary');
+            await primary.waitFor();
+            const reachable=()=>primary.evaluate(node=>{
+                const r=node.getBoundingClientRect();
+                const hit=node.getRootNode().elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+                const container=node.closest('.note-inline-sheet,.dialog').getBoundingClientRect();
+                return r.top>=container.top && r.bottom<=container.bottom+1 && node.contains(hit);
+            });
+            assert(await reachable(),'quick action visible at 320px');
+            assert(!await editor.locator('.image-options').isVisible());
+            await editor.locator('.image-more > summary').tap();
+            assert(await reachable(),'action stays visible with options expanded');
+            await editor.locator('[aria-label="生图数量"]').selectOption('2');
+            assert.match(await primary.textContent(),/2 张/);
+            assert(await reachable(),'action visible after scrolling');
+            await close();
+        };
+        await checkImage(report.locator('.post-media-tile').first(),()=>tap('[aria-label="关闭对话框"]:visible'));
+        const tile = report.locator('.post-media-tile').first();
+        const editPrompt = async (before, after, n) => {
+            await tile.dblclick();
+            const editor = page.locator('.image-editor.quick-image');
+            await editor.locator('.image-prompt-fields > summary').first().tap();
+            const prompt = editor.locator('[aria-label="英文生图提示词"]');
+            assert.equal(await prompt.inputValue(),before);
+            await prompt.fill(after);
+            await editor.locator('.image-submit .primary').tap();
+            await page.waitForFunction(n=>fixture.slashRequests.length===n,n);
+            assert.equal(await page.locator('.social-detail,.photo-viewer').count(),0);
+            return page.evaluate(()=>fixture.slashRequests.at(-1).prompt);
+        };
+        assert.match(await editPrompt('old original portrait','blue glass vase',1),/blue glass vase/);
+        await tile.locator('img').first().waitFor();
+        assert.match(await editPrompt('blue glass vase','',2),/侧脸/);
+        await tile.tap();
+        await tap('.photo-quick .primary');
+        await page.waitForFunction(()=>fixture.slashRequests.length===3);
+        assert.match(await page.evaluate(()=>fixture.slashRequests.at(-1).prompt),/侧脸/);
+        await tap('[aria-label="关闭对话框"]:visible');
         await report.locator('.discussion-open').tap();
+        await checkImage(page.locator('.discussion-main-post .post-media-tile').first(),()=>tap('[aria-label="关闭输入面板"]'));
+        await page.setViewportSize({width:390,height:844});
         await page.locator('.social-reply').nth(14).waitFor();
         assert.equal(await page.locator('.social-reply').count(), 15);
+        // A new tavern round must generate only once, even while minimized.
+        await page.evaluate(() => {
+            const key='tavern-pocket:v1:settings';
+            localStorage.setItem(key,JSON.stringify({...JSON.parse(localStorage.getItem(key)),storyAuto:true,storyAutoMode:'phone'}));
+        });
+        await page.reload();
+        await page.waitForFunction(()=>fixture.events.get('MESSAGE_RECEIVED')?.size);
+        await page.evaluate(async()=>{
+            const {context}=fixture,emit=(...args)=>context.eventSource.emit(...args);
+            await emit('GENERATION_AFTER_COMMANDS','normal',{},false);
+            const mes='有娱乐记者将林遥的片场路透图发布到了微博上。';
+            context.chat.push({name:'林遥',is_user:true,mes});
+            await emit('MESSAGE_SENT',context.chat.length-1);
+            await emit('CHAT_COMPLETION_SETTINGS_READY',{messages:[{role:'user',content:mes}]});
+            context.chat.push({name:'顾砚卿',mes:'<content>顾砚卿给林遥发来一条私信：“不要外传。”</content>'});
+            await emit('MESSAGE_RECEIVED',context.chat.length-1,'normal');
+            await emit('CHARACTER_MESSAGE_RENDERED',context.chat.length-1);
+            await context.saveChat();
+        });
+        await page.waitForFunction(()=>fixture.requests.length);
+        await tap('.launcher');
+        await tap('[data-app=weibo]');
+        await page.getByText('自动联动测试博文',{exact:true}).waitFor();
+        const sent=await page.evaluate(()=>fixture.requests);
+        assert.equal(sent.length,1);assert.doesNotMatch(JSON.stringify(sent),/不要外传/);
+        await page.reload();
+        await tap('.launcher');
+        await tap('[data-app=weibo]');
+        await page.getByText('自动联动测试博文',{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>fixture.requests.length),0);
+        await tap('[aria-label="发布动态"]');
+        assert.equal(await page.locator('[aria-label="动态可见范围"]').inputValue(),'public');
+        await page.locator('.post-editor textarea').first().fill('公开的新照片');
+        await tap('.post-editor .primary');
+        await page.getByText('公开的新照片',{exact:true}).tap();
+        await tap('.generate-comments');
+        await page.locator('.social-reply').nth(14).waitFor();
+        assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(fixture.requests.at(-1))),/顾砚卿|不要外传/);
+        await page.reload();
+        await tap('.launcher');
+        await tap('[data-app=x]');
+        await tap('[aria-label="生成 X 角色动态"]');
+        assert.equal(await page.locator('[aria-label="动态可见范围"]').inputValue(),'public');
+        assert.equal(await page.locator('.post-editor input[type=checkbox]').last().isChecked(),false);
+        await tap('.post-editor .primary');
+        await page.locator('.x-post').nth(6).waitFor();
+        await tap('[aria-label="X 帖子更多操作"]');
+        await tap('.post-sync-summary');
+        await tap('.post-sync-toggle input');
+        await page.locator('.post-sync-toggle input').waitFor({state:'detached'});
+        await tap('[aria-label="X 帖子更多操作"]');
+        await tap('.post-sync-summary');
+        assert(await page.locator('.post-sync-toggle input').isChecked());
+        await tap('.post-sync-toggle input');
+        await page.locator('.post-sync-toggle input').waitFor({state:'detached'});
+        assert.doesNotMatch(await page.evaluate(()=>fixture.native()),/今天的小记录/);
+        await tap('[aria-label="X 帖子更多操作"]');
+        await tap('.post-sync-summary');
+        await tap('.post-sync-toggle input');
+        await page.locator('.post-sync-toggle input').waitFor({state:'detached'});
+        const handoff=await page.evaluate(()=>fixture.native());
+        assert.match(handoff,/今天的小记录/);
+        assert.match(handoff,/模拟评论/);
+        for (const platform of ['redbook','forum','moments','x','weibo','douyin']) {
+            await page.reload();
+            await tap('.launcher');
+            await tap('[data-app='+platform+']');
+            await tap(platform==='x'?'[aria-label="发布 X 动态"]':'[aria-label="发布动态"]');
+            const editor=page.locator('.post-editor');
+            const scope=editor.locator('[aria-label="动态可见范围"]');
+            assert.equal(await scope.inputValue(),'public',platform);
+            await editor.locator('select').first().selectOption('ai');
+            assert.equal(await scope.inputValue(),'public',platform);
+            if (platform !== 'douyin') continue;
+            await scope.selectOption('all');
+            const heat=editor.locator('[aria-label="动态热度"]');
+            assert(!await heat.isVisible());
+            await scope.selectOption('public');
+            await heat.selectOption('hot');
+            await tap('.post-editor .primary');
+            await page.locator('.douyin-visual').first().waitFor();
+            await tap('.douyin-visual');
+            await page.locator('.douyin-visual').first().dblclick();
+            await page.waitForTimeout(420);
+            assert.equal(await page.locator('.douyin-comments-dialog,.image-editor,.photo-viewer').count(),0);
+            assert(Number(await page.locator('[aria-label="点赞抖音动态"]').first().textContent())>=10000);
+            await tap('[aria-label="查看抖音评论"]');
+            await page.locator('.douyin-comments-dialog .social-reply').nth(14).waitFor();
+            await tap('[aria-label="返回抖音"]');
+            await tap('.douyin-media-count');
+            await page.locator('.photo-viewer').waitFor();
+            assert.equal(await page.locator('.douyin-comments-dialog').count(),0);
+        }
         assert.deepEqual(errors, []);
-        console.log(offline ? '离线版' : '按需版', '绑定角色、3 条动态、刷新、评论与点赞、隔离正文、切换聊天、删除、NPC 路透与 15 条评论通过');
+        console.log(offline ? '离线版' : '按需版', '绑定角色、3 条动态、刷新、评论与点赞、隔离正文、切换聊天、删除、NPC 路透、自动请求、公开评论、X 隔离、六平台权限、提示词和抖音触控通过');
     } finally { await page.close(); }
 }
 (async () => {

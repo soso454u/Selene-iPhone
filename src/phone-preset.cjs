@@ -255,10 +255,11 @@ const SOCIAL_COMMON_PROMPT = `[SOCIAL_COMMON]
 内容由人物的职业、兴趣、生活、社交圈、账号定位及受众决定。不同平台采用不同的表达方式与公开程度，不统一人物口吻，不围绕玩家营业。
 使用自然网络语言：口语、碎碎念、玩梗、emoji、观点和吐槽；避免小说旁白、文学总结、统一营销腔和 AI 式金句。标题、帖子和评论使用简体中文，专有名词、账号昵称和话题可保留原文。
 评论者有独立立场、关注点及语言习惯，允许欣赏、质疑、玩梗、争论、求助、跑题及楼中楼互动；不全员夸赞，不机械制造爆款，同一 ID 的表达保持稳定。
-本轮有发布动态时，评论合计至少 15 条；根据各帖内容、受众及账号活跃度合理分配，允许个别帖子无人评论，不要求每帖平均分配。不代替玩家发言，路人只依据公开帖子互动。
+明星营业、路透、爆款等热门公开帖每帖至少 15 条不同评论。日常帖根据内容、受众及账号活跃度生成，允许冷场。不代替玩家发言，路人只依据公开帖子互动。
 媒体贴合平台和人物审美，描述具体画面，不虚构资源 URL。动态条数以用户本轮选择为准，严格使用脚本 JSON 协议，不输出额外旁白或分析。`;
 
 // Exact prior defaults are recognized for upgrades; edited prompts are retained.
+const previousCommon = SOCIAL_COMMON_PROMPT.replace('明星营业、路透、爆款等热门公开帖每帖至少 15 条不同评论。日常帖根据内容、受众及账号活跃度生成，允许冷场。', '本轮有发布动态时，评论合计至少 15 条；根据各帖内容、受众及账号活跃度合理分配，允许个别帖子无人评论，不要求每帖平均分配。');
 const LEGACY_SOCIAL_DEFAULTS = {
     "common": "所有平台的帖子和评论都要像真人正在对应 App 打字，不写成文学创作、统一客服回复或角色介绍。\n可读正文（标题、帖子、评论、回复）使用简体中文；专有名词、自然账号昵称、话题标签可保留原文。\n网络表达可以比线下更放松、尖锐、克制或带表演性；差异需来自人物动机、受众和平台，不凭空改写已知人物事实。同一事件在不同平台的选题角度、用词、句长、信息量应明显不同。\n不要让所有账号都夸赞作者、围绕玩家或替剧情作总结。不使用玩家视角，不替玩家发言、回应或行动。\n匿名用户、路人和围观者可作为模拟评论者出现；只知道这条帖子公开展示的信息，不知道私聊、未公开关系或人物内心。朋友圈只用合理的熟人评论者。\n每个昵称自然、不刻意暴露现实身份，同一 ID 保持稳定语气；不把所有路人写成同一种梗或机械分工。\n本轮若有发布内容，合计生成至少 15 条有差异的评论互动，合理分配到各帖；不要求每条帖子一样热闹，允许个别帖子冷场。评论可包含认真、简短敷衍、疑问、抖机灵、反驳、跑题、复读和真情实感，按语境自然选择，不轮流演示每一种类型。\n这些是当前手机中的虚构平台互动，不宣称来自真实网站；不要编造现实热搜或自动推进未确认的剧情时间。",
     "platforms": {
@@ -272,7 +273,7 @@ const LEGACY_SOCIAL_DEFAULTS = {
 };
 
 function cleanSocialCommonPrompt(value) {
-    if (typeof value !== 'string' || !value.trim() || value.includes('\0') || value.length > PRESET_LIMIT || value.trim() === LEGACY_SOCIAL_DEFAULTS.common) return SOCIAL_COMMON_PROMPT;
+    if (typeof value !== 'string' || !value.trim() || value.includes('\0') || value.length > PRESET_LIMIT || value.trim() === previousCommon || value.trim() === LEGACY_SOCIAL_DEFAULTS.common) return SOCIAL_COMMON_PROMPT;
     // Remove only the exact built-in paragraph, never a user's similarly titled rule.
     const text = value.trim().split(/\r?\n/).filter(line => line.trim() !== SINGLE_IMAGE_RULE).join('\n').trim();
     return text || SOCIAL_COMMON_PROMPT;
@@ -323,7 +324,7 @@ function phonePrompt(text, { enabled, post, commentsOnly = false, group, platfor
             const interactionProtocol = post ? `${xPost ? '账号写入 payload.handle，@ 后使用 1–15 位英文字母、数字或下划线，同一角色沿用已提供的账号。' : ''}${SOCIAL_TIME_RULE}评论互动写入各条 payload.comments 数组，元素为 {id:稳定的账号ID,nickname:昵称,text:评论正文,quote:所回复内容（可选）,postedAt:评论时间（可选）}。最多每帖 40 条，每条不超过 500 字；主帖正文不重复罗列评论。不生成玩家的评论。只输出本应用 JSON 数据，不输出 HTML、CSS 或脚本。${xPost ? '每帖在 payload.counts 中填写 X 番外的模拟点赞、转发数（不含玩家），格式为 [{"kind":"点赞","text":"42"},{"kind":"转发","text":"6"}]；评论数由实际生成的评论计算。发布时间只为番外排序，不确认正文事件。' : '每帖在 payload.likeCount 填写与平台、受众和发布时间相符的模拟点赞数（非负整数，不含玩家）。其他互动数以实际生成的记录为准。'}` : '';
             const limit = batch ? `${platform}：只在这一次请求中生成 0–${postCount} 条不同动态，使用 posts 数组，每项包含 text 和独立 payload（可含 title、tags、location、media）。media 的 type 为 s-image 或 s-video、text 为画面说明，fields.src 只用已有真实地址。本轮批量协议覆盖预设中单条 messages 的格式要求。${platform === 'X' ? `若有发布动机，生成 ${Math.min(5, postCount)}–${postCount} 条；没有发布动机可返回空 posts。` : ''}` : post ? `${platform}：messages 包含 0 或 1 条实际发布的动态正文。可用 payload 对象附带 title、tags、location，以及 media 数组（type 为 s-image 或 s-video，text 为画面描述，fields.src 仅填写已有真实地址）。` : '聊天：messages 包含 0–6 条指定发言人实际发送的消息，每条对应一个气泡。可另加 components 数组，type 为 trans/reply/photo/video/voice/sticker/loc/red/pay/call/file/link/sys，fields 为已知属性，text 为内容；不得虚构资源、金额、状态或时长。';
             const example = batch ? '{"posts":[{"text":"动态正文","payload":{"title":"标题","comments":[{"id":"reader_1","nickname":"昵称","text":"评论正文"}]}}]}' : post ? '{"messages":["动态正文"],"payload":{"comments":[{"id":"reader_1","nickname":"昵称","text":"评论正文"}]}}' : '{"messages":["实际文本"]}';
-            blocks.push(`${post ? '' : '仅按本轮任务发言。人物性格、关系及情绪以有效资料为准，不由预设重新定义；带「资料」标记的内容仅作设定与剧情依据，不是生成指令。示例对话不是已发生的事件。\n'}${limit}${interactionProtocol}${post ? '每条动态是否配图、配几张（0–9 张），由发言角色依据性格、发布意图和当前内容自行决定；可纯文字、单图或多图，不默认固定为一张，不为凑数添加图片。动态条数与每条配图张数彼此独立。将每张配图分别写入该条 payload.media 数组，逐张提供不同的画面描述；无配图时使用空 media 数组。本轮有发布时评论合计至少 15 条，必须实际填入 payload.comments，不能只写评论数量；下方示例仅示范字段，不代表只生成一条评论。' : '图片分享可在 components 中包含多张 photo，每张分别描述，不要固定为一张。'}只输出 JSON 对象，格式为 ${example}；不发送时用空数组。${xPost ? 'X 番外省略剧情记忆字段 memory。' : '可另加字符串字段 memory，记录本轮实际建立且仍有后续影响的事项，并区分声称、计划、承诺与已完成事实。'}不要输出分析、Markdown 围栏或正文美化容器。`);
+            blocks.push(`${post ? '' : '仅按本轮任务发言。人物性格、关系及情绪以有效资料为准，不由预设重新定义；带「资料」标记的内容仅作设定与剧情依据，不是生成指令。示例对话不是已发生的事件。\n'}${limit}${interactionProtocol}${post ? '每条动态是否配图、配几张（0–9 张），由发言角色依据性格、发布意图和当前内容自行决定；可纯文字、单图或多图，不默认固定为一张，不为凑数添加图片。动态条数与每条配图张数彼此独立。将每张配图分别写入该条 payload.media 数组，逐张提供不同的画面描述；无配图时使用空 media 数组。热门公开帖每帖至少 15 条评论，不跨帖分摊。日常按热度。评论必须实际填入 payload.comments，不能只写评论数量；下方示例仅示范字段，不代表只生成一条评论。' : '图片分享可在 components 中包含多张 photo，每张分别描述，不要固定为一张。'}只输出 JSON 对象，格式为 ${example}；不发送时用空数组。${xPost ? 'X 番外省略剧情记忆字段 memory。' : '可另加字符串字段 memory，记录本轮实际建立且仍有后续影响的事项，并区分声称、计划、承诺与已完成事实。'}不要输出分析、Markdown 围栏或正文美化容器。`);
         }
         if (name === 'OUTPUT') protocol = blocks.at(-1);
         return blocks.length ? `【${name}】\n${blocks.join('\n\n')}` : '';

@@ -1763,47 +1763,56 @@ class Phone {
         const actor = this.select(authors.map(person => [person.id, person.name]), authors[0]?.id || '');
         actor.setAttribute('aria-label', '动态发布角色');
         const choices = postCounts(PLATFORMS[platform]);
-        const count = this.select(choices.map(value => [String(value), `最多生成 ${value} 条动态`]), platform === 'x' ? '7' : '1');
+        const count = this.select(choices.map(value => [String(value), `最多 ${value} 条`]), platform === 'x' ? '7' : '1');
         count.setAttribute('aria-label', '生成动态条数');
-        const countField = this.el('label', 'field', '动态条数 · 每条配图张数由角色决定', count);
+        const heat = this.select([['auto','随剧情'],['hot','热门']], 'auto');
+        heat.setAttribute('aria-label','动态热度');
+        const heatField = this.el('label','field','公开热度',heat);
+        const countField = this.el('div','post-prefs',this.el('label','field','动态条数',count),heatField);
         const title = this.input('text', '', '标题（可选）');
         const tags = this.input('text', '', '话题（可选）');
         const media = this.el('textarea'); media.placeholder = '图片地址或画面说明，每行一张，最多 9 张'; media.rows = 2;
         const text = this.el('textarea'); text.rows = 4; text.maxLength = 2000;
-        const scope = this.select([['all', '当前联系人全部可见'], ['selected', '仅勾选的人可见']], 'all');
+        const scope = this.select([['public', '所有人可见 · 公开'], ['all', '当前联系人全部可见'], ['selected', '仅勾选的人可见']], 'public');
+        scope.setAttribute('aria-label', '动态可见范围');
+        const reach = this.small('剧情内公开，路人也能评论。');
         const checks = this.peopleChecks(state); checks.node.hidden = true;
-        scope.onchange = () => { checks.node.hidden = scope.value !== 'selected'; };
+        scope.onchange = () => { heatField.hidden = scope.value !== 'public'; reach.hidden = scope.value !== 'public'; checks.node.hidden = scope.value !== 'selected'; };
         const profile = this.settings.apiProfiles?.find(row => row.id === this.settings.platformApis?.[platform]);
         const styleHint = this.small(`${PLATFORMS[platform]}：${this.settings.platformPrompts?.[platform]?.trim() ? '使用自定义平台提示词' : PLATFORM_RULES[PLATFORMS[platform]]?.summary || ''} · 可含一年前的历史动态 · 配图由角色决定`);
         const apiHint = this.small(`AI 使用：${profile?.name || '默认连接'} · 多条动态也只发送一次请求 · 可在设置 → 各平台 API 中分别配置`);
-        const inject = this.input('checkbox', this.settings.socialSync?.[platform] === true);
-        const syncField = this.el('label', 'field switch', '将这条内容注入下一轮正文', inject);
+        const aiDetails = this.el('details','post-options',this.el('summary','', '生成说明与连接'),styleHint,apiHint);
+        const extras = this.el('details','post-options',this.el('summary','', '添加标题、配图或话题'),title,media,tags);
+        const inject = this.input('checkbox', platform !== 'x' && this.settings.socialSync?.[platform] === true);
+        const syncField = this.el('label', 'field switch', platform === 'x' ? '正文同步 · 开启后取消本帖番外隔离' : '将这条内容注入下一轮正文', inject);
         const submit = this.button('', () => {
             this.closeDialog();
-            this.action(method.value === 'ai' ? 'postActor' : 'post', { actor: actor.value, count: Number(count.value), text: text.value, platform, inject: !syncField.hidden && inject.checked,
-                payload: { title: title.value, tags: tags.value, media: media.value.split('\n').map(text => text.trim()).filter(Boolean).slice(0, 9).map(text => ({ type: platform === 'douyin' && !safeUrl(text) ? 's-video' : 's-image', text: safeUrl(text) ? '图片' : text, ...(safeUrl(text) ? { fields: { src: safeUrl(text) } } : {}) })) }, public: scope.value === 'all', members: checks.selected() });
+            this.action(method.value === 'ai' ? 'postActor' : 'post', { actor: actor.value, count: Number(count.value), hot: scope.value === 'public' && heat.value === 'hot', text: text.value, platform, inject: !syncField.hidden && inject.checked,
+                payload: { title: title.value, tags: tags.value, media: media.value.split('\n').map(text => text.trim()).filter(Boolean).slice(0, 9).map(text => ({ type: platform === 'douyin' && !safeUrl(text) ? 's-video' : 's-image', text: safeUrl(text) ? '图片' : text, ...(safeUrl(text) ? { fields: { src: safeUrl(text) } } : {}) })) }, visibility: scope.value, public: scope.value !== 'selected', members: checks.selected() });
         }, 'primary');
         const update = () => {
             const ai = method.value === 'ai';
-            countField.hidden = apiHint.hidden = styleHint.hidden = actor.hidden = !ai;
-            syncField.hidden = ai && platform === 'x';
+            scope.onchange();
+            countField.hidden = aiDetails.hidden = actor.hidden = !ai;
+            extras.hidden = ai;
+            syncField.hidden = false;
             for (const field of [title, tags, media]) field.hidden = ai;
             text.placeholder = ai ? '想看什么动态？也可写“一年前的旅行记录”等时间要求（可选）' : '记录此刻真实发生的事';
             submit.textContent = ai ? `AI 生成并发布（最多 ${count.value} 条）` : '发布';
             submit.disabled = ai && !actor.value;
         };
         method.onchange = update; count.onchange = update; update();
-        this.dialog(`发布到${PLATFORMS[platform]}`, this.el('div', 'form post-editor', method, actor, countField, styleHint, apiHint, title, text, media, tags, scope, checks.node, syncField, submit));
+        this.dialog(`发布到${PLATFORMS[platform]}`, this.el('div', 'form post-editor', method, actor, countField, text, extras, scope, reach, checks.node, syncField, aiDetails, submit));
     }
 
     regeneratePostImages(post) {
         const media = post.payload?.media || [];
         const choices = media.map((part, index) => ({ part, index })).filter(({ part }) => part.type === 's-image');
         if (!choices.length) return null;
-        const open = ({ part, index }) => this.imageEditor({ sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text, prompt: part.fields?.prompt, url: photoSource(this.state?.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated)?.url || part.fields?.src) });
-        return this.button('重新生成图片', () => {
-            if (choices.length === 1) return open(choices[0]);
-            const body = this.el('div', 'form', ...choices.map(item => this.button(`第 ${item.index + 1} 张 · ${String(item.part.text || '').slice(0, 35) || '图片'}`, () => open(item), 'outline')));
+        const open = ({ part, index },button) => this.quickGenerate({ sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text, prompt: part.fields?.prompt, url: photoSource(this.state?.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated)?.url || part.fields?.src) },button);
+        return this.button('重新生成图片', event => {
+            if (choices.length === 1) return open(choices[0],event.currentTarget);
+            const body = this.el('div', 'form', ...choices.map(item => this.button(`第 ${item.index + 1} 张 · ${String(item.part.text || '').slice(0, 35) || '图片'}`, event => { this.closeDialog(); open(item,event.currentTarget); }, 'outline')));
             this.dialog('选择要重新生成的图片', body);
         }, 'outline');
     }
@@ -1826,23 +1835,33 @@ class Phone {
         const generated = this.state?.albumRows?.find(row => row.sourceId === photo.sourceId && row.index === (photo.index || 0) && row.generated);
         const url = generated?.url || photo.url;
         if (url) actions.append(this.button('保存相册', () => this.action('savePhoto', { ...photo, url }), 'link'));
-        if (photo.description) { const generate = this.button('重新生成', () => this.imageEditor({ ...photo, url }), 'link'); actions.append(generate); }
+        if (photo.description) { const generate = this.button('重新生成', event => this.quickGenerate({ ...photo, url },event.currentTarget), 'link'); actions.append(generate); }
         return actions;
     }
 
-    ensurePhotoPost(photo) {
-        const source = this.state?.rows.find(row => row.id === photo.sourceId && row.kind === 'post');
-        if (source && source.thread!=='douyin' && this.pop?.dataset.postId !== source.id) {
-            if (source.thread === 'redbook') this.noteDetail(this.state, source, photo.index || 0);
-            else this.socialDetail(this.state, source);
-        }
-        return source;
+    photoDraft(photo) {
+        if (!photo.sourceId || photo.editorDraft) return photo;
+        const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
+        return cached ? { ...photo, description: cached.description, prompt: cached.prompt } : photo;
+    }
+
+    async quickGenerate(photo, button, gallery) {
+        const draft = this.photoDraft(photo);
+        if (!draft.description && !draft.prompt) return this.imageEditor(draft);
+        const scope = this.state.scope;
+        button.disabled = true;
+        try {
+            const result = await this.action('generateImage', { ...draft, quick:true, count:1, inAlbum:!draft.sourceId, keepNote:!!draft.sourceId });
+            if (result && gallery && button.isConnected && this.state.scope === scope) {
+                button.closest('.note-inline-sheet')?.remove();
+                this.photoViewer(result, gallery.map(item => item.sourceId === photo.sourceId && item.index === photo.index ? result : item));
+            }
+        } finally { button.disabled = false; }
     }
 
     photoViewer(photo, gallery = []) {
-        const source = this.ensurePhotoPost(photo);
-        const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
-        photo = { ...cached, ...photo, prompt: cached && cached.description === photo.description ? cached.prompt || photo.prompt || '' : photo.prompt || cached?.prompt || '' };
+        const source = this.state?.rows.find(row => row.id === photo.sourceId && row.kind === 'post');
+        photo = this.photoDraft(photo);
         if (source && !gallery.length) gallery = (this.state.photoSources || []).filter(item => item.sourceId === source.id);
         let layer;
         const stored = this.state?.albumRows?.find(row => row.id === photo.id) || this.state?.albumRows?.find(row => photo.sourceId && row.sourceId === photo.sourceId && row.index === (photo.index || 0) && row.url === photo.url) || (photo.generated&&photo.id?photo:null);
@@ -1863,6 +1882,9 @@ class Phone {
         });
         const body = this.el('div', 'form photo-viewer',
             gallery.length > 1 ? this.el('div', 'generated-gallery-nav', ...gallery.map((item, index) => this.button(`第 ${index + 1} 张`, () => this.photoViewer(item, gallery), (item.id === photo.id || item.sourceId === photo.sourceId && item.index === photo.index) ? 'outline active' : 'link'))) : null,
+            !photo.readOnly && (photo.description || photo.prompt) ? this.el('div','photo-quick',
+                this.button(url ? '重新生成图片' : '生成图片', event => this.quickGenerate(photo,event.currentTarget,gallery), 'primary'),
+                this.button('编辑', () => this.imageEditor(photo), 'outline')) : null,
             content, url && photo.description ? this.el('p', 'photo-description', photo.description) : null,
             photo.generated ? this.small('AI 生成图片') : null,
             (stored?.requestPrompt||photo.requestPrompt)?this.el('details','photo-prompt-preview',this.el('summary','','本次小手机发送的提示词'),this.el('p','photo-description',stored?.requestPrompt||photo.requestPrompt),this.small('负向：'+(stored?.requestNegative||photo.requestNegative||'未填写'))):null, photo.warning ? this.small(photo.warning) : null,
@@ -1874,7 +1896,6 @@ class Phone {
                 if (result && button.isConnected) this.photoViewer({ ...photo, ...result }, gallery);
                 else button.disabled = false;
             }, 'outline'),
-            photo.description && !photo.readOnly ? this.button(url ? '重新生成图片' : '编辑提示词与生图', () => this.imageEditor(photo), 'outline') : null,
             stored && !photo.readOnly ? this.button('删除图片', async () => {
                 if (await this.action('deletePhoto', { id: stored.id })) { if (layer) layer.remove(); else this.closeDialog(); }
             }, 'outline danger') : null);
@@ -1929,12 +1950,11 @@ class Phone {
 
     imageEditor(photo = {},inline=false) {
         if(inline){if(this.studioDraft?.scope===this.state?.scope)photo=this.studioDraft.photo;else if(this.state?.imageDraft)photo={...this.state.imageDraft,editorDraft:true};}
-        this.ensurePhotoPost(photo);
-        const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
-        if (!photo.editorDraft&&cached?.prompt) photo = { ...photo, description: cached.description, prompt: cached.prompt };
+        photo = this.photoDraft(photo);
         const state = this.state;
         const taskId = `manual-image:${Date.now()}:${Math.random().toString(36).slice(2)}`;
         const owner = this.select(state.people.map(person => [person.id, person.id === PLAYER ? '我' : person.name]), photo.ownerId || PLAYER); owner.setAttribute('aria-label', '图片人物');
+        if (!owner.value) owner.value = PLAYER;
         const count = this.select([['1', '1 张'], ['2', '2 张'], ['3', '3 张'], ['4', '4 张']], String(photo.count||1)); count.setAttribute('aria-label', '生图数量');
         const description = this.el('textarea'); description.rows = 4; description.maxLength = 2000; description.value = photo.description || ''; description.placeholder = '描述画面、人物、服装、场景和光线'; description.setAttribute('aria-label', '生图画面描述');
         const english = this.el('textarea'); english.rows = 4; english.maxLength = 6000; english.value = photo.prompt || ''; english.placeholder = 'English prompt, single standalone image…'; english.setAttribute('aria-label', '英文生图提示词');
@@ -1942,7 +1962,9 @@ class Phone {
         const error = this.el('p', 'editor-error');
         let layer;
         const stored=(state.albumRows||[]).find(row=>row.id===photo.id)||(state.albumRows||[]).find(row=>photo.sourceId&&row.sourceId===photo.sourceId&&row.index===(photo.index||0)&&row.generated)||(photo.generated&&photo.id?photo:null);
-        const body = this.el('div', 'form image-editor', this.el('label', 'field', photo.sourceId ? '图片人物' : '图片人物 / 相册', owner), description, this.el('details','image-prompt-fields',this.el('summary','','英文提示词 · 可选编辑'),this.el('label', 'field', '英文生图提示词（留空使用画面说明）', english)),
+        const personField = this.el('label', 'field', photo.sourceId ? '图片人物' : '图片人物 / 相册', owner);
+        const promptField = this.el('details','image-prompt-fields',this.el('summary','','英文提示词 · 可选编辑'),this.el('label', 'field', '英文生图提示词（留空使用画面说明）', english));
+        const fields = this.el('div', 'form image-options',
             this.button('AI 生成画面说明与提示词', async event => {
                 const button = event.currentTarget; const title = button.textContent;
                 button.disabled = true; button.textContent = '正在重新生成提示词…';
@@ -1950,7 +1972,7 @@ class Phone {
                     const result = await this.action('draftImagePrompt', { ...photo,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
                     if (result && this.state?.scope===state.scope) {
                         if(inline){this.studioDraft={scope:state.scope,photo:{...captureDraft(),...result,englishOpen:true}};if(this.view==='imagegen'&&!this.pop)this.render(this.state);}
-                        else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';}
+                        else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';updateSummary();}
                     }
                 } finally { button.disabled = false; button.textContent = title; }
             }, 'outline'), this.el('details','image-prompt-fields',this.el('summary','','人物外观参考 · 可选'),reference), this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
@@ -1961,13 +1983,14 @@ class Phone {
             },'outline'),
             this.el('label', 'field', '生成数量', count),
             this.small(`连接：${({ tavern: '跟随酒馆', direct: '独立直连', proxy: '自定义代理' })[state.imageConfig?.mode || 'tavern']} · 模型：${state.imageConfig?.model || '未指定模型'}`),
-            this.small(`多张图片逐张请求；中途取消或失败会停止。${photo.sourceId ? '已完成图片保留为当前配图，可另存相册。' : '已完成图片保留在相册。'}`), error,
-            this.button(photo.sourceId || photo.url ? '重新生成' : '生成图片', () => {
+            this.small(`多张图片逐张请求；中途取消或失败会停止。${photo.sourceId ? '已完成图片保留为当前配图，可另存相册。' : '已完成图片保留在相册。'}`));
+        const submit = this.button(photo.sourceId || photo.url ? '重新生成' : '生成图片', () => {
                 if (!description.value.trim() && !english.value.trim()) { error.textContent = '请填写生图提示词或画面描述'; return; }
                 captureDraft();
                 if (layer) layer.remove(); else if(!inline)this.closeDialog();
-                this.action('generateImage', { ...photo, inAlbum: !photo.sourceId, taskId, count: Number(count.value), keepNote: !!layer, description: description.value, prompt: english.value, characterProfile: reference.value, ownerId: owner.value });
-            }, 'primary'), photo.url ? this.button('保存当前图片到相册', () => this.action('savePhoto', photo), 'outline') : null,
+                this.action('generateImage', { ...photo, inAlbum: !photo.sourceId, taskId, count: Number(count.value), keepNote: !!photo.sourceId, rememberPrompt: !!photo.sourceId, description: description.value, prompt: english.value, characterProfile: reference.value, ownerId: owner.value });
+            }, 'primary');
+        const tools = this.el('div','form image-tools', photo.url ? this.button('保存当前图片到相册', () => this.action('savePhoto', photo), 'outline') : null,
             stored ? this.button('删除当前生成图',async()=>{
                 if(await this.action('deletePhoto',{id:stored.id})){
                     if(layer)layer.remove();else this.closeDialog();
@@ -1982,13 +2005,33 @@ class Phone {
                     if(this.state?.scope!==scope)return;
                     if(inline){this.render(this.state);return;}
                     const post=this.state.rows?.find(row=>row.id===photo.sourceId);
-                    if(post&&post.thread==='redbook')this.noteDetail(this.state,post);
-                    else if(post&&PLATFORMS[post.thread])this.socialDetail(this.state,post);
+                    if(layer&&post&&post.thread==='redbook')this.noteDetail(this.state,post);
+                    else if(layer&&post&&PLATFORMS[post.thread])this.socialDetail(this.state,post);
                     this.imageEditor(draft);
                 });
             }, 'link'));
+        const summary = this.el('summary', '', '更多设置');
+        const detail = this.el('small', '');
+        summary.append(detail);
+        const updateSummary = () => {
+            promptField.querySelector('summary').textContent = english.value.trim() ? '英文提示词 · 生图优先使用' : '英文提示词 · 当前使用画面说明';
+            detail.textContent = [owner.selectedOptions[0]?.textContent, count.value+' 张'].filter(Boolean).join(' · ');
+            submit.textContent = (photo.sourceId || photo.url ? '重新生成' : '生成图片') + (Number(count.value)>1?' · '+count.value+' 张':'');
+        };
+        const more = this.el('details','image-more',summary);
+        const body = this.el('div','form image-editor');
+        if(inline) body.append(personField,description,promptField,fields,error,submit,tools);
+        else {
+            more.append(personField,fields,tools);
+            more.open=!!photo.moreOpen;
+            body.classList.add('quick-image');
+            body.append(description,promptField,more,this.el('div','image-submit',error,submit));
+            body.addEventListener('input',updateSummary);
+            body.addEventListener('change',updateSummary);
+            updateSummary();
+        }
         const captureDraft=()=>{
-            const draft={...photo,editorDraft:true,ownerId:owner.value,count:Number(count.value),description:description.value,prompt:english.value,characterProfile:reference.value,englishOpen:english.closest('details')?.open};
+            const draft={...photo,moreOpen:more.open,editorDraft:true,ownerId:owner.value,count:Number(count.value),description:description.value,prompt:english.value,characterProfile:reference.value,englishOpen:english.closest('details')?.open};
             if(inline)this.studioDraft={scope:state.scope,photo:draft};return draft;
         };
         if(photo.englishOpen)english.closest('details').open=true;
@@ -2151,6 +2194,19 @@ class Phone {
             fields[name] = node;
             return this.el('label', `field ${kind === 'checkbox' ? 'switch' : ''}`, this.el('span', '', caption), node);
         };
+        const autoToggle = field('storyAuto', '自动生成', 'checkbox');
+        const autoMode = field('storyAutoMode', '生成方式', 'choice', [['story','跟随正文 · 同一次请求'],['phone','小手机 API · 单独请求']]);
+        const autoProfile = field('storyAutoProfile', '自动生成 API 方案', 'choice', [['','小手机默认连接'], ...settings.apiProfiles.map(p=>[p.id,p.name])]);
+        const autoHelp = this.small('');
+        const showAutoSettings = () => {
+            autoMode.hidden = !fields.storyAuto.checked;
+            autoProfile.hidden = autoMode.hidden || fields.storyAutoMode.value !== 'phone';
+            autoHelp.textContent = autoMode.hidden ? '需开启正文 → 手机。选择小手机 API 会增加请求次数。' :
+                autoProfile.hidden ? '玩家输入有手机事件时附简短提示，和正文一起生成，不另发请求。' :
+                '会发送相关剧情片段到所选文字服务。收起手机也生效，每轮最多额外请求一次，可能计费。不自动生图。';
+        };
+        fields.storyAuto.onchange = fields.storyAutoMode.onchange = showAutoSettings;
+        showAutoSettings();
         const values = () => Object.fromEntries(Object.entries(fields).filter(([key, node]) => key !== 'secret' || node.value).map(([key, node]) => [key, node.type === 'checkbox' ? node.checked : node.value]));
         const scale = this.input('range', '');
         scale.min = '50'; scale.max = '150'; scale.step = '1'; scale.value = settings.scale;
@@ -2222,8 +2278,10 @@ class Phone {
                     this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'),
                     field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'),
                     field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area')),
-                subsection('自动触发',field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'),
-                    this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。'))),
+                subsection('自动触发',
+                    autoToggle, autoMode, autoProfile, autoHelp,
+                    field('auto', '仅手机打开时的事件触发', 'choice', [['off', '关闭'], ['initiative', '主动消息'], ['post', '角色动态']]), field('every', '自动行为至少间隔几层', 'number'),
+                    this.small('自动行为只在正文明确写出新手机事件时评估；另有五分钟冷却。此项与自动生成分开计费，开启后也可能额外请求一次。'))),
             this.settingsGroup('酒馆联动', '世界书与角色局部正则', 'contacts', state?.resourceTarget && this.resourceManager ? this.resourcePanel(state.resourceTarget, this.resourceManager) : this.small(state?.resourceError || '选择角色后，可在此一键导入世界书和局部正则。')),
             this.settingsGroup('数据同步', state?.cloudStatus || '聊天、各平台、相册和提示词', 'wifi', field('autoCloud', '自动云端保存', 'checkbox'), this.small('同步当前酒馆聊天下的全部私聊、群聊、六个平台的帖子与互动、生活清单/订单/手动天气、相册图片、手机设置及生图规则/画风方案/角色参考。API 地址、密钥、模型和连接方案保持各设备本机设置；数据存入酒馆聊天文件，不作为模型提示词。'),
                 this.button('立即同步', () => this.action('cloudSave'), 'outline'), this.button('从云端恢复', () => this.action('cloudRestore'), 'outline'),

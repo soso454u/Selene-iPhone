@@ -1,4 +1,5 @@
 const { before, active, clip, digest, dialogue, handoffs, lineage, makeEvent, parseStory, serializeHandoff, storyPictureText, threadKey } = require('./domain.cjs');
+const { storyHint } = require('./story-auto.cjs');
 const { cacheMemoryBlocks } = require('./story-sources.cjs');
 const { stickerUrl, xSideStory } = require('./media.cjs');
 const { collapseEventConflicts } = require('./event-merge.cjs');
@@ -124,8 +125,8 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
     }
     if (!settings.reverse) return '';
     const parser = parserRevision(settings, people);
-    // Rescan once for NPC posts without changing source IDs or image links.
-    const metaKey = `${scope}:story:${parser}:echo-v4`;
+    // Rescan once for forum and X posts without changing source IDs or image links.
+    const metaKey = `${scope}:story:${parser}:echo-v5`;
     const previous = await ledger.readMeta(metaKey) || [];
     const cleared = await ledger.readMeta(`${scope}:clearedStory`) || [];
     const records = [];
@@ -285,6 +286,7 @@ class Sync {
         const trail = lineage(state.chat);
         const parts = payloadParts(payload);
         if (!parts.some(part => part.text)) return;
+        if (round.targetFloor === undefined) storyHint(payload,state);
         round.gotPayload = true;
         const boundary = state.chat.findLastIndex(row => dialogue(row) && !row.is_user);
         round.inputAnchor = before(trail, Math.min(round.targetFloor ?? state.chat.length, state.chat.length));

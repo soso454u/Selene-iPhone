@@ -23,9 +23,19 @@ const SOCIAL_VIEWS = {
     },
 
     socialCount(state, post, kind) {
-        if (kind === 'like') return postLikes(post.payload, this.socialIndex(state).reactions(post, kind)).count;
+        if (kind === 'like') {
+            const index = this.socialIndex(state);
+            const reactions = index.reactions(post,kind);
+            const likes = postLikes(post.payload,reactions).count;
+            const recent = index.related(post,'comment').reduce((n,row)=>Math.max(n,Number(row.payload?.simulatedLikes)||0),0);
+            return recent ? Math.max(likes,recent+reactions.length) : likes;
+        }
         const label = { comment: '评论', collect: '收藏', share: '分享', repost: '转发' }[kind];
         const known = post.payload?.counts?.find?.(item => item?.kind === label)?.text;
+        if (kind === 'comment') {
+            const actual = this.socialIndex(state).related(post, 'comment').length;
+            if (actual && (post.payload?.visibility === 'public' && post.origin === 'phone' || Number(known ?? post.payload?.commentCount) < actual)) return actual;
+        }
         if (known != null) return known;
         if (kind === 'comment' && /^\d+$/.test(post.payload?.commentCount ?? '')) return post.payload.commentCount;
         if (post.origin === 'tavern' && post.payload?.raw != null) return undefined;
@@ -79,7 +89,6 @@ const SOCIAL_VIEWS = {
     },
 
     postSyncPanel(state, post, update) {
-        if (xSideStory(post)) return this.small('X 番外 · 仅在 X 内展示');
         if (!active(post, state.trail)) return this.small('已保留在本聊天 · 原剧情已变化，本帖和新互动不自动注入正文');
         const enabledFor = current => postSyncEnabled(post, this.settings, current?.prefs);
         const enabled = enabledFor(state);
@@ -94,8 +103,8 @@ const SOCIAL_VIEWS = {
         };
         return this.el('details', 'post-sync-panel',this.el('summary','post-sync-summary',`正文联动 · ${enabled?'已开启':'已关闭'}`),
             this.el('label', 'field switch post-sync-toggle', this.el('span', 'post-sync-title', this.icon('sync'), '正文同步'), this.el('span', 'post-sync-control', status, toggle)),
-            hint, historical ? this.el('small', 'post-sync-hint', '本帖或互动已写入历史正文，关闭不会删除历史。') : null,
-            this.el('div', 'post-sync-meta', this.el('small', 'post-sync-audience', `可见：${post.audienceNames.join('、')}`),
+            hint, post.thread === 'x' ? this.small('关闭时仅在 X 内作为番外，开启后本帖及评论可进入正文。') : null, historical ? this.el('small', 'post-sync-hint', '本帖或互动已写入历史正文，关闭不会删除历史。') : null,
+            this.el('div', 'post-sync-meta', this.el('small', 'post-sync-audience', `可见：${post.payload?.visibility === 'public' ? '公开 · 包括陌生网友' : post.audienceNames.join('、')}`),
                 this.el('details', 'post-sync-help', this.el('summary', '', '说明'), this.el('div', 'post-sync-content',
                     this.small('开启：将本帖及评论纳入后续正文。关闭：停止后续注入。已写入正文的历史不会删除；收藏仅自己可见。'),
                     post.origin === 'tavern' ? this.small('正文已有的帖子不会重复注入，仅同步手机中的新互动。') : null,
@@ -112,6 +121,7 @@ const SOCIAL_VIEWS = {
             }
         };
         const body = this.el('div', 'form',
+            post.thread==='moments' ? this.generateCommentsButton(post) : null,
             this.regeneratePostImages(post), this.button(info.has('follow') ? '取消关注作者' : '关注作者', () => apply('follow'), 'outline'),
             this.button(info.has('collect') ? '取消收藏' : '收藏这篇帖子', () => apply('collect'), 'outline'),
             this.postSyncPanel(state, post, enabled => apply('toggleSync', enabled)), this.button('转发给角色 / 群聊', () => this.forwardEditor(this.state, post), 'outline'), this.button('删除帖子', () => this.deleteSocial(post), 'outline danger'));
@@ -166,7 +176,10 @@ const SOCIAL_VIEWS = {
             const opened = this.pop;
             button.disabled = true;
             try {
-                if (await this.action('generateComments', { id: post.id }) && this.pop === opened) this.socialDetail(this.state, this.state.rows.find(row => row.id === post.id) || post, true);
+                if (await this.action('generateComments', { id: post.id }) && this.pop === opened) {
+                    if (post.thread === 'moments' || post.thread === 'x') this.closeDialog();
+                    else this.socialDetail(this.state, this.state.rows.find(row => row.id === post.id) || post, true);
+                }
             } finally { button.disabled = false; }
         }, 'link generate-comments', '为原帖补充模拟评论（调用当前平台 API）');
         button.prepend(this.icon('spark')); return button;
@@ -233,16 +246,23 @@ const SOCIAL_VIEWS = {
         for (const post of posts) {
             const info = this.socialInfo(state, post); const media = post.payload?.media?.length ? post.payload.media : post.payload?.raw ? [] : [{ type: 's-video', text: post.payload?.title || post.text }];
             const track = this.el('div', 'douyin-visual-track');
+            const gallery = [];
             for (const [index, part] of media.entries()) {
                 const saved = state.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated);
                 const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || part.fields?.src || part.fields?.url) };
-                const visual = this.bindPhotoGesture(this.button('', () => {}, 'douyin-visual', '单击查看，双击生图'), photo);
+                gallery.push(photo);
+                const visual = this.el('div','douyin-visual');
                 if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = part.text || '画面'; image.loading = 'lazy'; visual.append(image); }
-                else visual.append(this.icon(part.type === 's-video' ? 'video' : 'photo'), this.el('span', '', part.text || '暂无画面描述'), this.el('small', '', '画面描述 · 点按查看'));
+                else visual.append(this.icon(part.type === 's-video' ? 'video' : 'photo'), this.el('span', '', part.text || '暂无画面描述'));
                 track.append(visual);
             }
-            const count = this.el('span', 'douyin-media-count', `1 / ${media.length}`); count.hidden = media.length < 2;
-            track.onscroll = () => { count.textContent = `${Math.max(1, Math.min(media.length, Math.round(track.scrollLeft / (track.clientWidth || 1)) + 1))} / ${media.length}`; };
+            const currentIndex = () => Math.max(0,Math.min(gallery.length-1,Math.round(track.scrollLeft/(track.clientWidth||1))));
+            const count = this.button('配图', () => this.photoViewer(gallery[currentIndex()],gallery), 'douyin-media-count', '配图查看与生图');
+            count.hidden = !gallery.length;
+            if (gallery.length > 1) {
+                track.onscroll = () => { count.textContent = `配图 ${currentIndex()+1} / ${gallery.length}`; };
+                track.onscroll();
+            }
             const followed = info.has('follow');
             const avatar = this.avatar(info.person);
             let author = avatar;
@@ -290,7 +310,7 @@ const SOCIAL_VIEWS = {
             ...state.rows.filter(row => row.kind === 'post' && row.speakerId === post.speakerId).map(row => this.el('p', 'post-text', row.text))));
         for (const post of posts) {
             const sideStory = xSideStory(post);
-            const counts = sideStory && Array.isArray(post.payload.counts) ? post.payload.counts : [];
+            const counts = Array.isArray(post.payload?.counts) ? post.payload.counts : [];
             const simulatedCount = kind => {
                 const value = counts.find(entry => entry?.kind === kind)?.text;
                 return typeof value === 'string' && /^\d{1,7}$/.test(value) ? Number(value) : 0;
@@ -300,6 +320,7 @@ const SOCIAL_VIEWS = {
             const avatar = this.button('', () => authorProfile(post), 'x-avatar', `${post.speaker}的主页`); avatar.append(this.avatar(people.get(post.speakerId) || { name: post.speaker }));
             const time = post.rpTime || post.payload?.postedAt || (post.origin === 'tavern' ? `正文 #${post.floor}` : '时间未注明');
             const menu = () => this.dialog('帖子操作', this.el('div', 'form',
+                this.generateCommentsButton(post),
                 this.button(has(post, 'follow') ? '取消关注作者' : '关注作者', async () => { if (await this.action('follow', { id: post.id })) this.closeDialog(); }, 'outline'),
                 this.postSyncPanel(state, post, async enabled => { if (await this.action('toggleSync', { id: post.id, enabled })) this.closeDialog(); }),
                 sideStory ? null : this.button('转发给角色 / 群聊', () => this.forwardEditor(this.state, post), 'outline'), this.button('删除帖子', () => this.deleteSocial(post), 'outline danger')));

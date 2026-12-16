@@ -153,7 +153,7 @@ test('new social defaults retain the selected batch limits and at least fifteen 
         const prompt = phonePrompt(DEFAULT_PRESET, { enabled: true, post: true, platform, postCount: platform === 'X' ? 6 : 3 }).text;
         assert.equal(prompt.split('[SOCIAL_COMMON]').length - 1, 1);
         assert.equal(prompt.split(rule.text).length - 1, 1);
-        assert.match(prompt, /评论合计至少 15 条/);
+        assert.match(prompt, /热门公开帖每帖至少 15 条/);
         assert.ok(!prompt.includes(LEGACY_SOCIAL_DEFAULTS.common));
         for (const [other, foreign] of Object.entries(PLATFORM_RULES)) if (other !== platform) assert.ok(!prompt.includes(foreign.text));
         assert.match(prompt, platform === 'X' ? /生成 0–6 条/ : /生成 0–3 条/);

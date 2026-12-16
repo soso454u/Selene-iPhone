@@ -2,6 +2,13 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.94',date:'2026-12-16',changes:[
+        '配图可直接生成。改英文提示词后点重新生成即可应用。抖音点右侧评论按钮看评论，左上角配图可生图。',
+        '公开动态可选热门，按单帖补足 15 条互动评论并模拟点赞。日常帖随剧情。',
+        '手动和 AI 发帖默认所有人可见，可改为联系人或指定人。X 默认作为番外，每帖可单独开启正文同步。',
+        '正文同步新增“自动生成”。跟随正文不另发请求，小手机 API 每轮命中时最多另发一次，可能计费。默认关闭。',
+        '社交动态正则新增论坛与 X，优化多图和评论区。请在酒馆联动更新世界书及社交动态正则。',
+    ]},
     {version:'0.1.93',date:'2026-12-16',changes:[
         '正文里娱记发布微博路透、陌生 NPC 发公开动态时，小手机也能收录。酒馆联动更新世界书和社交动态正则后，查看热门路透可展开更多网友讨论。',
     ]},

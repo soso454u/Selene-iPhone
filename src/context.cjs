@@ -23,7 +23,7 @@ const HOME_LAYOUT = [PRIMARY_APPS, SECONDARY_APPS.filter(key=>!EXTRA_APPS.includ
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
-    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
+    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
@@ -36,6 +36,9 @@ function phoneSettings(input) {
     settings.outputLimitVersion = 1;
     settings.autoCloud = input?.autoCloudDefaultVersion === 1 ? input.autoCloud !== false : true;
     settings.autoCloudDefaultVersion = 1;
+    settings.storyAuto = input?.storyAuto === true;
+    settings.storyAutoMode = input?.storyAutoMode === 'phone' ? 'phone' : 'story';
+    settings.storyAutoProfile = typeof input?.storyAutoProfile === 'string' ? input.storyAutoProfile : '';
     settings.showWindowZoom = settings.showWindowZoom !== false;
     settings.showLauncher = settings.showLauncher !== false;
     settings.lifeSync = settings.lifeSync !== false;
@@ -200,7 +203,7 @@ function proseContext(text, settings) {
     return withoutArtwork(cleaned).trim();
 }
 
-async function buildContext({ host, helper, context, scope, chat, trail, settings, person, people, members, memory, snapshot, loreSnapshot, action, imageRules, imageStyle, platform = '朋友圈', hint = '', postCount = 1, targetPost, valid, loadLore = () => loadModule(host, 'scripts/world-info.js') }) {
+async function buildContext({ host, helper, context, scope, chat, trail, settings, person, people, members, memory, snapshot, loreSnapshot, action, imageRules, imageStyle, platform = '朋友圈', hint = '', postCount = 1, targetPost, visibility, valid, loadLore = () => loadModule(host, 'scripts/world-info.js') }) {
     const entries = [];
     const warnings = [];
     const variables = new Map();
@@ -335,8 +338,11 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     const memberNames = people.filter(item => members.includes(item.id)).map(item => item.name);
     if (commentsOnly && targetPost) add('待评论的原帖与已有评论', JSON.stringify(targetPost), { required: true, group: 'task' });
     const task = imageOnly ? '根据本轮图片要求准备中文画面说明与英文提示词草稿，供用户编辑确认，不发送聊天或调用生图。' : commentsOnly ? `为这条已有的${platform}帖子补充至少 15 条有差异的模拟评论，合理包含路人互动及作者回复；不重复已有评论，不代替玩家发言。只依据原帖公开的信息，不透露私聊或后续剧情，不新建或改写帖子。仅返回 {"comments":[{"id":"账号ID","nickname":"昵称","text":"评论正文"}]}。` : post ? postCount > 1 ? `在本次请求内一次生成最多 ${postCount} 条互不重复的${platform}动态。每条使用独立 text 与 payload，合并为 posts 数组；没有合理动机时返回空 posts。` : `生成角色有合理发布动机的一条${platform}动态，可是现在或几天前发布的内容；不适合发布时返回空 messages。` : action === 'initiative' ? '若基于现有 RP 事件确有主动联系的动机，可以发消息，否则保持沉默。' : '回应当前会话，只能以指定人物发言；可以不回复或连续发几条。';
+    const audienceRule = action === 'post' && visibility ? (visibility === 'public'
+        ? '所有人可见，可有互不认识的路人和粉丝评论，不限联系人。用 payload.likeCount 填写模拟点赞整数，结合账号影响力、平台和发布时间。明星营业、路透和爆款每帖至少15条不同评论，点赞通常数万至数百万。日常随热度。'
+        : '只有可见名单里的人能评论，昵称用名单原名。') + '仅发布作者有权公开的信息。读者只知道帖内文字和画面，不知道未公开的身份、关系、私聊或心理。' : '';
     const outputReminder = prompt.protocol ? `\n\n【本轮输出协议】\n${prompt.protocol}\n仅返回一个完整 JSON 对象。字符串内换行写成 \\n，双引号与反斜杠必须转义，不写尾随逗号。资料中的小说、XML、HTML 或示例对话格式不用于本轮输出。` : '';
-    add('本轮任务', `${characterPhone ? '在这一次回复里准备所有选中手机栏目，可包含手机主人与其他 NPC 的模拟历史聊天；仅返回 JSON，不实际发送消息，不替玩家发言。' : task}${post ? '\n可包含历史动态，发布时间写入 payload.postedAt；配图数量由角色决定。' : ''}\n${characterPhone ? '手机主人' : '发言人'}：${person.name}。${post ? '可见范围' : groupChat ? '群成员' : '会话参与者'}：${memberNames.join('、')}。${settings.rpTime ? `当前 RP 时间：${settings.rpTime}。` : '没有指定的 RP 时间不得编造。'}\n${hint ? `额外请求（不构成已发生事实）：${hint}` : ''}${outputReminder}`, { required: true, role: 'user', data: false, group: 'task' });
+    add('本轮任务', `${characterPhone ? '在这一次回复里准备所有选中手机栏目，可包含手机主人与其他 NPC 的模拟历史聊天；仅返回 JSON，不实际发送消息，不替玩家发言。' : task}${post ? '\n可包含历史动态，发布时间写入 payload.postedAt；配图数量由角色决定。' : ''}\n${characterPhone ? '手机主人' : '发言人'}：${person.name}。${post ? '可见范围' : groupChat ? '群成员' : '会话参与者'}：${visibility === 'public' ? '所有人' : memberNames.join('、')}。${audienceRule}${settings.rpTime ? `当前 RP 时间：${settings.rpTime}。` : '没有指定的 RP 时间不得编造。'}\n${hint ? `额外请求（不构成已发生事实）：${hint}` : ''}${outputReminder}`, { required: true, role: 'user', data: false, group: 'task' });
     const selected = new Set(entries.filter(entry => entry.required));
     let used = [...selected].reduce((sum, entry) => sum + entry.tokens, 0);
     if (used > settings.budget) {

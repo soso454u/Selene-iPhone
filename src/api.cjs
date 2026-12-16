@@ -285,7 +285,7 @@ function parseReply(text, mode, count = 1) {
     if (mode === 'comments') {
         const comments = socialPayload({ comments: result?.comments ?? result?.payload?.comments })?.comments;
         if (!comments?.length) throw new Error('本次未返回评论，原帖保留；不会自动追加请求。');
-        return { comments };
+        return { comments, ...(result.likeCount!=null ? {likeCount:result.likeCount} : {}) };
     }
     if (mode === 'post' && count > 1) {
         if (!result || !Array.isArray(result.posts) || result.posts.length > count || result.posts.some(post => !post || typeof post.text !== 'string' || !post.text.trim() || post.text.trim().length > 2000 || (post.payload != null && (typeof post.payload !== 'object' || Array.isArray(post.payload))))) throw new Error('批量动态格式不合法，应返回 posts 数组；本次未保存，也不会自动追加请求。');
