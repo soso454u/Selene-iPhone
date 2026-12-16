@@ -57,4 +57,46 @@ function framePositive(task){
         : /对镜|镜子自拍|mirror selfie/i.test(scene)?'one image, one continuous scene, one camera angle, single reflected subject in the mirror':'one image, one continuous scene, one camera angle';
 }
 function frameNegative(config,task){return [config.negativePrompt,task.singleFrame?FRAME_NEGATIVE:''].filter(Boolean).join(', ');}
-module.exports={scenePreset,framePositive,frameNegative,sceneHasPerson,pictureCharacters};
+// Offline fallback for missing model metadata. Match only visible details from this item.
+const VISUAL_TAGS = [
+    [/对镜自拍|镜子自拍/, 'mirror selfie'], [/聊天截图|聊天截屏/, 'chat screenshot'],
+    [/天空|蓝天/, 'sky'], [/云朵|白云/, 'clouds'], [/月亮|月光/, 'moonlight'], [/烟花/, 'fireworks'],
+    [/地铁/, 'subway'], [/音乐会|演唱会/, 'concert'], [/红毯/, 'red carpet'], [/化妆间/, 'dressing room'],
+    [/话筒|麦克风/, 'microphone'], [/相机/, 'camera'], [/吉他/, 'guitar'], [/钢琴/, 'piano'],
+    [/奶茶/, 'milk tea'], [/咖啡馆|咖啡店/, 'cafe'], [/餐桌/, 'dining table'], [/餐盘/, 'plate'],
+    [/书架/, 'bookshelf'], [/沙发/, 'sofa'], [/床边/, 'bedside'], [/戒指/, 'ring'], [/项链/, 'necklace'],
+    [/运动场|体育场/, 'sports field'], [/篮球/, 'basketball'], [/跑步/, 'running'], [/合照|合影|两人同框/, 'group portrait'],
+    [/侧脸|侧颜|侧影/, 'face in profile'], [/背影|背对镜头/, 'seen from behind'],
+    [/低头|垂眸|垂眼|垂着眼/, 'looking down'], [/抬眼|望向镜头|看向镜头/, 'looking toward the camera'],
+    [/微笑|笑容|笑了|笑意/, 'smiling'], [/挥手/, 'waving'], [/跳舞|舞蹈/, 'dancing'],
+    [/坐在|坐着/, 'seated'], [/站在|站着/, 'standing'], [/手指|指尖|手部/, 'fingers'],
+    [/长发/, 'long hair'], [/短发/, 'short hair'], [/耳坠|耳环|耳钉/, 'earrings'],
+    [/白衬衫|白色衬衫/, 'white shirt'], [/西装/, 'suit'], [/风衣/, 'trench coat'], [/针织衫/, 'knit top'],
+    [/连衣裙|长裙/, 'dress'], [/剧本|台词本/, 'script pages'], [/平板(?:电脑)?/, 'tablet computer'],
+    [/笔记本电脑/, 'laptop'], [/手机/, 'mobile phone'], [/咖啡杯/, 'coffee cup'], [/蛋糕/, 'cake'],
+    [/花束|一束花|鲜花|一盆花|花朵|窗边的花|街角的花/, 'flowers'], [/芍药/, 'peonies'],
+    [/企鹅/, 'penguin'], [/徽章|胸针/, 'pin badge'], [/猫咪|小猫|橘猫|白猫|黑猫/, 'cat'], [/小狗|狗狗|幼犬/, 'dog'],
+    [/拍摄现场|片场|剧组路透/, 'on a film set'], [/舞台/, 'on stage'], [/机场/, 'at an airport'],
+    [/车窗/, 'car window'], [/车内|后座|车厢/, 'car interior'], [/倒影|映出|反射出/, 'reflection'],
+    [/落地窗/, 'floor-to-ceiling windows'], [/窗边|窗前|窗台/, 'by a window'], [/办公室/, 'office'],
+    [/书房/, 'study room'], [/书桌|办公桌/, 'desk'], [/街角/, 'street corner'], [/街道|街头/, 'street'],
+    [/海边|海岸|海滩/, 'seashore'], [/雪地|雪景/, 'snowy landscape'], [/夜景|夜色/, 'night scene'],
+    [/夕阳|日落/, 'sunset'], [/晨光|清晨/, 'morning light'], [/阳光|日光/, 'sunlight'],
+    [/路灯/, 'streetlights'], [/冷光/, 'cool light'], [/暖光/, 'warm light'], [/光斑/, 'spots of light'],
+    [/特写/, 'close-up'], [/全身照/, 'full body shot'], [/俯拍/, 'high angle'], [/仰拍/, 'low angle'],
+];
+function localVisualPrompt(description, video) {
+    const text = String(description || '').slice(0, 2000).replace(/https?:\/\/\S+/gi, '');
+    if (!video && /^[a-z][a-z ,.'-]{3,400}$/i.test(text.trim())) return text.trim();
+    const shots = video ? text.split(/随后|紧接着|然后|镜头切[至到换]|转场|下一秒|下一幕|最后切到/) : [text];
+    let best = [];
+    for (const shot of shots.slice(0, 12)) {
+        const visible = shot.split(/[，。；！？\n]/).filter(line =>
+            !/背景音|音效|旁白|配乐|响起|听见|传来|声音|声响|声$|没有|不见|看不到|未出现|并非/.test(line)).join('，');
+        if (!visible.trim()) continue;
+        const tags = VISUAL_TAGS.filter(([pattern]) => pattern.test(visible)).map(([, tag]) => tag);
+        if (tags.length > best.length) best = tags;
+    }
+    return best.length ? ['single frame', ...best.slice(0, 16)].join(', ') : '';
+}
+module.exports={localVisualPrompt,scenePreset,framePositive,frameNegative,sceneHasPerson,pictureCharacters};

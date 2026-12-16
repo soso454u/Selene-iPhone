@@ -23,7 +23,7 @@ const { Phone } = require('./ui.cjs');
 const { Resources, phoneAvatarCss } = require('./resources.cjs');
 const { Cloud } = require('./cloud.cjs');
 const { portablePhone, portableSettings } = require('./portable.cjs');
-const { Photos, photoSource, photoSources } = require('./photos.cjs');
+const { prepareVisual, isVisual, isVideo, visualPrompt, Photos, photoSource, photoSources } = require('./photos.cjs');
 const { ImageService, namedReferences } = require('./image-service.cjs');
 const { CardStyles, STYLE_KEYS, styleValues, boundStyle, roleDefaults } = require('./card-style.cjs');
 const { PLATFORMS, platformId, safeUrl, stickerSource, stickerUrl, uniqueStickerName, xHandle, xSideStory } = require('./media.cjs');
@@ -603,9 +603,10 @@ function mountPhone(frame, host, context, getContext) {
             const originals = replace ? (await ledger.query(session.scope, { thread: thread.id, limit: 8, accept: row => active(row, session.trail) && (row.bubbleGroup ? row.bubbleGroup === replace.bubbleGroup : row.id === replace.id) })).rows : [];
             if (originals.some(row => session.trail.byEvent.has(row.id))) throw new Error('该回复已交接到正文，不能重写旧事实。');
             const inputs = outputs.flatMap(({ text, payload, memory }) => {
+                if (mode === 'post' && Array.isArray(payload?.media)) payload = { ...payload, media:payload.media.map(prepareVisual) };
                 if (mode !== 'post' && Array.isArray(payload?.components)) {
                     payload = { ...payload, components: payload.components.map(part => {
-                        if (part?.type !== 'sticker') return part;
+                        if (part?.type !== 'sticker') return prepareVisual(part);
                         const name = part.fields?.name || part.text;
                         const src = stickerUrl(name, part.fields?.src || safeUrl(part.text), session.settings.customStickers);
                         return src ? { ...part, fields: { ...part.fields, src } } : part;
@@ -1292,11 +1293,11 @@ function mountPhone(frame, host, context, getContext) {
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
                 part = (source?.payload?.media || source?.payload?.components || [])[Number(data.index || 0)];
-                if (!source || !part || !['photo', 's-image'].includes(part.type) || !visibleInPhone(source, session)) {if(!clip(data.description,2000))throw new Error('图片来源已不在当前可见分支，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
+                if (!source || !part || !isVisual(part) || !visibleInPhone(source, session)) {if(!clip(data.description,2000))throw new Error('图片来源已不在当前可见分支，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
             }
             const description = clip(data.description ?? part?.text, 2000);
-            const existingPrompt = clip(data.prompt ?? part?.fields?.prompt, 6000);
-            const saveDraft=async draft=>photos.savePrompt(scope,{...data,...draft,replacePrompt:true,sourceDescription:part?.text,sourcePrompt:part?.fields?.prompt||''});
+            const existingPrompt = clip(data.prompt ?? visualPrompt(part), 6000);
+            const saveDraft=async draft=>photos.savePrompt(scope,{...data,...draft,replacePrompt:true,sourceDescription:part?.text,sourcePrompt:visualPrompt(part)});
             if(name==='saveImagePrompt'){
                 if(!description&&!existingPrompt)throw new Error('请填写画面说明或提示词。');
                 await saveDraft({description,prompt:existingPrompt});await refresh();return;
@@ -1308,7 +1309,7 @@ function mountPhone(frame, host, context, getContext) {
             const memory = await conversationMemory(ledger, scope, trail, taskThread.id, actor.id, taskThread.members, row => accepts(session, row), false);
             const refs = namedReferences(root.profiles[root.mode].characterProfiles, { description, prompt: existingPrompt,characters:pictureCharacters({description,prompt:existingPrompt},session.people,actor.name),allowSingleReference:actor.current===true, characterProfile: clip(data.characterProfile, 4000) });
             const pack = await buildContext({ host, helper, ...session, settings: { ...session.settings, rpTime: session.rpTime }, person: actor, members: taskThread.members, memory, snapshot: sync.snapshot, loreSnapshot: sync.loreSnapshot,
-                action: 'imagePrompt', imageRules: root.imageRules, imageStyle: images.promptConfig(root,data.imagePresetId).style, hint: JSON.stringify({ description, prompt: existingPrompt, appearanceReferences: refs, promptWriting:imageAdapter(root.profiles[root.mode],root.mode).tags?'Use concise English tags/short phrases; preserve user artist names and weight syntax.':'Use concrete English natural-language scene description; do not invent tag weights.' }), platform: PLATFORMS[source?.thread] });
+                action: 'imagePrompt', imageRules: root.imageRules, imageStyle: images.promptConfig(root,data.imagePresetId).style, hint: JSON.stringify({ ...(isVideo(part) || data.video ? {task:"Select ONE representative still for the video cover. Show only visible details at one instant, no sounds, camera motion, sequences or panels."} : {}), description, prompt: existingPrompt, appearanceReferences: refs, promptWriting:imageAdapter(root.profiles[root.mode],root.mode).tags?'Use concise English tags/short phrases; preserve user artist names and weight syntax.':'Use concrete English natural-language scene description; do not invent tag weights.' }), platform: PLATFORMS[source?.thread] });
             const job = { kind: 'image-prompt', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } }; generation = job;
             running = '正在准备图片说明与英文提示词…'; phone.activity(running);
             try {
@@ -1425,7 +1426,7 @@ function mountPhone(frame, host, context, getContext) {
                     completed.push(await photos.save(scope, { ...outcome.value, ownerId: owner.id, title: data.title || '生成的图片', description: data.description, aspect:data.aspect, prompt: data.prompt, generated: true, inAlbum: data.inAlbum !== false, replaceSource: data.inAlbum === false && index === 0, sourceId: source?.id, index: data.index }));
                     if (index === 0 && data.rememberPrompt && source) {
                         const part = (source.payload?.media || source.payload?.components || [])[Number(data.index || 0)];
-                        if (part) await photos.savePrompt(scope, { ...data, replacePrompt:true, sourceDescription:part.text, sourcePrompt:part.fields?.prompt || '' });
+                        if (part) await photos.savePrompt(scope, { ...data, replacePrompt:true, sourceDescription:part.text, sourcePrompt:visualPrompt(part) });
                     }
                 }
                 setNotice(completed.find(image => image.warning)?.warning || `已生成 ${completed.length} 张图片${data.inAlbum === false ? '，已更新当前配图，可另存相册' : '并保存到相册'}。`);

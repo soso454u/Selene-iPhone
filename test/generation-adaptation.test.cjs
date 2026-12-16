@@ -19,7 +19,10 @@ test('bounded context reads active lore, character/NPC profiles and deep histori
  const social=['douyin','forum','x'].map(platform=>({platform,actorId:'a',text:'窗边的花开了。',media,comments:[{nickname:'看花的人',text:'颜色真好看'}]}));
  const rows=parseBatch(JSON.stringify({social,extra:{hotsearch:[{title:'海边图书馆夜间开放',summary:'周末也能借书。'}],notes:[{author:'角色甲',text:'花浇过了，明早别重复浇。'}]}}),plan,[],people,['玩家']);
  assert.equal(rows.find(r=>r.section==='douyin').comments.length,1);assert(rows.find(r=>r.section==='x').payload.sideStory);assert.match(rows.find(r=>r.section==='forum').payload.media[0].fields.prompt,/anime/);
- social[0].media[0].prompt='';assert.throws(()=>parseBatch(JSON.stringify({social}),plan,[],people,['玩家']),/提示词/);
+ social[0].media=[{type:'s-video',description:'车窗倒影，低头看平板电脑。背景音是翻页声。随后镜头切到机场。'}];
+ const fallback=parseBatch(JSON.stringify({social}),plan,[],people,['玩家']).find(r=>r.section==='douyin').payload.media[0];
+ assert.equal(fallback.type,'s-video');assert(fallback.fields.localPrompt);
+ assert.match(fallback.fields.prompt,/tablet computer/);assert.doesNotMatch(fallback.fields.prompt,/airport|sound|翻页/);
 });
 test('append snapshots preserve archives beyond one-request limits and retain original message sources',()=>{
  const trail=lineage([{mes:'正文'}]),events=[];
@@ -65,4 +68,37 @@ test('prose cards carry per-picture framing without rendering hidden attributes'
  assert.doesNotMatch(display,/<(?:photo|s-image)\b|aspect="/);
  assert.match(display,/https:\/\/example.com\/p.png/);
  assert.doesNotMatch(display.replace(/<[^>]*>/g,''),/flowers|a beach|a bird|landscape|portrait|square/);
+});
+
+test('video covers and photos keep independent English prompts, including manual clears, without leaking into the prose', async()=>{
+ const {Photos,photoSources,prepareVisual}=require('../src/photos.cjs');
+ const {serializeHandoff}=require('../src/domain.cjs');
+ const records=new Map();
+ const photos=new Photos({readMeta:k=>records.get(k),saveMeta:(k,v)=>records.set(k,v)});
+ const raw='<im sender="char" name="角色甲" time="10:00"><video aspect="landscape" prompt="a red bicycle">自行车铃响</video></im>'+
+ '<social platform="抖音" name="角色甲"><s-text>回家路上</s-text><s-video prompt="sunset by the river" aspect="portrait">河边日落</s-video><s-image prompt="a black cat">黑猫</s-image></social>';
+ const rows=parseStory({name:'角色甲',mes:raw},people,{imessage:true});
+ rows.forEach((row,i)=>row.id='row'+i);
+ const items=photoSources(rows);
+ assert.deepEqual(items.map(p=>[p.video,p.prompt,p.index]),[[true,'a red bicycle',0],[true,'sunset by the river',0],[false,'a black cat',1]]);
+ assert.deepEqual(items.map(p=>p.aspect),['landscape','portrait','']);
+ assert.doesNotMatch(serializeHandoff(rows,5000).block,/red bicycle|sunset by the river|black cat/);
+ let display=raw;
+ for(const file of ['regex-imessage-native','regex-social-story-weibo']){
+  const rule=require('../'+file+'.json').find(r=>/^\/<(?:s-)?video/.test(r.findRegex));
+  display=display.replace(new RegExp(rule.findRegex.slice(1,-3),'gi'),rule.replaceString);
+ }
+ assert.doesNotMatch(display,/<(?:s-)?video|red bicycle|sunset by the river/);
+ assert.match(display,/自行车铃响/);assert.match(display,/河边日落/);
+ const cover=items[1];
+ for(const prompt of ['orange sky above a river','']){
+  await photos.savePrompt('a',{...cover,sourcePrompt:cover.prompt,sourceDescription:cover.description,prompt,replacePrompt:true});
+  const patched=photoSources(await photos.withPrompts('a',rows));
+  assert.equal(patched[1].prompt,prompt);assert.equal(patched[2].prompt,'a black cat');
+ }
+ assert.equal(prepareVisual({type:'video',text:'窗边',coverPrompt:'cat at the window'}).fields.prompt,'cat at the window');
+ assert.equal(prepareVisual({type:'photo',text:'场景未说明'}).fields,undefined);
+ assert.equal(prepareVisual({type:'photo',text:'场景未说明',fields:{prompt:'English prompt'}}).fields.prompt,'');
+ assert.equal(prepareVisual({type:'photo',text:'a wooden bridge over a lake'}).fields.prompt,'a wooden bridge over a lake');
+ assert.equal(prepareVisual({type:'s-video',text:'只有背景音乐和车窗的声音'}).fields,undefined);
 });

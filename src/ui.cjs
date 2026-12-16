@@ -15,7 +15,7 @@ const { isEnglishPrompt } = require('./image-rules.cjs');
 const css = require('./style.cjs');
 const { uploadImage } = require('./image-upload.cjs');
 const { PLAYER, label, threadKey, digest, socialNickname, contactName } = require('./domain.cjs');
-const { photoSource } = require('./photos.cjs');
+const { photoSource, visualUrl, isVisual, isVideo, visualPrompt } = require('./photos.cjs');
 const { PLATFORM_RULES, postCounts, SOCIAL_COMMON_PROMPT } = require('./phone-preset.cjs');
 const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerName, callPresentation, notificationRows } = require('./media.cjs');
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
@@ -598,9 +598,9 @@ class Phone {
     socialCover(post, platform, index = 0) {
         const media = post.payload?.media?.[0];
         const generated = this.state?.albumRows?.find(row => row.sourceId === post.id && row.generated && row.index === index);
-        const source = photoSource(media?.displayUrl || generated?.url || media?.fields?.src || media?.fields?.url);
+        const source = photoSource(media?.displayUrl || generated?.url || visualUrl(media));
         const cover = this.el('div', `social-cover cover-${platform}`);
-        if (source && media?.type === 's-image') { const image = this.el('img'); image.src = source; image.alt = media.text || post.payload?.title || '图片'; image.loading = 'lazy'; cover.append(image); }
+        if (source && isVisual(media)) { const image = this.el('img'); image.src = source; image.alt = media.text || post.payload?.title || '图片'; image.loading = 'lazy'; cover.append(image); }
         else cover.append(this.appIcon(platform), this.el('span', '', media?.text || post.payload?.title || post.text), this.el('small', '', media?.type === 's-video' ? '视频画面描述' : '图文记录'));
         return cover;
     }
@@ -1245,7 +1245,7 @@ class Phone {
 
     openMessage(state, row) {
         const parts = row.payload?.components;
-        if (parts?.length === 1 && parts[0].type === 'photo') { const part = parts[0]; const generated = state.albumRows?.find(item => item.sourceId === row.id && item.index === 0 && item.generated); return this.photoViewer({ sourceId: row.id, index: 0, ownerId: row.speakerId, description: part.displayText || part.text, prompt: part.fields?.prompt, url: generated?.url || state.albumRows?.find(item => item.id === part.fields?.photoId)?.url || photoSource(part.fields?.src || part.fields?.url), title: '聊天图片' }); }
+        if (parts?.length === 1 && isVisual(parts[0])) { const part = parts[0]; const generated = state.albumRows?.find(item => item.sourceId === row.id && item.index === 0 && item.generated); return this.photoViewer({ sourceId: row.id, index: 0, ownerId: row.speakerId, description: part.displayText || part.text, prompt: part.fields?.prompt, url: generated?.url || state.albumRows?.find(item => item.id === part.fields?.photoId)?.url || visualUrl(part), title: isVideo(part) ? '视频封面' : '聊天图片' }); }
         if (parts?.length === 1 && parts[0].type === 'link' && parts[0].fields?.postId) return this.action('openSharedPost', { id: parts[0].fields.postId });
         if (parts?.length === 1 && parts[0].fields?.kind === 'selene-music') return this.dialog('分享的歌曲', this.el('div', 'form', this.messageComponent(parts[0]), this.button('打开音乐', () => this.navigate('music'), 'outline')));
         if (parts?.length !== 1 || !['red', 'pay', 'loc'].includes(parts[0].type)) return this.messageMenu(state, row);
@@ -1482,17 +1482,19 @@ class Phone {
             const url = stickerUrl(name, fields.src || safeUrl(part.text), this.settings.customStickers);
             if (url) { const image = this.el('img', 'im-sticker'); image.src = url; image.alt = name || '表情'; image.loading = 'lazy'; return image; }
         }
-        if (['photo', 's-image'].includes(part.type)) {
-            const description = part.displayText || part.text;
+        if (isVisual(part)) {
+            const description = part.displayText || part.text || part.description;
+            const video = isVideo(part);
+            const metadata = { ...photoContext, video, description, prompt:visualPrompt(part), aspect:fields.aspect || part.aspect };
             const generated = this.state?.albumRows?.find(row => row.sourceId === photoContext.sourceId && row.index === (photoContext.index || 0) && row.generated);
-            const url = photoSource(generated?.url || this.state?.albumRows?.find(row => row.id === fields.photoId)?.url || fields.src || fields.url);
+            const url = photoSource(generated?.url || this.state?.albumRows?.find(row => row.id === fields.photoId)?.url || (video ? fields.poster : fields.src || fields.url));
             if (url) {
                 const image = this.el('img', 'im-photo'); image.src = url; image.alt = description || '图片'; image.loading = 'lazy';
-                image.onclick = event => { event.stopPropagation(); this.photoViewer({ ...photoContext, url, description, prompt: fields.prompt, title: '聊天图片' }); };
+                image.onclick = event => { event.stopPropagation(); this.photoViewer({ ...metadata, url, title: video ? '视频封面' : '聊天图片' }); };
                 return image;
             }
-            const copy = this.el('span', 'im-photo-description', description || '暂无画面说明');
-            copy.onclick = event => { event.stopPropagation(); this.photoViewer({ ...photoContext, description, prompt: fields.prompt, title: '图片说明' }); };
+            const copy = this.el('span', 'im-photo-description', (video ? '视频 · ' : '') + (description || '暂无画面说明'));
+            copy.onclick = event => { event.stopPropagation(); this.photoViewer({ ...metadata, title: video ? '视频封面' : '图片说明' }); };
             return copy;
         }
         const names = { trans: '翻译', reply: '回复', photo: '图片', video: '视频画面', voice: '语音', loc: '位置', red: '红包', pay: '转账', call: '通话', file: '文件', link: '链接', sys: '系统提示', 's-image': '图片说明', 's-video': '视频画面' };
@@ -1808,9 +1810,9 @@ class Phone {
 
     regeneratePostImages(post) {
         const media = post.payload?.media || [];
-        const choices = media.map((part, index) => ({ part, index })).filter(({ part }) => part.type === 's-image');
+        const choices = media.map((part, index) => ({ part, index })).filter(({ part }) => isVisual(part));
         if (!choices.length) return null;
-        const open = ({ part, index },button) => this.quickGenerate({ sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text, prompt: part.fields?.prompt, url: photoSource(this.state?.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated)?.url || part.fields?.src) },button);
+        const open = ({ part, index },button) => this.quickGenerate({ sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text, prompt: part.fields?.prompt, url: photoSource(this.state?.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated)?.url || visualUrl(part)) },button);
         return this.button('重新生成图片', event => {
             if (choices.length === 1) return open(choices[0],event.currentTarget);
             const body = this.el('div', 'form', ...choices.map(item => this.button(`第 ${item.index + 1} 张 · ${String(item.part.text || '').slice(0, 35) || '图片'}`, event => { this.closeDialog(); open(item,event.currentTarget); }, 'outline')));
@@ -1843,7 +1845,7 @@ class Phone {
     photoDraft(photo) {
         if (!photo.sourceId || photo.editorDraft) return photo;
         const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
-        return cached ? { ...photo, description: cached.description, prompt: cached.prompt, aspect:cached.aspect } : photo;
+        return cached ? { ...photo, video:cached.video, localPrompt:cached.localPrompt, description: cached.description || photo.description, prompt: cached.prompt, aspect:cached.aspect } : photo;
     }
 
     async quickGenerate(photo, button, gallery) {
@@ -1904,7 +1906,7 @@ class Phone {
             (stored?.requestPrompt||photo.requestPrompt)?this.el('details','photo-prompt-preview',this.el('summary','','本次小手机发送的提示词'),this.el('p','photo-description',stored?.requestPrompt||photo.requestPrompt),this.small('负向：'+(stored?.requestNegative||photo.requestNegative||'未填写'))):null, photo.warning ? this.small(photo.warning) : null,
             url ? this.small(photo.readOnly ? '手机可长按图片保存。' : '手机可长按图片保存；双击图片打开生图面板。') : null,
             url && !photo.readOnly ? this.button('保存到我的相册', () => this.action('savePhoto', { ...photo, ownerId: PLAYER, inAlbum: true }), 'outline') : null,
-            photo.readOnly ? null : isEnglishPrompt(photo.prompt) ? this.el('details', 'photo-prompt-preview', this.el('summary', '', '英文生图提示词'), this.el('p', 'photo-description', photo.prompt)) : this.button('AI 生成提示词', async event => {
+            photo.readOnly ? null : isEnglishPrompt(photo.prompt) ? this.el('details', 'photo-prompt-preview', this.el('summary', '', (photo.video ? '封面英文提示词' : '英文生图提示词') + (photo.localPrompt ? ' · 本地补词' : '')), this.el('p', 'photo-description', photo.prompt)) : this.button('AI 生成提示词', async event => {
                 const button = event.currentTarget; button.disabled = true;
                 const result = await this.action('draftImagePrompt', photo);
                 if (result && button.isConnected) this.photoViewer({ ...photo, ...result }, gallery);
@@ -1988,7 +1990,7 @@ class Phone {
                     const result = await this.action('draftImagePrompt', { ...photo,imagePresetId:preset.value,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
                     if (result && this.state?.scope===state.scope) {
                         if(inline){this.studioDraft={scope:state.scope,photo:{...captureDraft(),...result,englishOpen:true}};if(this.view==='imagegen'&&!this.pop)this.render(this.state);}
-                        else if(button.isConnected){photo = {...photo,aspect:result.aspect};description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';updateSummary();}
+                        else if(button.isConnected){photo = {...photo,localPrompt:false,aspect:result.aspect};description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';updateSummary();}
                     }
                 } finally { button.disabled = false; button.textContent = title; }
             }, 'outline'), this.el('details','image-prompt-fields',this.el('summary','','人物外观参考 · 可选'),reference), this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
@@ -2032,7 +2034,7 @@ class Phone {
         const imageConfig = state.imageConfig || {};
         const sizeKey = imageSizeKey(imageConfig);
         const updateSummary = () => {
-            promptField.querySelector('summary').textContent = english.value.trim() ? '英文提示词 · 生图优先使用' : '英文提示词 · 当前使用画面说明';
+            promptField.querySelector('summary').textContent = (photo.video ? '封面英文提示词' : '英文提示词') + (photo.localPrompt && english.value === photo.prompt ? ' · 本地补词' : english.value.trim() ? ' · 生图优先使用' : ' · 当前使用画面说明');
             detail.textContent = [owner.selectedOptions[0]?.textContent, count.value+' 张'].filter(Boolean).join(' · ');
             const size = imageConfig[sizeKey]==='auto' ? imageSize(imageConfig,{aspect:photo.aspect,description:description.value,prompt:english.value},sizeKey) : '';
             submit.textContent = [photo.sourceId || photo.url ? '重新生成' : '生成图片', size.replace('x','×'), Number(count.value)>1?count.value+' 张':''].filter(Boolean).join(' · ');

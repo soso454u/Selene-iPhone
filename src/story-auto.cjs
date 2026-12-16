@@ -1,3 +1,4 @@
+const { prepareVisual } = require('./photos.cjs');
 const { publicMetrics, publicReplies, parseLikes } = require('./social-counts.cjs');
 // Only the public evidence for this turn may enter a public reaction request.
 // Private records are extracted locally and never mixed into that request.
@@ -76,7 +77,7 @@ function storyHint(payload,state){
     const platforms=social.map(j=>PLATFORMS[j.kind]).join('、');
     const dm=lines.some(s=>/发来.{0,6}(?:私信|短信|微信|消息)/.test(s));
     if(!social.length&&!dm)return;
-    const hint='【手机联动】正文优先。'+(social.length?'只为'+platforms+'已公开动态分别写<social platform="平台名" name="作者"><s-text>博文</s-text><s-image prompt="英文提示词" aspect="portrait">画面</s-image><s-comments><s-comment name="昵称">评论</s-comment></s-comments></social>，aspect逐图选portrait、landscape或square，热门路透至少15评，网友只知帖内信息。':'')+(dm?'明确收到的私信用<im sender="npc" name="发送人">原话</im>。':'')+'不代玩家发言。\n';
+    const hint='【手机联动】正文优先。'+(social.length?'只为'+platforms+'已公开动态分别写<social platform="平台名" name="作者"><s-text>博文</s-text><s-image prompt="英文提示词" aspect="portrait">画面</s-image><s-comments><s-comment name="昵称">评论</s-comment></s-comments></social>，视频用s-video，prompt只写一个代表性静态封面。aspect逐图选portrait、landscape或square，热门路透至少15评，网友只知帖内信息。':'')+(dm?'明确收到的私信用<im sender="npc" name="发送人">原话</im>。有photo或video时逐项附英文prompt和aspect，视频只写一张代表性封面。':'')+'不代玩家发言。\n';
     const messages=Array.isArray(payload)?payload:payload?.messages??payload?.chat;
     if(Array.isArray(messages)){
         const index=messages.findLastIndex(m=>m.role==='user');
@@ -126,7 +127,7 @@ function storyPlan(session,floor,existing){
 }
 function autoMessages(jobs){
     return [{role:'system',content:'仅模拟指定的剧情平台。每个kind最多一条，严格使用给定kind。'+perspective+
-        '事实不足时跳过。按发布者口吻写完整文案，路透带话题、多图逐张描述不同可见细节，prompt写单图英文提示词，aspect按构图选portrait、landscape或square，评论有长短和互动。明星营业或路透等热门公开帖每帖至少15条评论，likeCount填写模拟点赞整数，热门可达数万至数百万，日常随热度。论坛有标题和楼层。hotsearch用标题和新闻梗概。只输出 JSON {"items":[{"kind":"weibo","author":"原作者或自然网名","title":"","text":"正文","images":[{"description":"画面描述","prompt":"英文提示词","aspect":"portrait"}],"comments":[{"nickname":"昵称","text":"评论"}]}]}'},
+        '事实不足时跳过。按发布者口吻写完整文案，路透带话题、多图逐张描述不同可见细节，images中type为s-image或s-video，每项必填独立英文prompt，视频只写一个代表性静态封面，不写声音、运镜或分镜，aspect按构图选portrait、landscape或square，评论有长短和互动。明星营业或路透等热门公开帖每帖至少15条评论，likeCount填写模拟点赞整数，热门可达数万至数百万，日常随热度。论坛有标题和楼层。hotsearch用标题和新闻梗概。只输出 JSON {"items":[{"kind":"weibo","author":"原作者或自然网名","title":"","text":"正文","images":[{"type":"s-image","prompt":"英文提示词","aspect":"portrait","description":"画面描述"}],"comments":[{"nickname":"昵称","text":"评论"}]}]}'},
         {role:'user',content:JSON.stringify(jobs)}];
 }
 
@@ -164,9 +165,9 @@ function autoRecords(session,plan,data) {
         const speakerId=old?.speakerId||identity(speaker);
         const audience=old?.audience||unique([PLAYER,speakerId,...people.map(p=>p.id)]);
         const media=(Array.isArray(item.images)?item.images:[]).slice(0,9).map(image=>({
-            type:'s-image',text:safeText(image?.description || image),
-            fields:typeof image==='string' ? {} : {prompt:safeText(image?.prompt,1800),aspect:safeText(image?.aspect,12)},
-        })).filter(part=>part.text);
+            type:['s-video','video'].includes(image?.type)?'s-video':'s-image',text:safeText(image?.description || image?.text || image),
+            fields:typeof image==='string' ? {} : {prompt:safeText(image?.fields?.prompt || image?.prompt,1800),aspect:safeText(image?.fields?.aspect || image?.aspect,12)},
+        })).filter(part=>part.text).map(prepareVisual);
         const payload=publicMetrics({auto:true,title,likeCount:parseLikes(item.likeCount)||0,media:media.length?media:old?.payload?.media||[],visibility:'public',...(job.kind==='x'?{sideStory:true}:{})},job.fact+' '+text,prefix+job.kind);
         if(old)payload.enriches=old.id;
         const post=add({kind:'post',thread:job.kind,speaker,speakerId,participants:[speakerId],audience,text,payload});

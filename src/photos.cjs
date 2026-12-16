@@ -1,5 +1,6 @@
 const { clip, newId, PLAYER, active } = require('./domain.cjs');
 const { safeUrl } = require('./media.cjs');
+const { localVisualPrompt } = require('./image-prompt.cjs');
 const { isEnglishPrompt } = require('./image-rules.cjs');
 const validImageBlob = blob => !!blob && typeof blob.arrayBuffer === 'function' && blob.size > 0 && blob.size <= 20 * 1024 * 1024 && /^image\/(png|jpeg|webp|gif|avif)$/.test(blob.type);
 const photoSource = value => {
@@ -15,8 +16,37 @@ function dataImageBlob(value) {
     if (!validImageBlob(blob)) throw new Error('图片为空或超过 20 MiB。');
     return blob;
 }
+const isVideo = part => part?.type === 'video' || part?.type === 's-video';
+const isVisual = part => isVideo(part) || part?.type === 'photo' || part?.type === 's-image';
+const visualUrl = part => photoSource(isVideo(part) ? part.fields?.poster : part?.fields?.src || part?.fields?.url);
+const validPrompt = value => isEnglishPrompt(value) && /[a-z]/i.test(value) && !/^(?:null|none|undefined|n\/a|(?:english )?(?:single-image |cover image |image )?prompt)$/i.test(value.trim());
+function visualPrompt(part) {
+    const fields = part?.fields;
+    if (part?.promptEdited) return clip(fields?.prompt, 6000);
+    return clip([fields?.prompt, part?.prompt, fields?.coverPrompt, part?.coverPrompt, fields?.imagePrompt, part?.imagePrompt]
+        .find(validPrompt) || fields?.prompt, 6000);
+}
+// Generated items are normalized before saving. For old sources, derive a view without rewriting the archive.
+function prepareVisual(part) {
+    if (!isVisual(part) || part.promptEdited) return part;
+    const original = visualPrompt(part);
+    const valid = validPrompt(original);
+    const prompt = valid ? original : localVisualPrompt(part.displayText || part.text || part.description, isVideo(part));
+    if (prompt === (part.fields?.prompt || '')) return part;
+    return { ...part, fields: { ...part.fields, prompt, ...(!valid && prompt ? { localPrompt:true } : {}) } };
+}
 function photoSources(rows) {
-    return rows.flatMap(row => (row.payload?.components || row.payload?.media || []).flatMap((part, index) => ['photo', 's-image'].includes(part.type) ? [{ id: `source:${row.id}:${index}`, sourceId: row.id, index, ownerId: row.speakerId, title: row.payload?.title || '聊天与动态中的图片', description: clip(part.fields?.imageDescription || part.displayText || part.text), prompt: clip(part.fields?.prompt, 6000), aspect:clip(part.fields?.aspect,12), photoId: clip(part.fields?.photoId, 120), url: photoSource(part.fields?.src || part.fields?.url), stamp: row.stamp, source: true }] : []));
+    return rows.flatMap(row => (row.payload?.components || row.payload?.media || []).flatMap((part, index) => {
+        if (!isVisual(part)) return [];
+        part = prepareVisual(part);
+        const video = isVideo(part);
+        return [{ id: `source:${row.id}:${index}`, sourceId: row.id, index, ownerId: row.speakerId, video,
+            title: row.payload?.title || (video ? '视频封面' : '聊天与动态中的图片'),
+            description: clip(part.fields?.imageDescription || part.displayText || part.text || part.description),
+            prompt: visualPrompt(part), localPrompt:part.fields?.localPrompt === true, aspect: clip(part.fields?.aspect || part.aspect, 12),
+            photoId: clip(part.fields?.photoId, 120), url: visualUrl(part),
+            stamp: row.stamp, source: true }];
+    }));
 }
 class Photos {
     constructor(ledger, host = globalThis) { Object.assign(this, { ledger, host, objects: new Map(), retired: new Set(), epoch: 0, lifecycle: 0 }); }
@@ -42,7 +72,7 @@ class Photos {
             if (!row.payload?.[key]) return row;
             const parts = row.payload[key].map((part, index) => {
                 const saved = prompts[JSON.stringify([row.id, index])];
-                return ['photo', 's-image'].includes(part.type) && (saved?.replacePrompt || !isEnglishPrompt(part.fields?.prompt)) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && clip(part.fields?.prompt, 6000) === (saved.sourcePrompt || '') ? { ...part, fields: { ...part.fields, prompt: saved.prompt, aspect:saved.aspect ?? part.fields?.aspect, imageDescription: saved.description } } : part;
+                return saved && isVisual(part) && (saved.replacePrompt || !isEnglishPrompt(visualPrompt(part))) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && visualPrompt(part) === (saved.sourcePrompt || '') ? { ...part, promptEdited:true, fields: { ...part.fields, localPrompt:false, prompt: saved.prompt, aspect:saved.aspect ?? part.fields?.aspect, imageDescription: saved.description } } : part;
             });
             return { ...row, payload: { ...row.payload, [key]: parts } };
         });
@@ -207,4 +237,4 @@ class Photos {
     releaseRetired() { for (const url of this.retired) this.host.URL.revokeObjectURL(url); this.retired.clear(); }
     close() { this.lifecycle++; this.invalidateAll(); this.releaseRetired(); }
 }
-module.exports = { Photos, photoSource, photoSources, dataImageBlob, validImageBlob };
+module.exports = { prepareVisual, visualUrl, isVisual, isVideo, visualPrompt, Photos, photoSource, photoSources, dataImageBlob, validImageBlob };

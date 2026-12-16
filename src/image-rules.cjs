@@ -247,7 +247,7 @@ function imageRules(value) {
 const isEnglishPrompt = value => typeof value === 'string' && !!value.trim() && !/[^\p{Script=Latin}\P{Letter}]/u.test(value);
 
 // The media protocol stays separate from editable scene rules.
-const SOCIAL_IMAGE_PROTOCOL = '仅在本轮动态实际配图时使用生图规则，不因规则要求添加图片。每个 s-image 的 text 为中文画面说明，fields.prompt 为同一画面的独立英文生图提示词；多图逐项描述，不把不同图片合并成拼图或分镜。保留用户明确指定的画风与构图；无图时不生成图片条目。';
+const SOCIAL_IMAGE_PROTOCOL = '每个 s-image 和 s-video 都必须在同一条 media 内写中文 text、fields.prompt（同一画面的独立英文生图提示词）和 fields.aspect。每段视频只选一个代表性瞬间作静态封面，声音和镜头变化只写在中文说明里，英文不写音效、连续动作或分镜。多图逐张写，不拼图；无媒体不添加。';
 
 // For incidental photos in text replies. Dedicated prompt drafting keeps the full V3.
 const SHORT_IMAGE_RULES = COMPOSITION_RULES + '\nPreserve the visible moment, character identities, ages, individual facial features, physique and clothing. Match references by name. Keep natural anatomy, age-appropriate proportions, relaxed gestures, believable expressions, fabric weight and consistent lighting. Do not infantilize adults. Respect partial views and omit unrelated features. For groups specify positions, contact and gaze. Preserve requested screenshots. Do not invent styles, quality tags, text or UI.';

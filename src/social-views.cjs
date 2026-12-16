@@ -2,7 +2,7 @@ const { postLikes } = require('./social-counts.cjs');
 const { PLAYER, digest, active } = require('./domain.cjs');
 const { PLATFORMS, SocialIndex, xHandle, xSideStory } = require('./media.cjs');
 const { postSyncEnabled } = require('./sync.cjs');
-const { photoSource } = require('./photos.cjs');
+const { photoSource, visualUrl } = require('./photos.cjs');
 const { wallpaperSource } = require('./wallpapers.cjs');
 
 const SOCIAL_VIEWS = {
@@ -68,7 +68,7 @@ const SOCIAL_VIEWS = {
         const grid = this.el('div', 'post-media-grid'); grid.dataset.count = String(media.length);
         for (const [index, part] of media.entries()) {
             const saved = state.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated);
-            const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || part.fields?.src || part.fields?.url) };
+            const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || visualUrl(part)) };
             const tile = this.bindPhotoGesture(this.button('', () => {}, 'post-media-tile', '单击查看，双击生图'), photo);
             if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = part.text || '帖子配图'; image.loading = 'lazy'; tile.append(image); }
             else tile.append(this.icon(part.type === 's-video' ? 'video' : 'photo'), this.el('span', '', part.text || '暂无画面描述'), this.el('small', '', part.type === 's-video' ? '视频画面 · 点按查看' : '画面描述 · 单击查看'));
@@ -249,7 +249,7 @@ const SOCIAL_VIEWS = {
             const gallery = [];
             for (const [index, part] of media.entries()) {
                 const saved = state.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated);
-                const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || part.fields?.src || part.fields?.url) };
+                const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || visualUrl(part)) };
                 gallery.push(photo);
                 const visual = this.el('div','douyin-visual');
                 if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = part.text || '画面'; image.loading = 'lazy'; visual.append(image); }
@@ -333,7 +333,7 @@ const SOCIAL_VIEWS = {
                 const grid = this.el('div', 'x-media-grid'); grid.dataset.count = String(media.length);
                 for (const [index, part] of media.entries()) {
                     const generated = state.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated);
-                    const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(generated?.url || part.fields?.src || part.fields?.url) };
+                    const photo = { sourceId: post.id, index, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(generated?.url || visualUrl(part)) };
                     const tile = this.bindPhotoGesture(this.button('', () => {}, 'x-media-tile', '单击查看，双击生图'), photo);
                     if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = part.text || '帖子配图'; image.loading = 'lazy'; tile.append(image); }
                     else tile.append(this.icon(part.type === 's-video' ? 'video' : 'photo'), this.el('span', 'x-media-description', part.text || '暂无画面描述'), this.el('small', '', part.type === 's-video' ? '视频画面描述' : '画面描述 · 单击查看'));
@@ -395,7 +395,7 @@ const SOCIAL_VIEWS = {
         const gallery = this.el('div', 'moments-gallery'); gallery.dataset.count = String(parts.length);
         for (const [index, part] of parts.entries()) {
             const saved = state.albumRows?.find(row => row.sourceId === post.id && row.index === index && row.generated);
-            const photo = { sourceId: post.id, index, ownerId: post.speakerId, description: part.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || part.fields?.src || part.fields?.url) };
+            const photo = { sourceId: post.id, index, ownerId: post.speakerId, description: part.text, prompt: part.fields?.prompt, url: photoSource(saved?.url || visualUrl(part)) };
             const tile = this.bindPhotoGesture(this.button('', () => {}, 'moments-media-tile', '单击查看，双击生图'), photo);
             if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = part.text || ''; image.loading = 'lazy'; tile.append(image); }
             else tile.append(this.icon(part.type === 's-video' ? 'video' : 'photo'), this.el('span', 'moments-media-description', part.text));
@@ -477,7 +477,7 @@ const SOCIAL_VIEWS = {
                 ...replies.map(row => this.button(`${row.speaker}：${row.text}`, () => reply(row.text), 'moment-response'))));
             const card = items.lastElementChild;
             const media = post.payload?.media?.[0];
-            if (media && platform !== 'redbook') card.append(this.photoActions({ sourceId: post.id, index: 0, ownerId: post.speakerId, title: post.payload?.title, description: media.text, url: photoSource(media.fields?.src || media.fields?.url) }));
+            if (media && platform !== 'redbook') card.append(this.photoActions({ sourceId: post.id, index: 0, ownerId: post.speakerId, title: post.payload?.title, description: media.text, url: visualUrl(media) }));
             card.classList.add('social-post'); card.dataset.search = `${post.payload?.title || ''} ${post.text} ${post.speaker}`;
             if (platform === 'redbook') {
                 const compact = this.el('article', 'note-tile'); compact.dataset.search = card.dataset.search;
@@ -518,7 +518,7 @@ const SOCIAL_VIEWS = {
         const gallery = this.el('div', 'note-gallery', ...media.map((part, index) => this.socialCover({ ...post, payload: { ...post.payload, media: [part] } }, 'redbook', part.sourceIndex)));
         [...gallery.children].forEach((cover, index) => {
             const part = media[index];
-            const photo = { id: part.storedId, sourceId: post.id, index: part.sourceIndex, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(part.displayUrl || part.fields?.src || part.fields?.url) };
+            const photo = { id: part.storedId, sourceId: post.id, index: part.sourceIndex, ownerId: post.speakerId, title: post.payload?.title, description: part.text || post.text, prompt: part.fields?.prompt, url: photoSource(part.displayUrl || visualUrl(part)) };
             cover.append(this.bindPhotoGesture(this.button('', () => {}, 'note-image-open', '单击查看，双击生图'), photo));
         });
         const dots = this.el('div', 'note-dots', ...media.map((_, index) => this.button('●', () => { gallery.scrollTo({ left: gallery.clientWidth * index, behavior: 'smooth' }); }, index === mediaIndex ? 'active' : '', `第 ${index + 1} 张`)));

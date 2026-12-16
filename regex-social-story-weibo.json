@@ -110,7 +110,7 @@
   {
     "id": "fa281760-9267-48db-9201-000000000007",
     "scriptName": "07｜社交动态｜视频 · 画面描述",
-    "findRegex": "/<s-video\\s*>([\\s\\S]*?)<\\/s-video>/gi",
+    "findRegex": "/<s-video(?:\\s+(?:prompt|aspect)=\"[^\"]*\"){0,2}\\s*>([\\s\\S]*?)<\\/s-video>/gi",
     "replaceString": "<div class=\"sn-media sn-video\"><svg class=\"sn-icon \" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m8 4 12 8-12 8Z\"/></svg><span class=\"sn-media-kind\">视频画面</span><div class=\"sn-media-description\">$1</div></div>",
     "trimStrings": [],
     "placement": [

@@ -15,6 +15,7 @@ async function run(browser, offline) {
             let html = readFileSync(join(__dirname, 'browser.html'), 'utf8');
             html=html.replace('const content = imageDraft ?', `const content = body.messages?.some(m=>m.content.includes('仅模拟指定的剧情平台')) ? {items:[{kind:'weibo',author:'娱乐记者',text:'自动联动测试博文',images:['片场'],comments:comments(15)}]} : imageDraft ?`);
             html=html.replace('comments: comments(15) } } : { messages:', 'comments: comments(4), likeCount:845 } } : { messages:');
+            html=html.replace("media: [{ type: 's-image', text: '街角的花' }]", "media: body.messages.some(m=>m.content.includes('新剧片场路透')) ? [{type:'s-video',text:'车窗映出侧脸，她低头看平板电脑。背景音是引擎声。随后镜头切到机场。'},{type:'s-image',text:'窗边的花',fields:{prompt:'wildflowers in a vase',aspect:'square'}}] : [{type:'s-image',text:'街角的花'}]");
             if (!offline) html = html.replace('src="../dist/Selene手机.js"', 'type="module" src="/dist/index.js"');
             return route.fulfill({ contentType: 'text/html', body: html });
         }
@@ -235,6 +236,7 @@ async function run(browser, offline) {
             const content=requests[0].map(m=>m.content).join('\n');
             assert.match(content,/角色开头[\s\S]*角色结尾/);
             assert.match(content,/新剧片场路透/);
+            assert.match(content,/每段视频只选一个代表性瞬间/);
             assert.doesNotMatch(content,/<IMAGE_GENERATION_RULES>/);
             await tap('.douyin-visual');
             await page.locator('.douyin-visual').first().dblclick();
@@ -247,6 +249,28 @@ async function run(browser, offline) {
             await tap('.douyin-media-count');
             await page.locator('.photo-viewer').waitFor();
             assert.equal(await page.locator('.douyin-comments-dialog').count(),0);
+            const preview=page.locator('.photo-viewer .photo-prompt-preview').last();
+            assert.match(await preview.textContent(),/封面英文提示词 · 本地补词.*tablet computer/);
+            assert.doesNotMatch(await preview.textContent(),/airport|wildflowers/);
+            await tap('.generated-gallery-nav button:nth-child(2)');
+            assert.match(await preview.textContent(),/wildflowers in a vase/);
+            assert.doesNotMatch(await preview.textContent(),/本地补词/);
+            await tap('.generated-gallery-nav button:first-child');
+            await tap('.photo-quick .outline');
+            const editorPrompt=page.locator('.image-editor [aria-label="英文生图提示词"]');
+            assert.match(await editorPrompt.inputValue(),/car window/);
+            await tap('.image-editor .image-prompt-fields summary');
+            await editorPrompt.fill('rain on glass, one profile in reflection');
+            await tap('.image-editor .image-more > summary');
+            await page.getByText('保存画面与提示词',{exact:true}).tap();
+            await page.getByText(/画面与提示词已保存/).waitFor();
+            assert.equal(await page.evaluate(()=>fixture.requests.length),1);
+            await page.reload();
+            await tap('.launcher');
+            await tap('[data-app=douyin]');
+            await tap('.douyin-media-count');
+            assert.match(await preview.textContent(),/rain on glass, one profile in reflection/);
+            assert.equal(await page.evaluate(()=>fixture.requests.length),0);
         }
         await page.reload();
         await tap('.launcher');
