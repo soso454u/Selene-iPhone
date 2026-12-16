@@ -48,3 +48,31 @@ test('save rechecks latest manual names and never replaces old profiles', () => 
     assert.equal(next[0].notes, '');
     assert.deepEqual(newContacts(fixture(), [prior, ...next], ['小九']), []);
 });
+
+test('prose separates names from surrounding words and does not turn narration or labels into contacts', async () => {
+    const session = fixture();
+    session.context.characters[0].data.description = '## 基本信息\n【时间线】\n姓名：三月\n姓名：黎舟';
+    session.chat = [{ mes: `<content>杜蔓低声说道：“走吧。”他开始说话，决定不回答。这时候转身，三个走进来，一句话都说不出来。
+温婕又笑了，陈晨没有回答，林遥轻轻点了点头。黎舟只是摇了摇头。
+欧阳晴抬头看向窗外。司马明月平静地问道：“怎么了？”
+时间：下午
+天气：晴
+他想了想：等会儿。
+【十分钟后】天亮了。
+系统提示：退出。
+【阿离】别走。
+星野：再见。
+Mary Jane: Goodbye.</content>` }];
+    const { candidates } = await scanContacts(session, async () => []);
+    assert.deepEqual(candidates.map(p=>p.name).sort(), ['三月','黎舟','杜蔓','温婕','欧阳晴','司马明月','阿离','星野','Mary Jane'].sort());
+    assert.deepEqual(candidates.find(p=>p.name==='黎舟').sources,['角色卡','近期正文']);
+});
+
+test('common prose fragments do not crowd out named people or resurface deleted aliases', async () => {
+    const session = fixture();
+    session.context.characters[0].data.description = '';
+    session.chat = [{mes:'她遇见了他。她叫住阿黎，喊住过客。后来她遇见杜蔓。'}, {mes:'他开始说，决定不回答，这时候走进来，三个走到门前，一句话都说不出来。'.repeat(100)}];
+    const result = await scanContacts(session,async()=>[]);
+    assert.deepEqual(result.candidates,[{name:'杜蔓',sources:['近期正文']}]);
+    assert.equal(result.limited,false);
+});

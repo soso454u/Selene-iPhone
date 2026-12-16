@@ -22,25 +22,48 @@ function excluded({ people, prefs, settings }, manual = []) {
     return names;
 }
 
+// A verb alone is weak evidence. Only infer a name from prose when the
+// subject looks like a name. Explicit rosters and name fields need no surname.
+const surname = /^[赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于傅皮齐康伍余元顾孟黄穆萧尹姚邵汪祁毛禹狄米贝明臧戴宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季贾路娄江童颜郭梅盛林钟徐邱骆高夏蔡田樊胡凌霍虞万支柯管卢莫经房裘缪解应宗丁宣邓郁单杭洪包左石崔吉龚程邢裴陆荣翁荀惠甄曲封储靳段巫焦牧宁仇栾甘厉武刘景詹龙叶黎白蒲邝温庄晏柴阎连艾向易廖耿文聂卓蔺乔池蒙闻谭申冉桑桂牛边燕冀浦瞿阙辛简饶曾沙肖关隋楚荆游岳帅涂闫冷薄时迟洛尉容墨言慕岚戰葉陳黃張劉吳趙馮鄭錢孫楊謝許蔣蘇韓羅馬蕭陸顧鍾盧賴龍溫簡齊週顏麥蘭歐萬闕賈喬於鄧鳳]/;
+const compound = /^(?:欧阳|歐陽|司马|司馬|上官|诸葛|夏侯|司徒|司空|皇甫|慕容|南宫|东方|公孙|宇文|长孙|令狐|独孤|拓跋|尉迟|百里|端木|闻人|西门|轩辕|北堂|澹台)/;
+const sectionLabel = /^(?:时间|地点|天气|日期|场景|系统|提示|备注|状态|背景|作者|旁白|镜头|画面|规则|注意|正文|信息|任务|设置|关系|性格|外貌|对话|消息|声音|心理|内心|剧情|当前|总结|摘要|表情|动作|标题|标签|叙述|叙事|示例|示范|格式|编号|角色|人物|章节|第[一二三四五六七八九十百千])/;
+const sentenceStart = /^(?:[我你他她它这那谁某每几一二三四五六七八九十两]|有人|所有|大家|对方|众人|旁人|男人|女人|原来|突然|于是|然后|所以|只是|终于|其实|决定|开始|刚才|此时|现在|后来|接着|最后|没[有等]|并不)/;
+const ordinaryWords = /^(?:方才|随即|片刻|过了|当时|时而|时不时|还是|可能|好像|原本|明天|明白|周围|周末|周[一二三四五六日天]|温柔|温和|冷冷|冷笑|安静|常常|正好|低声|小声|轻声|笑着|小心|向前|向后|许久|许多|沉默|半晌|白天|再也|从来|看着|转头|不再|迟疑|迟迟)$/;
+const fragmentEnd = /(?:之后|之前|时候|开始|决定|想了想|顿了顿|轻轻|缓缓|突然|没有|并未|已经|回答|开口|回应|转身|走进|点头|分钟后|小时后|[着又也才还却都地了的不没在就想正和把被将给对向让从很只便再刚要能会说问喊])$/;
+function plausibleSpeaker(value, narrative) {
+    const name = cleanName(value);
+    if (!name || sectionLabel.test(name) || sentenceStart.test(name)) return false;
+    if (!/^\p{Script=Han}+$/u.test(name)) return !narrative && !/^(?:time|date|location|scene|note|status|title|description|example|dialogue|summary|narrator)$/i.test(name);
+    if (name.length < 2 || name.length > 4 || ordinaryWords.test(name)) return false;
+    if (!narrative) return name.length === 2 || !fragmentEnd.test(name);
+    if (fragmentEnd.test(name)) return false;
+    if (compound.test(name)) return true;
+    return name.length <= 3 && (surname.test(name) || /^[小阿老]/.test(name) || (name.length === 2 && name[0] === name[1]));
+}
+
 // Only return names and source labels. Never copy story excerpts or book text into profiles.
 function extract(text, add, profiles) {
+    const speaker = (name, narrative = false) => {
+        if (plausibleSpeaker(name, narrative)) add(name);
+    };
     const body = text.replace(/\r\n?/g, '\n').replace(/(?:\*\*|__)/g, '').replace(/<(?:think|thinking|analysis|reasoning|CACHE_MEMORY)\b[^>]*>[^]*?(?:<\/(?:think|thinking|analysis|reasoning|CACHE_MEMORY)>|$)/gi, '');
     if (profiles) {
-        for (const hit of body.matchAll(/^(?:#{1,5}\s*|【|\[)([\p{L}·'’ -]{2,32})(?:】|\])?\s*$/gmu)) add(hit[1]);
+        for (const hit of body.matchAll(/^(?:#{1,5}\s*|【|\[)([\p{L}·'’ -]{2,32})(?:】|\])?[ \t]*$/gmu)) speaker(hit[1]);
         for (const hit of body.matchAll(/(?:^|[\n{,，;；|<])[ \t#*-]*["']?(?:姓名|角色名|人物名|全名|名字|name|角色|人物|npc|character)(?:[一二三四五六七八九十\d]{1,3})?["']?[ \t]*[:：=][ \t]*["'「【]?([^\n,，、;；。|"'」】（(<>}\[\]:：]{1,40})/gim)) add(hit[1].split(/\s+(?:年龄|身份|职业|性别|性格)$/)[0]);
         for (const hit of body.matchAll(/<(?:name|姓名)>\s*([^<\n]{1,40})<|<(?:character|npc|角色)\b[^>\n]{0,100}?\bname=["']([^"']{1,40})/gi)) add(hit[1] || hit[2]);
         for (const hit of body.matchAll(/(?:角色列表|人物列表|出场人物|主要角色|成员|登场人物|角色名单|人物名单|角色|人物|NPCs?|characters)[ \t]*[:：][ \t]*([^\n。；;]{1,400})/gi)) {
             for (const item of hit[1].split(/[、,，|]/)) add(item.split(/[（(:：]/)[0].replace(/["'\[\]]/g, ''));
         }
-        for (const hit of body.matchAll(/^(?:#{1,5}\s*|【|\[|[-*]\s+|\d+[.、]\s*)([^】\]\n:：|（(]{1,40})[】\]]?[ \t]*(?=[（(]|[:：|]|\n[ \t*-]*(?:性别|年龄|身份|职业|性格|外貌)[:：])/gm)) add(hit[1]);
+        for (const hit of body.matchAll(/^(?:#{1,5}\s*|【|\[|[-*]\s+|\d+[.、]\s*)([^】\]\n:：|（(]{1,40})[】\]]?[ \t]*(?=[（(]|[:：|]|\n[ \t*-]*(?:性别|年龄|身份|职业|性格|外貌)[:：])/gm)) speaker(hit[1]);
     }
-    for (const hit of body.matchAll(/(?:叫住|喊住|遇见|见到了|碰见|认出了|名叫|名为)([\p{Script=Han}]{2,4})(?=[。！？!?，,；;”」\n]|$)/gu)) add(hit[1]);
+    for (const hit of body.matchAll(/(叫住|喊住|遇见|见到了|碰见|认出了|名叫|名为)([\p{Script=Han}]{2,4})(?=[。！？!?，,；;”」\n]|$)/gu)) speaker(hit[2], hit[1] !== '名叫');
     // Dialogue labels, bracketed speakers and common narrative speech cues.
-    for (const hit of body.matchAll(/^[ \t]*(?:【|\[)?([\p{L}·'’ -]{2,32})(?:[】\]]\s*[:：]?|[:：])[ \t]*(?=\S)/gmu)) {
+    for (const hit of body.matchAll(/^[ \t]*(?:【|\[)?([\p{L}·'’ -]{2,32})(?:[】\]][ \t]*[:：]?|[:：])[ \t]*(?=\S)/gmu)) {
         if (/(?:说|问|喊|道|回答|开口|回应|叫|笑)$/.test(hit[1]) && hit[1].length > 2) continue;
-        if (!profiles || /[“「『"‘]/.test(body[hit.index + hit[0].length])) add(hit[1]);
+        if (!profiles || /[“「『"‘]/.test(body[hit.index + hit[0].length])) speaker(hit[1]);
     }
-    for (const hit of body.matchAll(/(?:^|[。！？!?，,；;”」\n])\s*([\p{Script=Han}]{2,4}?)(?:(?:低声|轻声|笑着|小声|突然|缓缓|淡淡地|平静地)?(?:说道|开口|问道|答道|说|问|喊|回应|回答|笑道|叫道)|推开|走进|走到|点了点头|摇了摇头|抬头|转身|看向|皱眉|愣了|笑了)/gu)) add(hit[1]);
+    // Keep adverbs and negation outside the captured name, even before action verbs.
+    for (const hit of body.matchAll(/(?:^|[。！？!?，,；;”」“「\n])[ \t]*([\p{Script=Han}]{2,4}?)(?:(?:也|又|还|却|才|便|就|只是?|正在?|不|没有?|并未|并不|已经|终于|随后|接着|随即|忽然|突然|低声|轻声|笑着|小声|轻轻|缓缓|淡淡|平静|冷冷|微微|慢慢|悄悄)地?){0,3}(?:说道|开口|问道|答道|说|问|喊|回应|回答|笑道|叫道|推开|走进|走到|点了点头|摇了摇头|抬头|转身|看向|皱眉|愣了|笑了)/gu)) speaker(hit[1], true);
 }
 
 async function scanContacts(session, loadEntries) {

@@ -13,7 +13,7 @@ async function run(browser, offline) {
         const path = decodeURIComponent(new URL(route.request().url()).pathname);
         if (path === '/') {
             let html = readFileSync(join(__dirname,'browser.html'),'utf8')
-                .replace('顾砚卿推开办公室的门。','<content>陆遥低声说道：“走吧。”\\n陈晨：好。\\n黎舟：等我。</content>');
+                .replace('顾砚卿推开办公室的门。','<content>杜蔓低声说道：“走吧。”他开始说话，决定不回答。这时候转身，三个走进来，一句话都说不出来。\\n陈晨：好。\\n黎舟：等我。</content>');
             if (!offline) html = html.replace('src="../dist/Selene手机.js"', 'type="module" src="/dist/index.js"');
             return route.fulfill({contentType:'text/html',body:html});
         }
@@ -40,7 +40,7 @@ async function run(browser, offline) {
         await text('陈晨').waitFor();
         await tap('.scan-trigger');
         await candidates.first().waitFor();
-        assert.deepEqual((await candidates.allTextContents()).sort(),['黎舟','沈约','陆遥','吴越'].sort());
+        assert.deepEqual((await candidates.allTextContents()).sort(),['黎舟','沈约','杜蔓','吴越'].sort());
         assert.equal(await page.locator('.contact-scanner input:checked').count(),0);
         await text('角色卡 · 世界书 · 近期正文').waitFor();
         await text('全选').tap();
@@ -52,10 +52,10 @@ async function run(browser, offline) {
         await text('全选').tap();
         assert.equal(await page.locator('.contact-scanner input:checked').count(),2);
         await search.fill('');
-        await text('陆遥').tap();
+        await text('杜蔓').tap();
         await text('添加（3）').tap();
         await page.locator('.contact-scanner').waitFor({state:'detached'});
-        assert.deepEqual((await names.allTextContents()).sort(),['顾砚卿','陈晨','黎舟','沈约','陆遥'].sort());
+        assert.deepEqual((await names.allTextContents()).sort(),['顾砚卿','陈晨','黎舟','沈约','杜蔓'].sort());
         assert.equal(await page.evaluate(()=>fixture.requests.length),0);
         await page.reload();
         await open();

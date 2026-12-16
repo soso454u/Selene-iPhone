@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.100',date:'2026-12-17',changes:[
+        '扫描联系人时减少把叙述短语、数量词和场景标签当成人名的情况，分开识别姓名和动作前的修饰词。',
+    ]},
     {version:'0.1.99',date:'2026-12-17',changes:[
         '生成动态和聊天时，图片逐张写英文提示词，视频各选一个代表性瞬间作封面。缺词时在本地提取画面关键词，不追加请求。',
         '视频封面也能编辑和保存英文词。正文联动请更新世界书、iMessage 和社交动态正则。',
