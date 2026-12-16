@@ -58,3 +58,16 @@ test('public commenters see only post facts, forum and X import replies',()=>{
         assert.equal(c.target,row.reference);
     }
 });
+
+test('comment context trims whole older comments before refusing a request, keeping the post and audience', () => {
+    const post={author:'笔名',text:'原帖正文',payload:{visibility:'all'},existingComments:Array.from({length:30},(_,i)=>({nickname:'顾砚卿',text:'回复'+i}))};
+    const pack=audienceContext(post,'微博',people,session.settings);
+    assert.deepEqual(JSON.parse(pack.messages[1].content).已展示评论,post.existingComments.slice(0,8));
+    assert.match(pack.messages[0].content,/仅允许以下昵称评论/);
+    const full=audienceContext(post,'微博',people,{...session.settings,compactContext:false});
+    assert(full.used>pack.used);
+    const limited=audienceContext(post,'微博',people,{...session.settings,budget:pack.used-30});
+    assert(limited.used<=pack.used-30);
+    assert.equal(JSON.parse(limited.messages[1].content).内容,post.text);
+    assert.equal(post.existingComments.length,30);
+});

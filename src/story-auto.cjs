@@ -16,16 +16,32 @@ function audienceContext(post,platform,people,settings) {
     const readers=people.map(p=>socialNickname(p,settings));
     if(!open&&!readers.length)throw Error('没有可参与评论的联系人。');
     const data={热度:post.payload.hot?'热门':'按公开内容判断',作者:post.author,标题:post.payload.title,内容:post.text,话题:post.payload.tags,
-        画面:Array.isArray(post.payload.media)?post.payload.media.map(p=>p?.text):[],已展示评论:post.existingComments.slice(0,40)};
+        画面:Array.isArray(post.payload.media)?post.payload.media.map(p=>p?.text):[],已展示评论:[]};
     const rule=open?'所有人可见。以不认识作者的路人和兴趣圈网友为主，昵称自然，不需要与作者有任何关系。本次主动补评至少15条新评论。按账号影响力在JSON顶层给出累计点赞整数likeCount，明星营业、热门路透或爆款通常数万至数百万。':
         '仅允许以下昵称评论，逐字沿用，不虚构路人：'+JSON.stringify(readers);
     const sources=[
         {name:'评论视角',role:'system',content:`仅为指定原帖生成${platform}评论。最多40条，不复读。${rule}${perspective}只输出 {"comments":[{"nickname":"昵称","text":"评论","quote":"可选引用"}]}`},
         {name:'帖子公开内容',role:'user',content:JSON.stringify(data)},
     ].map(s=>({...s,tokens:estimate(s.content),required:true,group:'task'}));
-    const used=sources.reduce((n,s)=>n+s.tokens,0);
-    if(used>settings.budget)throw Error('原帖与评论超过本次上下文预算，未发送请求。');
-    return {used,sources,books:[],warnings:[],messages:sources.map(({role,content})=>({role,content}))};
+    // Ledger rows are newest first. Keep whole replies, never shorten the post or the reader list.
+    const available = settings.budget - sources[0].tokens;
+    if (sources[1].tokens > available) throw Error('原帖超过上下文预算，未发送。请在设置 → 上下文与记忆调高预算。');
+    const comments = data.已展示评论;
+    const compact = settings.compactContext !== false;
+    const limit = compact ? Math.min(800, available - sources[1].tokens) : available - sources[1].tokens;
+    let cost = 0;
+    for (const { nickname, text } of post.existingComments.slice(0, compact ? 8 : 40)) {
+        const item = { nickname, text };
+        const size = estimate(JSON.stringify(item));
+        if (cost + size > limit) continue;
+        cost += size;
+        comments.push(item);
+    }
+    sources[1].content = JSON.stringify(data);
+    sources[1].tokens = estimate(sources[1].content);
+    const used = sources[0].tokens + sources[1].tokens;
+    const warnings = comments.length < post.existingComments.length ? [`本轮参考 ${comments.length} 条已有评论，原评论未修改。`] : [];
+    return {used,sources,books:[],warnings,messages:sources.map(({role,content})=>({role,content}))};
 }
 
 const networks=/朋友圈|小红书|抖音|微博|论坛|推特|Twitter|\bX\b/;

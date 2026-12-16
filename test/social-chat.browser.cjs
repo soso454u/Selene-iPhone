@@ -224,8 +224,18 @@ async function run(browser, offline) {
             assert(!await heat.isVisible());
             await scope.selectOption('public');
             await heat.selectOption('hot');
+            await page.evaluate(() => {
+                fixture.context.characters[0].data.description='角色开头'+ '很长的角色背景资料。'.repeat(1600)+'角色结尾';
+            });
+            await editor.locator('textarea').first().fill('新剧片场路透'.repeat(45));
             await tap('.post-editor .primary');
             await page.locator('.douyin-visual').first().waitFor();
+            const requests = await page.evaluate(() => fixture.requests.map(r=>r.messages));
+            assert.equal(requests.length,1);
+            const content=requests[0].map(m=>m.content).join('\n');
+            assert.match(content,/角色开头[\s\S]*角色结尾/);
+            assert.match(content,/新剧片场路透/);
+            assert.doesNotMatch(content,/<IMAGE_GENERATION_RULES>/);
             await tap('.douyin-visual');
             await page.locator('.douyin-visual').first().dblclick();
             await page.waitForTimeout(420);
@@ -238,6 +248,19 @@ async function run(browser, offline) {
             await page.locator('.photo-viewer').waitFor();
             assert.equal(await page.locator('.douyin-comments-dialog').count(),0);
         }
+        await page.reload();
+        await tap('.launcher');
+        await tap('[data-app=settings]');
+        await tap('[aria-label="上下文与记忆"]');
+        const toggle=page.getByLabel('自动精简 Token',{exact:true});
+        assert(await toggle.isChecked());
+        await toggle.uncheck();
+        await page.locator('.settings-save-status').filter({hasText:'已自动保存'}).waitFor();
+        await page.reload();
+        await tap('.launcher');
+        await tap('[data-app=settings]');
+        await tap('[aria-label="上下文与记忆"]');
+        assert(!await toggle.isChecked());
         assert.deepEqual(errors, []);
         console.log(offline ? '离线版' : '按需版', '绑定角色、3 条动态、刷新、评论与点赞、隔离正文、切换聊天、删除、NPC 路透、自动请求、公开评论、X 隔离、六平台权限、提示词和抖音触控通过');
     } finally { await page.close(); }

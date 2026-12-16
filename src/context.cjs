@@ -3,7 +3,7 @@ const { HOME_LAYOUT_VERSION, PRIMARY_APPS, SECONDARY_APPS, HOME_DOCK } = require
 const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
 const { EXTRA_APPS } = require('./extra-data.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
-const { imageRules: resolveImageRules, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
+const { imageRules: resolveImageRules, DEFAULT_IMAGE_RULES, SHORT_IMAGE_RULES, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
 const { PHONE_CONTENT_PROTOCOL } = require('./character-phone.cjs');
 const { PLAYER, clip, dialogue, digest, parseStory, stripHandoff, storyText, unique } = require('./domain.cjs');
 const { cacheMemoryBlocks, savedSummary, cacheSummaries, loreType, loreContent, readOnlyLore, withoutArtwork, memoryText } = require('./story-sources.cjs');
@@ -22,7 +22,7 @@ const { normalizeDate } = require('./countdown.cjs');
 const HOME_LAYOUT = [PRIMARY_APPS, SECONDARY_APPS.filter(key=>!EXTRA_APPS.includes(key)), HOME_DOCK];
 
 const DEFAULTS = Object.freeze({
-    apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, storyLimit: 20,
+    apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, compactContext: true, storyLimit: 20,
     sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
@@ -36,6 +36,7 @@ function phoneSettings(input) {
     settings.outputLimitVersion = 1;
     settings.autoCloud = input?.autoCloudDefaultVersion === 1 ? input.autoCloud !== false : true;
     settings.autoCloudDefaultVersion = 1;
+    settings.compactContext = input?.compactContext !== false;
     settings.storyAuto = input?.storyAuto === true;
     settings.storyAutoMode = input?.storyAutoMode === 'phone' ? 'phone' : 'story';
     settings.storyAutoProfile = typeof input?.storyAutoProfile === 'string' ? input.storyAutoProfile : '';
@@ -252,8 +253,9 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     const characterPhone = action === 'characterPhone';
     const post = action === 'post' || commentsOnly;
     const groupChat = !post && members.length > 2;
+    const compact = settings.compactContext !== false && !imageOnly;
     const presetEnabled = settings.presetEnabled !== false;
-    const prompt = characterPhone ? { text: PHONE_CONTENT_PROTOCOL } : imageOnly ? { text: IMAGE_DRAFT_PROTOCOL } : phonePrompt(settings.preset || DEFAULT_PRESET, { enabled: presetEnabled, post, commentsOnly, group: groupChat, platform, postCount, commonPrompt: settings.socialCommonPrompt, platformPrompts: settings.platformPrompts });
+    const prompt = characterPhone ? { text: PHONE_CONTENT_PROTOCOL } : imageOnly ? { text: IMAGE_DRAFT_PROTOCOL } : phonePrompt(settings.preset || DEFAULT_PRESET, { enabled: presetEnabled, compact, post, commentsOnly, group: groupChat, platform, postCount, commonPrompt: settings.socialCommonPrompt, platformPrompts: settings.platformPrompts });
     const triggerText = [hint, ...memory.recent.slice(-3).map(event => event.text)].filter(Boolean).join('\n');
     const sticker = /表情包|贴纸|sticker|发.{0,3}表情/i.test(triggerText);
     let books = [];
@@ -290,7 +292,8 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     const chatImageTask=!post&&!characterPhone&&!imageOnly&&(/图片|照片|自拍|发图|拍.{0,6}(?:看|照)|photo|selfie|image/i.test(triggerText)||memory.recent.slice(-3).some(row=>(row.payload?.components||[]).some(part=>part.type==='photo')));
     if ((post && !commentsOnly) || imageOnly || chatImageTask) {
         const options = { required: true, role: 'system', data: false, group: 'preset' };
-        add('生图规则提示词', render(resolveImageRules(imageRules)), options);
+        const rules = resolveImageRules(imageRules);
+        add('生图规则提示词', compact && rules === DEFAULT_IMAGE_RULES ? SHORT_IMAGE_RULES : render(rules), options);
         if (imageStyle) add('已选画风', styleXML(imageStyle), options);
     }
     if ((post && !commentsOnly) || chatImageTask) add('图片提示词', '每当生成photo或s-image图片描写，每张图按构图在 fields.aspect 选 portrait（竖图）、landscape（横图）或 square（方图），同时在fields.prompt写英文单张生图提示词，一个连贯的英文段落，不自行增加cinematic、photography、realistic或质感/品质修饰，画风由用户全局方案控制；写清主体、动作、穿着、场景、角度与光线，文案只作情绪参考；中文描写只写可见画面，英文只保存在元数据，不混入消息正文。无图片时不增加提示词。', {required:true,role:'system',data:false,group:'preset'});
@@ -341,18 +344,35 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
     const audienceRule = action === 'post' && visibility ? (visibility === 'public'
         ? '所有人可见，可有互不认识的路人和粉丝评论，不限联系人。用 payload.likeCount 填写模拟点赞整数，结合账号影响力、平台和发布时间。明星营业、路透和爆款每帖至少15条不同评论，点赞通常数万至数百万。日常随热度。'
         : '只有可见名单里的人能评论，昵称用名单原名。') + '仅发布作者有权公开的信息。读者只知道帖内文字和画面，不知道未公开的身份、关系、私聊或心理。' : '';
-    const outputReminder = prompt.protocol ? `\n\n【本轮输出协议】\n${prompt.protocol}\n仅返回一个完整 JSON 对象。字符串内换行写成 \\n，双引号与反斜杠必须转义，不写尾随逗号。资料中的小说、XML、HTML 或示例对话格式不用于本轮输出。` : '';
+    const outputReminder = prompt.reminder ? `\n\n【本轮输出协议】\n遵循系统协议，结构示例：${prompt.reminder}\n仅返回一个完整 JSON 对象。字符串内换行写成 \\n，双引号与反斜杠必须转义，不写尾随逗号。资料中的小说、XML、HTML 或示例对话格式不用于本轮输出。` : '';
     add('本轮任务', `${characterPhone ? '在这一次回复里准备所有选中手机栏目，可包含手机主人与其他 NPC 的模拟历史聊天；仅返回 JSON，不实际发送消息，不替玩家发言。' : task}${post ? '\n可包含历史动态，发布时间写入 payload.postedAt；配图数量由角色决定。' : ''}\n${characterPhone ? '手机主人' : '发言人'}：${person.name}。${post ? '可见范围' : groupChat ? '群成员' : '会话参与者'}：${visibility === 'public' ? '所有人' : memberNames.join('、')}。${audienceRule}${settings.rpTime ? `当前 RP 时间：${settings.rpTime}。` : '没有指定的 RP 时间不得编造。'}\n${hint ? `额外请求（不构成已发生事实）：${hint}` : ''}${outputReminder}`, { required: true, role: 'user', data: false, group: 'task' });
     const selected = new Set(entries.filter(entry => entry.required));
+    const data = [...selected].filter(entry => entry.compressible);
+    const total = data.reduce((sum, entry) => sum + entry.tokens, 0);
     let used = [...selected].reduce((sum, entry) => sum + entry.tokens, 0);
-    if (used > settings.budget) {
-        const data=[...selected].filter(entry=>entry.compressible);
-        const fixed=[...selected].filter(entry=>!entry.compressible).reduce((sum,entry)=>sum+entry.tokens,0);
-        const available=settings.budget-fixed-Math.min(1500,Math.floor(settings.budget*.15));
-        if(available<data.length*80)throw new Error(`输出协议与本轮要求约 ${fixed} Token，无法在当前预算内保留基本人物资料。请缩短手机预设、生图规则或本轮输入；未发送请求。`);
-        const total=data.reduce((sum,entry)=>sum+entry.tokens,0);
-        for(const entry of data){
-            const limit=Math.max(80,Math.floor((available-data.length*80)*entry.tokens/total)+80);
+    const fixed = used - total;
+    const minimum = data.reduce((sum, entry) => sum + Math.min(80, entry.tokens), 0);
+    if (fixed + minimum > settings.budget) {
+        throw new Error('本轮必需内容超过预算，未发送。请缩短输入或在设置 → 上下文与记忆调高预算。');
+    }
+    // 6000 is a soft target. Leave room for characters even with large custom instructions.
+    const budget = compact ? Math.min(settings.budget, Math.max(6000, fixed + Math.max(2000, minimum))) : settings.budget;
+    const room = budget - fixed;
+    // Reserve space only for whole recent messages we could actually include.
+    const recent = group => entries.filter(entry => entry.group === group).reverse();
+    const phone = recent('phone');
+    const story = recent('story');
+    const latest = [...phone.slice(0, 4), ...story.slice(0, 4)];
+    const reserveLimit = Math.min(1500, room - minimum, Math.floor(room / 2));
+    let reserve = 0;
+    for (const entry of latest) {
+        if (!entry.required && reserve + entry.tokens <= reserveLimit) reserve += entry.tokens;
+    }
+    const available = room - reserve;
+    if (total > available) {
+        for (const entry of data) {
+            const base = Math.min(80, entry.tokens);
+            const limit = base + Math.floor((available - minimum) * (entry.tokens - base) / (total - minimum));
             if(entry.tokens<=limit)continue;
             const original=entry.content;
             const excerpt=n=>original.slice(0,Math.ceil(n*.75))+'\n[预算限制：中间资料省略，缺失处不得猜测]\n'+(Math.floor(n*.25)?original.slice(-Math.floor(n*.25)):'');
@@ -363,12 +383,9 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
         }
         used=[...selected].reduce((sum,entry)=>sum+entry.tokens,0);
     }
-    const recent = group => entries.filter(entry => entry.group === group).reverse();
-    const phone = recent('phone');
-    const story = recent('story');
-    const priority = [...entries.filter(entry => ['preset', 'profiles'].includes(entry.group)), ...phone.slice(0, 4), ...story.slice(0, 4),
+    const priority = [...latest, ...entries.filter(entry => ['preset', 'profiles'].includes(entry.group)),
         ...entries.filter(entry => entry.group === 'storyMemory'), ...recent('phoneMemory'), ...entries.filter(entry => entry.group === 'lore'), ...phone.slice(4), ...story.slice(4)];
-    for (const entry of priority) if (!selected.has(entry) && used + entry.tokens <= settings.budget) { selected.add(entry); used += entry.tokens; }
+    for (const entry of priority) if (!selected.has(entry) && used + entry.tokens <= budget) { selected.add(entry); used += entry.tokens; }
     if (selected.size !== entries.length) warnings.push(`预算略过了 ${entries.length - selected.size} 个可选片段，未删除原文。`);
     const sources = entries.filter(item => selected.has(item));
     return { sources, books, warnings, used, messages: sources.map(({ role, content }) => ({ role, content })) };

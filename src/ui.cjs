@@ -2288,7 +2288,10 @@ class Phone {
                         this.dialog('导入手机预设', this.el('div', 'form', file, this.small('导入会替换当前预设文本并保存，不改变启用状态。')), () => this.action('importPreset', { file: file.files[0] }));
                     }, 'outline'), this.button('导出文本', () => this.action('exportPreset', { text: fields.preset.value }), 'outline'),
                     this.button('恢复默认', () => this.dialog('恢复内置手机预设？', this.small('将替换当前预设文本，不改变启用状态。'), () => this.action('resetPreset')), 'outline'))),
-            this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts', field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
+            this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts',
+                field('compactContext', '自动精简 Token', 'checkbox'),
+                this.small('聊天、动态优先用短版内置规则，长记录只取部分。自定义规则和手动生图提示词保留原文。不会额外请求。'),
+                field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
             this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages',
                 field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]),
                 field('reverse', '正文 → 手机', 'checkbox'), field('lifeSync','精简生活摘要注入','checkbox'),

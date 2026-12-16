@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.98',date:'2026-12-17',changes:[
+        '设置 → 上下文与记忆新增“自动精简 Token”，默认开启。聊天和动态缩短内置规则，补评只带近期评论，可关闭。',
+        '修复长角色卡发动态时误报预算不足。只为能放下的近期消息留空间，保留本轮要求和自定义规则。',
+    ]},
     {version:'0.1.97',date:'2026-12-17',changes:[
         '生图尺寸新增“自动”。模型写提示词时逐张选画幅，生成按钮显示对应尺寸，固定尺寸不变。',
         '生图设置重新进入时默认全部收起。正文配图请更新世界书、iMessage 和社交动态正则。',

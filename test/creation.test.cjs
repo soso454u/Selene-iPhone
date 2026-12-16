@@ -522,7 +522,45 @@ test('oversized required character data fits the existing budget without changin
     const character=pack.sources.find(row=>row.name==='Char · 角色甲');assert.match(character.content,/克制谨慎/);assert.match(character.content,/不喜欢热闹/);
     assert(pack.messages.some(row=>row.content.includes('保留本轮要求')));assert.equal(card.description,input.context.characters[0].description);
     assert.equal(card.description.includes('预算限制'),false);
-    await assert.rejects(buildContext({...input,hint:'巨大任务输入'.repeat(12000)}),/输出协议与本轮要求/);
+    await assert.rejects(buildContext({...input,hint:'巨大任务输入'.repeat(12000)}),/超过预算，未发送/);
+    const full = await buildContext({...input, settings:{...input.settings, compactContext:false},platform:'抖音', visibility:'public',hint:'片场路透'.repeat(75)});
+    assert(full.used <= 12000);
+    assert.match(full.sources.find(row=>row.name==='Char · 角色甲').content,/克制谨慎[\s\S]*不喜欢热闹/);
+    assert.match(full.messages.at(-1).content, /片场路透/);
+    assert.equal(full.messages.map(m=>m.content).join('').split('评论互动写入各条').length,2);
+    assert(pack.used <= 6000);
+    const chat=[{mes:'刚刚约好在公园见面。',name:'角色甲'}];
+    const small=await buildContext({...input,chat,trail:lineage(chat),settings:{...input.settings,budget:4200}});
+    assert(small.used<=4200);
+    assert(small.sources.some(s=>s.group==='story'&&s.content.includes('公园见面')));
+});
+
+test('compact prompts keep visibility, schema, custom instructions and dedicated V3 drafting', async () => {
+    const {buildContext}=require('../src/context.cjs');
+    const {DEFAULT_IMAGE_RULES}=require('../src/image-rules.cjs');
+    const {lineage}=require('../src/domain.cjs');
+    const actor={id:'actor',name:'角色甲'}, player={id:PLAYER,name:'玩家'};
+    const settings=phoneSettings({lore:false,dynamic:false});
+    assert.equal(settings.compactContext,true);
+    const input={context:{name1:'玩家'},scope:'short',chat:[],trail:lineage([]),settings,person:actor,people:[player,actor],members:[PLAYER,actor.id],memory:{states:[],older:[],recent:[]},valid:()=>true,platform:'抖音',visibility:'public'};
+    for(const [action,hint] of [['reply',''],['post',''],['reply','发张自拍']]) {
+        const brief=await buildContext({...input,action,hint});
+        const full=await buildContext({...input,action,hint,settings:phoneSettings({...settings,compactContext:false})});
+        assert(brief.used < full.used * .6);
+        assert.match(brief.messages[0].content,/私聊仅对相关参与者可见/);
+        assert.match(brief.messages.at(-1).content,/本轮输出协议/);
+        if(action==='post'||hint) {
+            assert(full.messages.some(m=>m.content===DEFAULT_IMAGE_RULES));
+            assert(brief.messages.some(m=>m.content.includes('fields.aspect')));
+            assert(brief.messages.some(m=>m.content.includes('Do not infantilize adults')));
+        }
+    }
+    const draft=await buildContext({...input,action:'imagePrompt'});
+    assert(draft.messages.some(m=>m.content===DEFAULT_IMAGE_RULES));
+    const preset=DEFAULT_PRESET.replace('小手机与酒馆正文','我的专属设置和正文');
+    const customized=await buildContext({...input,settings:{...settings,preset},action:'post',imageRules:'画面必须在海边'});
+    assert.match(customized.messages[0].content,/我的专属设置和正文/);
+    assert(customized.messages.some(m=>m.content==='画面必须在海边'));
 });
 
 test('English prompts stay unchanged with Chinese negatives and references match whole identities', async () => {
