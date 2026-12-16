@@ -1,4 +1,4 @@
-const { imageAdapter } = require('./image-adapter.cjs');
+const { imageAdapter, imageSizeKey } = require('./image-adapter.cjs');
 const { characterReferenceRows, IMAGE_PROMPT_FIELDS } = require('./image-service.cjs');
 const { DEFAULT_IMAGE_RULES, IMAGE_RULES_LIMIT } = require('./image-rules.cjs');
 const { STYLE_CHOICES, styleXML } = require('./image-styles.cjs');
@@ -83,25 +83,27 @@ const IMAGE_SETTINGS = {
 
     imageSettingsPanel(keepSections = false,onBack=null) {
         if(!keepSections)this.imageSettingsBack=onBack;
-        const expanded = keepSections ? [...this.pop?.querySelectorAll('.settings-section[open]') || []].map(node => node.querySelector('strong').textContent) : [...(this.imageSettingsExpanded||['连接与模型'])];
-        this.imageSettingsExpanded=new Set(expanded);
+        const expanded = keepSections ? [...this.pop?.querySelectorAll('.settings-section[open]') || []].map(node => node.querySelector('strong').textContent) : [];
         const config = this.state?.imageConfig || { mode: 'tavern' };
         const fields = {};
         const presets={
-            niniSize:['832x1216','1216x832','1024x1024','768x1024','1024x768'],
+            niniSize:['自动','832x1216','1216x832','1024x1024','768x1024','1024x768'],
             niniSteps:['20','28','30','40','50'],niniScale:['3','5','7','9'],niniCfg:['0','0.2','0.5','0.7'],
             niniSampler:['k_euler_ancestral','k_euler','k_dpmpp_2s_ancestral','k_dpmpp_2m','k_dpmpp_sde'],
-            openaiSize:['1024x1024','1024x1536','1536x1024','1024x1792','1792x1024'],
+            openaiSize:['自动','1024x1024','1024x1536','1536x1024','1024x1792','1792x1024'],
             openaiQuality:['auto','low','medium','high','standard','hd','none'],
         };
+        const isSize = key => key==='niniSize' || key==='openaiSize';
+        const valueOf = (key,node) => node.type==='checkbox' ? node.checked : isSize(key) && node.value.trim()==='自动' ? 'auto' : node.value;
         const field = (key, caption, type = 'text', choices) => {
             const node = choices ? this.select(choices, config[key]) : type === 'area' ? this.el('textarea') : this.input(type, ['token', 'upstreamKey'].includes(key) ? '' : config[key]);
             if (type === 'area') { node.value = config[key] || ''; node.rows = 3; }
             if (type === 'password') { node.autocomplete = 'off'; node.placeholder = config[key === 'token' ? 'hasToken' : 'hasUpstreamKey'] ? '已保存，留空保留' : '填写自己的密钥'; }
+            if (isSize(key) && config[key]==='auto') node.value='自动';
             node.setAttribute('aria-label',caption);
             fields[key] = node; return this.el('label', `field ${type === 'checkbox' ? 'switch' : ''}`, caption, presets[key]?this.modelControl(node,presets[key],caption):node);
         };
-        const values = () => ({ mode: config.mode, ...Object.fromEntries(Object.entries(fields).filter(([key, node]) => !['token', 'upstreamKey'].includes(key) || node.value).map(([key, node]) => [key, node.type === 'checkbox' ? node.checked : node.value])) });
+        const values = () => ({ mode: config.mode, ...Object.fromEntries(Object.entries(fields).filter(([key, node]) => !['token', 'upstreamKey'].includes(key) || node.value).map(([key, node]) => [key, valueOf(key,node)])) });
         const mode = this.select([['tavern', '酒馆生图通道'], ['direct', '独立 API 直连'], ['proxy', '自定义后端代理']], config.mode);
         mode.setAttribute('aria-label', '生图连接方式');
         mode.onchange = async () => { await this.flushAutosaves(); this.action('imageMode', { mode: mode.value, values: values() }); };
@@ -119,8 +121,10 @@ const IMAGE_SETTINGS = {
             modelField.append(this.el('div', 'settings-model-row', this.modelControl(fields.model, this.state?.imageModels), loadModels));
         }
         const params = this.el('div', 'form',
-            field('niniSize', '链接式 / 通用尺寸，如 832x1216'), field('niniSteps', '步数'), field('niniScale', 'CFG / Scale'), field('niniCfg', 'CFG Rescale'), field('niniSampler', '采样器'),
-            field('openaiSize', 'OpenAI 尺寸，如 1024x1024'), field('openaiQuality', 'OpenAI 质量（不支持时填 none）'), field('modelsEndpoint', '模型列表地址（可选）'),this.small('下拉可选常用值，也可在同一个框里清空后手填；具体支持值以所用接口为准。'));
+            field('niniSize', '链接式 / 通用尺寸，如 832x1216'), field('openaiSize', 'OpenAI 尺寸，如 1024x1024'),
+            this.small('选“自动”后，AI 写提示词时为每张图选横图、竖图或方图，不会额外请求。固定尺寸优先。'),
+            field('niniSteps', '步数'), field('niniScale', 'CFG / Scale'), field('niniCfg', 'CFG Rescale'), field('niniSampler', '采样器'),
+            field('openaiQuality', 'OpenAI 质量（不支持时填 none）'), field('modelsEndpoint', '模型列表地址（可选）'),this.small('下拉可选常用值，也可在同一个框里清空后手填；具体支持值以所用接口为准。'));
         const adaptation=this.small('');
         connection.append(field('promptSystem','提示词写法','text',[['auto','自动识别模型'],['tags','标签 / 短语'],['natural','自然语言']]),field('openaiNegative','兼容接口负向词传递','text',[['auto','自动适配'],['negative_prompt','独立 negative_prompt 字段'],['instruction','作为自然语言排除要求'],['none','不发送负向词']]),adaptation);
         const profiles = this.characterProfilesEditor(config.characterProfiles);
@@ -133,34 +137,35 @@ const IMAGE_SETTINGS = {
             fields.imageRules.value = DEFAULT_IMAGE_RULES;
             fields.imageRules.dispatchEvent(new this.host.Event('change', { bubbles: true }));
         }, 'link');
-        const section = (title, caption, open, ...children) => {
+        const section = (title, caption, ...children) => {
             const node = this.el('details', 'settings-section', this.el('summary', '', this.el('strong', '', title), this.el('small', '', caption), this.icon('down')), this.el('div', 'form settings-section-body', ...children));
-            node.open = expanded.includes(title);node.addEventListener('toggle',()=>{if(!node.isConnected)return;if(node.open)this.imageSettingsExpanded.add(title);else this.imageSettingsExpanded.delete(title);});return node;
+            node.open = expanded.includes(title);
+            return node;
         };
-        const connectionSection = section('连接与模型', '选择生图服务与模型', false,
+        const connectionSection = section('连接与模型', '选择生图服务与模型',
             this.el('label', 'field', '生图连接方式', mode), connection,
             config.mode === 'tavern' ? loadModels : null,
             config.mode === 'tavern' && this.state?.imageModels?.length ? this.small(`酒馆模型：${this.state.imageModels.join('、')}`) : null,
             field('autoGenerate', '新回复 / 动态自动生图（每轮最多一张）', 'checkbox'),
             config.mode !== 'tavern' ? this.button('清除当前方式的生图密钥', async () => { await this.flushAutosaves(); await this.action('imageSettings', { mode: config.mode, token: '', upstreamKey: '' }); this.imageSettingsPanel(true); }, 'link danger') : null);
         const library = this.el('details', 'style-library', this.el('summary', '', '查看 A–K 画风库 · XML'), this.el('pre', '', styleXML()));
-        const styleSection = section('画风与提示词方案', '默认留空 · 每次只选一种画风', false,
+        const styleSection = section('画风与提示词方案', '默认留空 · 每次只选一种画风',
             this.imagePromptPresets(config, fields),
             field('style', '额外画风', 'text', STYLE_CHOICES), library, field('customStyle', '自定义画风'),
             field('extraPrompt', '正向补充提示词', 'area'), field('negativePrompt', '负面提示词', 'area'));
         const body = this.el('div', 'wechat-page-body image-settings form', connectionSection, styleSection,
-            section('生图规则提示词', 'V3 · XML 分区 · 自动保存', false,
+            section('生图规则提示词', 'V3 · XML 分区 · 自动保存',
                 this.small('用于文本模型理解画面并生成英文提示词；所有连接方式共用，切换画风方案不覆盖。'), ruleField, restoreRules),
-            section('角色外貌参考', '按画面中的人物匹配', false, profiles.node),
-            section('尺寸与生成参数', '小手机独立保存 · 按连接方式分别保留', false, params));
-        const entries = Object.entries(fields).filter(([key]) => key !== 'characterProfiles').map(([key, node]) => [node, () => (['token', 'upstreamKey'].includes(key) && !node.value) ? {} : { mode: config.mode, [key]: node.type === 'checkbox' ? node.checked : node.value }]);
+            section('角色外貌参考', '按画面中的人物匹配', profiles.node),
+            section('尺寸与生成参数', '小手机独立保存 · 按连接方式分别保留', params));
+        const entries = Object.entries(fields).filter(([key]) => key !== 'characterProfiles').map(([key, node]) => [node, () => (['token', 'upstreamKey'].includes(key) && !node.value) ? {} : { mode: config.mode, [key]: valueOf(key,node) }]);
         entries.push([profiles.node, () => ({ mode: config.mode, characterProfiles: profiles.value() })]);
         const autosave = this.autoSettings(body, entries, patch => this.action('imageSettingsAuto', {...patch,...(config.mode==='tavern'&&['model','niniSize','niniSteps','niniScale','niniSampler'].some(key=>Object.hasOwn(patch,key))?{nativeOverrides:'on'}:{})}));
         body.prepend(autosave.status);
         const updateRelevant=()=>{
             const adapter=imageAdapter({...config,...Object.fromEntries(['endpoint','model','format','provider','promptSystem','openaiNegative'].map(key=>[key,fields[key]?.value??config[key]]))},config.mode);
             const compatibility=config.mode==='direct'?(fields.format?.value||config.format)==='openai':config.mode==='proxy'&&(fields.provider?.value||config.provider)==='openai';
-            const openai=compatibility&&!adapter.niniNai;
+            const openai=imageSizeKey({...config,format:fields.format?.value,provider:fields.provider?.value},config.mode,adapter)==='openaiSize';
             adaptation.textContent=`当前写法：${adapter.label}；${adapter.niniNai?'NiniJoker NAI：正负词分开，使用尺寸、步数、Scale 与采样器。':'保留已填画师串；自动识别不转换权重语法。未知兼容接口可按服务说明手选负向传递。'}`;
             fields.openaiNegative.closest('.field').hidden=!compatibility;
             for(const key of ['niniSize','niniSteps','niniScale','niniCfg','niniSampler'])if(fields[key])fields[key].closest('.field').hidden=openai;

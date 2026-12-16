@@ -1,5 +1,5 @@
 const { styleText } = require('./image-styles.cjs');
-const { imageAdapter } = require('./image-adapter.cjs');
+const { imageAdapter, imageSize } = require('./image-adapter.cjs');
 const { scenePreset, pictureCharacters, sceneHasPerson } = require('./image-prompt.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { clip, newId } = require('./domain.cjs');
@@ -34,7 +34,7 @@ function imageSettings(input = {}) {
     for (const [key, min, max] of [['niniSteps', 1, 100], ['niniScale', 0, 30], ['niniCfg', 0, 10]]) {
         const number = Number(result[key]); result[key] = String(Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : IMAGE_DEFAULTS[key]);
     }
-    for (const key of ['niniSize', 'openaiSize']) if (!/^\d{3,4}x\d{3,4}$/.test(result[key])) result[key] = IMAGE_DEFAULTS[key];
+    for (const key of ['niniSize', 'openaiSize']) if (result[key] !== 'auto' && !/^\d{3,4}x\d{3,4}$/.test(result[key])) result[key] = IMAGE_DEFAULTS[key];
     return result;
 }
 const IMAGE_PROMPT_FIELDS = ['style', 'customStyle', 'extraPrompt', 'negativePrompt'];
@@ -273,6 +273,9 @@ class ImageService {
             const endpoint = root.mode === 'tavern' ? null : endpointUrl(config.endpoint);
             // Text-model calls belong only to the explicit AI prompt button.
             const adapter=imageAdapter(config,root.mode,this.getContext()?.extensionSettings?.sd?.source||'');
+            // Resolve on the task's private copy; proxies also receive concrete sizes only.
+            config.niniSize = imageSize(config,task,'niniSize');
+            config.openaiSize = imageSize(config,task,'openaiSize');
             const characters=task.characters?.length?task.characters:pictureCharacters(task,characterReferenceRows(config.characterProfiles),task.character);
             const prompt = promptFor(config, {...task,characters,tagPrompt:task.singleFrame&&adapter.tags});
             // Keep user positives and negatives intact; do not inject hidden frame/style words.

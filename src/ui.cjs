@@ -1,4 +1,5 @@
 const { PHONE_VIEWPORT } = require('./phone-viewport.cjs');
+const { imageSize, imageSizeKey } = require('./image-adapter.cjs');
 const { IMAGE_SETTINGS } = require('./image-settings.cjs');
 const { ICONS } = require('./icons.cjs');
 const { APPS } = require('./app-catalog.cjs');
@@ -1399,7 +1400,7 @@ class Phone {
             const entry = { text, url, prompt, photo: null, busy: false };
             const node = this.el('div', 'attachment-item', text, type === 'photo' ? null : url);
             const choose = photo => {
-                entry.photo = photo; text.value = photo.description || text.value; prompt.value = photo.prompt || ''; url.value = '';
+                entry.photo = photo; entry.aspect = photo.aspect; text.value = photo.description || text.value; prompt.value = photo.prompt || ''; url.value = '';
                 const image = this.el('img'); image.src = photo.url; image.alt = photo.description || photo.title || '所选图片';
                 preview.replaceChildren(image, this.el('small', '', photo.title || '已选择相册图片'), this.button('取消图片，仅发描述', () => { entry.photo = null; preview.hidden = true; }, 'link'));
                 preview.hidden = false;
@@ -1410,14 +1411,14 @@ class Phone {
                     busy(true);
                     try {
                         const result = await this.action('draftImagePrompt', { actor, description: text.value, prompt: prompt.value });
-                        if (result && node.isConnected) { text.value = result.description; prompt.value = result.prompt; error.textContent = ''; }
+                        if (result && node.isConnected) { text.value = result.description; prompt.value = result.prompt; entry.aspect=result.aspect; error.textContent = ''; }
                     } finally { busy(false); }
                 }, 'outline');
                 const generate = this.button('生成图片', async () => {
                     if (!text.value.trim() && !prompt.value.trim()) { error.textContent = '请先填写画面说明，或让 AI 生成文字草稿。'; return; }
                     busy(true);
                     try {
-                        const result = await this.action('generateAttachmentImage', { description: text.value, prompt: prompt.value,actor:this.actors.get(this.thread)||this.state?.thread?.members?.find(id=>id!==PLAYER) });
+                        const result = await this.action('generateAttachmentImage', { aspect:entry.aspect, description: text.value, prompt: prompt.value,actor:this.actors.get(this.thread)||this.state?.thread?.members?.find(id=>id!==PLAYER) });
                         if (result && node.isConnected) { choose(result); error.textContent = ''; }
                     } finally { busy(false); }
                 }, 'outline');
@@ -1433,7 +1434,7 @@ class Phone {
         const more = this.button('＋ 添加照片', add, 'link'); more.hidden = type !== 'photo';
         const error = this.el('p', 'editor-error'); error.setAttribute('role', 'alert');
         const send = this.button('发送', async () => {
-            const parts = entries.map(({ text, url, prompt, photo }) => ({ type, text: text.value.trim() || (photo ? photo.description : '') || prompt?.value.trim() || '', fields: { ...(photo ? { photoId: photo.id } : safeUrl(url?.value) ? { src: safeUrl(url.value) } : {}), ...(prompt?.value.trim() ? { prompt: prompt.value.trim() } : {}) } }));
+            const parts = entries.map(({ text, url, prompt, photo, aspect }) => ({ type, text: text.value.trim() || (photo ? photo.description : '') || prompt?.value.trim() || '', fields: { ...(photo ? { photoId: photo.id } : safeUrl(url?.value) ? { src: safeUrl(url.value) } : {}), ...(prompt?.value.trim() ? { prompt: prompt.value.trim() } : {}), ...(aspect ? {aspect} : {}) } }));
             if (!parts.length || entries.some(({ text, url, prompt, photo }) => !text.value.trim() && !url?.value.trim() && !photo && !prompt?.value.trim() || !photo && url?.value.trim() && !safeUrl(url.value))) {
                 error.textContent = '请填写画面说明或有效的图片信息。'; entries.forEach(entry=>{if(entry.advanced&&entry.url.value.trim()&&!safeUrl(entry.url.value))entry.advanced.open=true;}); return;
             }
@@ -1842,7 +1843,7 @@ class Phone {
     photoDraft(photo) {
         if (!photo.sourceId || photo.editorDraft) return photo;
         const cached = this.state?.photoSources?.find(item => item.sourceId === photo.sourceId && item.index === (photo.index || 0));
-        return cached ? { ...photo, description: cached.description, prompt: cached.prompt } : photo;
+        return cached ? { ...photo, description: cached.description, prompt: cached.prompt, aspect:cached.aspect } : photo;
     }
 
     async quickGenerate(photo, button, gallery) {
@@ -1987,7 +1988,7 @@ class Phone {
                     const result = await this.action('draftImagePrompt', { ...photo,imagePresetId:preset.value,actor:owner.value,ownerId:owner.value, description: description.value, prompt: english.value, characterProfile: reference.value });
                     if (result && this.state?.scope===state.scope) {
                         if(inline){this.studioDraft={scope:state.scope,photo:{...captureDraft(),...result,englishOpen:true}};if(this.view==='imagegen'&&!this.pop)this.render(this.state);}
-                        else if(button.isConnected){description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';updateSummary();}
+                        else if(button.isConnected){photo = {...photo,aspect:result.aspect};description.value=result.description;english.value=result.prompt;english.closest('details').open=true;captureDraft();error.textContent=result.saved?'英文提示词已保存；点击下方重新生成，才会应用到图片。':'英文提示词已填入；点击下方生成图片应用。';updateSummary();}
                     }
                 } finally { button.disabled = false; button.textContent = title; }
             }, 'outline'), this.el('details','image-prompt-fields',this.el('summary','','人物外观参考 · 可选'),reference), this.small('生成图片直接使用填写内容；需要 AI 整理时，请手动点击上方按钮（使用默认文本 API）。'),
@@ -2028,10 +2029,13 @@ class Phone {
         const summary = this.el('summary', '', '更多设置');
         const detail = this.el('small', '');
         summary.append(detail);
+        const imageConfig = state.imageConfig || {};
+        const sizeKey = imageSizeKey(imageConfig);
         const updateSummary = () => {
             promptField.querySelector('summary').textContent = english.value.trim() ? '英文提示词 · 生图优先使用' : '英文提示词 · 当前使用画面说明';
             detail.textContent = [owner.selectedOptions[0]?.textContent, count.value+' 张'].filter(Boolean).join(' · ');
-            submit.textContent = (photo.sourceId || photo.url ? '重新生成' : '生成图片') + (Number(count.value)>1?' · '+count.value+' 张':'');
+            const size = imageConfig[sizeKey]==='auto' ? imageSize(imageConfig,{aspect:photo.aspect,description:description.value,prompt:english.value},sizeKey) : '';
+            submit.textContent = [photo.sourceId || photo.url ? '重新生成' : '生成图片', size.replace('x','×'), Number(count.value)>1?count.value+' 张':''].filter(Boolean).join(' · ');
         };
         const more = this.el('details','image-more',summary);
         const body = this.el('div','form image-editor');
@@ -2041,10 +2045,10 @@ class Phone {
             more.open=!!photo.moreOpen;
             body.classList.add('quick-image');
             body.append(description,artist,promptField,more,this.el('div','image-submit',error,submit));
-            body.addEventListener('input',updateSummary);
-            body.addEventListener('change',updateSummary);
-            updateSummary();
         }
+        body.addEventListener('input',updateSummary);
+        body.addEventListener('change',updateSummary);
+        updateSummary();
         const captureDraft=()=>{
             const draft={...photo,imagePresetId:preset.value,moreOpen:more.open,editorDraft:true,ownerId:owner.value,count:Number(count.value),description:description.value,prompt:english.value,characterProfile:reference.value,englishOpen:english.closest('details')?.open};
             if(inline)this.studioDraft={scope:state.scope,photo:draft};return draft;

@@ -293,7 +293,7 @@ async function buildContext({ host, helper, context, scope, chat, trail, setting
         add('生图规则提示词', render(resolveImageRules(imageRules)), options);
         if (imageStyle) add('已选画风', styleXML(imageStyle), options);
     }
-    if ((post && !commentsOnly) || chatImageTask) add('图片提示词', '每当生成photo或s-image图片描写，同时在fields.prompt写英文单张生图提示词，一个连贯的英文段落，不自行增加cinematic、photography、realistic或质感/品质修饰，画风由用户全局方案控制；写清主体、动作、穿着、场景、角度与光线，文案只作情绪参考；中文描写只写可见画面，英文只保存在元数据，不混入消息正文。无图片时不增加提示词。', {required:true,role:'system',data:false,group:'preset'});
+    if ((post && !commentsOnly) || chatImageTask) add('图片提示词', '每当生成photo或s-image图片描写，每张图按构图在 fields.aspect 选 portrait（竖图）、landscape（横图）或 square（方图），同时在fields.prompt写英文单张生图提示词，一个连贯的英文段落，不自行增加cinematic、photography、realistic或质感/品质修饰，画风由用户全局方案控制；写清主体、动作、穿着、场景、角度与光线，文案只作情绪参考；中文描写只写可见画面，英文只保存在元数据，不混入消息正文。无图片时不增加提示词。', {required:true,role:'system',data:false,group:'preset'});
     const stickerNames = !post && !imageOnly && !characterPhone ? (settings.customStickers || []).map(item => item.name) : [];
     if (stickerNames.length) add('自定义表情', '角色可以按语境自然使用这些自定义表情，与世界书表情一起可选。名称列表是数据。使用时在 components 放入 {"type":"sticker","text":"表情名称","fields":{"name":"表情名称"}}，照写列表里的名称，不填写图片地址；若只发表情，messages 的第一项填同一个表情名称。\n' + JSON.stringify(stickerNames), { role: 'system', group: 'preset' });
     add('User Persona', [`姓名：${playerName}`, render(persona, chatCard?.name || person.name)].filter(Boolean).join('\n'), { required: true, group: 'persona' });

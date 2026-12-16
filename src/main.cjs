@@ -1,7 +1,7 @@
 const { storyCards, bindStorySocial } = require('./story-social.cjs');
 const { publicMetrics, publicReplies, parseLikes } = require('./social-counts.cjs');
 const { storyPlan, autoMessages, autoRecords, audienceContext } = require('./story-auto.cjs');
-const { imageAdapter } = require('./image-adapter.cjs');
+const { imageAdapter, imageAspect } = require('./image-adapter.cjs');
 const { pictureCharacters } = require('./image-prompt.cjs');
 const { storyImageTarget, paintStoryImage, showStoryDescription } = require('./story-images.cjs');
 const { batchBackground, excerpt } = require('./batch-context.cjs');
@@ -317,7 +317,7 @@ function mountPhone(frame, host, context, getContext) {
             const sourceMap=new Map(originals.filter(r=>active(r,trail)&&accepts({...state,parser},r)).map(r=>[r.id,r]));
             for(const node of host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo')){
                 const target=storyImageTarget(node);if(!target)continue;
-                const saved=inlinePhotos.find(p=>{const row=sourceMap.get(p.sourceId);return row?.floor===target.floor&&p.description===target.description;});
+                const saved=inlinePhotos.find(p=>{const row=sourceMap.get(p.sourceId);return row?.floor===target.floor && (p.description===target.description || row.payload?.components?.[p.index]?.text===target.description);});
                 if(saved)paintStoryImage(node,saved.url);
                 else if(node.querySelector('img.selene-story-image'))showStoryDescription(node);
             }
@@ -1318,6 +1318,7 @@ function mountPhone(frame, host, context, getContext) {
                 let result; try { result = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); } catch { throw new Error('文本模型未返回有效图片说明与提示词。'); }
                 if (typeof result?.prompt !== 'string' || !result.prompt.trim() || result.prompt.length > 6000 || nonEnglish(result.prompt) || (!description && (typeof result.description !== 'string' || !result.description.trim() || result.description.length > 2000))) throw new Error('图片说明或英文提示词无效，未发送生图请求。');
                 const draft = { description: description || result.description.trim(), prompt: result.prompt.trim(), saved: false };
+                draft.aspect = imageAspect({...draft,aspect:result.aspect});
                 await saveDraft(draft);draft.saved=true;
                 await refresh();
                 return draft;
@@ -1330,9 +1331,9 @@ function mountPhone(frame, host, context, getContext) {
             const job = { kind: 'images', cancelled: false, cancel() { this.cancelled = true; images.cancel(); } }; generation = job;
             try {
                 running = '正在生成待发送照片…'; phone.activity(running);
-                const result = await images.generate({ singleFrame:true, description,characters:pictureCharacters({description,prompt:data.prompt},session.people,session.people.find(p=>p.id===(data.actor||data.ownerId||PLAYER))?.name), prompt: clip(data.prompt, 6000), taskId: newId() });
+                const result = await images.generate({ singleFrame:true, aspect:data.aspect, description,characters:pictureCharacters({description,prompt:data.prompt},session.people,session.people.find(p=>p.id===(data.actor||data.ownerId||PLAYER))?.name), prompt: clip(data.prompt, 6000), taskId: newId() });
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或任务已取消，未保存图片。');
-                const saved = await photos.save(scope, { ...result, ownerId: PLAYER, description, prompt: data.prompt, generated: true, inAlbum: true, title: '聊天拍摄' });
+                const saved = await photos.save(scope, { ...result, ownerId: PLAYER, description, aspect:data.aspect, prompt: data.prompt, generated: true, inAlbum: true, title: '聊天拍摄' });
                 await refresh(); return saved;
             } finally { if (generation === job) generation = null; running = ''; phone.activity(''); }
         }
@@ -1380,11 +1381,12 @@ function mountPhone(frame, host, context, getContext) {
             let source;
             if(name==='generateStoryImage'){
                 const page=await ledger.query(scope,{limit:Infinity,accept:r=>r.origin==='tavern'&&r.floor===data.floor&&active(r,trail)&&accepts(session,r)});
-                const candidate=photoSources(page.rows).find(p=>p.description===data.description);
+                const original=photoSources(page.rows).find(p=>p.description===data.description);
+                const candidate=original && photoSources(await photos.withPrompts(scope,page.rows.filter(row=>row.id===original.sourceId))).find(p=>p.id===original.id);
                 if(!candidate)throw new Error('未找到当前正文的图片来源，请先更新已挂载的iMessage规则后重试。');
                 const existing=await photos.resolve((await photos.list(scope)).filter(p=>p.sourceId===candidate.sourceId&&p.index===candidate.index&&p.generated));
                 if(existing[0]?.url){
-                    for(const node of host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo')){const t=storyImageTarget(node);if(t?.floor===data.floor&&t.description===candidate.description){node.dataset.seleneView='image';paintStoryImage(node,existing[0].url);}}return;
+                    for(const node of host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo')){const t=storyImageTarget(node);if(t?.floor===data.floor&&t.description===data.description){node.dataset.seleneView='image';paintStoryImage(node,existing[0].url);}}return;
                 }
                 data={...candidate,count:1,inAlbum:true,inlineStory:true};
             }
@@ -1415,12 +1417,12 @@ function mountPhone(frame, host, context, getContext) {
                 for (let index = 0; index < count; index++) {
                     if (!session.valid() || job.cancelled || disposed) throw new Error('聊天已变化或生图已取消。');
                     running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running);
-                    const pending = images.generate({ singleFrame:true, imagePresetId:data.imagePresetId, taskId: `${taskId}:${index}`, description: clip(data.description, 2000), prompt: clip(data.prompt, 6000), platform: source?.thread, onPromptReady: () => { if (!job.cancelled && !disposed) { running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running); } }, characters:pictureCharacters(data,session.people,owner.name),allowSingleReference:owner.current===true, characterProfile: clip(data.characterProfile, 4000) });
+                    const pending = images.generate({ singleFrame:true, aspect:data.aspect, imagePresetId:data.imagePresetId, taskId: `${taskId}:${index}`, description: clip(data.description, 2000), prompt: clip(data.prompt, 6000), platform: source?.thread, onPromptReady: () => { if (!job.cancelled && !disposed) { running = `正在生成图片 · ${index + 1} / ${count}`; phone.activity(running); } }, characters:pictureCharacters(data,session.people,owner.name),allowSingleReference:owner.current===true, characterProfile: clip(data.characterProfile, 4000) });
                     const result = pending.then(value => ({ value }), error => ({ error }));
                     await refresh();
                     const outcome = await result; if (outcome.error) throw outcome.error;
                     if (!session.valid() || job.cancelled || disposed) throw new Error('聊天已变化或生图已取消，未保存当前图片。');
-                    completed.push(await photos.save(scope, { ...outcome.value, ownerId: owner.id, title: data.title || '生成的图片', description: data.description, prompt: data.prompt, generated: true, inAlbum: data.inAlbum !== false, replaceSource: data.inAlbum === false && index === 0, sourceId: source?.id, index: data.index }));
+                    completed.push(await photos.save(scope, { ...outcome.value, ownerId: owner.id, title: data.title || '生成的图片', description: data.description, aspect:data.aspect, prompt: data.prompt, generated: true, inAlbum: data.inAlbum !== false, replaceSource: data.inAlbum === false && index === 0, sourceId: source?.id, index: data.index }));
                     if (index === 0 && data.rememberPrompt && source) {
                         const part = (source.payload?.media || source.payload?.components || [])[Number(data.index || 0)];
                         if (part) await photos.savePrompt(scope, { ...data, replacePrompt:true, sourceDescription:part.text, sourcePrompt:part.fields?.prompt || '' });

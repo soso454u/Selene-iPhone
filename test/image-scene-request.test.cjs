@@ -144,3 +144,35 @@ test('NAI5 artist presets replace both prompt fields per image without changing 
  assert.equal(requests[3].negative_prompt,'my negative');
  assert.equal((await service.publicConfig()).activePromptPreset,daily.id);
 });
+
+test('automatic image sizes are resolved per picture before sending, while fixed sizes win',async()=>{
+ const {imageSize,imageAspect}=require('../src/image-adapter.cjs');
+ const {imageSettings}=require('../src/image-service.cjs');
+ const profile={mode:'direct',format:'openai',niniSize:'auto',openaiSize:'auto'};
+ assert.equal(imageSize(profile,{aspect:'landscape'}),'1536x1024');
+ assert.equal(imageSize({...profile,model:'nai-diffusion-5-full',endpoint:'https://v2.ninijoker-api.com/'},{aspect:'portrait'}),'832x1216');
+ assert.equal(imageSize({...profile,openaiSize:'1792x1024'},{aspect:'square'}),'1792x1024');
+ assert.equal(imageSettings({niniSize:'bad'}).niniSize,'832x1216');
+ assert.equal(imageAspect({aspect:'9999x9999',description:'方图头像'}),'square');
+ assert.equal(imageAspect({prompt:'16:9, panoramic view'}),'landscape');
+ assert.equal(imageAspect({description:'竖屏自拍'}),'portrait');
+ const requests=[];
+ const service=new ImageService({setTimeout,clearTimeout,fetch:async(url,options)=>{
+  requests.push(options.body ? JSON.parse(options.body) : new URL(url).searchParams.get('size'));
+  return new Response(new Blob(['fake'],{type:'image/png'}));
+ }},{readMeta:async()=>undefined,saveMeta:async()=>{}},'auto-size');
+ for(const [mode,format] of [['direct','json'],['direct','link'],['direct','openai'],['proxy','json']]){
+  await service.save({...profile,mode,format,endpoint:'https://image.test'});
+  await service.generate({...task,aspect:'landscape'});
+  await service.generate({...task,aspect:'square'});
+  assert.equal((await service.publicConfig()).niniSize,'auto');
+  assert.equal((await service.publicConfig()).openaiSize,'auto');
+ }
+ assert.deepEqual(requests.slice(0,2).map(r=>[r.width,r.height]),[[1216,832],[1024,1024]]);
+ assert.deepEqual(requests.slice(2,4),['1216x832','1024x1024']);
+ assert.deepEqual(requests.slice(4,6).map(r=>r.size),['1536x1024','1024x1024']);
+ assert.deepEqual(requests.slice(6).map(r=>[r.niniSize,r.openaiSize]),[['1216x832','1536x1024'],['1024x1024','1024x1024']]);
+ await service.save({niniSize:'768x1024'});
+ await service.generate({...task,aspect:'landscape'});
+ assert.equal(requests[8].niniSize,'768x1024');
+});

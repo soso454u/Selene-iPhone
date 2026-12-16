@@ -49,3 +49,20 @@ test('single image requests preserve described screenshots without injecting hid
  const screenshot=promptFor(config,{singleFrame:true,description:'发来的聊天截图',prompt:'a chat screenshot'});
  assert.equal(screenshot,'a chat screenshot');assert.doesNotMatch(screenshot,/collage|panels/);
 });
+
+test('prose cards carry per-picture framing without rendering hidden attributes',()=>{
+ const {photoSources}=require('../src/photos.cjs');
+ const raw='<im sender="char" name="角色甲" time="10:00"><photo aspect="landscape" prompt="flowers">花束</photo></im>'+
+  '<social platform="微博" name="角色甲"><s-text>随拍</s-text><s-gallery><s-image prompt="a beach" aspect="portrait">海边</s-image><s-image src="https://example.com/p.png" aspect="square" prompt="a bird">飞鸟</s-image></s-gallery></social>';
+ const rows=parseStory({name:'角色甲',mes:raw},people,{imessage:true});
+ assert.deepEqual(photoSources(rows).map(p=>p.aspect),['landscape','portrait','square']);
+ let display=raw;
+ for(const file of ['regex-imessage-native','regex-social-story-weibo']){
+  for(const rule of require('../'+file+'.json').filter(r=>r.findRegex.includes('prompt'))){
+   display=display.replace(new RegExp(rule.findRegex.slice(1,-3),'gi'),rule.replaceString);
+  }
+ }
+ assert.doesNotMatch(display,/<(?:photo|s-image)\b|aspect="/);
+ assert.match(display,/https:\/\/example.com\/p.png/);
+ assert.doesNotMatch(display.replace(/<[^>]*>/g,''),/flowers|a beach|a bird|landscape|portrait|square/);
+});

@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.97',date:'2026-12-17',changes:[
+        '生图尺寸新增“自动”。模型写提示词时逐张选画幅，生成按钮显示对应尺寸，固定尺寸不变。',
+        '生图设置重新进入时默认全部收起。正文配图请更新世界书、iMessage 和社交动态正则。',
+    ]},
     {version:'0.1.96',date:'2026-12-17',changes:[
         '新增「NAI5松弛感·日常」和「精致感厚涂NAI 5」两套可选画师串，配套负面词随方案切换。',
         '看图、重新生成和画面工坊可直接选本次画师串。默认 V3 生图规则补充人物审美，保留自定义规则。',
