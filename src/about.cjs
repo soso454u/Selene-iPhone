@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.93',date:'2026-12-16',changes:[
+        '正文里娱记发布微博路透、陌生 NPC 发公开动态时，小手机也能收录。酒馆联动更新世界书和社交动态正则后，查看热门路透可展开更多网友讨论。',
+    ]},
     {version:'0.1.92',date:'2026-12-15',changes:[
         '恶魔轮盘联机兼容缺少 AbortSignal.timeout 的 WebView。官方公共服会显示连接失败的阶段，可手动重新检测。',
     ]},

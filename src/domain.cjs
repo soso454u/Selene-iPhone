@@ -342,6 +342,44 @@ function phoneEventMapper(people, settings) {
 }
 function canonicalPhoneEvent(row, people, settings) { return phoneEventMapper(people, settings)(row); }
 
+// Only import an actual public release. Reading, speculation and private chat
+// aren't posts. Unlisted accounts stay on the platform, outside contacts.
+function publicProse(text, publish) {
+    const author = '(?:有(?!人)(?:一名|一位|个)?|一名|一位)?@?([\\p{L}\\d_·-]{1,24}?)';
+    const platform = '(微博|小红书|抖音|论坛|推特|Twitter|X)';
+    const verb = '(?:发布|发表|发|晒出|上传|贴出|放出|曝光)了?';
+    const quoted = new RegExp('(?:^|[。！？；，,\\n])\\s*'+author+'\\s*(?:在)?'+platform+'上?\\s*'+verb+'(?:一条|一篇|一个)?(?:动态|笔记|视频|帖子|微博)?\\s*[:：]?\\s*[“「"]([^”」"\\n]{1,2000})[”」"]','gu');
+    const direct = new RegExp('(?:^|[。！？；，,\\n])\\s*'+author+'\\s*'+verb+'(?:一条)?微博\\s*[:：]?\\s*[“「"]([^”」"\\n]{1,2000})[”」"]','gu');
+    const photo = '((?:[这那一二两三四五六七八九数几0-9]{0,3}[组张套批])?(?:[\\p{L}\\d·]{1,24}?的)?(?:片场|剧组|拍戏|机场|新剧|拍摄)?路透(?:图|照片|照|视频)?)';
+    const to = '(?:在|到|至|上|于)了?微博上?';
+    const patterns = [
+        new RegExp('^'+author+'在微博上?'+verb+photo+'$','u'),
+        new RegExp('^'+author+verb+photo+to+'$','u'),
+        new RegExp('^'+author+'(?:将|把)'+photo+verb+to+'$','u'),
+    ];
+    const passive = new RegExp('^'+photo+'被(?:@?([\\p{L}\\d_·-]{1,16}?))?'+verb+to+'$','u');
+    text = text.replace(quoted, (_, name, platform, body) => {
+        publish(name, platform, body);
+        return '。';
+    });
+    text = text.replace(direct, (_, name, body) => {
+        publish(name, '微博', body);
+        return '。';
+    });
+    for (const part of text.split(/(?:^|[。！？；，,\n])\s*/u)) {
+        const line = part.trim().replace(/^(?:随后|这时|很快|当天|刚刚)/,'');
+        if (/如果|假如|要是|是否|打算|准备|计划|想要|还没|没有|并未|别把|不要|可能|听说|据说/.test(line)) continue;
+        if (!line.includes('路透') || !line.includes('微博') || line.length > 100) continue;
+        const compact = line.replace(/\s/g,'').replace(/^([\p{L}]{1,8})被拍了(?=路透)/u,'$1的');
+        const release = patterns.map(pattern => pattern.exec(compact)).find(Boolean);
+        const shared = !release && passive.exec(compact);
+        if (!release && !shared) continue;
+        const name = (release ? release[1] : shared[2]) || '未署名账号';
+        const subject = release ? release[2] : shared[1];
+        publish(name === '有人' ? '未署名账号' : name, '微博', subject, [{ type: subject.endsWith('视频') ? 's-video' : 's-image', text: subject, fields: {} }]);
+    }
+}
+
 function parseStory(row, people, settings) {
     const source = phoneSource(row.mes, settings);
     const player = people.find(person => person.id === PLAYER);
@@ -425,13 +463,19 @@ function parseStory(row, people, settings) {
         });
         remainder = readIM(remainder, player.id, actor.id, true);
     }
+    // Untagged player turns often precede a tagged assistant reply. Only
+    // inspect public posts here, without broadening private message parsing.
+    const plainTurn = !source && settings.storyTags === 'content,context' && !/<(?:content|context)\b/i.test(row.mes);
+    const privateBlocks = new RegExp(`<(chat|group_chat|im|${tag}|${jsonTag})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
+    if (plainTurn) remainder = phoneSource(row.mes, { ...settings, storyTags: '' }).replace(privateBlocks, '\n');
+    const socialIdentity = (thread, name) => resolve(name) || `network:${thread}:${digest(name)}`;
     remainder = remainder.replace(/<social\b([^>]*?)>([\s\S]*?)<\/social>/gi, (raw, attributes, body) => {
         const fields = attrs(attributes);
         if (!['朋友圈', '小红书', '抖音', '微博'].includes(fields.platform) || !fields.name?.trim() || /<\/?(?:social|im|chat)\b/i.test(body)) return '';
         const thread = platformId(fields.platform);
         const payload = socialData(body, attrs, entities);
         const aliases = socialAliases({ ...settings, contactRemarks: {} });
-        const identity = name => resolve(aliases.get(name) || name) || `network:${thread}:${digest(name)}`;
+        const identity = name => socialIdentity(thread, aliases.get(name) || name);
         const speaker = fields.name.trim();
         const speakerId = identity(speaker);
         const id = fields.id || `social:${digest(raw)}`;
@@ -450,7 +494,7 @@ function parseStory(row, people, settings) {
         }
         return '';
     });
-    if (settings.prose) {
+    if (settings.prose && !plainTurn) {
         const names = people.map(person => person.name).concat('我').filter(Boolean).sort((left, right) => right.length - left.length).map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
         if (names) {
             const pronouns = player && actor?.current && people.length === 2 ? '|她|他|你' : '';
@@ -464,6 +508,25 @@ function parseStory(row, people, settings) {
             const moments = new RegExp(`(?:^|[。！？；\\n])\\s*(${names})\\s*发(?:布)?(?:了)?(?:一条)?(公开的|公开)?朋友圈\\s*[:：]\\s*[“「"]([^”」"\\r\\n]{1,2000})[”」"]`, 'gu');
             for (const [, from, publicPost, text] of remainder.matchAll(moments)) add({ type: 'post', from, text, visibility: publicPost ? 'public' : 'private' });
         }
+    }
+    if (settings.prose && /微博|小红书|抖音|论坛|推特|Twitter|X/.test(remainder)) {
+        const prose = remainder.replace(privateBlocks, '\n');
+        publicProse(prose, (speaker, platform, text, media = []) => {
+            if (/如果|假如|是否|打算|准备|计划|还没|没有|并未|可能|听说|据说|(?:没|未|不|想|要|会|若|能|别|正|将)$/.test(speaker)) return;
+            const thread = platformId(platform);
+            const speakerId = socialIdentity(thread, speaker);
+            const duplicate = rows.some(item => {
+                if (item.kind !== 'post' || item.thread !== thread) return false;
+                if (item.speakerId === speakerId && item.text === text) return true;
+                if (!media.length || !item.payload?.raw) return false;
+                return item.speakerId === speakerId || (speaker === '未署名账号' && /路透/.test(item.text));
+            });
+            if (duplicate) return;
+            const audience = unique([...people.map(person => person.id), speakerId]);
+            rows.push({ kind: 'post', speaker, speakerId, thread, text, participants: [speakerId], names: [speaker], audience,
+                audienceNames: audience.map(id => people.find(person => person.id === id)?.name || speaker),
+                payload: { media }, reference: `prose:${digest(JSON.stringify([thread, speaker, text, row.send_date]))}` });
+        });
     }
     return rows.slice(0, 75);
 }

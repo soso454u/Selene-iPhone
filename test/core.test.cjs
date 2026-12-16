@@ -548,3 +548,41 @@ test('the same text at another explicit time, for another recipient or in anothe
     await reconcileStories({ ledger, scope: 'other-scope', chat, trail, people: allPeople, groups: [], settings: setting, valid: () => true });
     assert.equal([...ledger.records.values()].filter(row => row.scope === 'other-scope' && !row.echoOf).length, 3);
 });
+
+test('public NPC prose imports actual releases without enrolling contacts or inventing reactions', async () => {
+    const chat = [user('有娱乐记者发布了路透图在微博上。'), reply('<content>林遥查看微博看看那几张路透图有怎样的反响。</content>')];
+    const ledger = ledgerFixture();
+    const args = { ledger, scope: 'paparazzi', chat, trail: lineage(chat), people, groups: [], settings: DEFAULTS, valid: () => true };
+    await reconcileStories(args);
+    await reconcileStories(args);
+    assert.equal(ledger.records.size, 1);
+    const [post] = ledger.records.values();
+    assert.equal(post.speaker, '娱乐记者');
+    assert.match(post.speakerId, /^network:weibo:/);
+    assert.equal(post.payload.media[0].text, '路透图');
+    assert.ok(post.audience.includes(PLAYER));
+    assert.equal(post.sync, false);
+    assert.equal(active(post, lineage([user('什么都没发。')])), false);
+    for (const mes of ['U被拍了路透被发到了微博。','小刘发微博：“第一张好看。”','娱记小叶把林遥的片场路透发到了微博上。','几张路透图被发到了微博。','娱乐记者在微博上晒出了林遥的路透图。','小夏在微博发了：“好看，等开播！”']) {
+        assert.equal(parseStory(reply(`<content>${mes}</content>`), people, DEFAULTS).length, 1, mes);
+    }
+    for (const mes of ['她查看微博路透图的反响。','娱记还没在微博发布路透图。','如果记者在微博晒出路透图。','记者打算发布路透图在微博上。','<think>记者在微博发布路透图。</think>','<side_story>记者在微博发布路透图。</side_story>','<im sender="npc">记者在微博发布路透图。</im>']) {
+        assert.deepEqual(parseStory(reply(mes), people, DEFAULTS), [], mes);
+    }
+    assert.deepEqual(parseStory(chat[0], people, {...DEFAULTS, prose:false}), []);
+    assert.deepEqual(parseStory(chat[0], people, {...DEFAULTS, storyTags:'story'}), []);
+});
+
+test('NPC screen beats matching prose and retains 15 real comments, replies and gallery', () => {
+    const comments = Array.from({length:15}, (_,i)=>`<s-comment ${i?'reply="观众0" ':''}name="观众${i}">反响${i}</s-comment>`).join('');
+    const mes = `<content>娱记在微博发了路透图。<social time="10:00" name="娱记" platform="微博"><s-text>片场路透</s-text><s-gallery><s-image>正面</s-image><s-image>背影</s-image></s-gallery><s-comments>${comments}</s-comments></social></content>`;
+    const [post,...replies] = parseStory(reply(mes), people, DEFAULTS);
+    assert.equal(post.payload.media.length, 2);
+    assert.equal(replies.length, 15);
+    assert.ok(replies.every(r=>r.target===post.reference));
+    assert.equal(replies[1].quote, '观众0');
+    const {socialRegexes} = require('../src/bundled.cjs');
+    const match = i => new RegExp(socialRegexes[i].findRegex.slice(1,-3),'i').exec(mes);
+    assert.deepEqual(match(18).slice(1,3), ['娱记','10:00']);
+    assert.equal(match(12)[1], '观众0');
+});

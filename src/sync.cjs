@@ -124,8 +124,8 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
     }
     if (!settings.reverse) return '';
     const parser = parserRevision(settings, people);
-    // Rescan once for echo matching without changing source IDs or image links.
-    const metaKey = `${scope}:story:${parser}:echo-v3`;
+    // Rescan once for NPC posts without changing source IDs or image links.
+    const metaKey = `${scope}:story:${parser}:echo-v4`;
     const previous = await ledger.readMeta(metaKey) || [];
     const cleared = await ledger.readMeta(`${scope}:clearedStory`) || [];
     const records = [];

@@ -71,8 +71,24 @@ async function run(browser, offline) {
         await tap('.launcher');
         await feed(2);
         assert.deepEqual(await posts.allTextContents(), original.slice(1));
+        await page.evaluate(async () => {
+            const replies = Array.from({length:15}, (_,i) => `<s-comment name="观众${i}">讨论${i}</s-comment>`).join('');
+            fixture.context.chat.push({ name:'林遥', is_user:true, mes:'有娱乐记者发布了路透图在微博上。' },
+                { name:'顾砚卿', is_user:false, mes:`<content>她打开微博。<social name="片场快讯" platform="微博"><s-text>今天的片场路透</s-text><s-gallery><s-image>侧脸</s-image><s-image>背影</s-image></s-gallery><s-comments>${replies}</s-comments></social></content>` });
+            await fixture.context.saveChat();
+        });
+        await page.reload();
+        await tap('.launcher');
+        await tap('[data-app=weibo]');
+        await page.locator('.weibo-post-card').filter({hasText:'娱乐记者'}).waitFor();
+        const report = page.locator('.weibo-post-card').filter({hasText:'片场快讯'});
+        await report.waitFor();
+        assert.equal(await report.locator('.post-media-tile').count(), 2);
+        await report.locator('.discussion-open').tap();
+        await page.locator('.social-reply').nth(14).waitFor();
+        assert.equal(await page.locator('.social-reply').count(), 15);
         assert.deepEqual(errors, []);
-        console.log(offline ? '离线版' : '按需版', '绑定角色、3 条动态、刷新、评论与点赞、隔离正文、切换聊天和删除通过');
+        console.log(offline ? '离线版' : '按需版', '绑定角色、3 条动态、刷新、评论与点赞、隔离正文、切换聊天、删除、NPC 路透与 15 条评论通过');
     } finally { await page.close(); }
 }
 (async () => {
