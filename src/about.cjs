@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.101',date:'2026-12-18',changes:[
+        '在酒馆输入或发送正文时，小手机保持原有大小、位置和主屏布局。在小手机里打字时，窗口仍会临时为键盘让位。',
+    ]},
     {version:'0.1.100',date:'2026-12-17',changes:[
         '扫描联系人时减少把叙述短语、数量词和场景标签当成人名的情况，分开识别姓名和动作前的修饰词。',
     ]},

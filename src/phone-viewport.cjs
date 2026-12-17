@@ -145,8 +145,17 @@ const PHONE_VIEWPORT = {
         const previous = this.restingViewport;
         const sameWidth = previous && Math.abs(viewport.width - previous.width) < 24;
         const mobile = this.host.navigator?.maxTouchPoints > 0 || !!this.host.__TAURITAVERN__;
-        const reduced = sameWidth && previous.height > viewport.height &&
-            (mobile || this.textInput(this.shadow.activeElement) || this.textInput(this.doc.activeElement));
+        const shorter = sameWidth && previous.height > viewport.height;
+        const inside = this.textInput(this.shadow.activeElement);
+        if (inside) this.hostBlurUntil = 0;
+        // Sending a message can blur the composer while the keyboard is still moving.
+        // Hold the resting frame until recovery, rotation or focus inside the phone.
+        // A generation can also resize just the visual frame without a focused composer.
+        const overlay = mobile && !this.keyboardLayout && this.host.innerHeight >= previous?.height;
+        this.hostKeyboard = !!(shorter && !inside &&
+            (overlay || this.hostKeyboard || this.textInput(this.doc.activeElement) || Date.now() < this.hostBlurUntil));
+        if (this.hostKeyboard) viewport = previous;
+        const reduced = shorter && !this.hostKeyboard && (mobile || inside);
         if (!reduced) {
             if (sameWidth && this.keyboardLayout?.position) this.position = this.keyboardLayout.position;
             this.keyboardLayout = null;
@@ -155,6 +164,7 @@ const PHONE_VIEWPORT = {
         if (!this.visible) return;
         const messages = this.view === 'chat' && this.content.querySelector('.bubbles');
         const atEnd = messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 2;
+        this.panel.classList.toggle('host-keyboard', this.hostKeyboard);
         this.panel.classList.toggle('keyboard-open', !!reduced && previous.height - viewport.height > 100);
         if (this.windowZoom) {
             // Keep the resting position, user scale and keyboard restore point untouched.

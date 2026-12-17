@@ -462,8 +462,8 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .checks { max-height: 180px; overflow: auto; }
 .checks label { display: flex; align-items: center; gap: 7px; }
 @media (max-width: 480px) { .phone { right: max(8px,env(safe-area-inset-right)); bottom: max(8px,env(safe-area-inset-bottom)); border-radius: 30px; } .status { padding-inline: 17px; } .launcher { right: 12px; bottom: max(14px,env(safe-area-inset-bottom)); } }
-@media (max-height: 600px) { .springboard { gap: 10px; padding-top: 7px; } .app-grid,.home-page .app-grid { row-gap: 18px; } .app-icon,.dock .app-icon { width: 46px; height: 46px; border-radius: 12px; } .dock { padding-block: 8px; } .home-bottom { gap: 7px; } .home-widget { min-height: 80px; padding: 12px 16px; } .home-widget-clock > strong { font-size: 28px; } }
-@media (max-height: 480px) { .home-widget { display: none; } }
+@media (max-height: 600px) { :where(.phone:not(.host-keyboard)) .springboard { gap: 10px; padding-top: 7px; } :where(.phone:not(.host-keyboard)) .app-grid,:where(.phone:not(.host-keyboard)) .home-page .app-grid { row-gap: 18px; } :where(.phone:not(.host-keyboard)) .app-icon,:where(.phone:not(.host-keyboard)) .dock .app-icon { width: 46px; height: 46px; border-radius: 12px; } :where(.phone:not(.host-keyboard)) .dock { padding-block: 8px; } :where(.phone:not(.host-keyboard)) .home-bottom { gap: 7px; } :where(.phone:not(.host-keyboard)) .home-widget { min-height: 80px; padding: 12px 16px; } :where(.phone:not(.host-keyboard)) .home-widget-clock > strong { font-size: 28px; } }
+@media (max-height: 480px) { :where(.phone:not(.host-keyboard)) .home-widget { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
 
 /* 微信会话：展示与正文 iMessage 正则独立。 */

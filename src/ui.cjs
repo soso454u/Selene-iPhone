@@ -84,7 +84,9 @@ class Phone {
         this.doc.body.append(this.root);
         // Keyboard dismissal can finish after focusout, without a final resize in WKWebView.
         this.onInputBlur = event => {
-            if (!this.visible || !this.textInput(event.target)) return;
+            if (!this.textInput(event.target)) return;
+            if (event.currentTarget === this.doc) this.hostBlurUntil = Date.now() + 1000;
+            if (!this.visible) return;
             this.scheduleBound();
             this.host.clearTimeout(this.keyboardTimer);
             this.keyboardTimer = this.host.setTimeout(() => this.scheduleBound(), 400);
@@ -92,6 +94,7 @@ class Phone {
         this.shadow.addEventListener('focusout', this.onInputBlur, true);
         this.doc.addEventListener('focusout', this.onInputBlur, true);
         this.resize = () => this.scheduleBound();
+        this.doc.addEventListener('focusin', this.resize, true);
         host.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('resize', this.resize);
         host.visualViewport?.addEventListener('scroll', this.resize);
@@ -461,7 +464,8 @@ class Phone {
         else node = this.debug(state);
         if (this.content.firstElementChild !== node || this.content.childElementCount !== 1) this.content.replaceChildren(node);
         if (this.view !== 'music') this.musicApp.setActive(false);
-        if (this.windowZoom) this.bound();
+        // A host reply can arrive after keyboard dismissal without a final viewport event.
+        if (this.windowZoom || this.keyboardLayout || this.hostKeyboard) this.bound();
         this.gamePage?.visibility();
         games.syncDesktop(this);
         if (this.view === 'home') { if (!reuseHome) this.restoreHomePage?.(); }
@@ -2581,6 +2585,7 @@ class Phone {
         this.host.clearTimeout(this.noticeTimer);
         this.wandObserver?.disconnect(); this.wandEntry?.remove();
         this.visible = false;
+        this.doc.removeEventListener('focusin', this.resize, true);
         this.host.removeEventListener('resize', this.resize);
         this.host.visualViewport?.removeEventListener('resize', this.resize);
         this.host.visualViewport?.removeEventListener('scroll', this.resize);

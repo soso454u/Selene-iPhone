@@ -55,7 +55,7 @@ async function run(browser, tauri, scale) {
         const path = new URL(route.request().url()).pathname;
         if (path === '/') {
             const body = readFileSync(join(__dirname, 'browser.html'), 'utf8')
-                .replace('dynamic: false', `dynamic: false, scale: ${scale}`)
+                .replace('dynamic: false', `dynamic: false, scale: ${scale}, homeIconSize: ${tauri ? 62 : 56}`)
                 .replace('<main>', '<textarea id="send_text"></textarea><main>')
                 .replace('src="../dist/Selene手机.js"', 'type="module" src="/dist/index.js"');
             return route.fulfill({ contentType: 'text/html', body });
@@ -105,23 +105,40 @@ async function run(browser, tauri, scale) {
     });
     const full = await panel.boundingBox();
     assert(Math.abs(full.width - Math.min(386,392*scale/100)) < 1);
-    await page.locator('#send_text').focus();
-    for (const height of [810,735,675,610,540,470,410]) {
-        const box = await resize(height);
-        assert.equal(box.width, full.width);
-        assert(box.y + box.height <= height - 7);
-    }
-    await page.evaluate(async () => { document.activeElement.blur(); await fixture.native(); });
-    const short = await resize(410);
-    assert.equal(short.width, full.width);
-    assert(short.height < 395);
-    assert.equal(await thirdPage.getAttribute('aria-current'), 'page');
-    for (const height of [480,550,670,782,850]) assert.equal((await resize(height)).width, full.width);
+    const homeMetrics = () => panel.evaluate(el => {
+        const clock = el.querySelector('.home-widget');
+        const icon = el.querySelector('.home-page .app-icon');
+        const pages = el.querySelector('.home-pages');
+        return {icon:icon.offsetWidth, clockFits:clock.scrollHeight <= clock.clientHeight + 1,
+            scrollable:pages.scrollHeight > pages.clientHeight, dock:el.querySelector('.dock').offsetHeight};
+    });
+    const normal = await homeMetrics();
+    assert.equal(normal.icon, tauri ? 62 : 56);
+    await page.evaluate(() => fixture.native());
+    assert.deepEqual(await resize(448), full);
+    assert.deepEqual(await homeMetrics(), normal);
     assert.deepEqual(await resize(874), full);
+    await page.locator('#send_text').focus();
+    await page.setViewportSize({width:402,height:410});
+    for (const height of [810,735,675,610,540,470,410]) {
+        assert.deepEqual(await resize(height), full);
+        assert.deepEqual(await homeMetrics(), normal);
+    }
+    await page.setViewportSize({width:402,height:874});
+    await page.evaluate(async () => { document.activeElement.blur(); await fixture.native(); });
+    await page.waitForTimeout(1100);
+    assert.deepEqual(await resize(410), full);
+    assert.deepEqual(await homeMetrics(), normal);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(storageKey)).homeIconSize),normal.icon);
+    assert.equal(await thirdPage.getAttribute('aria-current'), 'page');
+    for (const height of [480,550,670,782,850]) assert.deepEqual(await resize(height), full);
+    assert.deepEqual(await resize(874), full);
+    assert.deepEqual(await homeMetrics(), normal);
     await page.locator('.nav [aria-label="最小化手机"]').tap();
+    await page.locator('#send_text').focus();
     await resize(410);
     await page.locator('.launcher').tap();
-    assert.equal((await panel.boundingBox()).width, full.width);
+    assert.deepEqual(await panel.boundingBox(), full);
     assert.deepEqual(await resize(874), full);
     await page.locator('#send_text').focus();
     await resize(410);
@@ -129,7 +146,15 @@ async function run(browser, tauri, scale) {
     await page.locator('.phone.keyboard-open').waitFor({state:'hidden'});
     assert.deepEqual(await panel.boundingBox(), full);
     await panel.evaluate(el => el.appendChild(document.createElement('textarea')).focus());
-    assert.equal((await resize(410)).width, full.width);
+    const short = await resize(410);
+    assert.equal(short.width, full.width);
+    assert(short.height < 395);
+    await page.locator('#send_text').focus();
+    await frame();
+    assert.deepEqual(await panel.boundingBox(), full);
+    await panel.evaluate(el => el.lastChild.focus());
+    await frame();
+    assert.deepEqual(await panel.boundingBox(), short);
     await panel.evaluate(el => { el.lastChild.blur(); frameSize.height = 874; });
     await page.locator('.phone.keyboard-open').waitFor({state:'hidden'});
     assert.deepEqual(await panel.boundingBox(), full);
