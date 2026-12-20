@@ -60,8 +60,31 @@ async function run(browser, dark) {
     }
     await originals.first().tap();
     assert.deepEqual(await visible.allTextContents(),['晚安。已翻译']);
-    await originals.first().click({delay:550});
-    await page.locator('.message-context').waitFor();
+    const menu = page.locator('.message-context');
+    const overlay = page.locator('.message-context-dismiss');
+    const source = originals.first();
+    const touch = await page.context().newCDPSession(page);
+    const box = await source.boundingBox();
+    await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:box.x+5,y:box.y+5}]});
+    await menu.waitFor();
+    const opened = await menu.elementHandle();
+    await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    await touch.detach();
+    // Some WebViews retarget the release click onto the newly inserted backdrop.
+    await overlay.dispatchEvent('click',{detail:1});
+    assert(await opened.evaluate(el=>el.isConnected), 'release dismissed the menu');
+    await source.dispatchEvent('contextmenu');
+    assert(await opened.evaluate(el=>el.isConnected), 'contextmenu reopened the menu');
+    const details = menu.getByText('详情',{exact:true});
+    await details.dispatchEvent('click',{detail:1});
+    assert(await opened.evaluate(el=>el.isConnected), 'release selected an action');
+    await details.tap();
+    await page.locator('.dialog[aria-label="消息详情"]').waitFor();
+    await page.locator('.dialog .dismiss').tap();
+    await source.click({delay:550});
+    await menu.waitFor();
+    await overlay.tap({position:{x:10,y:10}});
+    await menu.waitFor({state:'detached'});
     assert.deepEqual(await visible.allTextContents(),['晚安。已翻译']);
     assert.deepEqual(errors,[]);
     await page.close();

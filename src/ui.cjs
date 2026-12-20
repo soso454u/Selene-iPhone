@@ -960,7 +960,7 @@ class Phone {
             bubble.dataset.messageId = row.id; bubble.messageRow = row;
             this.bindMessagePress(bubble);
             const transcript = this.bindVoiceTranscript(row, bubble, this.expandedVoices);
-            if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, bubble.messageRow); };
+            if (!transcript) bubble.onclick = () => this.openMessage(this.state, bubble.messageRow);
             const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
             if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker', 'call', 'file', 'link'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
@@ -1179,7 +1179,6 @@ class Phone {
         const show = visible => { transcript.hidden = !visible; button.setAttribute('aria-expanded', String(visible)); };
         show(expanded?.has(row.id) || false);
         button.addEventListener('click', () => {
-            if (Date.now() < (button.suppressClickUntil || 0)) return;
             const visible = transcript.hidden;
             if (visible) expanded?.add(row.id); else expanded?.delete(row.id);
             show(visible);
@@ -1467,7 +1466,6 @@ class Phone {
             trigger.title = '查看译文';
             trigger.onclick = event => {
                 event.stopPropagation();
-                if (Date.now() < (bubble.suppressClickUntil || 0)) return;
                 note.hidden = !note.hidden;
                 trigger.setAttribute('aria-expanded', String(!note.hidden));
                 trigger.title = note.hidden ? '查看译文' : '收起译文';
@@ -1567,14 +1565,25 @@ class Phone {
     bindMessagePress(bubble) {
         let timer; let origin;
         const cancel = () => { this.host.clearTimeout(timer); timer = null; };
+        const open = () => {
+            cancel();
+            if (!bubble.isConnected || this.pop?.classList.contains('message-context')) return;
+            this.messageMenu(this.state, bubble.messageRow, bubble);
+        };
+        // The release click can also land on a child (including a photo or translation).
+        bubble.addEventListener('click', event => {
+            if (!this.pop?.classList.contains('message-context')) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, true);
         bubble.addEventListener('pointerdown', event => {
             if (event.button !== 0) return;
             origin = [event.clientX, event.clientY]; cancel();
-            timer = this.host.setTimeout(() => { if (!bubble.isConnected) return; bubble.suppressClickUntil = Date.now() + 800; this.messageMenu(this.state, bubble.messageRow, bubble); }, 450);
+            timer = this.host.setTimeout(open, 450);
         });
         bubble.addEventListener('pointermove', event => { if (origin && Math.hypot(event.clientX - origin[0], event.clientY - origin[1]) > 9) cancel(); });
         for (const event of ['pointerup', 'pointercancel', 'pointerleave']) bubble.addEventListener(event, cancel);
-        bubble.addEventListener('contextmenu', event => { event.preventDefault(); cancel(); bubble.suppressClickUntil = Date.now() + 800; this.messageMenu(this.state, bubble.messageRow, bubble); });
+        bubble.addEventListener('contextmenu', event => { event.preventDefault(); open(); });
     }
 
     messageMenu(state, row, anchor) {
@@ -1609,6 +1618,20 @@ class Phone {
         this.dialog('消息操作', grid);
         const pop = this.pop; pop.classList.add('message-context');
         const overlay = this.el('div', 'message-context-dismiss'); overlay.onclick = () => this.closeDialog(); pop.before(overlay);
+        // WebViews may hit-test again at touchend. A genuine tap starts on the new
+        // surface; keyboard and assistive activation have zero click detail.
+        for (const surface of [overlay, pop]) {
+            let pressed = false;
+            surface.addEventListener('pointerdown', () => { pressed = true; }, true);
+            surface.addEventListener('pointercancel', () => { pressed = false; }, true);
+            surface.addEventListener('click', event => {
+                if (!pressed && event.detail > 0) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+                pressed = false;
+            }, true);
+        }
         const panel = this.panel.getBoundingClientRect();
         const rect = anchor?.getBoundingClientRect();
         const scale = this.displayScale || 1;
