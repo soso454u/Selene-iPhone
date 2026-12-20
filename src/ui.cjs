@@ -1184,13 +1184,7 @@ class Phone {
             if (visible) expanded?.add(row.id); else expanded?.delete(row.id);
             show(visible);
             if (!visible) return;
-            const scroller = transcript.closest('.bubbles, .chat-search');
-            if (!scroller) return;
-            const scale = this.displayScale || 1;
-            const bounds = transcript.getBoundingClientRect();
-            const preview = Math.min(bounds.height, 72 * scale);
-            const below = bounds.top + preview + 8 * scale - scroller.getBoundingClientRect().bottom;
-            if (below > 0) scroller.scrollTop += below / scale;
+            this.revealChatNote(transcript);
         });
         return transcript;
     }
@@ -1452,12 +1446,49 @@ class Phone {
         this.dialog(name, this.el('div', 'form attachment-editor', items, more, type === 'photo' ? this.small('可以只发送画面说明。') : null, error, send));
     }
 
-    // Standalone translations sit outside the original bubble. Keep mixed messages in order.
+    revealChatNote(note) {
+        const scroller = note.closest('.bubbles, .chat-search');
+        if (!scroller) return;
+        const scale = this.displayScale || 1;
+        const bounds = note.getBoundingClientRect();
+        const preview = Math.min(bounds.height, 72 * scale);
+        const below = bounds.top + preview + 8 * scale - scroller.getBoundingClientRect().bottom;
+        if (below > 0) scroller.scrollTop += below / scale;
+    }
+
+    // Keep mixed messages in order and let each original toggle only its own translation.
     splitTranslation(bubble, payload) {
-        if (payload?.components?.length !== 1 || payload.components[0].type !== 'trans') return null;
-        const note = bubble.querySelector('.wechat-translation');
-        if (note) note.classList.add('separate');
-        return note;
+        if (!payload?.components?.some(part => part.type === 'trans')) return null;
+        const single = payload.components.length === 1;
+        for (const note of bubble.querySelectorAll('.wechat-translation')) {
+            const trigger = single ? bubble : note.parentElement;
+            note.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            trigger.title = '查看译文';
+            trigger.onclick = event => {
+                event.stopPropagation();
+                if (Date.now() < (bubble.suppressClickUntil || 0)) return;
+                note.hidden = !note.hidden;
+                trigger.setAttribute('aria-expanded', String(!note.hidden));
+                trigger.title = note.hidden ? '查看译文' : '收起译文';
+                if (!note.hidden) this.revealChatNote(note);
+            };
+            if (trigger.tagName !== 'BUTTON') {
+                trigger.tabIndex = 0;
+                trigger.setAttribute('role', 'button');
+                trigger.onkeydown = event => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    trigger.click();
+                };
+            }
+            if (single) {
+                note.classList.add('separate');
+                return note;
+            }
+        }
+        return null;
     }
 
     messageComponent(part, photoContext = {}) {

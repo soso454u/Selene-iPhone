@@ -37,6 +37,18 @@ async function run(browser, dark) {
     assert.equal(await chat.locator('.wechat-sticker-label').textContent(),'缺图测试');
     assert.equal(await chat.locator('.wechat-photo-description-bubble').count(),1);
     assert.doesNotMatch(await chat.innerText(),/zh：|size：|source：/);
+    const originals = chat.locator('.wechat-original');
+    const visible = chat.locator('.wechat-translation:visible');
+    assert.equal(await visible.count(),0);
+    await originals.nth(3).tap();
+    assert.deepEqual(await visible.allTextContents(),['你好已翻译']);
+    await originals.nth(3).tap();
+    assert.equal(await visible.count(),0);
+    await originals.first().tap();
+    assert.deepEqual(await visible.allTextContents(),['好孩子。已翻译']);
+    await originals.nth(1).tap();
+    assert.equal(await visible.count(),2);
+    assert.equal(await page.locator('.message-context').count(),0);
     for (const skin of ['obsidian','journal','jelly','handheld','default']) {
         await page.locator('.phone').evaluate((el,value)=>{ el.dataset.skin=value; },skin);
         assert(await chat.locator('.bubbles').evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -46,8 +58,11 @@ async function run(browser, dark) {
             return box.top>=original.bottom && Math.abs(box[edge]-original[edge])<1;
         })),skin);
     }
-    await chat.locator('.wechat-original').first().tap();
+    await originals.first().tap();
+    assert.deepEqual(await visible.allTextContents(),['晚安。已翻译']);
+    await originals.first().click({delay:550});
     await page.locator('.message-context').waitFor();
+    assert.deepEqual(await visible.allTextContents(),['晚安。已翻译']);
     assert.deepEqual(errors,[]);
     await page.close();
 }

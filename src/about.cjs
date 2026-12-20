@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.103',date:'2026-12-20',changes:[
+        '聊天译文默认收起。轻点原文查看译文，再点收起。长按原文仍可打开消息菜单。',
+    ]},
     {version:'0.1.102',date:'2026-12-20',changes:[
         '聊天翻译在原文下方单独显示译文，补齐文件、普通链接和缺图表情样式。视频封面沿用图片布局。',
     ]},
