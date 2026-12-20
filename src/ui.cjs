@@ -951,7 +951,7 @@ class Phone {
             const avatar = this.settings.characterAvatars?.[person.id] || this.settings.characterAvatars?.[person.name] || person.aliases?.map(alias => this.settings.characterAvatars?.[alias]).find(Boolean) || person.avatar;
             // Stateful voice controls and image/sticker cards follow the
             // existing render path. Reuse unchanged ordinary message rows.
-            const canReuse = !payload?.components?.some(part => ['voice', 'photo', 's-image', 'sticker'].includes(part.type));
+            const canReuse = !payload?.components?.some(part => ['voice', 'photo', 's-image', 'video', 's-video', 'sticker'].includes(part.type));
             const { editHistory, ...visibleRow } = row;
             const messageKey = canReuse ? JSON.stringify([visibleRow, quoteAuthor, avatar, person.name, thread.members.length > 2, ordered[index + 1]?.speakerId === row.speakerId]) : '';
             const oldLine = messageKey && oldLines.get(messageKey);
@@ -963,12 +963,12 @@ class Phone {
             if (!transcript) bubble.onclick = () => { if (Date.now() >= (bubble.suppressClickUntil || 0)) this.openMessage(this.state, bubble.messageRow); };
             const quote = quoteText ? this.el('span', 'bubble-quote', quoteAuthor ? `${quoteAuthor}：${quoteText}` : quoteText) : null;
             const hasComponent = payload?.components?.length;
-            if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker', 'call'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
+            if (hasComponent === 1 && ['voice', 'red', 'pay', 'loc', 'sticker', 'call', 'file', 'link'].includes(payload.components[0].type)) bubble.classList.add(`wechat-${payload.components[0].type}-bubble`);
             if (hasComponent && payload.caption) bubble.append(this.el('span', '', payload.caption));
             if (!hasComponent && row.kind === 'call') { bubble.classList.add('wechat-call-bubble'); bubble.append(this.messageComponent({type:'call',text:row.text})); }
             else if (!hasComponent) bubble.append(this.el('span', '', row.text));
             else for (const [index, part] of payload.components.entries()) bubble.append(this.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId }));
-            if (hasComponent === 1 && payload.components[0].type === 'photo' && !payload.caption) bubble.classList.add(bubble.querySelector('.im-photo') ? 'wechat-photo-bubble' : 'wechat-photo-description-bubble');
+            if (hasComponent === 1 && isVisual(payload.components[0]) && !payload.caption) bubble.classList.add(bubble.querySelector('.im-photo') ? 'wechat-photo-bubble' : 'wechat-photo-description-bubble');
             bubble.setAttribute('aria-label', `${row.speaker}：${transcript ? '语音消息' : row.text}`);
             let message = bubble;
             if (!own && hasComponent === 1 && payload.components[0].type === 'voice') {
@@ -986,7 +986,8 @@ class Phone {
                     });
                 }
             }
-            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, transcript, quote);
+            const translation = this.splitTranslation(bubble, payload);
+            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, translation, transcript, quote);
             const line = this.el('div', `bubble-row ${own ? 'own' : ''}`, this.avatar(person), content);
             if (messageKey) line.messageKey = messageKey;
             desired.push(line);
@@ -1451,10 +1452,37 @@ class Phone {
         this.dialog(name, this.el('div', 'form attachment-editor', items, more, type === 'photo' ? this.small('可以只发送画面说明。') : null, error, send));
     }
 
+    // Standalone translations sit outside the original bubble. Keep mixed messages in order.
+    splitTranslation(bubble, payload) {
+        if (payload?.components?.length !== 1 || payload.components[0].type !== 'trans') return null;
+        const note = bubble.querySelector('.wechat-translation');
+        if (note) note.classList.add('separate');
+        return note;
+    }
+
     messageComponent(part, photoContext = {}) {
         const fields = part.fields || {};
         if (part.type === 'link' && fields.kind === 'selene-music') return this.el('span', 'shared-music-card', this.musicApp.art(fields.src, 'shared-music-art'), this.el('span', 'shared-music-info', this.el('strong', '', fields.title || '分享的歌曲'), this.el('span', '', fields.artist || '未知歌手'), this.el('small', '', '♫ Selene 音乐')));
         if (part.type === 'link' && fields.postId) return this.el('span', 'shared-social-card', this.el('strong', '', fields.title || '分享的动态'), this.el('span', '', part.text), this.el('small', '', `${PLATFORMS[fields.platform] || '动态'} · ${fields.author || ''}`));
+        if (part.type === 'trans') {
+            const original = String(part.text || '').trim();
+            const zh = String(fields.zh || '').trim();
+            const note = original && zh && original !== zh ? this.el('span', 'wechat-translation',
+                this.el('span', '', zh), this.el('span', 'translation-status', this.icon('check'), '已翻译')) : null;
+            const source = this.el('span', 'wechat-original', original || zh || '暂无原文', note);
+            source.dir = 'auto';
+            return source;
+        }
+        if (part.type === 'file' || part.type === 'link') {
+            const file = part.type === 'file';
+            const title = fields.name || fields.title || part.text || (file ? '文件' : '链接');
+            const detail = part.text && title !== part.text ? part.text : '';
+            const meta = file ? fields.size : fields.source || safeUrl(fields.url) && new URL(fields.url).hostname;
+            return this.el('span', 'wechat-share-card',
+                this.el('span', 'wechat-share-copy', this.el('strong', '', title),
+                    detail ? this.el('span', '', detail) : null, meta ? this.el('span', '', meta) : null),
+                this.el('span', file ? 'share-symbol file-symbol' : 'share-symbol', this.icon(file ? 'notes' : 'link')));
+        }
         if (part.type === 'reply') return this.el('span', 'reply-text', part.text || '');
         if (part.type === 'sys') return this.el('span', 'chat-system-message', part.text);
         if (part.type === 'voice') {
@@ -1485,6 +1513,7 @@ class Phone {
             const name = fields.name || part.text;
             const url = stickerUrl(name, fields.src || safeUrl(part.text), this.settings.customStickers);
             if (url) { const image = this.el('img', 'im-sticker'); image.src = url; image.alt = name || '表情'; image.loading = 'lazy'; return image; }
+            return this.el('span', 'wechat-sticker-label', this.icon('smile'), name || '表情');
         }
         if (isVisual(part)) {
             const description = part.displayText || part.text || part.description;
@@ -1501,9 +1530,7 @@ class Phone {
             copy.onclick = event => { event.stopPropagation(); this.photoViewer({ ...metadata, title: video ? '视频封面' : '图片说明' }); };
             return copy;
         }
-        const names = { trans: '翻译', reply: '回复', photo: '图片', video: '视频画面', voice: '语音', loc: '位置', red: '红包', pay: '转账', call: '通话', file: '文件', link: '链接', sys: '系统提示', 's-image': '图片说明', 's-video': '视频画面' };
-        return this.el('span', `im-component im-${part.type}`, this.el('strong', '', names[part.type] || part.type), this.el('span', '', part.text || fields.name || fields.title || ''),
-            this.el('small', '', Object.entries(fields).filter(([key]) => !['src', 'url', 'name', 'title'].includes(key)).map(([key, value]) => `${key}：${value}`).join(' · ')));
+        return this.el('span', 'im-component', part.text || fields.name || fields.title || '暂不支持的消息');
     }
 
     bindMessagePress(bubble) {

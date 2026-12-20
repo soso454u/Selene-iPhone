@@ -237,7 +237,7 @@ class CharacterPhone {
                 const person=state.people.find(person=>person.id===row.speakerId)||{name:row.speaker};
                 const bubble=el('div',`bubble character-chat-bubble${own?' own':''}${media?' character-media-bubble '+(components[0].type==='sticker'?'wechat-sticker-bubble':'wechat-photo-bubble'):''}`,caption?el('p','',caption):null,...parts);
                 const quote=row.quote?el('span','bubble-quote',row.quote):null;
-                const content=el('div','bubble-content',group&&!own?el('small','character-message-meta',row.speaker):null,bubble,quote);
+                const content=el('div','bubble-content',group&&!own?el('small','character-message-meta',row.speaker):null,bubble,p.splitTranslation(bubble, row.payload),quote);
                 return [timestamp,el('div',`bubble-row${own?' own':''}`,p.avatar(person),content)];
             }));
             if (!messages.length) bubbles.append(el('p', 'empty', group ? `群聊已创建，${group.members.length} 位成员。` : `开始${owner.name}与${peer.name}的聊天。`));
