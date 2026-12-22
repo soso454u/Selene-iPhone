@@ -4,7 +4,7 @@
   function pick(list){return list[Math.floor(Math.random()*list.length)]}
   function line(){
     const queue=[];
-    function join(){queue.unshift(pick([0,1,2,3,4].filter(i=>!queue.includes(i))))}
+    function join(){queue.unshift(pick([0,1,2,3,4,5].filter(i=>!queue.includes(i))))}
     for(let i=0;i<3;i++)join();
     return {queue,advance(){join();queue.pop()}};
   }

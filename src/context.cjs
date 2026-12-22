@@ -27,7 +27,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -102,8 +102,10 @@ function phoneSettings(input) {
     const tileIds = new Set(['clock:system', ...homeApps, ...settings.homeWidgets.map(item => 'widget:' + item.id)]);
     settings.homeTileOrder = [...new Set((Array.isArray(settings.homeTileOrder) ? settings.homeTileOrder : []).filter(key => tileIds.has(key)))];
     settings.scale = Number.isFinite(Number(settings.scale)) ? Math.min(150, Math.max(50, Number(settings.scale))) : 100;
-    const position = settings.launcherPosition;
-    settings.launcherPosition = position && Number.isFinite(position.x) && Number.isFinite(position.y) ? { x: Math.min(1, Math.max(0, position.x)), y: Math.min(1, Math.max(0, position.y)) } : null;
+    for (const key of ['launcherPosition', 'windowPosition']) {
+        const position = settings[key];
+        settings[key] = position && Number.isFinite(position.x) && Number.isFinite(position.y) ? { x: Math.min(1, Math.max(0, position.x)), y: Math.min(1, Math.max(0, position.y)) } : null;
+    }
     settings.apiProfiles = cleanProfiles(settings.apiProfiles);
     settings.platformApis = Object.fromEntries(['moments', 'redbook', 'douyin', 'weibo', 'forum', 'x'].map(key => [key, settings.apiProfiles.some(profile => profile.id === settings.platformApis?.[key]) ? settings.platformApis[key] : '']));
     settings.platformPrompts = cleanPlatformPrompts(settings.platformPrompts);

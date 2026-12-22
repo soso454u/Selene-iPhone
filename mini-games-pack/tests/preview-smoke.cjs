@@ -83,9 +83,10 @@ async function smoke(browser) {
     if(!count)await capture();
     const next=await page.locator('.ki-guest.waiting').getAttribute('data-guest');
     for(const ingredient of ingredients) await tap(`[data-food=${ingredient}]`);
+    assert.equal(await page.locator('.ki-order small span:not(.done)').count(),0);
     for(let i=0;i<3;i++)await tap('.ki-pan');
+    if(name==='葱花蛋炒饭')assert(await page.locator('.ki-pan .ki-dish ellipse').count()>200);
     await tap('.ki-action');assert(await page.locator('.ki-plate .ki-dish').isVisible());
-    if(name==='葱花蛋炒饭')assert(await page.locator('.ki-plate .ki-dish ellipse').count()>200);
     if(!count){assert.equal(stock(await home()),5);await page.waitForTimeout(480);await capture();}
     await tap('.ki-plate');await tap('.ki-plate');
     assert(await page.locator('.ki-meal').isVisible());

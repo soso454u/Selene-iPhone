@@ -20,7 +20,7 @@
     blush: [0, 5],
     headAcc: [0, 1],
     glasses: [0],
-    outfit: [0, 2, 11, 22, 23, 24, 25, 26, 34],
+    outfit: [0, 2, 11, 22, 23, 24, 25, 26, 34, 36, 38, 40, 41, 45, 47, 53, 54, 56, 57, 58, 59],
     outfitColor: [0, 2, 4, 10, 11],
     handItem: [0, 16],
     bg: [0, 2, 4],
@@ -167,6 +167,18 @@
     { cat: 'outfit', idx: 32, name: '白大褂医生服', rarity: 'R', icon: '🩺' },
     { cat: 'outfit', idx: 33, name: '校园JK格子裙', rarity: 'R', icon: '🎀' },
     { cat: 'outfit', idx: 35, name: '魔法学院长袍', rarity: 'SSR', icon: '🪄' },
+    { cat: 'outfit', idx: 37, name: '和风浴衣', rarity: 'SR', icon: '🎐' },
+    { cat: 'outfit', idx: 39, name: '护士小披肩', rarity: 'R', icon: '💉' },
+    { cat: 'outfit', idx: 42, name: '街头工装裤', rarity: 'R', icon: '🧰' },
+    { cat: 'outfit', idx: 43, name: '侦探风衣', rarity: 'SR', icon: '🔍' },
+    { cat: 'outfit', idx: 44, name: '飞行员夹克', rarity: 'R', icon: '✈️' },
+    { cat: 'outfit', idx: 46, name: '唐装小袄', rarity: 'SR', icon: '🧧' },
+    { cat: 'outfit', idx: 48, name: '森林精灵斗篷', rarity: 'SSR', icon: '🍃' },
+    { cat: 'outfit', idx: 49, name: '海盗船长服', rarity: 'SR', icon: '🏴‍☠️' },
+    { cat: 'outfit', idx: 50, name: '舞台亮片服', rarity: 'SR', icon: '✨' },
+    { cat: 'outfit', idx: 51, name: '奶茶店员围裙', rarity: 'R', icon: '🧋' },
+    { cat: 'outfit', idx: 52, name: '机甲战衣', rarity: 'SSR', icon: '🤖' },
+    { cat: 'outfit', idx: 55, name: '学院背心裙', rarity: 'R', icon: '🎒' },
     { cat: 'outfitColor', idx: 1, name: '草莓奶配色', rarity: 'R', icon: '🍓' },
     { cat: 'outfitColor', idx: 12, name: '复古牛仔配色', rarity: 'R', icon: '👖' },
     { cat: 'outfitColor', idx: 13, name: '森林墨绿配色', rarity: 'SR', icon: '🌲' },
@@ -209,7 +221,7 @@
     { id: 'halo', name: '天使小光环', icon: '😇', cost: 240 },
   ];
 
-  // 16 只 Q 版小宠物卡（纯矢量高清萌宠 SVG）+ 5 款盲盒隐藏皮肤（乌萨奇 / 摇摆小狗 / 小八 / 吉伊）
+  // 16 只插画小宠物+ 5 款盲盒隐藏皮肤（乌萨奇 / 摇摆小狗 / 小八 / 吉伊）
   const PETS = [
     { id: 'pet-shiba', name: '布丁柴犬', rarity: 'R', bg: '#f7e8bf', body: '#f4a261', ear: '#d97706', belly: '#fff7ed', type: 'dog', desc: '摇尾巴陪你闯关的暖心小柴' },
     { id: 'pet-mochi', name: '团子白猫', rarity: 'R', bg: '#f8e2eb', body: '#ffffff', ear: '#fda4af', belly: '#fff1f2', type: 'cat', desc: '软乎乎像糯米团子一样的小白猫' },
@@ -266,241 +278,81 @@
     } catch {}
   }
 
+  // 插画以 100×100 摆放。四个数依次是：头部中心 x、头顶 y、眼睛 y、两眼间距。
+  const PET_ART = {
+    'pet-shiba': ['./assets/pet-shiba.webp', 48, 23, 49, 25],
+    'pet-mochi': ['./assets/pet-mochi.webp', 49, 24, 52, 25],
+    'pet-bunny': ['./assets/pet-bunny.webp', 50, 22, 52, 25],
+    'pet-bear': ['./assets/pet-bear.webp', 51, 19, 48, 26],
+    'pet-corgi': ['./assets/pet-corgi.webp', 52, 26, 49, 24],
+    'pet-fox': ['./assets/pet-fox.webp', 41, 25, 52, 25],
+    'pet-penguin': ['./assets/pet-penguin.webp', 50, 19, 49, 25],
+    'pet-frog': ['./assets/pet-frog.webp', 50, 17, 43, 37],
+    'pet-owl': ['./assets/pet-owl.webp', 50, 22, 54, 26],
+    'pet-panda': ['./assets/pet-panda.webp', 50, 22, 54, 25],
+    'pet-dragon': ['./assets/pet-dragon.webp', 51, 23, 56, 26],
+    'pet-unicorn': ['./assets/pet-unicorn.webp', 48, 25, 57, 25],
+    'pet-ghost': ['./assets/pet-ghost.webp', 53, 28, 54, 24],
+    'pet-magiccat': ['./assets/pet-magiccat.webp', 49, 14, 58, 24],
+    'pet-snowfox': ['./assets/pet-snowfox.webp', 51, 30, 57, 22],
+    'pet-alien': ['./assets/pet-alien.webp', 51, 28, 59, 29],
+  };
+  // place 返回配饰的中心点、宽度和倾斜角。
+  const PET_WEAR = {
+    bow: { src: './assets/pet-wear-bow.webp', ratio: 0.734, place: (x, top) => [x + 17, top + 5, 25, 14] },
+    scarf: { src: './assets/pet-wear-scarf.webp', ratio: 0.789, place: (x, top, eye) => [x + 1, eye + 28, 45, 0] },
+    sakura: { src: './assets/pet-wear-sakura.webp', ratio: 0.953, place: (x, top) => [x - 18, top + 6, 19, -10] },
+    shades: { src: './assets/pet-wear-shades.webp', ratio: 0.43, place: (x, top, eye, gap) => [x, eye, gap * 1.96, 0] },
+    tophat: { src: './assets/pet-wear-tophat.webp', ratio: 0.828, place: (x, top) => [x + 2, top - 6, 33, 5] },
+    crown: { src: './assets/pet-wear-crown.webp', ratio: 0.617, place: (x, top) => [x, top - 3, 32, 0] },
+    halo: { src: './assets/pet-wear-halo.webp', ratio: 0.422, place: (x, top) => [x, top - 13, 36, 0] },
+  };
+
+  function composePet(pet, dress, link) {
+    const [src, x, top, eye, gap] = PET_ART[pet.id];
+    const wear = PET_WEAR[dress];
+    let layer = '';
+    if (wear) {
+      const [cx, y, w, tilt] = wear.place(x, top, eye, gap), h = w * wear.ratio, cy = Math.max(y, h / 2 + 1);
+      layer = `<image href="${link(wear.src)}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" transform="rotate(${tilt} ${cx} ${cy})"/>`;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" overflow="visible"><image href="${link(src)}" width="100" height="100"/>${layer}</svg>`;
+  }
+
   function renderPetSVG(pet, overrideDress) {
     if (!pet) return '';
     if (pet.imgSrc) {
       return `<img class="mg-pet-asset-img" src="${pet.imgSrc}" alt="${pet.name}" draggable="false" />`;
     }
-    const dress = overrideDress || getPetDress(pet.id) || 'none';
-    const ink = '#4b3d38';
-    const uid = String(pet.id || 'pet').replace(/[^a-zA-Z0-9_-]/g, '');
-    const isPanda = pet.type === 'panda';
-    const isPenguin = pet.type === 'penguin';
-    const isFrog = pet.type === 'frog';
-    const isGhost = pet.type === 'ghost';
-    const isSnowFox = pet.id === 'pet-snowfox';
-    const isShiba = pet.id === 'pet-shiba';
-    const isCorgi = pet.id === 'pet-corgi';
+    return composePet(pet, overrideDress || getPetDress(pet.id), (src) => src);
+  }
 
-    const defs = `
-      <defs>
-        <radialGradient id="b_${uid}" cx="42%" cy="34%" r="65%">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.38"/>
-          <stop offset="65%" stop-color="${pet.body}" stop-opacity="0"/>
-          <stop offset="100%" stop-color="#000000" stop-opacity="0.08"/>
-        </radialGradient>
-      </defs>
-    `;
-
-    // 1. 地面柔光投影与蓬松尾巴
-    const shadow = `<ellipse cx="50" cy="91.5" rx="20" ry="3.8" fill="#5c4033" opacity="0.13"/>`;
-    let tailSvg = '';
-    if (isShiba) {
-      tailSvg = `<path d="M65 76 Q83 72 81 56 Q78 50 72 56 Q70 62 74 64" fill="none" stroke="${pet.body}" stroke-width="7.5" stroke-linecap="round"/><path d="M65 76 Q83 72 81 56 Q78 50 72 56" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round"/>`;
-    } else if (isCorgi) {
-      tailSvg = `<ellipse cx="70" cy="76" rx="6.2" ry="5.2" fill="${pet.belly}" stroke="${ink}" stroke-width="2.1"/>`;
-    } else if (pet.type === 'cat' || pet.type === 'magiccat') {
-      tailSvg = `<path d="M65 77 Q85 75 84 55 Q83 48 77 51" fill="none" stroke="${pet.body}" stroke-width="6.2" stroke-linecap="round"/><path d="M65 77 Q85 75 84 55 Q83 48 77 51" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round"/>`;
-    } else if (pet.type === 'fox') {
-      tailSvg = isSnowFox
-        ? `<path d="M64 78 Q88 76 89 55 Q80 48 69 63 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.1" stroke-linejoin="round"/><path d="M82 63 Q89 58 88 53 Q82 51 78 58 Z" fill="#bfdbfe"/><path d="M36 78 Q14 74 15 56 Q23 50 32 64 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.1" stroke-linejoin="round"/><path d="M21 63 Q15 58 16 54 Q21 52 24 59 Z" fill="#bfdbfe"/>`
-        : `<path d="M64 78 Q89 76 89 54 Q80 48 69 64 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.1" stroke-linejoin="round"/><path d="M82 63 Q89 58 88 52 Q81 50 77 58 Z" fill="${pet.belly}"/>`;
-    } else if (pet.type === 'rabbit') {
-      tailSvg = `<circle cx="70" cy="77" r="6" fill="#ffffff" stroke="${ink}" stroke-width="2"/>`;
-    } else if (pet.type === 'dragon') {
-      tailSvg = `<path d="M65 77 Q83 78 86 62 L81 66 L76 62 Q73 72 65 74 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
-    } else if (pet.type === 'unicorn') {
-      tailSvg = `<path d="M66 75 Q85 72 84 55 Q77 54 74 63" fill="#f9a8d4" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
+  // 作为 <img> 使用的 SVG 不能再去加载外部图片，换装时要先把图层读成 data URI。
+  const inlined = new Map();
+  function inline(src) {
+    if (src.startsWith('data:')) return src;
+    if (!inlined.has(src)) {
+      inlined.set(src, '');
+      fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      })).then((uri) => {
+        inlined.set(src, uri);
+        window.dispatchEvent(new CustomEvent('selene:pet-changed', { detail: getEquippedPet() }));
+      }).catch(() => { /* 读取失败时继续显示没有配饰的宠物 */ });
     }
-
-    // 2. 软萌二头身团子躯干 + 小短手小短脚
-    let bodySvg = '';
-    if (isGhost) {
-      bodySvg = `
-        <path d="M27 52 C27 25 73 25 73 52 L75 83 Q67 77 60 83 Q50 77 40 83 Q33 77 25 83 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-        <path d="M27 52 C27 25 73 25 73 52 L75 83 Q67 77 60 83 Q50 77 40 83 Q33 77 25 83 Z" fill="url(#b_${uid})"/>
-        <ellipse cx="26" cy="59" rx="5.5" ry="4" transform="rotate(-18 26 59)" fill="${pet.body}" stroke="${ink}" stroke-width="2.1"/>
-        <ellipse cx="74" cy="59" rx="5.5" ry="4" transform="rotate(18 74 59)" fill="${pet.body}" stroke="${ink}" stroke-width="2.1"/>
-        <path d="M50 66 l1.8 3.6 4 .6 -2.9 2.8 .7 4 -3.6-1.9 -3.6 1.9 .7-4 -2.9-2.8 4-.6z" fill="#fde047" stroke="${ink}" stroke-width="1.2"/>
-      `;
-    } else {
-      const limbColor = isPanda ? '#334155' : pet.body;
-      const footColor = isPenguin ? '#fb923c' : limbColor;
-      bodySvg = `
-        <ellipse cx="40" cy="86" rx="6.8" ry="4.5" fill="${footColor}" stroke="${ink}" stroke-width="2.1"/>
-        <ellipse cx="60" cy="86" rx="6.8" ry="4.5" fill="${footColor}" stroke="${ink}" stroke-width="2.1"/>
-        <ellipse cx="50" cy="71" rx="17" ry="14.5" fill="${pet.body}" stroke="${ink}" stroke-width="2.3"/>
-        <ellipse cx="50" cy="71" rx="17" ry="14.5" fill="url(#b_${uid})"/>
-        <ellipse cx="50" cy="73.5" rx="11" ry="9.5" fill="${pet.belly}"/>
-        ${pet.type === 'dragon' ? `<path d="M43 70 Q50 72 57 70 M44 76 Q50 78 56 76" fill="none" stroke="#eab308" stroke-width="1.3" opacity=".55" stroke-linecap="round"/>` : ''}
-        ${pet.type === 'owl' ? `<path d="M45 69 L47 71 L49 69 M51 69 L53 71 L55 69 M48 75 L50 77 L52 75" fill="none" stroke="${pet.ear}" stroke-width="1.4" stroke-linecap="round"/>` : ''}
-        <ellipse cx="33" cy="69" rx="4.8" ry="7.2" transform="rotate(24 33 69)" fill="${limbColor}" stroke="${ink}" stroke-width="2.1"/>
-        <ellipse cx="67" cy="69" rx="4.8" ry="7.2" transform="rotate(-24 67 69)" fill="${limbColor}" stroke="${ink}" stroke-width="2.1"/>
-        ${pet.type === 'bear' ? `<ellipse cx="50" cy="74.5" rx="7" ry="5.8" fill="#fbbf24" stroke="${ink}" stroke-width="1.7"/><rect x="44.5" y="68" width="11" height="2.8" rx="1.4" fill="#fef08a" stroke="${ink}" stroke-width="1.3"/>` : ''}
-        ${isPanda ? `<path d="M68 72 Q75 63 79 56" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="78" cy="58" rx="4.2" ry="2" transform="rotate(-35 78 58)" fill="#22c55e" stroke="#166534" stroke-width="1"/>` : ''}
-        ${pet.type === 'cat' ? `<path d="M36 58 Q50 62 64 58" fill="none" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round"/><circle cx="50" cy="62" r="3" fill="#fde047" stroke="${ink}" stroke-width="1.4"/>` : ''}
-        ${pet.type === 'alien' ? `<path d="M50 68 l1.6 3.2 3.5 .5 -2.5 2.5 .6 3.5 -3.2-1.7 -3.2 1.7 .6-3.5 -2.5-2.5 3.5-.5z" fill="#fde047" stroke="${ink}" stroke-width="1.1"/>` : ''}
-      `;
-    }
-
-    // 3. 萌趣耳朵与翅膀（置于头部后方）
-    let extras = '';
-    if (pet.type === 'dog' || pet.type === 'fox') {
-      extras = `
-        <path d="M27 37 Q28 14 45 27 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M73 37 Q72 14 55 27 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M31 32 Q32 20 41 27 Z" fill="${isSnowFox ? '#bfdbfe' : pet.ear}"/>
-        <path d="M69 32 Q68 20 59 27 Z" fill="${isSnowFox ? '#bfdbfe' : pet.ear}"/>
-      `;
-    } else if (pet.type === 'cat' || pet.type === 'magiccat') {
-      extras = `
-        <path d="M27 36 Q29 14 46 26 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M73 36 Q71 14 54 26 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M31 32 Q33 20 42 27 Z" fill="#fda4af"/>
-        <path d="M69 32 Q67 20 58 27 Z" fill="#fda4af"/>
-      `;
-    } else if (pet.type === 'rabbit') {
-      extras = `
-        <ellipse cx="38" cy="18" rx="6" ry="14" transform="rotate(-12 38 18)" fill="${pet.body}" stroke="${ink}" stroke-width="2.2"/>
-        <ellipse cx="38" cy="19" rx="3" ry="8.5" transform="rotate(-12 38 19)" fill="${pet.ear}"/>
-        <ellipse cx="62" cy="18" rx="6" ry="14" transform="rotate(12 62 18)" fill="${pet.body}" stroke="${ink}" stroke-width="2.2"/>
-        <ellipse cx="62" cy="19" rx="3" ry="8.5" transform="rotate(12 62 19)" fill="${pet.ear}"/>
-      `;
-    } else if (pet.type === 'bear' || isPanda) {
-      const earFill = isPanda ? '#334155' : pet.body;
-      extras = `
-        <circle cx="30" cy="26" r="8" fill="${earFill}" stroke="${ink}" stroke-width="2.2"/>
-        <circle cx="70" cy="26" r="8" fill="${earFill}" stroke="${ink}" stroke-width="2.2"/>
-        <circle cx="30" cy="26" r="4" fill="${pet.ear}"/>
-        <circle cx="70" cy="26" r="4" fill="${pet.ear}"/>
-      `;
-    } else if (isFrog) {
-      extras = `
-        <circle cx="36" cy="26" r="7.5" fill="${pet.body}" stroke="${ink}" stroke-width="2.2"/>
-        <circle cx="64" cy="26" r="7.5" fill="${pet.body}" stroke="${ink}" stroke-width="2.2"/>
-      `;
-    } else if (pet.type === 'dragon') {
-      extras = `
-        <path d="M35 28 Q30 13 43 24 Z" fill="${pet.ear}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M65 28 Q70 13 57 24 Z" fill="${pet.ear}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-        <ellipse cx="24" cy="64" rx="7.2" ry="4.5" transform="rotate(-24 24 64)" fill="#fef08a" stroke="${ink}" stroke-width="1.9"/>
-        <ellipse cx="76" cy="64" rx="7.2" ry="4.5" transform="rotate(24 76 64)" fill="#fef08a" stroke="${ink}" stroke-width="1.9"/>
-      `;
-    } else if (pet.type === 'unicorn') {
-      extras = `
-        <path d="M45 26 L50 7 L55 26 Z" fill="#fde047" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-        <circle cx="33" cy="28" r="6.8" fill="#f9a8d4" stroke="${ink}" stroke-width="2"/>
-        <circle cx="67" cy="28" r="6.8" fill="#93c5fd" stroke="${ink}" stroke-width="2"/>
-      `;
-    } else if (pet.type === 'owl') {
-      extras = `
-        <path d="M29 33 L32 18 L43 27 Z" fill="${pet.ear}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M71 33 L68 18 L57 27 Z" fill="${pet.ear}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
-      `;
-    } else if (pet.type === 'alien') {
-      extras = `
-        <line x1="40" y1="27" x2="35" y2="12" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>
-        <circle cx="35" cy="10" r="4.5" fill="${pet.ear}" stroke="${ink}" stroke-width="1.9"/>
-        <line x1="60" y1="27" x2="65" y2="12" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>
-        <circle cx="65" cy="10" r="4.5" fill="${pet.ear}" stroke="${ink}" stroke-width="1.9"/>
-      `;
-    }
-
-    // 4. Q版软萌大头 + 三丽鸥风高光豆豆眼 & 小鼻子
-    const headShape = isGhost
-      ? ''
-      : `<path d="M27 43 C27 30 36 23 50 23 C64 23 73 30 73 43 C73 56 64 63 50 63 C36 63 27 56 27 43 Z" fill="${pet.body}" stroke="${ink}" stroke-width="2.1"/><path d="M27 43 C27 30 36 23 50 23 C64 23 73 30 73 43 C73 56 64 63 50 63 C36 63 27 56 27 43 Z" fill="url(#b_${uid})"/><path d="M34 34 Q38 29 43 28" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".32"/>`;
-
-    const faceMask = isPenguin
-      ? `<ellipse cx="50" cy="46" rx="17" ry="13.5" fill="#ffffff"/>`
-      : isFrog
-        ? `<ellipse cx="50" cy="48.5" rx="15" ry="9.5" fill="${pet.belly}"/>`
-        : (isShiba || isCorgi)
-          ? `<ellipse cx="50" cy="49.5" rx="15.5" ry="10.5" fill="${pet.belly}"/>`
-          : pet.type === 'bear'
-            ? `<ellipse cx="50" cy="49" rx="9" ry="6.5" fill="${pet.belly}"/>`
-            : '';
-
-    const shibaBrows = isShiba
-      ? `<ellipse cx="40" cy="36" rx="2.6" ry="1.4" fill="${pet.belly}"/><ellipse cx="60" cy="36" rx="2.6" ry="1.4" fill="${pet.belly}"/>`
-      : '';
-
-    const pandaPatches = isPanda
-      ? `<ellipse cx="40" cy="42.5" rx="7.2" ry="5.6" transform="rotate(-16 40 42.5)" fill="#334155"/><ellipse cx="60" cy="42.5" rx="7.2" ry="5.6" transform="rotate(16 60 42.5)" fill="#334155"/>`
-      : '';
-
-    const eyeY = isFrog ? 26.5 : 42.5;
-    const eyeX1 = isFrog ? 36 : 39.5;
-    const eyeX2 = isFrog ? 64 : 60.5;
-    const eyeMain = isPanda ? '#ffffff' : '#2b1e1a';
-    const eyeHi = isPanda ? '#2b1e1a' : '#ffffff';
-    const eyes = `
-      ${pandaPatches}
-      ${shibaBrows}
-      <circle cx="${eyeX1}" cy="${eyeY}" r="3.7" fill="${eyeMain}"/>
-      <circle cx="${eyeX1 - 1.1}" cy="${eyeY - 1.2}" r="1.45" fill="${eyeHi}"/>
-      <circle cx="${eyeX1 + 1.1}" cy="${eyeY + 1.1}" r="0.7" fill="${eyeHi}"/>
-      <circle cx="${eyeX2}" cy="${eyeY}" r="3.7" fill="${eyeMain}"/>
-      <circle cx="${eyeX2 - 1.1}" cy="${eyeY - 1.2}" r="1.45" fill="${eyeHi}"/>
-      <circle cx="${eyeX2 + 1.1}" cy="${eyeY + 1.1}" r="0.7" fill="${eyeHi}"/>
-    `;
-
-    const noseAndMouth = (isPenguin || pet.type === 'owl')
-      ? `<polygon points="46.5,45.5 53.5,45.5 50,50.5" fill="#fb923c" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>`
-      : `
-        <ellipse cx="50" cy="46.5" rx="2.1" ry="1.4" fill="${pet.type === 'rabbit' || pet.type === 'cat' ? '#fb7185' : ink}"/>
-        <path d="M45.5 49 Q47.8 52.2 50 49 Q52.2 52.2 54.5 49" fill="none" stroke="${ink}" stroke-width="1.9" stroke-linecap="round"/>
-      `;
-
-    const whiskers = (pet.type === 'cat' || pet.type === 'magiccat')
-      ? `<path d="M29 44 L23 43 M29 47 L23 48 M71 44 L77 43 M71 47 L77 48" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" opacity=".55"/>`
-      : '';
-
-
-    const headMarkings = (pet.type === 'cat' || pet.type === 'magiccat')
-      ? `<path d="M44 29 l2 4 M50 28 v5 M56 29 l-2 4" fill="none" stroke="${pet.ear}" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`
-      : (pet.type === 'dog' || pet.type === 'fox')
-        ? `<path d="M47 25 Q50 23 53 25 L52 35 Q50 37 48 35 Z" fill="${pet.belly}" opacity=".72"/>`
-        : pet.type === 'rabbit'
-          ? `<path d="M45 28 Q50 24 55 28" fill="none" stroke="${pet.ear}" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>`
-          : '';
-
-    const face = `
-      ${faceMask}
-      ${headMarkings}
-      ${eyes}
-      <ellipse cx="32.5" cy="47.5" rx="4.4" ry="2.4" fill="#ff9eb5" opacity="0.62"/>
-      <ellipse cx="67.5" cy="47.5" rx="4.4" ry="2.4" fill="#ff9eb5" opacity="0.62"/>
-      ${noseAndMouth}
-      ${whiskers}
-      ${isSnowFox ? `<circle cx="50" cy="33" r="2.2" fill="#60a5fa" stroke="#ffffff" stroke-width="0.9"/>` : ''}
-    `;
-
-    // 5. 物种专属小配件
-    const speciesHat = pet.type === 'magiccat'
-      ? `<path d="M35 28 L50 7 L65 28 Z" fill="#5b21b6" stroke="${ink}" stroke-width="2.1" stroke-linejoin="round"/><rect x="38" y="23" width="24" height="4.2" rx="2" fill="#fde047" stroke="${ink}" stroke-width="1.2"/>`
-      : isFrog
-        ? `<ellipse cx="50" cy="21" rx="14" ry="5.2" fill="#4ade80" stroke="#166534" stroke-width="1.8"/><path d="M50 21 L61 18" stroke="#bbf7d0" stroke-width="1.5" stroke-linecap="round"/>`
-        : isPenguin
-          ? `<rect x="33" y="57" width="34" height="6.8" rx="3.4" fill="#fb7185" stroke="${ink}" stroke-width="1.8"/><rect x="54" y="62" width="6.8" height="9.5" rx="2.5" fill="#fb7185" stroke="${ink}" stroke-width="1.7"/>`
-          : '';
-
-    // 6. 宠物可穿戴装扮层
-    let dressSvg = '';
-    if (dress === 'bow') dressSvg = `<ellipse cx="43" cy="24" rx="7.2" ry="4.8" transform="rotate(-15 43 24)" fill="#fb7185" stroke="${ink}" stroke-width="1.9"/><ellipse cx="57" cy="24" rx="7.2" ry="4.8" transform="rotate(15 57 24)" fill="#fb7185" stroke="${ink}" stroke-width="1.9"/><circle cx="50" cy="25" r="3.2" fill="#f43f5e" stroke="${ink}" stroke-width="1.6"/>`;
-    else if (dress === 'scarf') dressSvg = `<rect x="32" y="56" width="36" height="7" rx="3.5" fill="#ef4444" stroke="${ink}" stroke-width="1.9"/><rect x="55" y="61" width="7" height="10" rx="2.5" fill="#ef4444" stroke="${ink}" stroke-width="1.8"/>`;
-    else if (dress === 'sakura') dressSvg = `<circle cx="57" cy="23" r="4" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.3"/><circle cx="64" cy="23" r="4" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.3"/><circle cx="60.5" cy="19" r="4" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.3"/><circle cx="60.5" cy="26.5" r="4" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.3"/><circle cx="60.5" cy="23" r="2.3" fill="#facc15"/>`;
-    else if (dress === 'shades') dressSvg = `<rect x="31" y="36.5" width="16" height="9.5" rx="3.5" fill="#1e202e" stroke="${ink}" stroke-width="1.8"/><rect x="53" y="36.5" width="16" height="9.5" rx="3.5" fill="#1e202e" stroke="${ink}" stroke-width="1.8"/><line x1="47" y1="40.5" x2="53" y2="40.5" stroke="${ink}" stroke-width="2"/>`;
-    else if (dress === 'tophat') dressSvg = `<rect x="32" y="23" width="36" height="5" rx="2.5" fill="#1e202e" stroke="${ink}" stroke-width="1.8"/><rect x="38" y="8" width="24" height="15.5" rx="2.8" fill="#1e202e" stroke="${ink}" stroke-width="1.8"/><rect x="38" y="18" width="24" height="3.2" fill="#ef4444"/>`;
-    else if (dress === 'crown') dressSvg = `<path d="M38 25 L41 11 L47 18 L50 8 L53 18 L59 11 L62 25 Z" fill="#facc15" stroke="${ink}" stroke-width="1.9" stroke-linejoin="round"/>`;
-    else if (dress === 'halo') dressSvg = `<ellipse cx="50" cy="12" rx="16" ry="4.5" fill="none" stroke="#facc15" stroke-width="3.2"/>`;
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${defs}${shadow}${tailSvg}${bodySvg}${extras}${headShape}${face}${speciesHat}${dressSvg}</svg>`;
+    return inlined.get(src);
   }
 
   function petDataUri(pet, overrideDress) {
-    if (pet && pet.imgSrc) return pet.imgSrc;
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(renderPetSVG(pet, overrideDress));
+    if (!pet) return '';
+    if (pet.imgSrc) return pet.imgSrc;
+    const src = PET_ART[pet.id][0], dress = overrideDress || getPetDress(pet.id);
+    if (!PET_WEAR[dress]) return src;
+    const layers = [src, PET_WEAR[dress].src].map(inline);
+    return layers.every(Boolean) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(composePet(pet, dress, inline)) : src;
   }
 
   function loadState() {

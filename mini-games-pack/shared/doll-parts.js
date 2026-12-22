@@ -45,7 +45,11 @@
     'vest zip cargo','tee sport stripe','coat belt slim','blazer crown skirt','vest tie plaid','jacket stud slim',
     'puff heart frill','robe belt slim','hood space cargo','shirt flower shorts','knit button wide','blazer flower skirt',
     'jacket sport wide','tee print wide','jacket pocket cargo','coat button skirt','robe button skirt','hood zip cargo',
-    'cape lace frill','bib heart frill','coat cross slim','sailor tie plaid','knit scarf wide','cape tie plaid'
+    'cape lace frill','bib heart frill','coat cross slim','sailor tie plaid','knit scarf wide','cape tie plaid',
+    'puff bow skirt', 'robe tie wide', 'cape flower skirt', 'apron heart skirt', 'puff star skirt', 'tee belt stripe',
+    'jacket strap cargo', 'coat strap slim', 'jacket belt cargo', 'hood lace wide', 'robe cross skirt', 'knit star wide',
+    'cape flower frill', 'coat tie cargo', 'vest stud shorts', 'apron pocket wide', 'vest cross cargo', 'cape heart frill',
+    'jacket sport stripe', 'vest lace skirt', 'shirt space shorts', 'puff heart skirt', 'robe scarf wide', 'robe moon frill'
   ].map(v=>v.split(' '));
   root.SeleneDollParts={sprites,items,looks};
 })(window);

@@ -20,7 +20,7 @@ async function test(browser){
     const uri=(cfg,portrait)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg(cfg,portrait));
     const run=cfg=>SelenePixelDoll.runner(cfg,SeleneAvatarMaker.dollPalette(cfg));
     const frames=new Map();
-    for(let outfit=0;outfit<36;outfit++){
+    for(let outfit=0;outfit<60;outfit++){
       const cfg={...cfgs[2],hairStyle:10,outfit};
       const frame=run(cfg);
       const key=frame(0,false,0).toDataURL();
@@ -43,6 +43,6 @@ async function test(browser){
   console.log('同色跑酷背影',result);
   await page.screenshot({path:path.join(__dirname,'looks.png')});
   assert.deepEqual(errors,[]);
-  assert.equal(result.count,36);
+  assert.equal(result.count,60);
 }
 (async()=>{const browser=await chromium.launch({channel:'chrome'});try{await test(browser)}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

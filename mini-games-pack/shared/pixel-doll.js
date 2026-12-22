@@ -398,9 +398,9 @@
     outline();
     return grid;
   }
-  function svg(cfg,pal,portrait=false){
+  function svg(cfg,pal,portrait=false,box){
     const grid=paint(portrait ? {...cfg,handItem:0} : cfg,pal), paths=new Map();
-    const frame=portrait ? '12 -1 56 56' : '0 0 80 80';
+    const frame=box||(portrait ? '12 -1 56 56' : '0 0 80 80');
     for(let i=0;i<6400;){const col=grid[i];if(!col){i++;continue}let j=i+1;while(j%80&&grid[j]===col)j++;
       paths.set(col,(paths.get(col)||'')+`M${i%80} ${Math.floor(i/80)}h${j-i}v1H${i%80}z`);i=j;}
     const bg=['#f2eaff','#ffe9e8','#fff9ee','#383450'][cfg.bg];

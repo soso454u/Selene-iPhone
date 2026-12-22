@@ -167,3 +167,61 @@
 .dr-hall-list small { display:block; color:#b9d8df; }
 .dr-hall-pages:empty { display:none; }
 .dr-sheet nav button { flex:1; }
+
+/* ===== 视觉重做：午夜酒红 × 旧金。只覆盖颜色、边框与层次，不改布局与交互 ===== */
+.dr {
+  --gold: #e9c78d;
+  --jade: #a9d6c0;
+  --line: #e2bf8a26;
+  color: #f1e6d6;
+  background: radial-gradient(ellipse at 48% 32%, #3b1b2a 0%, #20111c 40%, #0d0710 78%);
+}
+.dr header { background: #120a12cc; border-bottom-color: var(--line); }
+.dr header span { color: #c8a98a; }
+.dr header button, .dr button.dr-reset { color: #d9c3a6; }
+.dr button { border-radius: 9px; border-color: #e2bf8a2b; background: #ffffff09; }
+.dr button.active { color: var(--gold); border-color: #d9ae70; background: #e0ac6a22; }
+.dr-stage:before { opacity: .5; background:
+  repeating-radial-gradient(circle at 50% 52%, transparent 0 48px, #e2b77c18 49px, transparent 50px 53px, #e2b77c18 54px, transparent 55px 68px),
+  repeating-conic-gradient(from 0deg at 50% 52%, #f3cf9833 0deg, transparent 1deg, transparent 15deg); }
+.dr-stage:after { background:
+  radial-gradient(circle at 20% 23%, #ffe9c8 0 1px, transparent 1.4px) 0 0/97px 87px,
+  radial-gradient(circle at 44% 63%, #ffe9c880 0 .5px, transparent 1px) 0 0/63px 77px; }
+.dr-stamp b { letter-spacing: 9px; text-indent: 9px; text-shadow: 0 0 16px #e8b76a5c, 0 1px 3px #05060a; }
+.dr-stamp small { color: #c2a27f; }
+.dr-seals, .dr-check { color: #f0ddb8; background: #120a12d6; border-radius: 8px; }
+.dr-check { color: var(--gold); border-color: #d8b57a99; }
+.dr-panel { background: linear-gradient(#241420, #150c14); border-top-color: #c9a06370; }
+.dr-panel:before { color: var(--gold); background: radial-gradient(#22131e, #22131ea0 58%, transparent 70%); content: "✧"; }
+.dr button.primary { background: linear-gradient(112deg, #d9b175, #f7e6c2 46%, #dcb676); color: #2a1d15;
+  box-shadow: inset 0 0 0 1px #fbeccd, inset 0 0 0 2px #8a5c3548, 0 3px 10px #05060a66; }
+.dr-lineup small { color: #d9b98c; }
+.dr-info { color: #b8a79a; }
+.dr-face { background: radial-gradient(#3d2433, #160c16); box-shadow: 0 0 0 2px #1a0f1a, 0 0 0 3px #e2bf8a3d; }
+.dr-seats .turn { background: linear-gradient(120deg, #4a2233aa, #2c1626aa); border-color: #c99a5e; }
+.dr-seats .turn small, .dr-seats .turn b { color: #f1d6a3; }
+.dr-seat b { color: #f08a86; }
+.dr-seat.active small { color: var(--gold); }
+.dr-feed { color: #e4d5c3; }
+.dr-feed q { color: #f8dfae; }
+.dr-feed em, .dr-tip { color: #e9c78d; }
+.dr-items button { background: linear-gradient(#33202e, #1d1019); color: #f0dcb8; }
+.dr-wait { color: #cdbfa8; }
+.dr-result { background: linear-gradient(90deg, transparent, #d69f3525, transparent); color: #f5e3c2; }
+.dr-sheet:not([hidden]) { background: #070308e0; }
+.dr-sheet article { background: #1d111a; border: 1px solid #c9a06355; }
+.dr-modes { background: #0d0710a0; border-radius: 12px; }
+.dr-count button { color: #c7b29a; }
+.dr-count button.active { color: var(--gold); border-color: #c99a5e; background: #e0ac6a22; }
+.dr-online-config, .dr-online-seat { border-color: var(--line); }
+.dr .dr-online-status { background: #150c14; color: #cdbfb0; }
+.dr-online-status.online { border-left-color: #9fc7a8; }
+.dr-online-seat small { color: #b4a698; }
+.dr-panel :is(.dr-server,.dr-access,.dr-player-name,.dr-invite), .dr-sheet :is(input,textarea,select), .dr-visibility {
+  background: #120a12; border-color: #6a4a52; color: #f6ecdd; border-radius: 9px; }
+.dr-fx { background: linear-gradient(90deg, transparent, #120a12e8 18% 82%, transparent); color: #f8ecd8; }
+.dr-fx.hit { color: #ff9f92; }
+
+/* 战绩卡预览 */
+.dr-card-art { display: flex; justify-content: center; }
+.dr-card-art img { display: block; max-width: 100%; max-height: 54vh; border-radius: 12px; border: 1px solid #c9a06355; box-shadow: 0 10px 24px #05060a66; }

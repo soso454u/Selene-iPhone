@@ -116,7 +116,7 @@
     '无', '圆框眼镜', '酷炫墨镜', '星星墨镜', '单边眼罩', '甜酷口罩',
     '粉金墨镜', '心形墨镜', '赛博护目镜', '金丝半框', '猫眼墨镜', '单片贵族镜',
   ];
-  // 36 套男女多样穿搭
+  // 60 套男女多样穿搭
   const OUTFITS = [
     '水手服', '奶油蓬蓬裙', '连帽卫衣', '学院小西装', '星夜斗篷', '女仆围裙', '运动夹克', '古风小袄',
     '元气背带裤', '毛绒睡衣', '帅气皮衣', '衬衫领带', '机能马甲', '篮球球衣', '英伦风衣', '王子礼服',
@@ -124,6 +124,10 @@
     '温柔针织开衫', '法式小香风', '美式棒球服', '甜酷露肩毛衣', '复古牛仔外套', '奶油风大衣',
     '新中式盘扣旗袍', '赛博机能冲锋衣', '哥特暗黑礼服', '甜心草莓吊带裙', '白大褂医生服', '校园JK格子裙',
     '韩系高领毛衣', '魔法学院长袍',
+    '元气啦啦队', '和风浴衣', '齐胸襦裙', '护士小披肩', '复古波点裙', '法式条纹衫',
+    '街头工装裤', '侦探风衣', '飞行员夹克', '兔子连帽睡衣', '唐装小袄', '圣诞毛衣',
+    '森林精灵斗篷', '海盗船长服', '舞台亮片服', '奶茶店员围裙', '机甲战衣', '小红帽斗篷',
+    '元气运动套装', '学院背心裙', '夏日度假衬衫', '荷叶边吊带裙', '浴袍居家服', '星月女巫裙',
   ];
   const HAND_ITEMS = [
     '无', '魔法棒', '草莓奶茶', '小熊玩偶', '掌上游戏机', '发光星星',
@@ -159,6 +163,29 @@
     if (hs === 25) return 'forward';
     if (hs === 26) return 'perm';
     return 'airy';
+  }
+
+  // 衣橱筛选：按风格挑衣服；收藏只存在本机，不进衣橱存档。
+  const OUTFIT_FILTERS = [
+    { id: 'all', label: '全部' }, { id: 'sweet', label: '甜美' }, { id: 'cool', label: '酷帅' },
+    { id: 'school', label: '学院' }, { id: 'ancient', label: '古风' }, { id: 'daily', label: '日常' },
+    { id: 'sport', label: '运动' }, { id: 'fantasy', label: '奇幻' },
+  ];
+  const OUTFIT_TAG = ['school','sweet','daily','school','fantasy','sweet','sport','ancient','daily','daily',
+    'cool','school','cool','sport','cool','fantasy','school','cool','sweet','ancient',
+    'fantasy','daily','daily','sweet','sport','cool','daily','daily','ancient','cool',
+    'fantasy','sweet','daily','school','daily','fantasy','sport','ancient','ancient','daily',
+    'sweet','daily','cool','cool','cool','sweet','ancient','sweet','fantasy','fantasy',
+    'cool','daily','fantasy','sweet','sport','school','daily','sweet','daily','fantasy'];
+  const FAV_KEY = 'selene_phone_avatar_favs_v1';
+  function loadFavorites() {
+    try {
+      const list = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      return Array.isArray(list) ? list.filter((n) => Number.isInteger(n) && n >= 0 && n < OUTFITS.length) : [];
+    } catch { return []; }
+  }
+  function saveFavorites(list) {
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(list)); } catch {}
   }
 
   function isUnlocked(cat, idx) {
@@ -204,8 +231,73 @@
     return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(renderAvatarSVG({...item.cfg,bg:4}));
   }
 
-  function renderAvatarSVG(cfg, portrait = false) {
-    if (cfg && cfg.artStyle === 'pixel') return root.SelenePixelDoll.svg(cfg, dollPalette(cfg), portrait);
+  // 服装正面细节。矢量 Q 版与衣橱缩略图共用，编号与像素 looks 一一对应。
+  function outfitBody(oc, skin, outfit) {
+    let bodySvg = `<path d="M72 138 Q100 132 128 138 Q134 156 135 181 Q100 190 65 181 Q66 156 72 138 Z" fill="url(#vdCloth)" stroke="#493142" stroke-width="3" stroke-linejoin="round"/>`;
+    if (outfit === 0) bodySvg += `<path d="M74 139 L100 160 L126 139 L120 156 L100 166 L80 156 Z" fill="#fff" stroke="#332840" stroke-width="3" stroke-linejoin="round"/><path d="M94 158 L106 158 L100 172 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.5"/>`;
+    else if (outfit === 1) bodySvg += `<path d="M62 174 Q74 166 84 174 Q94 166 100 174 Q106 166 116 174 Q126 166 138 174 L138 182 Q100 192 62 182 Z" fill="#fff" opacity=".9"/><circle cx="100" cy="154" r="6" fill="${oc.accent}" stroke="#332840" stroke-width="2.5"/>`;
+    else if (outfit === 2) bodySvg += `<path d="M84 140 Q100 154 116 140" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><line x1="94" y1="148" x2="94" y2="166" stroke="#fff" stroke-width="3" stroke-linecap="round"/><line x1="106" y1="148" x2="106" y2="166" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
+    else if (outfit === 3) bodySvg += `<path d="M88 139 L100 166 L112 139 Z" fill="#fff" stroke="#332840" stroke-width="2.5"/><path d="M97 144 L103 144 L101 163 L99 163 Z" fill="${oc.accent}"/>`;
+    else if (outfit === 4) bodySvg += `<path d="M68 140 Q100 152 132 140 L144 178 Q100 188 56 178 Z" fill="${oc.main}" stroke="#332840" stroke-width="4"/><circle cx="100" cy="148" r="7" fill="${oc.accent}" stroke="#332840" stroke-width="2.5"/>`;
+    else if (outfit === 5) bodySvg += `<path d="M80 142 L120 142 L126 184 Q100 190 74 184 Z" fill="#fff" stroke="#332840" stroke-width="2.8"/><path d="M92 146 L108 146 L100 156 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2"/>`;
+    else if (outfit === 6) bodySvg += `<line x1="100" y1="138" x2="100" y2="186" stroke="#fff" stroke-width="3.5"/><line x1="72" y1="158" x2="92" y2="158" stroke="${oc.accent}" stroke-width="4" stroke-linecap="round"/><line x1="108" y1="158" x2="128" y2="158" stroke="${oc.accent}" stroke-width="4" stroke-linecap="round"/>`;
+    else if (outfit === 7) bodySvg += `<path d="M84 139 L118 164 L112 170 L78 144 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.4"/><circle cx="110" cy="158" r="4" fill="#fff"/>`;
+    else if (outfit === 8) bodySvg += `<rect x="76" y="138" width="48" height="22" fill="#fff"/><path d="M82 138 L82 158 M118 138 L118 158" stroke="${oc.main}" stroke-width="6"/><rect x="76" y="156" width="48" height="28" rx="6" fill="${oc.main}" stroke="#332840" stroke-width="3"/><circle cx="84" cy="161" r="3" fill="${oc.accent}"/><circle cx="116" cy="161" r="3" fill="${oc.accent}"/>`;
+    else if (outfit === 9) bodySvg += `<circle cx="100" cy="154" r="4.5" fill="${oc.accent}"/><circle cx="100" cy="168" r="4.5" fill="${oc.accent}"/><path d="M74 140 Q100 150 126 140" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`;
+    else if (outfit === 10) bodySvg += `<path d="M78 138 L100 154 L122 138 L128 154 L100 162 L72 154 Z" fill="#1e202e" stroke="#332840" stroke-width="2.6"/><line x1="100" y1="154" x2="100" y2="186" stroke="${oc.accent}" stroke-width="3.2"/>`;
+    else if (outfit === 11) bodySvg += `<rect x="74" y="138" width="52" height="48" rx="6" fill="#fff" stroke="#332840" stroke-width="3"/><path d="M96 142 L104 142 L106 174 L100 182 L94 174 Z" fill="${oc.main}" stroke="#332840" stroke-width="2.2"/>`;
+    else if (outfit === 12) bodySvg += `<rect x="76" y="144" width="18" height="16" rx="4" fill="#1e202e" stroke="${oc.accent}" stroke-width="2"/><rect x="106" y="144" width="18" height="16" rx="4" fill="#1e202e" stroke="${oc.accent}" stroke-width="2"/><line x1="72" y1="168" x2="128" y2="168" stroke="${oc.accent}" stroke-width="4"/>`;
+    else if (outfit === 13) bodySvg += `<path d="M84 139 Q100 150 116 139" fill="none" stroke="${oc.accent}" stroke-width="4"/><text x="100" y="172" text-anchor="middle" font-size="18" font-weight="900" fill="${oc.accent}">23</text>`;
+    else if (outfit === 14) bodySvg += `<path d="M78 139 L100 164 L122 139" fill="none" stroke="#332840" stroke-width="3"/><circle cx="90" cy="162" r="3.5" fill="${oc.accent}"/><circle cx="110" cy="162" r="3.5" fill="${oc.accent}"/><circle cx="90" cy="175" r="3.5" fill="${oc.accent}"/><circle cx="110" cy="175" r="3.5" fill="${oc.accent}"/>`;
+    else if (outfit === 15) bodySvg += `<path d="M74 142 L126 142" stroke="#facc15" stroke-width="5"/><line x1="100" y1="142" x2="100" y2="186" stroke="#facc15" stroke-width="4"/><circle cx="100" cy="156" r="5" fill="#f43f5e" stroke="#facc15" stroke-width="2"/>`;
+    else if (outfit === 16) bodySvg += `<path d="M84 139 L100 158 L116 139 Z" fill="#fff" stroke="#332840" stroke-width="2.5"/><path d="M74 166 H126" stroke="${oc.accent}" stroke-width="4" stroke-dasharray="6 4"/>`;
+    else if (outfit === 17) bodySvg += `<path d="M74 140 L100 158 L126 140" fill="none" stroke="#1e202e" stroke-width="5"/><circle cx="80" cy="152" r="2.5" fill="#e2e8f0"/><circle cx="120" cy="152" r="2.5" fill="#e2e8f0"/><circle cx="80" cy="166" r="2.5" fill="#e2e8f0"/><circle cx="120" cy="166" r="2.5" fill="#e2e8f0"/>`;
+    else if (outfit === 18) bodySvg += `<path d="M62 172 Q74 162 86 172 Q100 162 114 172 Q126 162 138 172 L138 182 Q100 192 62 182 Z" fill="#fff"/><path d="M90 144 L110 144 L100 156 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.2"/>`;
+    else if (outfit === 19) bodySvg += `<path d="M76 139 L124 174 L118 182 L70 146 Z" fill="#1e202e" stroke="${oc.accent}" stroke-width="2.2"/><rect x="70" y="164" width="60" height="8" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="2"/>`;
+    else if (outfit === 20) bodySvg += `<rect x="74" y="140" width="52" height="44" rx="10" fill="#f8fafc" stroke="#332840" stroke-width="3"/><rect x="86" y="150" width="28" height="16" rx="4" fill="#38bdf8" stroke="#332840" stroke-width="2"/><circle cx="93" cy="158" r="2.5" fill="#f43f5e"/><circle cx="107" cy="158" r="2.5" fill="#4ade80"/>`;
+    else if (outfit === 21) bodySvg += `<circle cx="82" cy="156" r="6" fill="${oc.accent}" opacity=".8"/><circle cx="118" cy="166" r="7" fill="#fff" opacity=".8"/><circle cx="96" cy="174" r="5" fill="${oc.accent}" opacity=".8"/>`;
+    else if (outfit === 22) bodySvg += `<path d="M86 138 L100 162 L114 138 Z" fill="#fff" stroke="#332840" stroke-width="2.4"/><line x1="100" y1="162" x2="100" y2="186" stroke="#332840" stroke-width="2.6"/><circle cx="95" cy="167" r="2.4" fill="${oc.accent}"/><circle cx="95" cy="176" r="2.4" fill="${oc.accent}"/>`;
+    else if (outfit === 23) bodySvg += `<path d="M74 140 H126 M74 140 V184 M126 140 V184" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="4 3"/><line x1="100" y1="138" x2="100" y2="186" stroke="#fff" stroke-width="3"/><circle cx="95" cy="152" r="2.6" fill="#facc15"/><circle cx="95" cy="164" r="2.6" fill="#facc15"/><circle cx="95" cy="176" r="2.6" fill="#facc15"/>`;
+    else if (outfit === 24) bodySvg += `<path d="M72 138 L84 182 L62 182 Z M128 138 L116 182 L138 182 Z" fill="#fff" stroke="#332840" stroke-width="2.4"/><path d="M84 139 Q100 148 116 139" fill="none" stroke="${oc.accent}" stroke-width="4"/><text x="92" y="166" text-anchor="middle" font-size="13" font-weight="900" fill="${oc.accent}">B</text><line x1="100" y1="144" x2="100" y2="186" stroke="#fff" stroke-width="2.6"/>`;
+    else if (outfit === 25) bodySvg += `<path d="M72 146 Q100 156 128 146" fill="none" stroke="${skin.fill}" stroke-width="10" stroke-linecap="round"/><path d="M70 151 Q100 160 130 151" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M94 166 L100 172 L106 166" fill="none" stroke="${oc.accent}" stroke-width="2.6" stroke-linecap="round"/>`;
+    else if (outfit === 26) bodySvg += `<rect x="84" y="138" width="32" height="48" fill="#fff" stroke="#332840" stroke-width="2.4"/><path d="M78 139 L88 156 L84 184 M122 139 L112 156 L116 184" fill="none" stroke="#facc15" stroke-width="2" stroke-dasharray="3 2"/><rect x="75" y="154" width="11" height="10" rx="2" fill="${oc.main}" stroke="#332840" stroke-width="2"/><rect x="114" y="154" width="11" height="10" rx="2" fill="${oc.main}" stroke="#332840" stroke-width="2"/>`;
+    else if (outfit === 27) bodySvg += `<path d="M80 138 L96 164 L84 164 Z M120 138 L104 164 L116 164 Z" fill="#fff" opacity=".85" stroke="#332840" stroke-width="2.4"/><rect x="70" y="166" width="60" height="6" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="2"/><rect x="95" y="165" width="10" height="8" rx="2" fill="#332840"/>`;
+    else if (outfit === 28) bodySvg += `<path d="M86 138 H114 V147 H86 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.2"/><path d="M92 147 Q114 152 122 170" fill="none" stroke="${oc.accent}" stroke-width="3" stroke-linecap="round"/><circle cx="106" cy="151" r="2.2" fill="#fff"/><circle cx="114" cy="158" r="2.2" fill="#fff"/><circle cx="119" cy="166" r="2.2" fill="#fff"/>`;
+    else if (outfit === 29) bodySvg += `<path d="M76 140 H124 L116 154 H84 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/><line x1="100" y1="154" x2="100" y2="186" stroke="#38bdf8" stroke-width="2.8"/><path d="M74 166 L90 170 M126 166 L110 170" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>`;
+    else if (outfit === 30) bodySvg += `<path d="M86 138 L100 166 L114 138 Z" fill="#1e1b2e" stroke="#332840" stroke-width="2.4"/><path d="M92 146 L108 146 L100 158 Z" fill="#e11d48" stroke="#332840" stroke-width="2"/><path d="M62 174 Q74 166 86 174 Q100 166 114 174 Q126 166 138 174 L138 182 Q100 192 62 182 Z" fill="#1e1b2e"/>`;
+    else if (outfit === 31) bodySvg += `<rect x="76" y="138" width="48" height="14" fill="#fff"/><line x1="84" y1="138" x2="84" y2="154" stroke="#fb7185" stroke-width="3.5"/><line x1="116" y1="138" x2="116" y2="154" stroke="#fb7185" stroke-width="3.5"/><circle cx="92" cy="166" r="3.6" fill="#f43f5e"/><circle cx="108" cy="172" r="3.6" fill="#f43f5e"/><circle cx="102" cy="159" r="3" fill="#fff"/>`;
+    else if (outfit === 32) bodySvg += `<path d="M70 138 Q100 132 130 138 L138 182 Q100 192 62 182 Z" fill="#f8fafc" stroke="#332840" stroke-width="3.6"/><path d="M88 139 L100 164 L112 139 Z" fill="${oc.main}" stroke="#332840" stroke-width="2.2"/><path d="M82 142 Q82 162 94 164" fill="none" stroke="#475569" stroke-width="2.6" stroke-linecap="round"/><circle cx="95" cy="164" r="3.2" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>`;
+    else if (outfit === 33) bodySvg += `<rect x="74" y="138" width="52" height="26" fill="#fff" stroke="#332840" stroke-width="2.6"/><path d="M93 144 L107 144 L100 156 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2"/><path d="M70 164 H130 L138 182 Q100 192 62 182 Z" fill="${oc.main}" stroke="#332840" stroke-width="3"/><path d="M84 164 V184 M100 164 V186 M116 164 V184 M70 174 H130" stroke="#fff" stroke-width="1.6" opacity=".65"/>`;
+    else if (outfit === 34) bodySvg += `<rect x="86" y="133" width="28" height="14" rx="6" fill="${oc.main}" stroke="#332840" stroke-width="3"/><path d="M80 150 V184 M93 148 V186 M107 148 V186 M120 150 V184" stroke="#fff" stroke-width="1.8" opacity=".35"/>`;
+    else if (outfit === 35) bodySvg += `<path d="M68 138 Q100 148 132 138 L142 182 Q100 192 58 182 Z" fill="#312e81" stroke="#1e1b4b" stroke-width="3.6"/><path d="M88 140 L100 162 L112 140 Z" fill="#fff"/><path d="M96 144 L104 144 L102 160 L98 160 Z" fill="${oc.accent}"/><path d="M78 164 l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#fde047"/>`;
+    else if (outfit === 36) bodySvg += `<path d="M74 139 L100 152 L126 139" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M66 176 L75 170 L84 176 L93 170 L100 176 L107 170 L116 176 L125 170 L134 176 L134 183 Q100 191 66 183 Z" fill="#fff" opacity=".92"/><path d="M66 178 Q100 186 134 178" fill="none" stroke="${oc.accent}" stroke-width="3.6"/><circle cx="64" cy="158" r="7" fill="${oc.accent}" stroke="#332840" stroke-width="2.4"/><circle cx="136" cy="158" r="7" fill="${oc.accent}" stroke="#332840" stroke-width="2.4"/>`;
+    else if (outfit === 37) bodySvg += `<path d="M84 139 L114 178 L106 182 L78 146 Z" fill="#fff" opacity=".92"/><path d="M116 139 L86 178 L94 182 L122 146 Z" fill="${oc.accent}" opacity=".92"/><rect x="68" y="162" width="64" height="11" rx="2" fill="${oc.accent}" stroke="#332840" stroke-width="2.4"/><path d="M100 162 l8 5 -8 6 -8 -6z" fill="#fff" stroke="#332840" stroke-width="1.8"/>`;
+    else if (outfit === 38) bodySvg += `<path d="M70 150 Q100 142 130 150 L132 158 Q100 150 68 158 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.4"/><path d="M100 156 Q96 172 100 186 M96 160 Q88 172 84 188" fill="none" stroke="${oc.accent}" stroke-width="3.4" stroke-linecap="round"/><path d="M70 166 Q100 176 130 166 L138 182 Q100 192 62 182 Z" fill="#fff" opacity=".5"/>`;
+    else if (outfit === 39) bodySvg += `<path d="M70 138 Q100 132 130 138 L140 162 Q100 172 60 162 Z" fill="#fff" stroke="#332840" stroke-width="2.8"/><rect x="97" y="145" width="6" height="15" fill="#ef4444"/><rect x="92.5" y="149.5" width="15" height="6" fill="#ef4444"/><path d="M60 162 Q100 172 140 162" fill="none" stroke="${oc.accent}" stroke-width="3"/>`;
+    else if (outfit === 40) bodySvg += `<g fill="#fff" opacity=".85"><circle cx="80" cy="150" r="3"/><circle cx="95" cy="146" r="3"/><circle cx="110" cy="150" r="3"/><circle cx="122" cy="158" r="3"/><circle cx="74" cy="162" r="3"/><circle cx="90" cy="166" r="3"/><circle cx="106" cy="170" r="3"/><circle cx="120" cy="172" r="3"/><circle cx="78" cy="176" r="3"/><circle cx="100" cy="182" r="3"/><circle cx="124" cy="182" r="3"/></g><rect x="68" y="156" width="64" height="6" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="2"/><path d="M70 138 Q100 146 130 138" fill="none" stroke="#fff" stroke-width="3"/>`;
+    else if (outfit === 41) bodySvg += `<g stroke="${oc.accent}" stroke-width="4" opacity=".9"><path d="M72 146 H128"/><path d="M68 158 H132"/><path d="M72 170 H128"/><path d="M74 182 H126"/></g><path d="M86 138 Q100 148 114 138" fill="none" stroke="#332840" stroke-width="2.4"/>`;
+    else if (outfit === 42) bodySvg += `<path d="M74 138 L100 156 L126 138" fill="none" stroke="#fff" stroke-width="3.4"/><rect x="80" y="148" width="16" height="13" rx="3" fill="#1e202e" stroke="${oc.accent}" stroke-width="2"/><rect x="106" y="148" width="16" height="13" rx="3" fill="#1e202e" stroke="${oc.accent}" stroke-width="2"/><rect x="68" y="166" width="64" height="6" rx="2" fill="${oc.accent}" stroke="#332840" stroke-width="1.8"/><rect x="84" y="172" width="14" height="10" rx="2" fill="${oc.main}" stroke="#332840" stroke-width="1.8"/><rect x="102" y="172" width="14" height="10" rx="2" fill="${oc.main}" stroke="#332840" stroke-width="1.8"/>`;
+    else if (outfit === 43) bodySvg += `<path d="M80 138 L100 162 L120 138 Z" fill="#fff" opacity=".85" stroke="#332840" stroke-width="2.4"/><path d="M86 140 L100 158 L114 140" fill="none" stroke="${oc.accent}" stroke-width="2.6"/><rect x="68" y="164" width="64" height="8" rx="2" fill="none" stroke="#332840" stroke-width="3"/><rect x="95" y="163" width="10" height="10" rx="2" fill="${oc.accent}" stroke="#332840" stroke-width="1.8"/><circle cx="86" cy="154" r="2.4" fill="${oc.accent}"/><circle cx="86" cy="176" r="2.4" fill="${oc.accent}"/>`;
+    else if (outfit === 44) bodySvg += `<path d="M82 137 Q100 146 118 137" fill="none" stroke="${oc.accent}" stroke-width="5" stroke-linecap="round"/><line x1="100" y1="144" x2="100" y2="188" stroke="#fff" stroke-width="2.8"/><path d="M68 176 H132" stroke="${oc.accent}" stroke-width="5" stroke-linecap="round"/><circle cx="78" cy="158" r="4" fill="${oc.accent}" stroke="#332840" stroke-width="1.6"/><path d="M118 150 l4 4 -4 4 -4 -4z" fill="#fff" stroke="#332840" stroke-width="1.4"/>`;
+    else if (outfit === 45) bodySvg += `<path d="M90 140 Q92 150 88 156 M110 140 Q108 150 112 156" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><path d="M84 160 h32 v18 q-16 8 -32 0z" fill="#fff" opacity=".85" stroke="#332840" stroke-width="2.2"/><circle cx="100" cy="168" r="4" fill="#fbcfe8"/><circle cx="94" cy="162" r="2.6" fill="${oc.accent}"/><circle cx="106" cy="162" r="2.6" fill="${oc.accent}"/><circle cx="90" cy="154" r="2" fill="${oc.accent}"/><circle cx="110" cy="154" r="2" fill="${oc.accent}"/>`;
+    else if (outfit === 46) bodySvg += `<rect x="86" y="134" width="28" height="8" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="2.2"/><line x1="100" y1="142" x2="100" y2="188" stroke="${oc.accent}" stroke-width="3"/><path d="M88 152 h24 M88 164 h24 M88 176 h24" stroke="${oc.accent}" stroke-width="2.6" stroke-linecap="round"/><circle cx="100" cy="152" r="3" fill="${oc.accent}" stroke="#332840" stroke-width="1.4"/><circle cx="100" cy="164" r="3" fill="${oc.accent}" stroke="#332840" stroke-width="1.4"/><circle cx="100" cy="176" r="3" fill="${oc.accent}" stroke="#332840" stroke-width="1.4"/><path d="M68 138 v50 M132 138 v50" stroke="${oc.accent}" stroke-width="4"/>`;
+    else if (outfit === 47) bodySvg += `<path d="M68 150 l8 -5 8 5 8 -5 8 5 8 -5 8 5 8 -5 8 5 8 -5" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M68 176 l8 5 8 -5 8 5 8 -5 8 5 8 -5 8 5 8 -5 8 5" fill="none" stroke="#f43f5e" stroke-width="3" stroke-linejoin="round"/><path d="M100 158 l5 9 10 2 -7 7 2 10 -10 -5 -10 5 2 -10 -7 -7 10 -2z" fill="#fff" stroke="#fbbf24" stroke-width="2"/>`;
+    else if (outfit === 48) bodySvg += `<path d="M66 138 Q100 132 134 138 L144 176 Q100 190 56 176 Z" fill="#fff" opacity=".45" stroke="#332840" stroke-width="2.6"/><path d="M92 138 Q100 148 108 138" fill="none" stroke="#fff" stroke-width="3"/><path d="M100 148 q-8 6 -2 12 q6 -4 2 -12z" fill="#52c48c" stroke="#332840" stroke-width="1.6"/><path d="M78 158 q6 10 0 18 M122 158 q-6 10 0 18" fill="none" stroke="#fff" stroke-width="2.4" opacity=".8"/>`;
+    else if (outfit === 49) bodySvg += `<path d="M70 138 L100 158 L130 138 L134 146 L100 168 L66 146 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.4" stroke-linejoin="round"/><path d="M62 160 L138 172 L138 180 L62 168 Z" fill="#d6425a" stroke="#332840" stroke-width="2"/><circle cx="100" cy="150" r="5" fill="#facc15" stroke="#332840" stroke-width="2"/><path d="M84 176 h8 v10 h-8z M110 176 h8 v10 h-8z" fill="#1e202e"/>`;
+    else if (outfit === 50) bodySvg += `<path d="M84 138 L100 156 L116 138 Z" fill="#fff" opacity=".85"/><g fill="#fde047"><path d="M76 152 l2 4 4 2 -4 2 -2 4 -2 -4 -4 -2 4 -2z"/><path d="M122 158 l2 4 4 2 -4 2 -2 4 -2 -4 -4 -2 4 -2z"/><path d="M94 168 l2 4 4 2 -4 2 -2 4 -2 -4 -4 -2 4 -2z"/><path d="M120 176 l1.5 3 3 1.5 -3 1.5 -1.5 3 -1.5 -3 -3 -1.5 3 -1.5z"/></g><line x1="100" y1="156" x2="100" y2="188" stroke="${oc.accent}" stroke-width="3.4"/>`;
+    else if (outfit === 51) bodySvg += `<path d="M82 146 L118 146 L124 188 Q100 194 76 188 Z" fill="#fff" stroke="#332840" stroke-width="2.6"/><path d="M84 142 L82 150 M116 142 L118 150" stroke="#332840" stroke-width="3"/><rect x="88" y="162" width="24" height="14" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="1.8"/><circle cx="100" cy="156" r="3.4" fill="${oc.accent}"/>`;
+    else if (outfit === 52) bodySvg += `<path d="M70 140 H94 V154 H70 Z M106 140 H130 V154 H106 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><circle cx="100" cy="160" r="6" fill="#38bdf8" stroke="#0e7490" stroke-width="2.4"/><path d="M72 170 L88 164 M128 170 L112 164 M72 180 L88 176 M128 180 L112 176" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/><line x1="100" y1="166" x2="100" y2="188" stroke="#e2e8f0" stroke-width="2.4"/>`;
+    else if (outfit === 53) bodySvg += `<path d="M66 138 Q100 130 134 138 L142 176 Q100 190 58 176 Z" fill="#e23b45" opacity=".88" stroke="#7f1d2e" stroke-width="2.6"/><path d="M90 138 Q100 146 110 138" fill="none" stroke="#ffd5d8" stroke-width="3"/><path d="M100 150 l-9 5 9 5 9 -5z" fill="#fde68a" stroke="#7f1d2e" stroke-width="1.6"/><circle cx="100" cy="155" r="3" fill="#fde68a" stroke="#7f1d2e" stroke-width="1.4"/>`;
+    else if (outfit === 54) bodySvg += `<path d="M78 138 Q70 160 68 182 M122 138 Q130 160 132 182" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><line x1="100" y1="140" x2="100" y2="188" stroke="#fff" stroke-width="2.8"/><rect x="86" y="134" width="28" height="7" rx="3" fill="#fff" stroke="#332840" stroke-width="1.8"/><path d="M72 166 H92 M108 166 H128" stroke="${oc.accent}" stroke-width="3.2" stroke-linecap="round"/>`;
+    else if (outfit === 55) bodySvg += `<path d="M84 138 L100 152 L116 138 Z" fill="#fff"/><path d="M92 140 L108 140 L100 160 Z" fill="${oc.accent}" stroke="#332840" stroke-width="1.8"/><path d="M74 142 Q72 160 76 180 M126 142 Q128 160 124 180" fill="none" stroke="${oc.accent}" stroke-width="5" opacity=".85"/><path d="M66 176 Q100 190 134 176 L136 182 Q100 194 64 182 Z" fill="#fff" opacity=".8"/>`;
+    else if (outfit === 56) bodySvg += `<path d="M84 138 L94 152 L80 160 Z M116 138 L106 152 L120 160 Z" fill="#fff" stroke="#332840" stroke-width="2" stroke-linejoin="round"/><g fill="${oc.accent}"><path d="M100 162 l3 3 -3 3 -3 -3z"/><path d="M84 170 l3 3 -3 3 -3 -3z"/><path d="M116 170 l3 3 -3 3 -3 -3z"/><path d="M100 178 l3 3 -3 3 -3 -3z"/></g><path d="M72 146 h4 M124 146 h4" stroke="#fff" stroke-width="2.6"/>`;
+    else if (outfit === 57) bodySvg += `<path d="M86 138 l6 6 M114 138 l-6 6" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M80 140 Q100 150 120 140" fill="none" stroke="#fff" stroke-width="3"/><path d="M62 176 Q70 168 78 176 Q86 168 94 176 Q100 168 106 176 Q114 168 122 176 Q130 168 138 176 L138 184 Q100 194 62 184 Z" fill="#fff" opacity=".9"/><path d="M64 180 Q100 190 136 180" fill="none" stroke="${oc.accent}" stroke-width="3"/>`;
+    else if (outfit === 58) bodySvg += `<path d="M82 138 L100 160 L118 138 Z" fill="#fff" opacity=".85" stroke="#332840" stroke-width="2.2"/><path d="M70 150 Q100 140 130 150" fill="none" stroke="${oc.accent}" stroke-width="3.4"/><rect x="66" y="164" width="68" height="8" rx="2" fill="${oc.accent}" stroke="#332840" stroke-width="2"/><path d="M100 166 l-10 -4 v10z M100 166 l10 -4 v10z" fill="${oc.accent}" stroke="#332840" stroke-width="1.8"/><path d="M74 186 Q100 194 126 186" fill="none" stroke="#fff" stroke-width="3"/>`;
+    else bodySvg += `<path d="M66 138 Q78 136 86 140 L86 158 Q74 156 66 150 Z M134 138 Q122 136 114 140 L114 158 Q126 156 134 150 Z" fill="${oc.accent}" opacity=".85" stroke="#332840" stroke-width="2.2"/><path d="M112 152 a9 9 0 1 0 9 12 a7 7 0 1 1 -9 -12z" fill="#fde047" stroke="#332840" stroke-width="1.8"/><g fill="#fff"><path d="M86 162 l2 4 4 2 -4 2 -2 4 -2 -4 -4 -2 4 -2z"/><path d="M118 174 l1.6 3.4 3.4 1.6 -3.4 1.6 -1.6 3.4 -1.6 -3.4 -3.4 -1.6 3.4 -1.6z"/><path d="M80 178 l1.6 3.4 3.4 1.6 -3.4 1.6 -1.6 3.4 -1.6 -3.4 -3.4 -1.6 3.4 -1.6z"/></g>`;
+    return bodySvg;
+  }
+  function renderAvatarSVG(cfg, portrait = false, view = '') {
+    if (cfg && cfg.artStyle === 'pixel') return root.SelenePixelDoll.svg(cfg, dollPalette(cfg), portrait, view === 'body' ? '16 38 48 44' : '');
     const vector = root.SeleneVectorDoll;
     const parts = vector.details(dollPalette(cfg), cfg);
     const {group, pair} = vector;
@@ -375,44 +467,7 @@
       backHair = `<path d="M46 92 C36 66 56 36 100 36 C144 36 164 66 154 92 C158 108 150 122 140 120 L60 120 C50 122 42 108 46 92 Z" fill="${hc.main}" stroke="${hc.dark}" stroke-width="3.8" stroke-linejoin="round"/>`;
     }
 
-    // 4. 服装正面细节，袖子、下装和鞋袜用同一套色板。
-    let bodySvg = `<path d="M72 138 Q100 132 128 138 Q134 156 135 181 Q100 190 65 181 Q66 156 72 138 Z" fill="url(#vdCloth)" stroke="#493142" stroke-width="3" stroke-linejoin="round"/>`;
-    if (outfit === 0) bodySvg += `<path d="M74 139 L100 160 L126 139 L120 156 L100 166 L80 156 Z" fill="#fff" stroke="#332840" stroke-width="3" stroke-linejoin="round"/><path d="M94 158 L106 158 L100 172 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.5"/>`;
-    else if (outfit === 1) bodySvg += `<path d="M62 174 Q74 166 84 174 Q94 166 100 174 Q106 166 116 174 Q126 166 138 174 L138 182 Q100 192 62 182 Z" fill="#fff" opacity=".9"/><circle cx="100" cy="154" r="6" fill="${oc.accent}" stroke="#332840" stroke-width="2.5"/>`;
-    else if (outfit === 2) bodySvg += `<path d="M84 140 Q100 154 116 140" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><line x1="94" y1="148" x2="94" y2="166" stroke="#fff" stroke-width="3" stroke-linecap="round"/><line x1="106" y1="148" x2="106" y2="166" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
-    else if (outfit === 3) bodySvg += `<path d="M88 139 L100 166 L112 139 Z" fill="#fff" stroke="#332840" stroke-width="2.5"/><path d="M97 144 L103 144 L101 163 L99 163 Z" fill="${oc.accent}"/>`;
-    else if (outfit === 4) bodySvg += `<path d="M68 140 Q100 152 132 140 L144 178 Q100 188 56 178 Z" fill="${oc.main}" stroke="#332840" stroke-width="4"/><circle cx="100" cy="148" r="7" fill="${oc.accent}" stroke="#332840" stroke-width="2.5"/>`;
-    else if (outfit === 5) bodySvg += `<path d="M80 142 L120 142 L126 184 Q100 190 74 184 Z" fill="#fff" stroke="#332840" stroke-width="2.8"/><path d="M92 146 L108 146 L100 156 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2"/>`;
-    else if (outfit === 6) bodySvg += `<line x1="100" y1="138" x2="100" y2="186" stroke="#fff" stroke-width="3.5"/><line x1="72" y1="158" x2="92" y2="158" stroke="${oc.accent}" stroke-width="4" stroke-linecap="round"/><line x1="108" y1="158" x2="128" y2="158" stroke="${oc.accent}" stroke-width="4" stroke-linecap="round"/>`;
-    else if (outfit === 7) bodySvg += `<path d="M84 139 L118 164 L112 170 L78 144 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.4"/><circle cx="110" cy="158" r="4" fill="#fff"/>`;
-    else if (outfit === 8) bodySvg += `<rect x="76" y="138" width="48" height="22" fill="#fff"/><path d="M82 138 L82 158 M118 138 L118 158" stroke="${oc.main}" stroke-width="6"/><rect x="76" y="156" width="48" height="28" rx="6" fill="${oc.main}" stroke="#332840" stroke-width="3"/><circle cx="84" cy="161" r="3" fill="${oc.accent}"/><circle cx="116" cy="161" r="3" fill="${oc.accent}"/>`;
-    else if (outfit === 9) bodySvg += `<circle cx="100" cy="154" r="4.5" fill="${oc.accent}"/><circle cx="100" cy="168" r="4.5" fill="${oc.accent}"/><path d="M74 140 Q100 150 126 140" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`;
-    else if (outfit === 10) bodySvg += `<path d="M78 138 L100 154 L122 138 L128 154 L100 162 L72 154 Z" fill="#1e202e" stroke="#332840" stroke-width="2.6"/><line x1="100" y1="154" x2="100" y2="186" stroke="${oc.accent}" stroke-width="3.2"/>`;
-    else if (outfit === 11) bodySvg += `<rect x="74" y="138" width="52" height="48" rx="6" fill="#fff" stroke="#332840" stroke-width="3"/><path d="M96 142 L104 142 L106 174 L100 182 L94 174 Z" fill="${oc.main}" stroke="#332840" stroke-width="2.2"/>`;
-    else if (outfit === 12) bodySvg += `<rect x="76" y="144" width="18" height="16" rx="4" fill="#1e202e" stroke="${oc.accent}" stroke-width="2"/><rect x="106" y="144" width="18" height="16" rx="4" fill="#1e202e" stroke="${oc.accent}" stroke-width="2"/><line x1="72" y1="168" x2="128" y2="168" stroke="${oc.accent}" stroke-width="4"/>`;
-    else if (outfit === 13) bodySvg += `<path d="M84 139 Q100 150 116 139" fill="none" stroke="${oc.accent}" stroke-width="4"/><text x="100" y="172" text-anchor="middle" font-size="18" font-weight="900" fill="${oc.accent}">23</text>`;
-    else if (outfit === 14) bodySvg += `<path d="M78 139 L100 164 L122 139" fill="none" stroke="#332840" stroke-width="3"/><circle cx="90" cy="162" r="3.5" fill="${oc.accent}"/><circle cx="110" cy="162" r="3.5" fill="${oc.accent}"/><circle cx="90" cy="175" r="3.5" fill="${oc.accent}"/><circle cx="110" cy="175" r="3.5" fill="${oc.accent}"/>`;
-    else if (outfit === 15) bodySvg += `<path d="M74 142 L126 142" stroke="#facc15" stroke-width="5"/><line x1="100" y1="142" x2="100" y2="186" stroke="#facc15" stroke-width="4"/><circle cx="100" cy="156" r="5" fill="#f43f5e" stroke="#facc15" stroke-width="2"/>`;
-    else if (outfit === 16) bodySvg += `<path d="M84 139 L100 158 L116 139 Z" fill="#fff" stroke="#332840" stroke-width="2.5"/><path d="M74 166 H126" stroke="${oc.accent}" stroke-width="4" stroke-dasharray="6 4"/>`;
-    else if (outfit === 17) bodySvg += `<path d="M74 140 L100 158 L126 140" fill="none" stroke="#1e202e" stroke-width="5"/><circle cx="80" cy="152" r="2.5" fill="#e2e8f0"/><circle cx="120" cy="152" r="2.5" fill="#e2e8f0"/><circle cx="80" cy="166" r="2.5" fill="#e2e8f0"/><circle cx="120" cy="166" r="2.5" fill="#e2e8f0"/>`;
-    else if (outfit === 18) bodySvg += `<path d="M62 172 Q74 162 86 172 Q100 162 114 172 Q126 162 138 172 L138 182 Q100 192 62 182 Z" fill="#fff"/><path d="M90 144 L110 144 L100 156 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.2"/>`;
-    else if (outfit === 19) bodySvg += `<path d="M76 139 L124 174 L118 182 L70 146 Z" fill="#1e202e" stroke="${oc.accent}" stroke-width="2.2"/><rect x="70" y="164" width="60" height="8" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="2"/>`;
-    else if (outfit === 20) bodySvg += `<rect x="74" y="140" width="52" height="44" rx="10" fill="#f8fafc" stroke="#332840" stroke-width="3"/><rect x="86" y="150" width="28" height="16" rx="4" fill="#38bdf8" stroke="#332840" stroke-width="2"/><circle cx="93" cy="158" r="2.5" fill="#f43f5e"/><circle cx="107" cy="158" r="2.5" fill="#4ade80"/>`;
-    else if (outfit === 21) bodySvg += `<circle cx="82" cy="156" r="6" fill="${oc.accent}" opacity=".8"/><circle cx="118" cy="166" r="7" fill="#fff" opacity=".8"/><circle cx="96" cy="174" r="5" fill="${oc.accent}" opacity=".8"/>`;
-    else if (outfit === 22) bodySvg += `<path d="M86 138 L100 162 L114 138 Z" fill="#fff" stroke="#332840" stroke-width="2.4"/><line x1="100" y1="162" x2="100" y2="186" stroke="#332840" stroke-width="2.6"/><circle cx="95" cy="167" r="2.4" fill="${oc.accent}"/><circle cx="95" cy="176" r="2.4" fill="${oc.accent}"/>`;
-    else if (outfit === 23) bodySvg += `<path d="M74 140 H126 M74 140 V184 M126 140 V184" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="4 3"/><line x1="100" y1="138" x2="100" y2="186" stroke="#fff" stroke-width="3"/><circle cx="95" cy="152" r="2.6" fill="#facc15"/><circle cx="95" cy="164" r="2.6" fill="#facc15"/><circle cx="95" cy="176" r="2.6" fill="#facc15"/>`;
-    else if (outfit === 24) bodySvg += `<path d="M72 138 L84 182 L62 182 Z M128 138 L116 182 L138 182 Z" fill="#fff" stroke="#332840" stroke-width="2.4"/><path d="M84 139 Q100 148 116 139" fill="none" stroke="${oc.accent}" stroke-width="4"/><text x="92" y="166" text-anchor="middle" font-size="13" font-weight="900" fill="${oc.accent}">B</text><line x1="100" y1="144" x2="100" y2="186" stroke="#fff" stroke-width="2.6"/>`;
-    else if (outfit === 25) bodySvg += `<path d="M72 146 Q100 156 128 146" fill="none" stroke="${skin.fill}" stroke-width="10" stroke-linecap="round"/><path d="M70 151 Q100 160 130 151" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M94 166 L100 172 L106 166" fill="none" stroke="${oc.accent}" stroke-width="2.6" stroke-linecap="round"/>`;
-    else if (outfit === 26) bodySvg += `<rect x="84" y="138" width="32" height="48" fill="#fff" stroke="#332840" stroke-width="2.4"/><path d="M78 139 L88 156 L84 184 M122 139 L112 156 L116 184" fill="none" stroke="#facc15" stroke-width="2" stroke-dasharray="3 2"/><rect x="75" y="154" width="11" height="10" rx="2" fill="${oc.main}" stroke="#332840" stroke-width="2"/><rect x="114" y="154" width="11" height="10" rx="2" fill="${oc.main}" stroke="#332840" stroke-width="2"/>`;
-    else if (outfit === 27) bodySvg += `<path d="M80 138 L96 164 L84 164 Z M120 138 L104 164 L116 164 Z" fill="#fff" opacity=".85" stroke="#332840" stroke-width="2.4"/><rect x="70" y="166" width="60" height="6" rx="3" fill="${oc.accent}" stroke="#332840" stroke-width="2"/><rect x="95" y="165" width="10" height="8" rx="2" fill="#332840"/>`;
-    else if (outfit === 28) bodySvg += `<path d="M86 138 H114 V147 H86 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2.2"/><path d="M92 147 Q114 152 122 170" fill="none" stroke="${oc.accent}" stroke-width="3" stroke-linecap="round"/><circle cx="106" cy="151" r="2.2" fill="#fff"/><circle cx="114" cy="158" r="2.2" fill="#fff"/><circle cx="119" cy="166" r="2.2" fill="#fff"/>`;
-    else if (outfit === 29) bodySvg += `<path d="M76 140 H124 L116 154 H84 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/><line x1="100" y1="154" x2="100" y2="186" stroke="#38bdf8" stroke-width="2.8"/><path d="M74 166 L90 170 M126 166 L110 170" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>`;
-    else if (outfit === 30) bodySvg += `<path d="M86 138 L100 166 L114 138 Z" fill="#1e1b2e" stroke="#332840" stroke-width="2.4"/><path d="M92 146 L108 146 L100 158 Z" fill="#e11d48" stroke="#332840" stroke-width="2"/><path d="M62 174 Q74 166 86 174 Q100 166 114 174 Q126 166 138 174 L138 182 Q100 192 62 182 Z" fill="#1e1b2e"/>`;
-    else if (outfit === 31) bodySvg += `<rect x="76" y="138" width="48" height="14" fill="#fff"/><line x1="84" y1="138" x2="84" y2="154" stroke="#fb7185" stroke-width="3.5"/><line x1="116" y1="138" x2="116" y2="154" stroke="#fb7185" stroke-width="3.5"/><circle cx="92" cy="166" r="3.6" fill="#f43f5e"/><circle cx="108" cy="172" r="3.6" fill="#f43f5e"/><circle cx="102" cy="159" r="3" fill="#fff"/>`;
-    else if (outfit === 32) bodySvg += `<path d="M70 138 Q100 132 130 138 L138 182 Q100 192 62 182 Z" fill="#f8fafc" stroke="#332840" stroke-width="3.6"/><path d="M88 139 L100 164 L112 139 Z" fill="${oc.main}" stroke="#332840" stroke-width="2.2"/><path d="M82 142 Q82 162 94 164" fill="none" stroke="#475569" stroke-width="2.6" stroke-linecap="round"/><circle cx="95" cy="164" r="3.2" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>`;
-    else if (outfit === 33) bodySvg += `<rect x="74" y="138" width="52" height="26" fill="#fff" stroke="#332840" stroke-width="2.6"/><path d="M93 144 L107 144 L100 156 Z" fill="${oc.accent}" stroke="#332840" stroke-width="2"/><path d="M70 164 H130 L138 182 Q100 192 62 182 Z" fill="${oc.main}" stroke="#332840" stroke-width="3"/><path d="M84 164 V184 M100 164 V186 M116 164 V184 M70 174 H130" stroke="#fff" stroke-width="1.6" opacity=".65"/>`;
-    else if (outfit === 34) bodySvg += `<rect x="86" y="133" width="28" height="14" rx="6" fill="${oc.main}" stroke="#332840" stroke-width="3"/><path d="M80 150 V184 M93 148 V186 M107 148 V186 M120 150 V184" stroke="#fff" stroke-width="1.8" opacity=".35"/>`;
-    else bodySvg += `<path d="M68 138 Q100 148 132 138 L142 182 Q100 192 58 182 Z" fill="#312e81" stroke="#1e1b4b" stroke-width="3.6"/><path d="M88 140 L100 162 L112 140 Z" fill="#fff"/><path d="M96 144 L104 144 L102 160 L98 160 Z" fill="${oc.accent}"/><path d="M78 164 l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#fde047"/>`;
+    const bodySvg = outfitBody(oc, skin, outfit);
 
     // 5. 头部 + 多样耳朵形状 + 种族耳朵
     let earSvg = `<circle cx="54" cy="100" r="10" fill="${skin.fill}" stroke="#332840" stroke-width="3.6"/><circle cx="146" cy="100" r="10" fill="${skin.fill}" stroke="#332840" stroke-width="3.6"/>`;
@@ -562,10 +617,34 @@
       <path d="M10 28h18v12H10z" fill="#fffdf6"/><path d="M13 30h12v6H13z" fill="#f699ac" stroke="none"/></g>`;
 
     const tall = sp.ear === 'rabbit' || [8,17].includes(acc);
-    const frame = portrait ? (tall ? '21 0 158 158' : '26 9 148 148') : '0 0 200 200';
+    const frame = view === 'body' ? '50 128 100 68' : portrait ? (tall ? '21 0 158 158' : '26 9 148 148') : '0 0 200 200';
     const face = headSvg + eyesSvg + noseSvg + group('translate(100 120) scale(.84) translate(-100 -118)',mouthSvg) + glassesSvg;
     const person = (portrait ? '' : tailSvg) + backHair + bodySvg + parts.hands + face + hair + topAnimalEars + accSvg + (portrait ? '' : itemSvg);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${frame}" stroke-linejoin="round" stroke-linecap="round">${eyeDefs}${parts.defs}${bgSvg}${person}</svg>`;
+  }
+
+  // 衣橱缩略图只画衣服区域：矢量直接拼衣服图层，像素沿用像素纸娃娃的身体取景。
+  // 缩略图按可见配置缓存，来回切换标签或反复试穿时不必重画整面衣橱。
+  const outfitPreviewCache = new Map();
+  function outfitPreview(cfg, outfitIdx) {
+    const c = { ...cfg, outfit: outfitIdx, bg: 4 };
+    const key = [c.artStyle, outfitIdx, c.outfitColor, c.skin, c.hairStyle, c.hairColor, c.bangsStyle, c.species,
+      c.faceShape, c.earStyle, c.eyeStyle, c.eyeColor, c.noseStyle, c.mouthStyle, c.blush, c.headAcc, c.glasses, c.handItem].join('|');
+    if (outfitPreviewCache.has(key)) return outfitPreviewCache.get(key);
+    let svg;
+    if (c.artStyle === 'pixel') svg = renderAvatarSVG(c, false, 'body');
+    else {
+      const oc = OUTFIT_COLORS[c.outfitColor % OUTFIT_COLORS.length] || OUTFIT_COLORS[0];
+      const skin = SKINS[c.skin % SKINS.length] || SKINS[1];
+      const parts = root.SeleneVectorDoll.details(dollPalette(c), c);
+      svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 128 100 68">${parts.defs}${outfitBody(oc, skin, outfitIdx)}${parts.hands}</svg>`;
+    }
+    if (outfitPreviewCache.size > 540) outfitPreviewCache.clear();
+    outfitPreviewCache.set(key, svg);
+    return svg;
+  }
+  function outfitPreviewUri(cfg, outfitIdx) {
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(outfitPreview(cfg, outfitIdx));
   }
 
   function loadWardrobe() {
@@ -609,6 +688,7 @@
       bg: savedCfg?.bg ?? 0,
       artStyle: savedCfg?.artStyle === 'pixel' ? 'pixel' : 'vector',
       tab: 'hair',
+      outfitFilter: 'all',
       activeSlotId: null,
     };
 
@@ -617,7 +697,7 @@
       { id: 'hair', label: '发型' },
       { id: 'face', label: '五官' },
       { id: 'acc', label: '配饰' },
-      { id: 'outfit', label: '穿搭' },
+      { id: 'outfit', label: '衣橱' },
       { id: 'hand', label: '手持' },
     ];
 
@@ -742,6 +822,7 @@
         state.activeSlotId=null;
         state.artStyle = state.artStyle === 'pixel' ? 'vector' : 'pixel';
         renderPreview();
+        if (state.tab === 'outfit') renderPanel();
         showToast(state.artStyle === 'pixel' ? '已切换为全身像素形象' : '已切回精致矢量 Q 版形象');
       };
     }
@@ -821,6 +902,74 @@
       return wrap;
     }
 
+    // 衣橱用缩略图直接看款式：点图试穿只切换选中态，不重建整面衣橱。
+    // 衣橱：风格标签筛选 + 收藏 + 缩略图。点图试穿只切换选中态，不重建整面衣橱。
+    function outfitGroup(title) {
+      const wrap = document.createElement('div');
+      wrap.className = 'am-group';
+      wrap.innerHTML = `<div class="am-group-title">${title}</div><div class="am-filters" role="group" aria-label="按风格筛选"></div><div class="am-looks"></div><div class="am-looks-empty" hidden>还没有收藏，点缩略图右上角的小星收藏款式</div>`;
+      const filters = wrap.querySelector('.am-filters');
+      const grid = wrap.querySelector('.am-looks');
+      const emptyEl = wrap.querySelector('.am-looks-empty');
+      let favorites = loadFavorites();
+      const visible = () => OUTFITS.map((_, i) => i).filter((i) => {
+        const f = state.outfitFilter;
+        return f === 'all' || (f === 'fav' ? favorites.includes(i) : OUTFIT_TAG[i] === f);
+      });
+      function toggleFavorite(idx) {
+        favorites = favorites.includes(idx) ? favorites.filter((n) => n !== idx) : [...favorites, idx];
+        saveFavorites(favorites);
+        const btn = grid.querySelector(`[data-outfit="${idx}"]`);
+        if (btn) {
+          const fav = btn.querySelector('.am-look-fav');
+          if (fav) { fav.classList.toggle('on', favorites.includes(idx)); fav.textContent = favorites.includes(idx) ? '★' : '☆'; }
+        }
+        if (state.outfitFilter === 'fav') drawGrid();
+      }
+      function drawGrid() {
+        const list = visible();
+        grid.innerHTML = list.map((idx) => {
+          const label = OUTFITS[idx], unlocked = canWear('outfit', idx), on = idx === state.outfit;
+          const fav = favorites.includes(idx);
+          return `<button type="button" class="am-chip am-look ${on ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-outfit="${idx}" aria-pressed="${on}">` +
+            `<i class="am-look-fav ${fav ? 'on' : ''}" aria-hidden="true">${fav ? '★' : '☆'}</i>` +
+            `<span class="am-look-pic"><img alt="" draggable="false" decoding="async" loading="lazy" src="${outfitPreviewUri(state, idx)}"></span>` +
+            `<span class="am-look-name">${unlocked ? '' : '<i class="am-look-lock" aria-hidden="true">🔒</i>'}${label}</span></button>`;
+        }).join('');
+        emptyEl.hidden = list.length > 0;
+      }
+      function drawFilters() {
+        filters.innerHTML = OUTFIT_FILTERS.map((f) =>
+          `<button type="button" class="am-filter ${state.outfitFilter === f.id ? 'active' : ''}" data-filter="${f.id}">${f.label}</button>`
+        ).join('') + `<button type="button" class="am-filter ${state.outfitFilter === 'fav' ? 'active' : ''}" data-filter="fav">★ 收藏</button>`;
+      }
+      filters.onclick = (e) => {
+        const id = e.target.closest('[data-filter]')?.dataset.filter;
+        if (!id) return;
+        state.outfitFilter = id;
+        drawFilters();
+        drawGrid();
+      };
+      grid.onclick = (e) => {
+        const btn = e.target.closest('.am-look');
+        if (!btn) return;
+        const idx = Number(btn.dataset.outfit);
+        if (e.target.closest('.am-look-fav')) { toggleFavorite(idx); return; }
+        const label = OUTFITS[idx];
+        if (!canWear('outfit', idx)) { showToast(`「${label}」需通关小游戏掉落盲盒解锁！`); return; }
+        state.outfit = idx; state.activeSlotId = null;
+        grid.querySelectorAll('.am-look').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        renderPreview();
+      };
+      drawFilters();
+      drawGrid();
+      return wrap;
+    }
+
     function renderPanel() {
       panelEl.innerHTML = '';
       if (state.tab === 'species') {
@@ -866,7 +1015,7 @@
         panelEl.appendChild(optionGroup('20 种头饰 / 帽子 / 耳机', 'headAcc', HEAD_ACC, state.headAcc, (i) => { state.headAcc = i; }));
         panelEl.appendChild(optionGroup('12 款墨镜 / 眼镜 / 护目镜 / 口罩', 'glasses', GLASSES, state.glasses, (i) => { state.glasses = i; }));
       } else if (state.tab === 'outfit') {
-        panelEl.appendChild(optionGroup('36 套男女穿搭', 'outfit', OUTFITS, state.outfit, (i) => { state.outfit = i; }));
+        panelEl.appendChild(outfitGroup(`衣橱 · ${OUTFITS.length} 套穿搭`));
         panelEl.appendChild(optionGroup('14 种服装配色', 'outfitColor', OUTFIT_COLORS.map((c) => c.name), state.outfitColor, (i) => { state.outfitColor = i; }, OUTFIT_COLORS.map((c) => c.main)));
       } else {
         panelEl.appendChild(optionGroup('17 种手持小物', 'handItem', HAND_ITEMS, state.handItem, (i) => { state.handItem = i; }));
@@ -979,7 +1128,7 @@
       outfit: { ...(OUTFIT_COLORS[cfg.outfitColor] || OUTFIT_COLORS[12]) },
     };
   }
-  root.SeleneAvatarMaker = { renderAvatarSVG, getRunnerAppearance, dollPalette, wardrobeUri };
+  root.SeleneAvatarMaker = { renderAvatarSVG, getRunnerAppearance, dollPalette, wardrobeUri, outfitPreview };
   root.MG_GAMES = root.MG_GAMES || {};
   root.MG_GAMES['avatar-maker'] = {
     id: 'avatar-maker',

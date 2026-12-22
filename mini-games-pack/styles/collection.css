@@ -72,3 +72,56 @@
 .am-trial footer { display:grid; grid-template-columns:1fr 1.5fr; gap:10px; margin-top:16px; }
 .am-trial footer button { min-height:42px; border-radius:10px; }
 .am-trial [type=submit] { background:#554a86; }
+
+/* 衣橱缩略图：每件衣服直接看到上身款式，名字在图下，锁定款压暗并带锁。 */
+.am-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.am-look { position: relative; min-width: 0; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px 4px 5px; border-radius: 12px; text-align: center; }
+.am-look-pic { display: block; aspect-ratio: 3 / 2; border-radius: 8px; overflow: hidden; background: linear-gradient(#f7f4fd, #eef0fb); }
+.am-look-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.am-look-name { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 14px; font-size: 10.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-look-lock { font-style: normal; font-size: 9px; }
+.am-look.locked { opacity: .78; }
+.am-look.locked .am-look-pic img { filter: grayscale(.65) opacity(.6); }
+
+/* 形象工坊视觉更新：暖纸底 + 画册式预览卡 + 分段标签页。只动样式，不改按钮与交互。 */
+.avatar-app-root { --mg-bg: #f8f2e8; --mg-accent: #5a4b96; }
+.avatar-app-root .mg-topbar { background: rgba(252, 248, 241, .96); border-bottom: 1px solid #ebe1d1; }
+.avatar-app-root .am-preview-card {
+  background: linear-gradient(180deg, #fffdf8, #faf3e8);
+  border: 1px solid #ebe1d1;
+  border-radius: 22px;
+  box-shadow: 0 8px 22px rgba(96, 74, 40, .10);
+}
+.avatar-app-root .am-avatar-box {
+  background: radial-gradient(circle at 50% 38%, #fff 0%, #f6eee0 60%, #ecdfca 100%);
+  border: 1px solid #e8dcc8;
+  box-shadow: inset 0 0 0 3px rgba(255, 253, 248, .8), 0 4px 14px rgba(120, 95, 55, .12);
+}
+.avatar-app-root .am-side-btns .mg-btn.soft {
+  background: #fff;
+  color: #5a4b96;
+  border: 1px solid #e4dacb;
+  box-shadow: 0 1px 0 rgba(90, 70, 30, .06);
+}
+.avatar-app-root .am-side-btns .mg-btn:not(.soft) {
+  background: linear-gradient(180deg, #6d5cb0, #55468f);
+  box-shadow: 0 2px 0 #3e3170;
+}
+.avatar-app-root .am-view-tools button { color: #7a6a57; }
+.avatar-app-root .am-tabs { background: #efe6d8; border-radius: 14px; padding: 3px; gap: 2px; }
+.avatar-app-root .am-tab { border: 0; border-radius: 11px; background: transparent; color: #7d6f7e; font-weight: 700; }
+.avatar-app-root .am-tab.active { background: #fff; color: #5a4b96; box-shadow: 0 2px 5px rgba(80, 60, 30, .14); }
+.avatar-app-root .am-panel { background: #fffdf9; border: 1px solid #ebe1d1; border-radius: 20px; }
+.avatar-app-root .am-group-title { color: #91826f; }
+.avatar-app-root .am-group .am-chip { border-color: #e8dfd0; background: #fff; color: #3a2f4b; }
+.avatar-app-root .am-group .am-chip.active { border-color: #5a4b96; background: #eee9fa; color: #4a3c8c; }
+.avatar-app-root .am-look-pic { background: linear-gradient(#fbf6ee, #f1ebf6); }
+
+/* 衣橱筛选与收藏：风格标签横排，缩略图右上角的小星收藏。 */
+.am-filters { display: flex; gap: 6px; overflow-x: auto; padding: 1px 1px 8px; scrollbar-width: none; }
+.am-filters::-webkit-scrollbar { display: none; }
+.am-filter { appearance: none; flex: none; border: 1px solid #e8dfd0; background: #fff; color: #5b4d68; border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.am-filter.active { background: #5a4b96; border-color: #5a4b96; color: #fff; }
+.am-look-fav { position: absolute; top: 1px; right: 1px; width: 24px; height: 24px; display: grid; place-items: center; font-size: 14px; line-height: 1; font-style: normal; color: #c3b4d2; z-index: 1; }
+.am-look-fav.on { color: #e9a23b; }
+.am-looks-empty { font-size: 11px; color: #9b8fa8; text-align: center; padding: 14px 0 6px; }

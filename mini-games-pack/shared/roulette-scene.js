@@ -10,21 +10,21 @@
     c.translate(384,384);
     c.beginPath(); c.arc(0,0,384,0,tau); c.clip();
     const grd = c.createRadialGradient(0,0,16,0,0,384);
-    grd.addColorStop(0,'#4eafab'); grd.addColorStop(.36,'#173d51');
-    grd.addColorStop(.67,'#071c31'); grd.addColorStop(.91,'#153449'); grd.addColorStop(1,'#091423');
+    grd.addColorStop(0,'#c58b4e'); grd.addColorStop(.36,'#5a2438');
+    grd.addColorStop(.67,'#1e0f1c'); grd.addColorStop(.91,'#2c1524'); grd.addColorStop(1,'#140a13');
     c.fillStyle = grd; c.fillRect(-384,-384,768,768);
     // Engraved guilloché and lapis inlays, baked once instead of per-frame meshes.
     for (let i=0;i<48;i++) {
       c.rotate(tau/48);
       c.beginPath(); c.moveTo(0,132); c.bezierCurveTo(-118,234,-52,286,0,300);
       c.bezierCurveTo(52,286,118,234,0,132);
-      c.strokeStyle=i%2?'#93f8ea50':'#deb57166'; c.lineWidth=1.4; c.stroke();
+      c.strokeStyle=i%2?'#f0c98f40':'#d9a87766'; c.lineWidth=1.4; c.stroke();
       if(i%4) {
         c.beginPath(); c.moveTo(0,312); c.lineTo(4,326); c.lineTo(0,343); c.lineTo(-4,326);
-        c.fillStyle='#72dcd4aa'; c.fill();
+        c.fillStyle='#f0c98faa'; c.fill();
       }
     }
-    c.strokeStyle = '#eed7a0';
+    c.strokeStyle = '#e9c48d';
     for (const r of [74,86,169,212,218,285,303,351,358,378]) {
       c.lineWidth = r === 303 ? 4 : 1.6;
       c.beginPath(); c.arc(0,0,r,0,tau); c.stroke();
@@ -34,7 +34,7 @@
       c.beginPath(); c.moveTo(0,356); c.lineTo(0,i%5 ? 367 : 376); c.stroke();
       if (i%10) continue;
       c.beginPath(); c.moveTo(0,49); c.lineTo(-21,137); c.lineTo(0,212); c.lineTo(21,137); c.closePath(); c.stroke();
-      c.fillStyle = '#f8cb91'; c.font = '26px serif'; c.textAlign = 'center';
+      c.fillStyle = '#f7d9a2'; c.font = '26px serif'; c.textAlign = 'center';
       c.save(); c.translate(0,337); c.rotate(Math.PI);
       c.fillText(['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i/10],0,0); c.restore();
     }
@@ -46,8 +46,8 @@
     const renderer = new T.WebGLRenderer({canvas,context:gl,alpha:true,antialias:true});
     const world = new T.Scene(), cam = new T.PerspectiveCamera(34,1,.1,50);
     const ray = new T.Raycaster();
-    const metal = color => new T.MeshPhongMaterial({color,specular:0xe4c597,shininess:56});
-    const brass = metal(0xb87c3d), gold = metal(0xffce80), dark = metal(0x10283e);
+    const metal = color => new T.MeshPhongMaterial({color,specular:0xf3d6ae,shininess:56});
+    const brass = metal(0xa9763f), gold = metal(0xf0c582), dark = metal(0x24101d);
     const flat = color => new T.MeshBasicMaterial({color});
     const mesh = (shape,mat,x,y,z,parent=world) => {
       const obj = new T.Mesh(shape,mat);
@@ -62,9 +62,9 @@
       const light = new T.DirectionalLight(color,power);
       light.position.set(x,y,z); world.add(light);
     };
-    world.add(new T.HemisphereLight(0xdaf9ff,0x677eac,.92));
-    lamp(0xffdfb0,-3,6,4,2.24); lamp(0x59d9fa,4,2,-4,2.6);
-    lamp(0xffc989,5,.65,3,1.18);
+    world.add(new T.HemisphereLight(0xffe6cc,0x5a3a5a,.95));
+    lamp(0xffdca6,-3,6,4,2.24); lamp(0xe06e9a,4,2,-4,2.5);
+    lamp(0xffc38a,5,.65,3,1.18);
     mesh(new T.CylinderGeometry(2.96,2.69,.36,72),dark,0,-.21,0);
     const texture = new T.CanvasTexture(face);
     texture.colorSpace = T.SRGBColorSpace;
@@ -75,7 +75,7 @@
     ring(1.32,.02,.025,gold); ring(3.18,.009,-.14,gold);
     mesh(new T.CylinderGeometry(.69,.82,.17,48),dark,0,.09,0);
     ring(.81,.026,.04); ring(.56,.023,.2); ring(.46,.015,.19,gold);
-    const pointer=ring(1.13,.021,.15,flat(0x8bf9e7));
+    const pointer=ring(1.13,.021,.15,flat(0xf6d79b));
     ring(.64,.035,.19,gold);
     // Crescent cut from two arcs, with a bevel to catch the rim lights.
     const curve = new T.Shape();
@@ -92,7 +92,7 @@
     }
     const ticks=new T.BufferGeometry();
     ticks.setAttribute('position',new T.Float32BufferAttribute(lines,3));
-    const halo=new T.LineSegments(ticks,new T.LineBasicMaterial({color:0xf7d79f}));
+    const halo=new T.LineSegments(ticks,new T.LineBasicMaterial({color:0xf3cf98}));
     halo.position.set(0,1.38,-.22); world.add(halo);
     const meridian=ring(1.24,.019,1.38,gold);
     meridian.rotation.x=0; meridian.position.z=-.22;
@@ -110,7 +110,7 @@
     const glowCanvas=document.createElement('canvas');
     glowCanvas.width=glowCanvas.height=128;
     const ctx=glowCanvas.getContext('2d'), glow=ctx.createRadialGradient(64,64,0,64,64,64);
-    glow.addColorStop(0,'#aaffffdd'); glow.addColorStop(.42,'#36edcc65'); glow.addColorStop(1,'#057fff00');
+    glow.addColorStop(0,'#fff1c9dd'); glow.addColorStop(.42,'#e9a45a66'); glow.addColorStop(1,'#7a2f3a00');
     ctx.fillStyle=glow; ctx.fillRect(0,0,128,128);
     const aura=new T.CanvasTexture(glowCanvas);
     const light=new T.Sprite(new T.SpriteMaterial({map:aura,blending:T.AdditiveBlending,depthWrite:false}));
@@ -137,9 +137,9 @@
           float shine=max(0.,dot(normalize(n),normalize(vec3(-.6,.8,.4))));
           float wave=sin(28.*point.y+4.*sin(9.*point.x+point.z*6.));
           float veil=pow(.5+.5*wave,5.)*.18;
-          vec3 color=mix(vec3(.03,.09,.23),tint,.17+shine*.45+veil+point.y*.36);
-          color+=vec3(.63,1.,.96)*(edge+pulse*.6+.36*pow(shine,6.));
-          color+=vec3(1.,.98,.87)*pow(shine,64.);
+          vec3 color=mix(vec3(.12,.05,.08),tint,.17+shine*.45+veil+point.y*.36);
+          color+=vec3(1.,.93,.82)*(edge+pulse*.6+.36*pow(shine,6.));
+          color+=vec3(1.,.98,.9)*pow(shine,64.);
           gl_FragColor=vec4(color,1.);
         }`,
     });
@@ -177,11 +177,11 @@
         light.scale.setScalar(3.6+pulse);
         halo.rotation.z=time*.12+pulse*.33;
         pointer.scale.setScalar(.9+pulse*.7);
-        pointer.material.color.set(hot?0xff9981:0x7dfae9);
+        pointer.material.color.set(hot?0xff7f76:0xf6d79b);
         gem.rotation.y = time*.75 + pulse*2.6;
         gem.position.y = 1.38+.08*Math.sin(time*1.8)+pulse*.25;
         gemMat.uniforms.pulse.value = pulse;
-        gemMat.uniforms.tint.value.setRGB(...(hot ? [1,.23,.18] : [.15,.96,.94]));
+        gemMat.uniforms.tint.value.setRGB(...(hot ? [1,.23,.18] : [1.,.78,.48]));
         hoop.rotation.y = time*.35;
         pins.forEach(({pin,jewel,halo},i) => {
           const p = seats[i];
@@ -192,7 +192,7 @@
           jewel.material.color.set(p.color);
           jewel.material.emissive.set(p.color).multiplyScalar((p.turn ? .48:.12)+(p.hit?pulse:0));
           halo.visible = p.selected || p.turn;
-          halo.material.color.set(p.turn?0x81ffef:0xffce80);
+          halo.material.color.set(p.turn?0xffe2a8:0xffc98a);
           halo.scale.setScalar(1+.09*Math.sin(time*3));
           jewel.position.y = p.turn ? .62+.07*Math.sin(time*3) : .41;
           jewel.rotation.y = time;
@@ -219,16 +219,16 @@
         c.clearRect(0,0,w,h); c.save(); c.translate(w/2,h*.59);
         c.save(); c.scale(1,sy); c.rotate(angle); c.drawImage(face,-r,-r,2*r,2*r); c.restore();
         c.save(); c.translate(0,-r*.28); c.rotate(.25);
-        c.strokeStyle='#f9dfab'; c.beginPath(); c.arc(0,0,r*.42,0,tau); c.stroke();
-        c.fillStyle='#eac285'; c.beginPath(); c.arc(0,0,r*.35,1.18,tau-1.18);
+        c.strokeStyle='#f3cf98'; c.beginPath(); c.arc(0,0,r*.42,0,tau); c.stroke();
+        c.fillStyle='#e7c48a'; c.beginPath(); c.arc(0,0,r*.35,1.18,tau-1.18);
         c.arc(.133*r,0,r*.324,-Math.PI/2,Math.PI/2,true); c.fill();
         const shine=c.createRadialGradient(0,-r*.09,1,r*.08,0,r*.19);
-        shine.addColorStop(0,'#ebfffd'); shine.addColorStop(.32,'#4de0db'); shine.addColorStop(.86,'#0c454f'); shine.addColorStop(1,'#91ffff');
+        shine.addColorStop(0,'#fff6e6'); shine.addColorStop(.32,'#f0b46a'); shine.addColorStop(.86,'#5a2438'); shine.addColorStop(1,'#ffdca6');
         c.fillStyle=shine; c.beginPath(); c.arc(.08*r,0,r*(.17+pulse*.03),0,tau); c.fill(); c.restore();
         points=seats.map((p,i)=>{
           const a=azimuth(i,seats.length)-angle,x=Math.sin(a)*r*.72,y=Math.cos(a)*r*.72*sy;
           c.beginPath(); c.arc(x,y,r*.075,0,tau); c.fillStyle=p.color; c.fill();
-          c.lineWidth=p.selected||p.turn?3:1; c.strokeStyle=p.turn?'#a0ffee':'#ffe1ab'; c.stroke();
+          c.lineWidth=p.selected||p.turn?3:1; c.strokeStyle=p.turn?'#ffe4b0':'#f6d79b'; c.stroke();
           c.beginPath(); c.arc(x-r*.025,y-r*.026,r*.023,0,tau); c.fillStyle='#fff9'; c.fill();
           return [x+w/2,y+h*.59];
         });

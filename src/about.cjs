@@ -2,6 +2,13 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.105',date:'2026-12-22',changes:[
+        'Q 版形象工坊新增 24 套穿搭（共 60 套），衣橱改用缩略图直接看款式，可按风格筛选并收藏喜欢的衣服。',
+        '重做恶魔轮盘大厅与星盘配色，终局可生成战绩卡保存或分享。',
+        '升级暮光海桥跑酷界面；各小游戏结算弹层统一为票根卡片样式。',
+        '新增月白·绯樱、月白·青墨两套主题配色，主屏底部添加常用快捷动作栏。',
+        '重做月白主屏与小熊食堂插画界面，宠物换为插画形象，手机窗口可拖动半藏并记住位置。',
+    ]},
     {version:'0.1.104',date:'2026-12-20',changes:[
         '修复手机长按聊天消息后，松手时操作菜单可能消失或误触菜单按钮的问题。',
     ]},

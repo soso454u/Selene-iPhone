@@ -31,6 +31,9 @@ function dragHandle(handle, begin) {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, end);
 }
 
+// 手机半藏到屏幕外时，仍留在屏幕内的宽度或高度。
+const TUCK = 84;
+
 const PHONE_VIEWPORT = {
     boundLauncher(viewport = this.viewport()) {
         const left = viewport.left + (this.launchPosition ? 8 + this.launchPosition.x * Math.max(0, viewport.width - 72) : Math.max(8, viewport.width - 74));
@@ -63,45 +66,97 @@ const PHONE_VIEWPORT = {
         });
     },
 
+    // tucked 时允许大半个手机移出屏幕，但顶栏和一条边始终留在屏幕内。
+    windowLimits(viewport, width, height, tucked = false) {
+        return {
+            left: tucked ? viewport.left - width + TUCK : viewport.left + 8,
+            right: Math.max(viewport.left + 8, viewport.left + viewport.width - (tucked ? TUCK : width + 8)),
+            top: viewport.top + 8,
+            bottom: Math.max(viewport.top + 8, viewport.top + viewport.height - (tucked ? TUCK : height + 8)),
+        };
+    },
+
     installDrag() {
-        dragHandle(this.statusBar, event => {
-            if (this.windowZoom || event.composedPath().includes(this.zoomButton)) return;
-            if (event.composedPath().includes(this.camera) && (this.musicIsland?.interactive() || this.callIsland?.session)) return;
+        const begin = event => {
+            if (this.windowZoom) return;
+            const path = event.composedPath();
+            const controls = path.slice(0, path.indexOf(this.panel));
+            if (controls.some(node => node !== this.tuckCover && node.matches?.('button,a,input,select,textarea'))) return;
+            if (path.includes(this.camera) && (this.musicIsland?.interactive() || this.callIsland?.session)) return;
             const { left, top, width, height } = this.panel.getBoundingClientRect();
+            this.windowGlide?.cancel();
+            this.tuckDragged = false;
             const frame = this.viewport();
+            const base = [parseFloat(this.panel.style.left), parseFloat(this.panel.style.top)];
+            const reach = this.windowLimits(frame, width, height, true);
+            const settled = this.position?.slice(), wasTucked = this.tucked;
             let x = left, y = top;
             const paint = () => {
                 this.dragFrame = null;
-                this.panel.style.transform = `translate3d(${x - left}px,${y - top}px,0) scale(var(--scale,1))`;
+                this.panel.style.transform = `translate3d(${x - base[0]}px,${y - base[1]}px,0) scale(var(--scale,1))`;
             };
             return {
                 move: (dx, dy) => {
                     // Coalesce pointer samples without layout reads or moving the fixed panel's box.
-                    x = clamp(left + dx, frame.left + 8, frame.left + frame.width - width - 8);
-                    y = clamp(top + dy, frame.top + 8, frame.top + frame.height - height - 8);
+                    x = clamp(left + dx, reach.left, reach.right);
+                    y = clamp(top + dy, reach.top, reach.bottom);
+                    this.panel.classList.add('dragging');
+                    this.tuckDragged = path.includes(this.tuckCover);
                     if (this.dragFrame == null) this.dragFrame = this.host.requestAnimationFrame(paint);
                 },
                 end: commit => {
                     if (this.dragFrame != null) this.host.cancelAnimationFrame(this.dragFrame);
                     this.dragFrame = null;
+                    this.panel.classList.remove('dragging');
                     this.panel.style.removeProperty('transform');
-                    this.position = [x, y];
-                    const v = this.viewport();
-                    const start = v.left + 8, end = v.left + v.width - width - 8;
-                    if (!commit) this.position = [left, top];
-                    else if (end - start > 60) {
-                        if (this.position[0] - start < 30) this.position[0] = start;
-                        else if (end - this.position[0] < 30) this.position[0] = end;
-                    }
-                    if (commit && this.keyboardLayout) this.keyboardLayout.position = this.position.slice();
-                    this.bound(v);
+                    if (commit) { this.dropWindow(x, y, width, height); this.glideFrom(x, y); }
+                    else { this.position = settled; this.tucked = wasTucked; this.bound(); }
                 },
             };
-        });
+        };
+        this.tuckCover = this.button('', () => { const dragged = this.tuckDragged; this.tuckDragged = false; if (!dragged) this.untuckWindow(); }, 'phone-tuck', '把手机拉回屏幕内');
+        this.tuckCover.append(this.el('span', 'phone-tuck-grip', this.icon('back')));
+        this.tuckCover.hidden = true;
+        this.panel.append(this.tuckCover);
+        for (const handle of [this.statusBar, this.nav, this.tuckCover]) dragHandle(handle, begin);
+    },
+
+    dropWindow(x, y, width, height) {
+        const v = this.viewport(), inside = this.windowLimits(v, width, height);
+        const past = Math.max(inside.left - x, x - inside.right) / width, below = (y - inside.bottom) / height;
+        this.tucked = Math.max(past, below) > .22;
+        if (!this.tucked) {
+            const free = inside.right - inside.left;
+            x = clamp(x, inside.left, inside.right);
+            if (free > 60) x = x - inside.left < 30 ? inside.left : inside.right - x < 30 ? inside.right : x;
+            y = clamp(y, inside.top, inside.bottom);
+            this.windowAnchor = { x: free > 0 ? (x - inside.left) / free : 1, y: inside.bottom > inside.top ? (y - inside.top) / (inside.bottom - inside.top) : 1 };
+            this.action('windowPosition', { position: { ...this.windowAnchor } });
+        }
+        this.position = [x, y];
+        if (this.keyboardLayout) this.keyboardLayout.position = this.position.slice();
+        this.tuckCover.dataset.edge = below > past ? 'bottom' : x > inside.left ? 'right' : 'left';
+        this.bound(v);
+    },
+
+    untuckWindow() {
+        const { left, top } = this.panel.getBoundingClientRect();
+        this.tucked = false;
+        this.bound();
+        this.glideFrom(left, top);
+    },
+
+    // 松手后从手指停下的位置平滑滑到最终位置。translate 与缩放用的 transform 互不影响。
+    glideFrom(x, y) {
+        const dx = x - this.position[0], dy = y - this.position[1];
+        if (Math.hypot(dx, dy) < 1 || this.host.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        this.windowGlide = this.panel.animate?.([{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }],
+            { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
     },
 
     setWindowZoom(expanded) {
         this.windowZoom = expanded;
+        this.tucked = false;
         this.panel.classList.toggle('window-expanded', expanded);
         if (!expanded) this.panel.classList.remove('window-playing');
         this.statusBar.title = expanded ? '' : '拖动手机到你喜欢的位置';
@@ -167,6 +222,7 @@ const PHONE_VIEWPORT = {
         this.panel.classList.toggle('host-keyboard', this.hostKeyboard);
         this.panel.classList.toggle('keyboard-open', !!reduced && previous.height - viewport.height > 100);
         if (this.windowZoom) {
+            this.tuckCover.hidden = true;
             // Keep the resting position, user scale and keyboard restore point untouched.
             const playing = this.view === 'arcade' && !!this.gameDetail;
             this.panel.classList.toggle('window-playing', playing);
@@ -194,9 +250,13 @@ const PHONE_VIEWPORT = {
         const { width, height } = this.panel.getBoundingClientRect();
         const initial = [viewport.left + viewport.width - width - 20, viewport.top + viewport.height - height - 20];
         const preferred = this.keyboardLayout?.position ?? this.position;
-        const position = preferred?.every(Number.isFinite) ? preferred : initial;
-        const left = Math.max(viewport.left + 8, Math.min(position[0], viewport.left + viewport.width - width - 8));
-        const top = Math.max(viewport.top + 8, Math.min(position[1], viewport.top + viewport.height - height - 8));
+        const limit = this.windowLimits(viewport, width, height, this.tucked);
+        const anchored = this.windowAnchor && !this.tucked && !this.keyboardLayout && [
+            limit.left + this.windowAnchor.x * (limit.right - limit.left), limit.top + this.windowAnchor.y * (limit.bottom - limit.top)];
+        const position = anchored || (preferred?.every(Number.isFinite) ? preferred : initial);
+        const left = clamp(position[0], limit.left, limit.right);
+        const top = clamp(position[1], limit.top, limit.bottom);
+        this.tuckCover.hidden = !this.tucked;
         this.position = [left, top];
         this.panel.style.left = `${left}px`;
         this.panel.style.top = `${top}px`;

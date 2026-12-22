@@ -4,6 +4,9 @@ const { wishCountdown } = require('./life-data.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, homeBoard } = require('./home-board.cjs');
 const games = require('../mini-games-pack/phone.cjs');
 
+// 主屏底部常用快捷动作：只做跳转，顺序按使用频率排。
+const QUICK_ACTIONS = ['messages', 'moments', 'imagegen', 'settings'];
+
 const HOME_VIEW = {
     updateHomeView(root, state) {
         const card = state?.context.characters?.[state.context.characterId];
@@ -11,7 +14,7 @@ const HOME_VIEW = {
         const scope = state ? group?.name || card?.name || JSON.parse(state.scope).at(-1) : '尚未选择聊天';
         const unread = state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
         const deviceClock = this.settings.clockMode === 'device';
-        const date = deviceClock ? new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || 'SELENE';
+        const date = deviceClock ? new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || '还没读到剧情时间';
         const weatherLine = [state?.weather?.location,state?.weather?.condition,state?.weather?.temp].filter(Boolean).join(' · ');
         for (const [selector, value] of [['.home-widget-context > span', weatherLine || '当前聊天'], ['.home-widget-date', date], ['.home-widget-clock > strong', this.clock.textContent === 'RP' ? 'Selene' : this.clock.textContent], ['.home-widget-context > strong', scope]]) {
             const node = root.querySelector(selector); if (node && node.textContent !== value) node.textContent = value;
@@ -152,7 +155,15 @@ const HOME_VIEW = {
         this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
         const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');
-        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
+        const quick = this.el('div', 'home-quick');
+        quick.setAttribute('aria-label', '常用快捷动作');
+        for (const key of QUICK_ACTIONS) {
+            if (!APPS[key] || !appEnabled(this.settings, key)) continue;
+            const label = this.settings.homeNames[key] || APPS[key][0];
+            quick.append(this.button(label, () => { if (Date.now() < (this.homeSwipeClickAfter || 0)) return; this.navigate(key); }, 'home-quick-item', `打开${label}`));
+        }
+        quick.hidden = !quick.children.length;
+        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, quick, this.el('label', 'home-search', this.icon('search'), search), dock));
         const enterEditing=()=>{
             if(root.classList.contains('home-editing'))return;
             this.homeEditing=true;games.syncDesktop(this);root.classList.add('home-editing');

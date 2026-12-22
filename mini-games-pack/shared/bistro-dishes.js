@@ -1,4 +1,4 @@
-// 炉灶和餐盘只接收可食用部分，备料区的碗、瓶、罐不会传入这里。
+// 锅里的样子。只画可食用的部分；装盘后的成品用插画，见 bistro-art.js。
 (function(root){
   'use strict';
   const dishes={
@@ -13,7 +13,8 @@
   };
   function picture(id,stage,used,stirs) {
     const [kind,base,dark]=dishes[id];
-    const ready=stage==='ready',done=ready||stage==='heat';
+    // 布丁、羹汤和糕点出锅后才成形，在锅里始终是拌匀的食材。
+    const done=stage==='heat'&&['fried','rice','leaves','roast'].includes(kind);
     const savory=['egg','cabbage','tomato','carrot','potato','corn','pumpkin','pineapple'].includes(id);
     const rand=root.SeleneAntiCheat.createSeededRng('food-'+id+'-'+stirs);
     const pick=a=>a[Math.floor(rand()*a.length)];
@@ -52,13 +53,6 @@
       oval(79,57,29,24,'#ffa11a','#da6920');oval(73,52,22,16,'#ffbb27');oval(68,48,8,4,'#fff4b5','none',-22);
       scatter(54,80,60,53,29,()=>oval(0,0,1.2,1,'#632e25'));
       scatter(10,42,80,23,7,onion);
-    } else if(kind==='pudding') {
-      oval(80,80,62,26,'#b45725','#974220');
-      path('M31 74L43 32H117L129 74Q129 93 80 93T31 74Z','#ffe5a5','#b57438',2);
-      path('M43 32Q50 63 56 59T66 47Q86 52 113 42L115 30Z','#b36531');
-      oval(80,32,37,15,'#ae5428','#863c1d');oval(76,29,30,10,'#dd7936');
-      path('M48 52l-3 17','none','#fff9d9',6);oval(84,24,17,8,'#fff7e4');oval(84,19,11,7,'#fff9ea');
-      oval(88,12,8,8,'#d94645','#ad3035');oval(85,9,2,2,'#fff8e6');
     } else if(kind==='rice') {
       path('M16 72C16 52 33 19 79 18C122 18 142 48 143 73C138 110 26 114 16 72Z','#d28a31','#924d26',2);
       oval(80,60,60,38,'#ffcd68');scatter(226,80,59,59,38,rice);
@@ -68,22 +62,10 @@
       else mint();
     } else if(kind==='leaves') {
       scatter(22,79,61,49,28,leaf);scatter(12,80,62,48,26,()=>oval(0,0,5,3,'#fff2ae','#cb9141'));scatter(13,80,61,44,27,onion);
-    } else if(kind==='soup'||kind==='jam') {
-      path('M13 54Q20 109 80 109T147 54','#bd7752','#82412f',2);
-      oval(80,53,67,42,'#fff1be','#834430');oval(80,54,61,36,dark);oval(80,56,58,33,base);
-      path('M32 56C33 21 134 18 126 59S33 83 55 51Q69 35 99 48Q106 59 81 59','none','#fff3ce',4);
-      scatter(9,81,57,43,21,kind==='jam'?berry:chunk);mint();
-    } else if(kind==='jelly') {
-      oval(80,82,60,22,base,dark);path('M31 73L44 31H116L129 73Q126 94 80 94T31 73',base,dark,2);
-      oval(80,35,37,16,dark);path('M49 47l-6 19','none','#fff5ec',6);scatter(8,80,32,27,10,berry);mint();
-    } else if(kind==='cake'||kind==='tart') {
-      for(let i=0;i<3;i++) {oval(80,78-i*14,58,26,'#ad5e31','#87462c');oval(80,72-i*14,58,26,'#ffd995','#9b552e')}
-      oval(80,43,53,24,base,dark);path('M30 48q9 6 11 21t10-1q0-7 9-4t8 15q4 12 8 0l4-23Z',base);
-      scatter(18,80,42,43,17,berry);mint();
     } else {
       scatter(32,80,62,55,31,chunk);scatter(14,81,57,47,26,savory?onion:berry);mint();
     }
-    if(stirs||ready) for(const x of [55,79,104])path(`M${x} 25q-9-10 0-17t0-13`,'none','#fffcdfac',4);
+    if(stirs) for(const x of [55,79,104])path(`M${x} 25q-9-10 0-17t0-13`,'none','#fffcdfac',4);
     return `<svg class="ki-dish" viewBox="0 0 160 120" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${parts.join('')}</svg>`;
   }
   root.SeleneDish={picture};

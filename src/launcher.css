@@ -49,7 +49,7 @@
     border-color:transparent; border-radius:15px; background:none; box-shadow:none;
 }
 .launcher[data-style=phone] svg { width:56px; height:56px; overflow:visible; filter:drop-shadow(0 3px 5px #0b10184d); }
-.launcher[data-skin=lunar] { --mini-wall:#22323a; --mini-moon:#efe6cf; --mini-1:#efe6cf; --mini-2:#c43a45; --mini-3:#3d6ea3; --mini-4:#d2702a; --mini-5:#c43a45; --mini-6:#0f1416; --mini-7:#3f9360; --mini-8:#5c6f79; --mini-9:#5c6f79; }
+.launcher[data-skin^=lunar] { --mini-wall:#2c3b66; --mini-moon:#ffe9b8; --mini-1:#f4ecdc; --mini-2:#f4ecdc; --mini-3:#f4ecdc; --mini-4:#f4ecdc; --mini-5:#f4ecdc; --mini-6:#f4ecdc; --mini-7:#f4ecdc; --mini-8:#f4ecdc; --mini-9:#f4ecdc; }
 .launcher:is([data-skin=obsidian],[data-skin=journal],[data-skin=jelly],[data-skin=handheld]) { --mini-1:var(--mini-ink); --mini-2:var(--mini-ink); --mini-3:var(--mini-ink); --mini-4:var(--mini-ink); --mini-5:var(--mini-ink); --mini-6:var(--mini-ink); --mini-7:var(--mini-ink); --mini-8:var(--mini-ink); --mini-9:var(--mini-ink); --mini-moon:var(--mini-ink); }
 .launcher[data-skin=obsidian] { --mini-wall:#dbe3e8; --mini-ink:#345b75; --mini-dock:#345b7524; }
 .launcher[data-skin=journal] { --mini-wall:#f6efdf; --mini-ink:#526c53; --mini-dock:#526c5324; }

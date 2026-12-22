@@ -46,6 +46,35 @@ async function checkHomeSwipes(page) {
     await session.detach();
 }
 
+async function checkWindowDrag(page, panel, frame) {
+    const home = await panel.boundingBox();
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem(storageKey)).windowPosition);
+    const settle = async () => { await panel.evaluate(p => Promise.all(p.getAnimations().map(a => a.finished))); await frame(); };
+    const drag = async (x, y, dx, dy) => {
+        await page.mouse.move(x, y); await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 8 }); await page.mouse.up(); await settle();
+        return panel.boundingBox();
+    };
+    const anchor = await saved();
+    assert(anchor && anchor.y > 0 && anchor.y < 1);
+    // A small push past the edge springs back. A big one parks the phone at the edge.
+    const back = await drag(home.x + 60, home.y + 20, 50, 0);
+    assert(Math.abs(back.x - home.x) < 1 || back.x + back.width <= 402);
+    assert.equal(await page.locator('.phone-tuck').isVisible(), false);
+    const from = await panel.boundingBox();
+    const parked = await drag(from.x + 60, from.y + 20, 300, 0);
+    assert(parked.x + 84 <= 402.5 && parked.x > from.x + 200);
+    assert.deepEqual(await saved(), anchor);
+    await page.mouse.click(parked.x + 40, parked.y + 300); await settle();
+    const restored = await panel.boundingBox();
+    assert(Math.abs(restored.x - from.x) < 1 && Math.abs(restored.y - from.y) < 1);
+    // The title bar never leaves the top of the screen.
+    assert((await drag(from.x + 60, from.y + 20, 0, -400)).y >= 7.5);
+    const top = await panel.boundingBox();
+    await drag(top.x + 60, top.y + 20, 0, home.y - top.y);
+    assert(Math.abs((await panel.boundingBox()).y - home.y) < 1);
+}
+
 async function run(browser, tauri, scale) {
     const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     page.setDefaultTimeout(4000);
@@ -96,6 +125,7 @@ async function run(browser, tauri, scale) {
     await page.mouse.move(x, y - 35, { steps: 6 }); await page.mouse.up(); await frame();
     assert(Math.abs((await panel.boundingBox()).y - start.y + 35) < 1);
     assert.equal(await panel.evaluate(p => p.style.transform), '');
+    await checkWindowDrag(page, panel, frame);
     await checkHomeSwipes(page);
     const thirdPage = page.locator('.home-page-dot').nth(2);
     await thirdPage.tap();

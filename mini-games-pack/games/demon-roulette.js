@@ -222,10 +222,10 @@
         const message=total<2?'至少需要两位真人才能再开局':votes===total?'等待所有座位重新连接':'再开一局 · '+votes+' / '+total+' 位真人同意';
         return '<div class="dr-result">'+result+'</div>'+
           (vote?'<div class="dr-service-info dr-vote">'+message+'</div>':'')+
-          '<div class="dr-row">'+(vote?button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2):'')+button('quit-room','退出房间')+'</div>';
+          '<div class="dr-row">'+(vote?button('rematch',voted?'已同意':'再来一局','primary',!online.connected||voted||total<2):'')+button('card','战绩卡')+button('quit-room','退出房间')+'</div>';
       }
       if (winner) return `<div class="dr-result">${portrait(player(winner))}<strong>${esc(game.name(winner))} 获胜</strong></div>
-        <div class="dr-row">${button('leave','重新组桌')}${button('start','再来一局','primary')}</div>`;
+        <div class="dr-row">${button('leave','重新组桌')}${button('card','战绩卡')}${button('start','再来一局','primary')}</div>`;
       const actor=game.current(),me=players.find(p=>p.id===actor.id);
       const bag=Object.keys(items).map(k=>button('item-'+k,`${icon(k)}<span>${items[k][0]} ${me.items[k]}</span>`,
         item===k?'active':'',!human()||!me.items[k])).join('');
@@ -353,6 +353,72 @@
     function run(task) {Promise.resolve(task).catch(error=>{if(dead||online.status==='leaving'||error.name==='AbortError')return;
       if(game){notice=error.message;render();}
       else {const field=find('.dr-sheet:not([hidden]) p')||find('.dr-online-status span')||find('.dr-online-status');if(field)field.textContent=error.message;}});}
+    // 终局战绩卡：用 canvas 画成一张可保存、可分享的图片，不影响牌局状态。
+    function showCard() {
+      if (!game) return;
+      const view = game.view, winner = view.winnerSeatId;
+      const won = !!winner && game.isMain(winner);
+      const rec = getRecord(), w = 720, h = 960;
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const c = canvas.getContext('2d');
+      const bg = c.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#2b1421'); bg.addColorStop(1, '#120a12');
+      c.fillStyle = bg; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#c9a063'; c.lineWidth = 3; c.strokeRect(28, 28, w - 56, h - 56);
+      c.globalAlpha = .55; c.lineWidth = 1; c.strokeRect(42, 42, w - 84, h - 84); c.globalAlpha = 1;
+      c.textAlign = 'center'; c.fillStyle = '#e9c78d';
+      c.font = '700 64px "Songti SC",STSong,serif';
+      [...'恶魔轮盘'].forEach((ch, i) => c.fillText(ch, w / 2 + (i - 1.5) * 86, 168));
+      c.font = '20px Georgia,serif'; c.fillStyle = '#bb9a72';
+      c.fillText('E C L I P S E', w / 2, 212);
+      c.beginPath(); c.moveTo(w / 2 - 120, 244); c.lineTo(w / 2 + 120, 244);
+      c.strokeStyle = '#c9a06388'; c.lineWidth = 1; c.stroke();
+      c.font = '800 96px "Songti SC",STSong,serif';
+      c.fillStyle = won ? '#f3dcae' : '#9c7484';
+      c.fillText(won ? '胜利' : '惜败', w / 2, 372);
+      c.font = '600 30px system-ui,sans-serif'; c.fillStyle = '#f1e6d6';
+      if (winner) c.fillText(game.name(winner) + ' 获胜', w / 2, 428);
+      const rows = view.players || [];
+      const top = 500, step = Math.min(66, 380 / Math.max(rows.length, 1));
+      rows.forEach((p, i) => {
+        const y = top + i * step;
+        c.beginPath(); c.arc(w / 2 - 170, y - 10, 9, 0, Math.PI * 2);
+        c.fillStyle = p.alive || p.id === winner ? colors[i % colors.length] : '#5a4a55'; c.fill();
+        c.textAlign = 'left'; c.font = '600 28px system-ui,sans-serif'; c.fillStyle = '#f1e6d6';
+        c.fillText(String(game.name(p.id)).slice(0, 12), w / 2 - 140, y);
+        c.textAlign = 'right'; c.font = '600 24px system-ui,sans-serif'; c.fillStyle = '#c09b74';
+        c.fillText(p.alive || p.id === winner ? '♥'.repeat(Math.max(0, p.health)) || '—' : '出局', w / 2 + 180, y);
+      });
+      c.textAlign = 'center';
+      c.beginPath(); c.moveTo(w / 2 - 120, 846); c.lineTo(w / 2 + 120, 846);
+      c.strokeStyle = '#c9a06388'; c.lineWidth = 1; c.stroke();
+      c.font = '600 24px system-ui,sans-serif'; c.fillStyle = '#c9a984';
+      c.fillText(`第 ${num(view.round)} 轮  ·  本机 ${num(rec.wins)} 胜 / ${num(rec.games)} 局`, w / 2, 884);
+      c.font = '14px Georgia,serif'; c.fillStyle = '#8d7358';
+      c.fillText('SELENE · DEMON ROULETTE', w / 2, 922);
+      const uri = canvas.toDataURL('image/png');
+      overlay = 'card'; clearTimeout(timer);
+      sheet.innerHTML = `<article><h3>战绩卡</h3><div class="dr-card-art"><img alt="恶魔轮盘战绩卡" src="${uri}"></div>
+        <div class="dr-row">${button('share-card','分享 / 保存','primary')}${button('close','返回')}</div></article>`;
+      sheet.hidden = false;
+    }
+
+    async function shareCard() {
+      const img = sheet.querySelector('.dr-card-art img');
+      if (!img) return;
+      try {
+        const blob = await (await fetch(img.src)).blob();
+        const file = new File([blob], 'demon-roulette.png', { type: 'image/png' });
+        if (root.navigator?.share && root.navigator.canShare?.({ files: [file] })) {
+          await root.navigator.share({ files: [file], title: '恶魔轮盘战绩卡' });
+        } else {
+          const a = document.createElement('a');
+          a.href = img.src; a.download = 'demon-roulette.png'; a.click();
+        }
+      } catch { /* 用户取消分享或浏览器不支持文件分享时保持页面不变 */ }
+    }
+
     function show(which) {
       if(which==='online-add') {
         overlay=which;clearTimeout(timer);
@@ -455,6 +521,8 @@
         close(); return render();
       }
       if (id==='say' && human() && !game.view.you.currentShell) return show('say');
+      if (id==='card') return showCard();
+      if (id==='share-card') return shareCard();
       if (['help','log','menu'].includes(id) || id.startsWith('edit')) return show(id);
       if (id==='start') return start();
       if (!game) {

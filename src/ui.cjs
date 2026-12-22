@@ -28,7 +28,7 @@ const { chatTimeline } = require('./chat-time.cjs');
 const { patchChildren } = require('./dom-patch.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { version } = require('./bundled.cjs');
-const { SKINS, normalizeSkin, skinGeometry, moonArt } = require('./skins.cjs');
+const { SKINS, normalizeSkin, skinGeometry, moonArt, nightArt } = require('./skins.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS, PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./about.cjs');
 const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
@@ -165,7 +165,7 @@ class Phone {
     open() {
         this.hideIncomingBanner();
         if (this.view === 'settings') { this.settingsSection = ''; this.settingsSearch = ''; this.settingsDirectoryTop = 0; }
-        this.visible = true; this.panel.hidden = false; this.launch.hidden = true;
+        this.visible = true; this.tucked = false; this.panel.hidden = false; this.launch.hidden = true;
         this.musicIsland.visibility();
         this.bound(); this.render(this.state);
         this.action('open');
@@ -302,11 +302,14 @@ class Phone {
         this.launch.hidden = this.visible || !settings.showLauncher;
         this.paintLauncher(this.launch, settings.launcherStyle, settings.skin);
         this.launchPosition = settings.launcherPosition ? { ...settings.launcherPosition } : null;
+        this.windowAnchor = settings.windowPosition ? { ...settings.windowPosition } : null;
         if(!settings.notifyBanner)this.hideIncomingBanner();
         this.panel.dataset.lockWallpaper=String(Boolean(settings.lockWallpaper));
         this.panel.dataset.theme = settings.theme;
         const skin = normalizeSkin(settings.skin);
-        this.panel.style.setProperty('--moon', skin === 'lunar' ? moonArt() : '');
+        const lunar = skin.startsWith('lunar');
+        this.panel.style.setProperty('--moon', lunar ? moonArt() : '');
+        this.panel.style.setProperty('--night', lunar ? nightArt : '');
         if (this.panel.dataset.skin !== skin) {
             this.panel.dataset.skin = skin;
             const geometry = skinGeometry(skin);
@@ -2436,7 +2439,9 @@ class Phone {
                     field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.el('p', 'muted rp-time-status', `当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）'),
                     field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息不进入剧情。')),
                 subsection('悬浮入口',field('showLauncher', '显示悬浮手机图标', 'checkbox'), launcherChoice(), this.small('隐藏后可从酒馆魔法棒工具栏打开。悬浮图标支持拖动，位置自动保存。'),
-                    this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'))),
+                    this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'),
+                    this.button('重置手机窗口位置', async () => { this.position = null; await this.action('windowPosition', { position: null }); this.bound(); }, 'outline'),
+                    this.small('按住手机顶部可以拖动窗口，位置会记住。往屏幕边缘多推一点，手机会半藏起来，点一下露出的部分就回来。'))),
             this.settingsGroup('角色绑定与分享', state?.cardBound ? `已绑定 ${state.cardName}` : '让背景、表情包和手机预设随角色卡分享', 'contacts',
                 this.small('普通设置、人物头像、表情和背景随角色卡分享。API、聊天记录、玩家头像及生图正负面提示词保留在本机。更新绑定后写入卡片。'),
                 this.button(state?.cardBound ? '更新当前角色绑定' : '绑定当前角色', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('bindCharacter', { avatar: state?.cardAvatar }); }, 'outline'),
