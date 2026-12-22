@@ -861,28 +861,30 @@
       }
       ctx.globalAlpha = 1;
 
-      // 横幅
+      // 横幅：一张纸质小票，颜色只留在左侧一点。
       if (banner.ttl > 0 && phase === 'run') {
         const a = Math.min(1, banner.ttl * 1.8);
         ctx.globalAlpha = a;
-        const bw = Math.min(W - 30, 280);
-        const bx = (W - bw) / 2;
-        const by = 46;
-        ctx.fillStyle = 'rgba(15,23,42,0.85)';
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(bx, by, bw, banner.sub ? 46 : 30, 10); else ctx.rect(bx, by, bw, banner.sub ? 46 : 30);
-        ctx.fill();
-        ctx.strokeStyle = banner.color;
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        const bw = Math.min(W - 44, 244), bh = banner.sub ? 52 : 34;
+        const bx = (W - bw) / 2, by = 42;
+        const rr = (x, y, w, h, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+        ctx.fillStyle = 'rgba(31,17,22,0.22)';
+        rr(bx, by + 3, bw, bh, 14); ctx.fill();
+        const paper = ctx.createLinearGradient(0, by, 0, by + bh);
+        paper.addColorStop(0, '#fff8e8'); paper.addColorStop(1, '#f1e2c9');
+        ctx.fillStyle = paper; rr(bx, by, bw, bh, 14); ctx.fill();
+        ctx.strokeStyle = 'rgba(96,58,48,0.22)'; ctx.lineWidth = 1;
+        rr(bx + .5, by + .5, bw - 1, bh - 1, 13.5); ctx.stroke();
         ctx.fillStyle = banner.color;
-        ctx.font = '900 14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(banner.text, W / 2, by + 19);
+        ctx.beginPath(); ctx.arc(bx + 16, by + bh / 2, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#3a2830';
+        ctx.font = '700 15px "Songti SC",STSong,serif';
+        ctx.fillText(banner.text, bx + 28, by + (banner.sub ? 23 : 22));
         if (banner.sub) {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.font = '10px sans-serif';
-          ctx.fillText(banner.sub, W / 2, by + 36);
+          ctx.fillStyle = '#7d6b72';
+          ctx.font = '11px system-ui,sans-serif';
+          ctx.fillText(banner.sub, bx + 28, by + 40);
         }
         ctx.globalAlpha = 1;
       }

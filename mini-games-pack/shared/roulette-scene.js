@@ -4,40 +4,45 @@
   const tau = Math.PI * 2;
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   const azimuth = (i,n) => n === 2 ? (i-.5)*Math.PI : i*tau/n;
+  // 月蚀牌面：漆底上刻骨白细线，十二罗马数字、放射扇区与中心月蚀。
   function dial(canvas) {
     canvas.width = canvas.height = 768;
     const c = canvas.getContext('2d');
-    c.translate(384,384);
-    c.beginPath(); c.arc(0,0,384,0,tau); c.clip();
-    const grd = c.createRadialGradient(0,0,16,0,0,384);
-    grd.addColorStop(0,'#c58b4e'); grd.addColorStop(.36,'#5a2438');
-    grd.addColorStop(.67,'#1e0f1c'); grd.addColorStop(.91,'#2c1524'); grd.addColorStop(1,'#140a13');
-    c.fillStyle = grd; c.fillRect(-384,-384,768,768);
-    // Engraved guilloché and lapis inlays, baked once instead of per-frame meshes.
-    for (let i=0;i<48;i++) {
-      c.rotate(tau/48);
-      c.beginPath(); c.moveTo(0,132); c.bezierCurveTo(-118,234,-52,286,0,300);
-      c.bezierCurveTo(52,286,118,234,0,132);
-      c.strokeStyle=i%2?'#f0c98f40':'#d9a87766'; c.lineWidth=1.4; c.stroke();
-      if(i%4) {
-        c.beginPath(); c.moveTo(0,312); c.lineTo(4,326); c.lineTo(0,343); c.lineTo(-4,326);
-        c.fillStyle='#f0c98faa'; c.fill();
-      }
+    c.translate(384, 384);
+    c.beginPath(); c.arc(0, 0, 384, 0, tau); c.clip();
+    const grd = c.createRadialGradient(0, 0, 24, 0, 0, 384);
+    grd.addColorStop(0, '#51202b'); grd.addColorStop(.42, '#2c1019');
+    grd.addColorStop(.8, '#190b11'); grd.addColorStop(1, '#0c0609');
+    c.fillStyle = grd; c.fillRect(-384, -384, 768, 768);
+    for (let i = 0; i < 24; i++) {
+      if (i % 2) continue;
+      c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 349, i * tau / 24, (i + 1) * tau / 24);
+      c.closePath(); c.fillStyle = '#e8d3ac0f'; c.fill();
     }
-    c.strokeStyle = '#e9c48d';
-    for (const r of [74,86,169,212,218,285,303,351,358,378]) {
-      c.lineWidth = r === 303 ? 4 : 1.6;
-      c.beginPath(); c.arc(0,0,r,0,tau); c.stroke();
+    c.strokeStyle = '#e4cda4';
+    for (const [r, w] of [[74, 1.4], [86, 1.4], [140, 1], [172, 1.6], [214, 1.4], [286, 2.6], [300, 1.2], [352, 1], [372, 1.6]]) {
+      c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, 0, tau); c.stroke();
     }
-    for (let i=0;i<120;i++) {
-      c.rotate(tau/120);
-      c.beginPath(); c.moveTo(0,356); c.lineTo(0,i%5 ? 367 : 376); c.stroke();
-      if (i%10) continue;
-      c.beginPath(); c.moveTo(0,49); c.lineTo(-21,137); c.lineTo(0,212); c.lineTo(21,137); c.closePath(); c.stroke();
-      c.fillStyle = '#f7d9a2'; c.font = '26px serif'; c.textAlign = 'center';
-      c.save(); c.translate(0,337); c.rotate(Math.PI);
-      c.fillText(['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i/10],0,0); c.restore();
+    for (let i = 0; i < 144; i++) {
+      c.rotate(tau / 144);
+      c.lineWidth = 1; c.beginPath(); c.moveTo(0, 354); c.lineTo(0, i % 6 ? 363 : 371); c.stroke();
     }
+    c.lineWidth = 1; c.strokeStyle = '#c9a77a44';
+    for (let i = 0; i < 24; i++) { c.rotate(tau / 24); c.beginPath(); c.moveTo(0, 176); c.lineTo(0, 284); c.stroke(); }
+    c.fillStyle = '#e9d3a9'; c.font = '26px Georgia,serif'; c.textAlign = 'center';
+    ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'].forEach((n, i) => {
+      c.save(); c.rotate(i * tau / 12); c.translate(0, -330); c.rotate(Math.PI); c.fillText(n, 0, 0); c.restore();
+    });
+    for (let i = 0; i < 12; i++) {
+      c.save(); c.rotate(i * tau / 12 + tau / 24); c.translate(0, -196);
+      c.fillStyle = '#f4d9a4'; c.beginPath();
+      c.moveTo(0, -5); c.lineTo(1.6, -1.6); c.lineTo(5, 0); c.lineTo(1.6, 1.6); c.lineTo(0, 5);
+      c.lineTo(-1.6, 1.6); c.lineTo(-5, 0); c.lineTo(-1.6, -1.6); c.closePath(); c.fill();
+      c.restore();
+    }
+    c.beginPath(); c.arc(0, 0, 62, 0, tau); c.fillStyle = '#0c0609'; c.fill();
+    c.lineWidth = 2; c.strokeStyle = '#e9c98f'; c.beginPath(); c.arc(0, 0, 66, 0, tau); c.stroke();
+    c.strokeStyle = '#e9c98f55'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, 58, 0, tau); c.stroke();
     return canvas;
   }
 

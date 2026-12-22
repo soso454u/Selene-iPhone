@@ -75,6 +75,54 @@ async function checkWindowDrag(page, panel, frame) {
     assert(Math.abs((await panel.boundingBox()).y - home.y) < 1);
 }
 
+async function checkLockSwipes(page) {
+    const session = await page.context().newCDPSession(page);
+    const lock = () => page.locator('[aria-label="锁屏"]').tap();
+    const body = page.locator('.lock-body');
+    const swipe = async (selector, dx, dy, end='touchEnd') => {
+        const rect = await page.locator(selector).boundingBox();
+        for (let i=0; i<=8; i++) await session.send('Input.dispatchTouchEvent', {
+            type:i?'touchMove':'touchStart',
+            touchPoints:[{id:1,x:rect.x+rect.width/2+dx*i/8,y:rect.y+rect.height/2+dy*i/8}],
+        });
+        await session.send('Input.dispatchTouchEvent',{type:end,touchPoints:[]});
+        await page.waitForTimeout(200);
+    };
+    await lock();
+    await swipe('.unlock',0,-16);
+    await swipe('.unlock',65,-15);
+    await swipe('.home-indicator',0,-95,'touchCancel');
+    assert(await body.isVisible());
+    await body.evaluate(el => {
+        const list = el.ownerDocument.createElement('div');
+        list.className = 'lock-notifications';
+        for (let i=0; i<12; i++) {
+            const item = el.ownerDocument.createElement('button');
+            item.className = 'lock-notification';
+            item.textContent = '通知 ' + i;
+            list.append(item);
+        }
+        el.replaceChildren(list);
+        list.style.minHeight = '950px';
+    });
+    const footer = await page.locator('.unlock').boundingBox();
+    await swipe('.lock-body',0,-150);
+    assert(await body.evaluate(el=>el.scrollTop>0));
+    await body.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await swipe('.lock-body',0,-130);
+    await swipe('.lock-body',0,140);
+    assert(await body.evaluate(el=>el.scrollTop+el.clientHeight<el.scrollHeight));
+    assert.deepEqual(await page.locator('.unlock').boundingBox(),footer);
+    for (const selector of ['.home-indicator','.unlock']) {
+        await swipe(selector,0,-115);
+        await page.locator('.home-pages').waitFor();
+        await lock();
+    }
+    await page.locator('.unlock').tap();
+    await page.locator('.home-pages').waitFor();
+    await session.detach();
+}
+
 async function run(browser, tauri, scale) {
     const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     page.setDefaultTimeout(4000);
@@ -192,6 +240,7 @@ async function run(browser, tauri, scale) {
     assert(rotated.width < full.width && rotated.height <= 387);
     assert.equal((await resize(874)).width, full.width);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(storageKey)).scale), scale);
+    await checkLockSwipes(page);
     assert.deepEqual(errors, []);
     console.log(tauri?'safeFrame':'visualViewport', scale, full, short, '通过');
     await page.close();

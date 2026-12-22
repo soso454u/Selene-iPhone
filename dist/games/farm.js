@@ -728,11 +728,12 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
 
   const KIND_PAINTERS = {
     leafy(c, cr, bx, by, g, st, gold) {
+      // Keep the hand-painted leaves at maturity instead of stamping a second cabbage over them.
       const angs = [-1.3, -0.85, -0.42, 0.42, 0.85, 1.3];
-      angs.forEach((a, i) => drawLeaf(c, bx, by - 2, (14 + (i % 2) * 3) * g, 8 * g, a, i % 2 ? '#7fc64e' : '#99d75e'));
-      drawLeaf(c, bx, by - 2, 15 * g, 8.5 * g, 0, '#a8e06c');
+      const leaves = gold ? ['#ffdc61', '#eda531'] : ['#99d75e', '#7fc64e'];
+      angs.forEach((a, i) => drawLeaf(c, bx, by - 2, (14 + (i % 2) * 3) * g, 8 * g, a, leaves[i % 2]));
+      drawLeaf(c, bx, by - 2, 15 * g, 8.5 * g, 0, gold ? '#fff19a' : '#a8e06c');
       if (st === 3) blob(c, bx, by - 9 * g, 7 * g, '#d8f2ac', OUT);
-      if (st === 4) emoji(c, cr.icon, bx, by - 14, 28, gold);
     },
     root(c, cr, bx, by, g, st, gold) {
       const top = st === 4 ? by - 15 : by - 4;

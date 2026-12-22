@@ -65,6 +65,11 @@
       const length=(.003+rand()*.045)*(1+depth*2.4)*W;
       oval(c,x,y,length,.25+depth*1.5,hot?['#ffdc9a98','#fff4c6cb','#ffad8c88'][i%3]:['#c9ecff54','#32286c26','#ffdbcf68','#82e6fc44'][i%4]);
     }
+    for (let i = 0; i < 48; i++) {
+      const t = i / 48, y = h + 2 + t * (H - h) * .88;
+      const w = (0.03 + t * .16) * W;
+      oval(c, sun + (rand() - .5) * w, y, w * .5, .8 + t * 4.2, t < .4 ? '#fff1c4b0' : '#ffd39a7a');
+    }
     const far=(H-h)/(foot-h);
     const ray=(a,b,color,offset=0)=>poly(c,color,W/2,h,W/2+gap*a*far,H-offset*far,W/2+gap*b*far,H-offset*far);
     ray(-1.73,1.73,vertical(c,h,H,'#d69c89','#805d69','#51445a','#333145','#262537'));
@@ -109,6 +114,11 @@
           stroke(ctx,'#39334c',3*s,x,y,x,y-m*.56*s);
         }
       }
+      for (let z = 150 - distance % 9; z > -8; z -= 9) {
+        for (const a of [-.5, .5]) {
+          poly(ctx, '#f3dfbd33', sxAt(a - .02, z), syAt(z), sxAt(a + .02, z), syAt(z), sxAt(a + .015, z + 3.4), syAt(z + 3.4), sxAt(a - .015, z + 3.4), syAt(z + 3.4));
+        }
+      }
       for(let z=156-distance%13;z>-3;z-=13) {
         const s=scaleAt(z), y=syAt(z), top=y-m*1.82*s;
         for(const d of [-1,1]) {
@@ -139,17 +149,37 @@
       }
       const s=scaleAt(near), x=sxAt(lane,near), y=syAt(near);
       ctx.save(); ctx.translate(x,y); ctx.scale(s*gap*.0084,s*m*.0145);
-      box(ctx,-44,-37,88,37,8,'#332a40');
-      box(ctx,-50,-200,100,183,11,vertical(ctx,-200,-17,'#fff2ce','#e4c5ba','#b69baa'));
-      box(ctx,-46,-194,92,104,10,'#3b324a');
-      box(ctx,-38,-169,76,68,6,vertical(ctx,-169,-101,'#615876','#a17e90','#ffba92'));
-      poly(ctx,'#fff4e332',-36,-165,-8,-165,24,-103,-4,-103);
-      box(ctx,-17,-187,34,9,3,e.oncoming?'#ff6856':'#ffc985');
-      box(ctx,-50,-77,100,27,0,stripe); box(ctx,-40,-41,80,11,4,'#69506a');
+      // 落在地面的车影
+      oval(ctx,0,-4,66,13,'#170c1c55');
+      // 车身：奶白上漆，向车底渐暗
+      const hull=vertical(ctx,-206,-12,'#fff7e0','#f0d7c4','#c9a3ad','#98788f');
+      box(ctx,-52,-200,104,192,22,hull);
+      ctx.strokeStyle='#5a4257'; ctx.lineWidth=2.4;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-52,-200,104,192,22); else ctx.rect(-52,-200,104,192); ctx.stroke();
+      box(ctx,-45,-196,90,20,10,'#fffaf0a6');
+      oval(ctx,0,-203,12,7,'#ffe2ac'); light(ctx,0,-203,24,'#ffc37d55');
+      // 行车牌
+      box(ctx,-19,-188,38,12,5,e.oncoming?'#e05a4d':'#f5c27c');
+      ctx.fillStyle='#3a2830'; ctx.font='700 8px sans-serif'; ctx.textAlign='center';
+      ctx.fillText(e.oncoming?'回程':'海桥',0,-179);
+      // 前挡风：圆角玻璃，里面透出暮色
+      const glass=vertical(ctx,-172,-104,'#3d3350','#7d5f80','#e7a385');
+      box(ctx,-42,-173,84,68,14,glass);
+      poly(ctx,'#fff4e340',-38,-152,-6,-171,18,-171,-22,-108,-36,-108);
+      stroke(ctx,'#2f2438',2.6,-28,-108,4,-133);
+      ctx.fillStyle='#1f1728'; ctx.fillRect(-42,-139,84,2);
+      // 灯带与腰线
+      box(ctx,-52,-84,104,26,0,stripe);
+      box(ctx,-52,-58,104,5,0,'#f7e7ccb0');
+      // 头灯
       for(const d of [-1,1]) {
-        oval(ctx,d*32,-63,8,6,'#fff6cd');
-        light(ctx,d*32,-63,e.oncoming?38:16,'#ffcd7fde');
+        oval(ctx,d*34,-68,10,8,'#fffbe8');
+        oval(ctx,d*34,-68,5.6,4.4,'#ffd98b');
+        light(ctx,d*34,-68,e.oncoming?44:20,e.oncoming?'#ff9c7ccf':'#ffd58fd0');
       }
+      // 保险杠与车钩
+      box(ctx,-40,-34,80,14,6,'#6b5470');
+      box(ctx,-9,-30,18,10,3,'#43364f');
       ctx.restore();
     }
     function ramp(e) {

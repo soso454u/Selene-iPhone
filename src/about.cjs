@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.108',date:'2026-12-22',changes:[
+        '从锁屏底部横条或“上滑解锁”向上滑即可回到主屏。通知区可以单独上下滑动，也保留轻触解锁。',
+        '修复萌宠农场成熟白菜的重影，金色白菜也只绘制一株。',
+        '恶魔轮盘界面整体改版：暗场舞台配一张纸质菜单面板，牌面换成月蚀桌纹。',
+        '暮光海桥重画列车车头、车道线与海面光带，画面横幅改成纸质小票样式。',
+    ]},
     {version:'0.1.107',date:'2026-12-22',changes:[
         '月白系列的月亮边缘更柔和。锁屏没有通知时隐藏通知中心，内容较多时可以上下滑动，解锁入口固定在底部。',
         '拖动手机和悬浮图标后不再整页刷新。月相图会复用，衣橱缩略图按需生成。',

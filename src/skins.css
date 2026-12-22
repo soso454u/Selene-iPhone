@@ -228,11 +228,7 @@
     mask-image: radial-gradient(closest-side, #000 92%, transparent 97%);
 }
 .phone[data-skin^="lunar"] .lock-screen { height: 100%; padding: 0; gap: 4px; }
-.lunar-lock-body {
-    flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center;
-    gap: 18px; padding: 20px 16px 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-}
-.lunar-lock-body > * { flex: none; }
+.lunar-lock-body { padding: 20px 16px 10px; }
 .lunar-lock-body .lock-clock { touch-action: pan-y; cursor: grab; user-select: none; }
 .lunar-lock-body.has-notices { gap: 12px; padding-top: 6px; }
 .phone[data-skin^="lunar"].wall .has-notices .lock-clock::before { max-width: 68px; margin-bottom: 8px; }

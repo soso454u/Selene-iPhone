@@ -80,7 +80,45 @@ const PHONE_VIEWPORT = {
         };
     },
 
+    // Only the two bottom controls capture unlock gestures. Notification touches stay native.
+    bindUnlockSwipe(handle) {
+        let moved = false;
+        handle.addEventListener('click', event => {
+            if (moved && event.detail) {
+                event.stopImmediatePropagation();
+                event.preventDefault();
+            }
+        }, true);
+        dragHandle(handle, () => {
+            moved = false;
+            if (this.view !== 'lock') return;
+            const screen = this.content.querySelector('.lock-screen');
+            if (!screen) return;
+            const scale = this.displayScale || 1;
+            const animate = !this.host.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            let rise = 0;
+            return {
+                move: (dx, dy) => {
+                    moved = true;
+                    rise = -dy > Math.abs(dx) * 1.25 ? -dy / scale : 0;
+                    if (animate) screen.style.transform = `translateY(-${Math.min(rise, 140)}px)`;
+                },
+                end: commit => {
+                    screen.style.removeProperty('transform');
+                    if (!this.visible || this.view !== 'lock' || !screen.isConnected) return;
+                    if (commit && rise >= 52) {
+                        this.navigate('home');
+                    } else if (animate && rise) {
+                        screen.animate?.([{transform:`translateY(-${Math.min(rise, 140)}px)`}, {transform:'none'}],
+                            {duration:160, easing:'ease-out'});
+                    }
+                },
+            };
+        });
+    },
+
     installDrag() {
+        this.bindUnlockSwipe(this.home);
         const begin = event => {
             if (this.windowZoom) return;
             const path = event.composedPath();

@@ -424,7 +424,7 @@ class Phone {
         const activeNode = this.shadow.activeElement;
         const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
         const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
-        const lockScroll = this.view === 'lock' && this.content.querySelector('.lunar-lock-body');
+        const lockScroll = this.view === 'lock' && this.content.querySelector('.lock-body');
         const prevTop = (chatScroll || lockScroll || this.content).scrollTop;
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const albumScroll=this.content.querySelector('.album-scroll');
@@ -503,7 +503,7 @@ class Phone {
             if (scroll) scroll.scrollTop = scroll.scrollHeight;
             this.content.scrollTop = 0;
         }
-        else if (sameView && lockScroll && prevTop) (node.querySelector('.lunar-lock-body') || this.content).scrollTop = prevTop;
+        else if (sameView && lockScroll && prevTop) (node.querySelector('.lock-body') || this.content).scrollTop = prevTop;
         else this.content.scrollTop = sameView ? prevTop : 0;
         if(this.view==='album'&&sameView&&albumPosition){const scroll=this.content.querySelector('.album-scroll');if(scroll?.dataset.albumKey===albumPosition.key)scroll.scrollTop=albumPosition.top;}
         if (['x', 'douyin'].includes(this.view) && sameView) { const timeline = this.content.querySelector('.x-timeline, .douyin-reels'); if (timeline) timeline.scrollTop = prevXTop; }
@@ -549,10 +549,10 @@ class Phone {
                 button.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : row.kind === 'call' ? 'phoneCalls' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', row.speaker), this.el('small', '', row.text)));
                 return button;
             }), rows.length ? null : this.el('p', 'lock-empty', '暂无新通知'));
-        const unlock = this.button('轻触解锁', () => this.navigate('home'), 'unlock');
+        const unlock = this.button('上滑解锁', () => this.navigate('home'), 'unlock', '上滑或轻触解锁');
+        this.bindUnlockSwipe(unlock);
         const parts = [clock, this.settings.extraApps ? widgets : null, list];
-        if (!lunar) return this.el('div', 'lock-screen', ...parts, unlock);
-        const body = this.el('div', 'lunar-lock-body' + (list ? ' has-notices' : ''), ...parts);
+        const body = this.el('div', 'lock-body' + (lunar ? ' lunar-lock-body' : '') + (list ? ' has-notices' : ''), ...parts);
         return this.el('div', 'lock-screen', body, unlock);
     }
 
