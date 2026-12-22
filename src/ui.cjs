@@ -308,8 +308,13 @@ class Phone {
         this.panel.dataset.theme = settings.theme;
         const skin = normalizeSkin(settings.skin);
         const lunar = skin.startsWith('lunar');
-        this.panel.style.setProperty('--moon', lunar ? moonArt() : '');
-        this.panel.style.setProperty('--night', lunar ? nightArt : '');
+        // The phase changes slowly. Keep the same decoded image across ordinary refreshes.
+        const hour = lunar ? Math.floor(Date.now() / 3600000) : null;
+        if (hour !== this.moonHour) {
+            if (lunar !== (this.moonHour != null)) this.panel.style.setProperty('--night', lunar ? nightArt : '');
+            this.panel.style.setProperty('--moon', lunar ? moonArt() : '');
+            this.moonHour = hour;
+        }
         if (this.panel.dataset.skin !== skin) {
             this.panel.dataset.skin = skin;
             const geometry = skinGeometry(skin);
@@ -419,7 +424,8 @@ class Phone {
         const activeNode = this.shadow.activeElement;
         const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
         const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
-        const prevTop = (chatScroll || this.content).scrollTop;
+        const lockScroll = this.view === 'lock' && this.content.querySelector('.lunar-lock-body');
+        const prevTop = (chatScroll || lockScroll || this.content).scrollTop;
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const albumScroll=this.content.querySelector('.album-scroll');
         const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
@@ -497,6 +503,7 @@ class Phone {
             if (scroll) scroll.scrollTop = scroll.scrollHeight;
             this.content.scrollTop = 0;
         }
+        else if (sameView && lockScroll && prevTop) (node.querySelector('.lunar-lock-body') || this.content).scrollTop = prevTop;
         else this.content.scrollTop = sameView ? prevTop : 0;
         if(this.view==='album'&&sameView&&albumPosition){const scroll=this.content.querySelector('.album-scroll');if(scroll?.dataset.albumKey===albumPosition.key)scroll.scrollTop=albumPosition.top;}
         if (['x', 'douyin'].includes(this.view) && sameView) { const timeline = this.content.querySelector('.x-timeline, .douyin-reels'); if (timeline) timeline.scrollTop = prevXTop; }
@@ -535,14 +542,18 @@ class Phone {
             if(countdown){const info=wishCountdown(countdown,this.state);widgets.append(this.button(`${info.title} · ${info.main}`,()=>this.navigate('home'),'lock-widget-card'));}
             widgets.append(this.el('div','lock-quick-row',...['fortune','radar','hotsearch'].map(key=>this.button(APPS[key][0],()=>this.navigate(key),'lock-shortcut-pill'))));
         }
-        return this.el('div', 'lock-screen', this.el('div', 'lock-clock', this.el('p', '', date), this.el('h1', '', time), this.el('small', '', device ? '设备时钟' : '剧情时间')),
-            this.settings.extraApps?widgets:null,
-            this.el('div', 'lock-notifications', this.el('div', 'lock-notifications-heading', this.el('h2', '', '通知中心'), this.clearNotificationsButton(notifications)), ...rows.map(row => {
+        const lunar = this.panel.dataset.skin.startsWith('lunar');
+        const clock = this.el('div', 'lock-clock', this.el('p', '', date), this.el('h1', '', time), this.el('small', '', device ? '设备时钟' : '剧情时间'));
+        const list = lunar && !rows.length ? null : this.el('div', 'lock-notifications', this.el('div', 'lock-notifications-heading', this.el('h2', '', '通知中心'), this.clearNotificationsButton(notifications)), ...rows.map(row => {
                 const button = this.button('', () => this.navigate(['message', 'call'].includes(row.kind) ? 'chat' : row.thread, ['message', 'call'].includes(row.kind) ? row.thread : null), 'lock-notification');
                 button.append(this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : row.kind === 'call' ? 'phoneCalls' : 'notifications')), this.el('span', 'list-info', this.el('strong', '', row.speaker), this.el('small', '', row.text)));
                 return button;
-            }), rows.length ? null : this.el('p', 'lock-empty', '暂无新通知')),
-            this.button('轻触解锁', () => this.navigate('home'), 'unlock'));
+            }), rows.length ? null : this.el('p', 'lock-empty', '暂无新通知'));
+        const unlock = this.button('轻触解锁', () => this.navigate('home'), 'unlock');
+        const parts = [clock, this.settings.extraApps ? widgets : null, list];
+        if (!lunar) return this.el('div', 'lock-screen', ...parts, unlock);
+        const body = this.el('div', 'lunar-lock-body' + (list ? ' has-notices' : ''), ...parts);
+        return this.el('div', 'lock-screen', body, unlock);
     }
 
     heading(title, caption, controls = null) {

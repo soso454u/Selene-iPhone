@@ -1667,6 +1667,7 @@ export default function({window,document,performance,localStorage,Image,CustomEv
 
     // 衣橱用缩略图直接看款式：点图试穿只切换选中态，不重建整面衣橱。
     // 衣橱：风格标签筛选 + 收藏 + 缩略图。点图试穿只切换选中态，不重建整面衣橱。
+    let previewObserver;
     function outfitGroup(title) {
       const wrap = document.createElement('div');
       wrap.className = 'am-group';
@@ -1689,16 +1690,33 @@ export default function({window,document,performance,localStorage,Image,CustomEv
         }
         if (state.outfitFilter === 'fav') drawGrid();
       }
+      // Native lazy loading alone still builds every SVG before the first paint.
+      const loadPreview = img => { img.src = outfitPreviewUri(state, Number(img.dataset.look)); };
+      if (typeof IntersectionObserver === 'function') {
+        previewObserver = new IntersectionObserver((entries, observer) => {
+          if (observer !== previewObserver) return;
+          for (const {target, isIntersecting} of entries) {
+            if (!isIntersecting || !target.isConnected) continue;
+            observer.unobserve(target);
+            loadPreview(target);
+          }
+        }, {rootMargin:'100px 0px'});
+      }
       function drawGrid() {
+        previewObserver?.disconnect();
         const list = visible();
         grid.innerHTML = list.map((idx) => {
           const label = OUTFITS[idx], unlocked = canWear('outfit', idx), on = idx === state.outfit;
           const fav = favorites.includes(idx);
           return `<button type="button" class="am-chip am-look ${on ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-outfit="${idx}" aria-pressed="${on}">` +
             `<i class="am-look-fav ${fav ? 'on' : ''}" aria-hidden="true">${fav ? '★' : '☆'}</i>` +
-            `<span class="am-look-pic"><img alt="" draggable="false" decoding="async" loading="lazy" src="${outfitPreviewUri(state, idx)}"></span>` +
+            `<span class="am-look-pic"><img alt="" draggable="false" decoding="async" data-look="${idx}"></span>` +
             `<span class="am-look-name">${unlocked ? '' : '<i class="am-look-lock" aria-hidden="true">🔒</i>'}${label}</span></button>`;
         }).join('');
+        for (const img of grid.querySelectorAll('img[data-look]')) {
+          if (previewObserver) previewObserver.observe(img);
+          else loadPreview(img);
+        }
         emptyEl.hidden = list.length > 0;
       }
       function drawFilters() {
@@ -1734,6 +1752,8 @@ export default function({window,document,performance,localStorage,Image,CustomEv
     }
 
     function renderPanel() {
+      previewObserver?.disconnect();
+      previewObserver = null;
       panelEl.innerHTML = '';
       if (state.tab === 'species') {
         panelEl.appendChild(optionGroup('角色种族', 'species', SPECIES.map((x) => x.name), state.species, (i) => { state.species = i; }));
@@ -1878,6 +1898,8 @@ export default function({window,document,performance,localStorage,Image,CustomEv
     renderPanel();
 
     return { destroy() {
+      previewObserver?.disconnect();
+      previewObserver = null;
       clearTimeout(toastTimer);
       if (trial.open) trial.close();
     } };

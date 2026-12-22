@@ -45,22 +45,26 @@ const PHONE_VIEWPORT = {
         dragHandle(this.launch, () => {
             this.launchClickAfter = 0;
             const { left, top } = this.launch.getBoundingClientRect();
-            const initial = this.launchPosition;
+            const viewport = this.viewport();
+            const x0 = viewport.left + 8, y0 = viewport.top + 8;
+            const width = Math.max(0, viewport.width - 72), height = Math.max(0, viewport.height - 72);
+            let x, y;
             return {
                 move: (dx, dy) => {
-                    this.launch.classList.add('dragging');
-                    const viewport = this.viewport();
-                    this.launchPosition = {
-                        x: clamp((left + dx - viewport.left - 8) / Math.max(1, viewport.width - 72), 0, 1),
-                        y: clamp((top + dy - viewport.top - 8) / Math.max(1, viewport.height - 72), 0, 1),
-                    };
-                    this.boundLauncher(viewport);
+                    if (x == null) this.launch.classList.add('dragging');
+                    x = clamp(left + dx - x0, 0, width);
+                    y = clamp(top + dy - y0, 0, height);
+                    this.launch.style.transform = `translate3d(${x0 + x - left}px,${y0 + y - top}px,0)`;
                 },
                 end: commit => {
                     this.launch.classList.remove('dragging');
                     this.launchClickAfter = Date.now() + 500;
-                    if (commit) this.action('launcherPosition', { position: { ...this.launchPosition } });
-                    else { this.launchPosition = initial; this.boundLauncher(); }
+                    this.launch.style.removeProperty('transform');
+                    if (commit) {
+                        this.launchPosition = { x: x / (width || 1), y: y / (height || 1) };
+                        this.action('launcherPosition', { position: { ...this.launchPosition } });
+                    }
+                    this.boundLauncher();
                 },
             };
         });
@@ -90,7 +94,7 @@ const PHONE_VIEWPORT = {
             const base = [parseFloat(this.panel.style.left), parseFloat(this.panel.style.top)];
             const reach = this.windowLimits(frame, width, height, true);
             const settled = this.position?.slice(), wasTucked = this.tucked;
-            let x = left, y = top;
+            let x = left, y = top, moving = false;
             const paint = () => {
                 this.dragFrame = null;
                 this.panel.style.transform = `translate3d(${x - base[0]}px,${y - base[1]}px,0) scale(var(--scale,1))`;
@@ -100,8 +104,11 @@ const PHONE_VIEWPORT = {
                     // Coalesce pointer samples without layout reads or moving the fixed panel's box.
                     x = clamp(left + dx, reach.left, reach.right);
                     y = clamp(top + dy, reach.top, reach.bottom);
-                    this.panel.classList.add('dragging');
-                    this.tuckDragged = path.includes(this.tuckCover);
+                    if (!moving) {
+                        moving = true;
+                        this.panel.classList.add('dragging');
+                        this.tuckDragged = path.includes(this.tuckCover);
+                    }
                     if (this.dragFrame == null) this.dragFrame = this.host.requestAnimationFrame(paint);
                 },
                 end: commit => {
@@ -119,6 +126,10 @@ const PHONE_VIEWPORT = {
         this.tuckCover.hidden = true;
         this.panel.append(this.tuckCover);
         for (const handle of [this.statusBar, this.nav, this.tuckCover]) dragHandle(handle, begin);
+        // On the lock face, horizontal drags move the panel; vertical swipes scroll notices.
+        dragHandle(this.content, event => {
+            if (this.view === 'lock' && event.target.closest('.lunar-lock-body .lock-clock')) return begin(event);
+        });
     },
 
     dropWindow(x, y, width, height) {
@@ -195,6 +206,7 @@ const PHONE_VIEWPORT = {
     },
 
     bound(viewport = this.viewport()) {
+        if (this.panel.classList.contains('dragging')) return;
         // The tavern composer can blur before the keyboard has even finished opening.
         // Keep the full frame across incremental resizes, including while minimized.
         const previous = this.restingViewport;

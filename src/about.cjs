@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.107',date:'2026-12-22',changes:[
+        '月白系列的月亮边缘更柔和。锁屏没有通知时隐藏通知中心，内容较多时可以上下滑动，解锁入口固定在底部。',
+        '拖动手机和悬浮图标后不再整页刷新。月相图会复用，衣橱缩略图按需生成。',
+    ]},
     {version:'0.1.106',date:'2026-12-22',changes:[
         '修复暮光海桥跑酷中部分穿搭背影重复的问题。60 套穿搭各有对应的背面细节，滑行时也能区分。',
     ]},

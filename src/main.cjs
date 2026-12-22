@@ -773,8 +773,8 @@ function mountPhone(frame, host, context, getContext) {
         if (name === 'homeArrange') { await saveSettings(data, '', true); return refresh(); }
         if (name === 'settingsAuto') return saveSettings(data, '', true);
         if (name === 'saveSocialPrompts') return saveSettings({ socialCommonPrompt: data.socialCommonPrompt, platformPrompts: data.platformPrompts }, '平台提示词已保存，刷新后保留；下次生成使用新规则。');
-        if (name === 'launcherPosition') return saveSettings({ launcherPosition: data.position }, '');
-        if (name === 'windowPosition') return saveSettings({ windowPosition: data.position }, '');
+        if (name === 'launcherPosition') return saveSettings({ launcherPosition: data.position }, '', true);
+        if (name === 'windowPosition') return saveSettings({ windowPosition: data.position }, '', true);
         if (name === 'imageMode') {
             if (images.job) throw new Error('请等待或取消当前生图任务。');
             await images.save(data.values || {}); await images.save({ mode: data.mode }); imageModels = []; await refresh(); phone.imageSettingsPanel(true); return;
