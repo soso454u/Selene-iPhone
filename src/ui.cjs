@@ -7,9 +7,10 @@ const { HOME_VIEW } = require('./home-view.cjs');
 const { HOME_EDITING } = require('./home-editing.cjs');
 const { HOME_WIDGETS } = require('./home-widgets.cjs');
 const games = require('../mini-games-pack/phone.cjs');
-const { LAUNCHER_ART } = require('./launcher-icons.cjs');
-const { EXTRA_APPS, extraItems } = require('./extra-data.cjs');
+const { LAUNCHER_ART, LAUNCHER_PHONE } = require('./launcher-icons.cjs');
+const { appEnabled, extraItems } = require('./extra-data.cjs');
 const { EXTRA_VIEWS, extraAction } = require('./extra-apps.cjs');
+const { realView, armFocus, clearFocus } = require('./real-app.cjs');
 const { SOCIAL_VIEWS } = require('./social-views.cjs');
 const { isEnglishPrompt } = require('./image-rules.cjs');
 const css = require('./style.cjs');
@@ -27,7 +28,7 @@ const { chatTimeline } = require('./chat-time.cjs');
 const { patchChildren } = require('./dom-patch.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { version } = require('./bundled.cjs');
-const { SKINS, normalizeSkin, skinGeometry } = require('./skins.cjs');
+const { SKINS, normalizeSkin, skinGeometry, moonArt } = require('./skins.cjs');
 const { RELEASES, QUICK_START, HELP_TOPICS, PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./about.cjs');
 const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
@@ -49,7 +50,6 @@ class Phone {
         this.shadow = this.root.attachShadow({ mode: 'closed' });
         this.shadow.append(this.el('style', '', css));
         this.launch = this.button('', event => { if (Date.now() < (this.launchClickAfter || 0)) { event.preventDefault(); return; } this.open(); }, 'launcher', '打开Selene手机');
-        this.launch.append(this.icon('launcher'));
         this.launch.title = 'Selene手机 · 点击打开，拖动调整位置';
         this.panel = this.el('section', 'phone');
         this.panel.setAttribute('aria-label', 'Selene手机');
@@ -71,7 +71,7 @@ class Phone {
         this.busyMessage = this.el('span', 'notice-message');
         this.busySpinner = this.el('span', 'activity-spinner');
         this.busyCancel = this.button('取消', () => this.action('cancel'), 'activity-cancel', '取消当前任务');
-        this.busyClear = this.button('清空队列', () => this.action('clearRequestQueue'), 'activity-cancel', '清空待执行请求');
+        this.busyClear = this.button('取消排队', () => this.action('clearRequestQueue'), 'activity-cancel', '取消还没开始的请求');
         this.busyCancel.hidden = this.busyClear.hidden = true;
         this.busy = this.el('div', 'busy', this.busyMessage, this.busySpinner, this.busyCancel, this.busyClear); this.busy.hidden = true;
         this.busy.setAttribute('role', 'status');
@@ -195,7 +195,7 @@ class Phone {
         this.releaseGames();
         this.gameDetail = games.isGame(view) ? thread : null;
         if (games.isGame(view)) thread = null;
-        if (EXTRA_APPS.includes(view) && !this.settings.extraApps) view='home';
+        if (!appEnabled(this.settings,view)) view='home';
         this.homeEditing = false;
         this.flushAutosaves();
         if (view !== 'music') this.musicApp.setActive(false);
@@ -245,7 +245,7 @@ class Phone {
         if(this.toastBanner){this.toastBanner.hidden=true;this.toastBanner.classList.remove('show');}
     }
 
-    showIncomingBanner({ title = '新消息', text = '', view = 'messages', thread = null, avatar = null } = {}) {
+    showIncomingBanner({ title = '新消息', text = '', view = 'messages', thread = null, avatar = null, icon = 'messages', label = '打开新消息' } = {}) {
         if (!this.toastBanner) return;
         this.hideIncomingBanner();
         this.host.clearTimeout(this.toastTimer);
@@ -255,9 +255,9 @@ class Phone {
             if (!this.visible) this.open();
             this.navigate(view, thread);
         };
-        const body = this.button('', openTarget, 'ios-toast-body', '打开新消息');
+        const body = this.button('', openTarget, 'ios-toast-body', label);
         body.append(
-            avatar ? this.avatar(avatar) : this.el('span', 'ios-toast-badge', this.icon('messages')),
+            avatar ? this.avatar(avatar) : this.el('span', 'ios-toast-badge', this.icon(icon)),
             this.el('span', 'ios-toast-copy',
                 this.el('span', 'ios-toast-head', this.el('strong', '', title), this.el('small', '', '现在')),
                 this.el('p', '', String(text || '').slice(0, 90)))
@@ -284,17 +284,29 @@ class Phone {
         if (this.busyClear.hidden !== !queued) this.busyClear.hidden = !queued;
     }
 
+    paintLauncher(node, style, skin) {
+        const next = style === 'phone' ? 'phone' : 'moon';
+        node.dataset.skin = normalizeSkin(skin);
+        if (node.dataset.style === next) return;
+        node.dataset.style = next;
+        const art = this.icon('launcher');
+        if (next === 'phone') { art.setAttribute('viewBox', '0 0 56 56'); art.innerHTML = LAUNCHER_PHONE; }
+        node.replaceChildren(art);
+    }
+
     appearance(settings) {
         this.settings = settings;
         this.zoomButton.hidden = settings.showWindowZoom === false;
         if (this.zoomButton.hidden && this.windowZoom) this.setWindowZoom(false);
         this.musicIsland?.setEnabled(settings.musicIsland !== false);
         this.launch.hidden = this.visible || !settings.showLauncher;
+        this.paintLauncher(this.launch, settings.launcherStyle, settings.skin);
         this.launchPosition = settings.launcherPosition ? { ...settings.launcherPosition } : null;
         if(!settings.notifyBanner)this.hideIncomingBanner();
         this.panel.dataset.lockWallpaper=String(Boolean(settings.lockWallpaper));
         this.panel.dataset.theme = settings.theme;
         const skin = normalizeSkin(settings.skin);
+        this.panel.style.setProperty('--moon', skin === 'lunar' ? moonArt() : '');
         if (this.panel.dataset.skin !== skin) {
             this.panel.dataset.skin = skin;
             const geometry = skinGeometry(skin);
@@ -398,6 +410,7 @@ class Phone {
         this.flushAutosaves();
         if (!this.visible) return;
         this.state = state;
+        armFocus(this, state);
         this.callIsland.check(state);
         if (this.view !== 'chat' || !state?.thread) this.chatMenu = null;
         const activeNode = this.shadow.activeElement;
@@ -454,6 +467,7 @@ class Phone {
         else if (Object.hasOwn(LIFE_VIEWS, this.view)) node = LIFE_VIEWS[this.view](this,state);
         else if (this.view === 'characterPhone') node = this.characterPhone.render(state);
         else if (EXTRA_VIEWS[this.view] && this.settings.extraApps) node = EXTRA_VIEWS[this.view](this,state);
+        else if (this.view === 'inSync' && this.settings.realLink) node = realView(this,state);
         else if (this.view === 'messages') node = this.inbox(state);
         else if (this.view === 'chat') node = this.chatView(state);
         else if (this.view === 'contacts') node = this.contacts(state);
@@ -906,7 +920,7 @@ class Phone {
 
     chatView(state) {
         const thread = state.thread;
-        if (!thread) { this.chatMenu = null; return this.el('div', 'empty', this.el('p', '', '此会话在当前分支不可用。'), this.button('返回消息', () => this.navigate('messages'), 'outline'), this.button('添加联系人', () => this.contactEditor(), 'outline')); }
+        if (!thread) { this.chatMenu = null; return this.el('div', 'empty', this.el('p', '', '当前剧情里没有这个会话。'), this.button('返回消息', () => this.navigate('messages'), 'outline'), this.button('添加联系人', () => this.contactEditor(), 'outline')); }
         const existing = this.content.firstElementChild;
         const reuse = existing?.chatScope === state.scope && existing?.chatThread === thread.id;
         const messages = reuse ? existing.firstElementChild : this.el('div', 'bubbles');
@@ -1040,7 +1054,7 @@ class Phone {
             this.button('表情', () => { this.closeDialog(); this.chatStickers = true; this.chatExtras = false; this.render(this.state); }, 'link'),
             this.button('待回复', () => send('reply'), 'link'), this.button('角色主动', () => send('initiative'), 'link'), this.button('···', () => this.dialog('会话操作', this.el('div', 'form',
                 this.button('记录实际通话', () => { this.closeDialog(); send('call'); }, 'outline'),
-                this.button('预览上下文（不请求）', () => { this.closeDialog(); send('preview').then(ok => { if (ok) this.navigate('debug'); }); }, 'outline'),
+                this.button('看看会发给模型什么（不请求）', () => { this.closeDialog(); send('preview').then(ok => { if (ok) this.navigate('debug'); }); }, 'outline'),
                 this.button('检索旧原文并回复', () => { this.closeDialog(); send('reply', { recall: true }); }, 'outline'),
                 this.button('更换此会话背景', () => this.backgroundEditor(this.state, { type: 'chat', thread: this.state.thread.id, scope: this.state.scope }), 'outline'),
                 this.button('最小化手机', () => this.minimize(), 'outline'),
@@ -1136,7 +1150,7 @@ class Phone {
             this.state.thread.members.length > 2 ? this.el('label', 'field', '本轮发言人', speaker) : null,
             this.actionOption('messages', '请求回复', '回应当前会话中的消息', () => send('reply')),
             this.actionOption('spark', '角色主动发消息', '根据当前剧情判断联系动机', () => send('initiative')),
-            this.actionOption('search', '预览上下文', '查看本轮采用的剧情与聊天资料', () => {
+            this.actionOption('search', '看看会发给模型什么', '查看这一轮用到的剧情与聊天资料', () => {
                 this.closeDialog();
                 this.action('preview', { actor: speaker.value }).then(ok => { if (ok) this.navigate('debug'); });
             }),
@@ -1605,7 +1619,7 @@ class Phone {
                 extraAction(this,state,'saveHighlights',{items:[{id:this.host.crypto.randomUUID(),sourceId:row.id,speaker:row.speaker,text:row.text,kind:transfer?'transfer':'chat',tag:'心动瞬间'},...items]});
             },!this.settings.extraApps],
             ['edit', '编辑', () => this.editDialog(row, 'edit'), !editable || !!row.payload?.components?.length],
-            ['trash', row.speakerId === PLAYER ? '撤回' : '删除', () => this.dialog('移除这条手机消息？', this.small('只移除未交接的手机消息。'), () => this.action('delete', { id: row.id })), !editable],
+            ['trash', row.speakerId === PLAYER ? '撤回' : '删除', () => this.dialog('移除这条手机消息？', this.small('只移除还没进正文的手机消息。'), () => this.action('delete', { id: row.id })), !editable],
             ['quote', '引用', () => { this.quote = row.text; this.render(this.state); }],
             ['sync', row.sync === false ? '同步正文' : '仅留手机', () => this.action('toggleSync', { id: row.id }), !editable],
             ['spark', '重新生成', () => this.action('retry', { id: row.id }), !retry],
@@ -1755,7 +1769,7 @@ class Phone {
 
     deleteSocial(row, post) {
         const opened = this.pop;
-        const body = this.el('div', 'form', this.small('从小手机移除这条内容。已交接或来自正文的内容只隐藏手机显示，酒馆正文保留。'), this.button('确认删除', async () => {
+        const body = this.el('div', 'form', this.small('从小手机移除这条内容。已经在正文里的内容只在手机上隐藏，酒馆正文保留。'), this.button('确认删除', async () => {
             if (!(await this.action('deleteSocial', { id: row.id }))) return;
             if (row.kind === 'post') this.closeDialog();
             else if (post && this.pop === opened) this.socialDetail(this.state, this.state.rows.find(item => item.id === post.id) || post, true);
@@ -1777,7 +1791,7 @@ class Phone {
 
     editDialog(row, action) {
         const input = this.el('textarea'); input.rows = 5; input.maxLength = action === 'edit' ? 2000 : 300; input.value = action === 'edit' ? row.text : (row.memory || row.suggestedMemory || row.text.slice(0, 300));
-        this.dialog(action === 'edit' ? '编辑消息' : '确认长期记忆', this.el('div', 'form', input, action === 'remember' ? this.small('仅用于同一分支和可见范围。清空可移除。') : null), () => this.action(action, { id: row.id, text: input.value }));
+        this.dialog(action === 'edit' ? '编辑消息' : '确认长期记忆', this.el('div', 'form', input, action === 'remember' ? this.small('只在当前剧情里有效，也只有看得到这条消息的角色知道。清空即可移除。') : null), () => this.action(action, { id: row.id, text: input.value }));
     }
 
     contacts(state) {
@@ -1831,15 +1845,15 @@ class Phone {
         if (!target) return;
         this.dialog(group ? '删除群聊？' : '删除联系人？', this.el('div', 'form',
             this.el('strong', '', target.name), this.small(group
-                ? '从当前聊天的小手机移除这个群聊，并停止交接其中尚未同步的消息。历史记录保留，可在通讯录 → 已删除恢复。'
-                : '从当前聊天的小手机通讯录和私聊列表移除，并停止交接尚未同步的私聊。群内身份和历史记录保留；不会删除酒馆角色卡或世界书。可在通讯录 → 已删除恢复。'),
+                ? '从当前聊天的小手机移除这个群聊，其中还没进正文的消息不再同步。历史记录保留，可在通讯录 → 已删除恢复。'
+                : '从当前聊天的小手机通讯录和私聊列表移除，还没进正文的私聊不再同步。群内身份和历史记录保留；不会删除酒馆角色卡或世界书。可在通讯录 → 已删除恢复。'),
             this.button('确认删除', async () => { await this.action(group ? 'deleteGroup' : 'deleteContact', { id: target.id }); }, 'outline danger')));
     }
 
     deletedConversations(state) {
         const contacts = Object.entries(state.prefs.deletedContacts || {}).filter(([, name]) => name).map(([id, name]) => ({ id, name, kind: 'Contact' }));
         const groups = state.groups.filter(group => state.prefs.deletedThreads?.[group.id]).map(group => ({ ...group, kind: 'Group' }));
-        this.dialog('已删除的联系人与群聊', this.el('div', 'form', this.small('恢复后显示原有记录；不会重新发送已交接的消息。'),
+        this.dialog('已删除的联系人与群聊', this.el('div', 'form', this.small('恢复后显示原有记录；已经进过正文的消息不会再发一次。'),
             ...[...contacts, ...groups].map(item => this.el('div', 'deleted-conversation-row', this.el('span', '', item.name), this.button('恢复', async () => { await this.action(`restore${item.kind}`, { id: item.id, ...(item.kind === 'Group' && !item.members.includes(PLAYER) ? { owner: item.members.find(id => state.people.some(person => person.id === id)) } : {}) }); }, 'outline'))),
             !contacts.length && !groups.length ? this.small('暂无已删除的联系人或群聊。') : null));
     }
@@ -1872,7 +1886,7 @@ class Phone {
         const aiDetails = this.el('details','post-options',this.el('summary','', '生成说明与连接'),styleHint,apiHint);
         const extras = this.el('details','post-options',this.el('summary','', '添加标题、配图或话题'),title,media,tags);
         const inject = this.input('checkbox', platform !== 'x' && this.settings.socialSync?.[platform] === true);
-        const syncField = this.el('label', 'field switch', platform === 'x' ? '正文同步 · 开启后取消本帖番外隔离' : '将这条内容注入下一轮正文', inject);
+        const syncField = this.el('label', 'field switch', platform === 'x' ? '带进正文 · 开启后不再只当番外' : '下次把这条带进正文', inject);
         const submit = this.button('', () => {
             this.closeDialog();
             this.action(method.value === 'ai' ? 'postActor' : 'post', { actor: actor.value, count: Number(count.value), hot: scope.value === 'public' && heat.value === 'hot', text: text.value, platform, inject: !syncField.hidden && inject.checked,
@@ -2328,6 +2342,13 @@ class Phone {
         const scaleControl = this.el('div', 'window-scale', this.el('div', 'window-scale-heading', this.el('span', '', '窗口缩放'), scaleValue,
             this.button('恢复 100%', () => { scale.value = '100'; previewScale(); scale.dispatchEvent(new this.host.Event('change', { bubbles: true })); }, 'link')), scale,
             this.small('50%–150%，文字、图标和按钮一起缩放；屏幕较小时自动适配。滑动预览，松开后自动保存。'));
+        const launcherChoice = () => {
+            const preview = this.el('span', 'launcher launcher-preview'); preview.setAttribute('aria-hidden', 'true');
+            const choice = this.el('div', 'launcher-choice', field('launcherStyle', '图标样式', 'choice', [['moon', '月牙'], ['phone', '小手机（颜色跟随手机主题）']]), preview);
+            const paint = () => this.paintLauncher(preview, fields.launcherStyle.value, fields.skin.value);
+            fields.launcherStyle.onchange = fields.skin.onchange = paint;
+            paint(); return choice;
+        };
         const platformFields = {};
         const platformApiGroup = this.settingsGroup('各平台 API', '朋友圈、小红书、抖音、微博、论坛与 X 分别配置', 'wifi', this.small('先在“连接与模型”保存带密钥的 API 方案，再分配给各平台。每个方案可使用不同地址、模型和密钥。'),
             ...Object.entries(PLATFORMS).map(([key, name]) => {
@@ -2375,15 +2396,15 @@ class Phone {
                         this.dialog('导入手机预设', this.el('div', 'form', file, this.small('导入会替换当前预设文本并保存，不改变启用状态。')), () => this.action('importPreset', { file: file.files[0] }));
                     }, 'outline'), this.button('导出文本', () => this.action('exportPreset', { text: fields.preset.value }), 'outline'),
                     this.button('恢复默认', () => this.dialog('恢复内置手机预设？', this.small('将替换当前预设文本，不改变启用状态。'), () => this.action('resetPreset')), 'outline'))),
-            this.settingsGroup('上下文与记忆', '世界书、正文范围和预算', 'contacts',
+            this.settingsGroup('上下文与记忆', '世界书、正文范围和用量上限', 'contacts',
                 field('compactContext', '自动精简 Token', 'checkbox'),
                 this.small('聊天、动态优先用短版内置规则，长记录只取部分。自定义规则和手动生图提示词保留原文。不会额外请求。'),
-                field('budget', '上下文 Token 预算（估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取可核验的剧情摘要与记忆', 'checkbox')),
-            this.settingsGroup('正文同步', '双向剧情交接与触发', 'messages',
-                field('sync', '手机 → 正文', 'choice', [['auto', '自动交接'], ['manual', '手动安排下一轮'], ['pause', '暂停并保留队列'], ['off', '关闭，新事件仅本地']]),
-                field('reverse', '正文 → 手机', 'checkbox'), field('lifeSync','精简生活摘要注入','checkbox'),
-                this.small('手动选择的生活摘要生活与扩展共用每轮最多 3 条、整个附加块最多 600 字符；暂停/关闭正文同步时保留队列。'),
-                subsection('正文识别与交接范围',field('syncChars', '每轮交接字符上限', 'number'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'),
+                field('budget', '每次发给模型的资料上限（Token，估算）', 'number'), field('storyLimit', '正文最近消息数', 'number'), field('lore', '读取适用世界书', 'checkbox'), field('dynamic', '读取剧情摘要与记忆', 'checkbox')),
+            this.settingsGroup('正文同步', '手机和正文之间怎么互通', 'messages',
+                field('sync', '手机 → 正文', 'choice', [['auto', '自动带进正文'], ['manual', '每次手动安排'], ['pause', '暂停，先存着'], ['off', '关闭，新内容只留在手机里']]),
+                field('reverse', '正文 → 手机', 'checkbox'), field('lifeSync','把选入正文的记录带给模型','checkbox'),
+                this.small('就是你在约定、订单、冰箱贴等记录上点过「选入正文」的内容。一次最多带 3 条、合计约 600 字；暂停或关闭时先存着，不会丢。'),
+                subsection('正文识别与每次带多少',field('syncChars', '每次最多带多少字', 'number'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'),
                     this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'),
                     field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'),
                     field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area')),
@@ -2398,7 +2419,8 @@ class Phone {
                     this.small('删除当前酒馆聊天下的全部手机聊天、动态、互动、记忆、手动联系人、群聊、本机相册、生活记录及聊天背景设置；同时清空此聊天的手机云端备份（酒馆群聊仅清空本机）。'),
                     this.small('保留其他聊天、API 与密钥、手机预设、外观和角色绑定，以及酒馆正文、世界书和正则。已有正文中的旧手机消息不会重新导入。此操作不可撤销，建议先在“本地账本”导出备份。')),
                     () => this.action('clearData', { scope: state.scope })), 'outline danger')),
-            this.settingsGroup('扩展应用','冰箱贴、抽签、作息、热搜、查岗和胶卷','add',field('extraApps','启用扩展应用与锁屏快捷组件','checkbox'),this.small('默认关闭；开启后追加桌面入口。关闭后保留记录，不改变已有应用与桌面排列。')),
+            this.settingsGroup('扩展应用','冰箱贴、抽签、作息、热搜、查岗、胶卷和剧情日历','add',field('extraApps','启用扩展应用与锁屏快捷组件','checkbox'),this.small('默认关闭；开启后追加桌面入口。关闭后保留记录，不改变已有应用与桌面排列。')),
+            this.settingsGroup('现实联动','真实天气、一起专注和系统日历','inSync',field('realLink','启用「同频」应用','checkbox'),this.small('默认关闭；开启后桌面多一个「同频」。只有点“更新天气”或搜索城市时才联网，向 Open-Meteo 发送城市名或城市级坐标。城市只存在这台设备，不进备份、角色卡或正文。关闭后保留记录。')),
             this.settingsGroup('外观', '主题、壁纸和窗口缩放', 'moments',
                 field('skin', '手机主题', 'choice', Object.entries(SKINS).map(([key, skin]) => [key, skin.label])),
                 field('theme', '颜色模式', 'choice', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]),
@@ -2413,7 +2435,7 @@ class Phone {
                 subsection('时钟与灵动岛',field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),
                     field('rpTimeAuto', '从正文自动读取 RP 时间', 'checkbox'), this.el('p', 'muted rp-time-status', `当前剧情时间：${state?.rpTime || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`), field('rpTime', '手动 RP 时间（未识别时使用，可留空）'),
                     field('musicIsland', 'Selene 音乐灵动岛', 'checkbox'), this.small('检测到兼容播放器时自动联动；播放信息不进入剧情。')),
-                subsection('悬浮入口',field('showLauncher', '显示悬浮手机图标', 'checkbox'), this.small('隐藏后可从酒馆魔法棒工具栏打开。悬浮图标支持拖动，位置自动保存。'),
+                subsection('悬浮入口',field('showLauncher', '显示悬浮手机图标', 'checkbox'), launcherChoice(), this.small('隐藏后可从酒馆魔法棒工具栏打开。悬浮图标支持拖动，位置自动保存。'),
                     this.button('重置悬浮图标位置', () => this.action('launcherPosition', { position: null }), 'outline'))),
             this.settingsGroup('角色绑定与分享', state?.cardBound ? `已绑定 ${state.cardName}` : '让背景、表情包和手机预设随角色卡分享', 'contacts',
                 this.small('普通设置、人物头像、表情和背景随角色卡分享。API、聊天记录、玩家头像及生图正负面提示词保留在本机。更新绑定后写入卡片。'),
@@ -2455,7 +2477,7 @@ class Phone {
             about.append(this.el('span', 'settings-icon', this.icon('user')), this.el('span', 'settings-label', this.el('strong', '', '作者说明'), this.el('small', '', '版本与更新日志')), this.icon('right'));
             const byTitle = title => groups.find(group => group.dataset.title === title);
             const directory = [
-                ['个性化', [byTitle('外观'), homeSettings, byTitle('扩展应用')]],
+                ['个性化', [byTitle('外观'), homeSettings, byTitle('扩展应用'), byTitle('现实联动')]],
                 ['连接与生成', ['连接与模型','生图设置','各平台 API','各平台提示词','手机专用预设'].map(byTitle)],
                 ['剧情与记忆', ['正文同步','上下文与记忆','酒馆联动'].map(byTitle)],
                 ['数据与分享', ['数据同步','本地账本','角色绑定与分享'].map(byTitle)],
@@ -2537,7 +2559,7 @@ class Phone {
         for (const item of pack?.sources ?? []) tokens.set(item.group, (tokens.get(item.group) ?? 0) + item.tokens);
         const reports = pack ? this.el('div', 'report', ...pack.sources.map(item => this.el('details', '',
             this.el('summary', '', this.el('span', '', item.name), this.el('small', '', `≈${item.tokens} T · ${item.role}`)), this.el('pre', '', item.content))))
-            : this.small('前往会话 → ··· → 预览上下文，或先发起一轮手机回复。');
+            : this.small('前往会话 → ··· → 看看会发给模型什么，或先发起一轮手机回复。');
         const statusRows = [...new Map([...(state.pending || []), ...state.rows].map(row => [row.id, row])).values()].slice(0, 65);
         return this.el('div', 'screen', this.heading('调试面板', 'CONTEXT & SYNC'),
             state.lastRequest?.failure ? this.section('上次回复解析失败', this.small(state.lastRequest.failure.message),
@@ -2547,10 +2569,10 @@ class Phone {
                 pack ? this.el('div', 'token-total', this.el('strong', '', `≈${pack.used.toLocaleString('zh-CN')}`), this.el('span', '', '估算 Token')) : this.small('暂无预览。'),
                 tokens.size ? this.el('div', 'token-breakdown', ...[...tokens].map(([group, total]) => this.el('div', '', this.el('span', '', sourceNames[group]), this.el('strong', '', `≈${total} T`)))) : null,
                 ...(pack?.books ?? []).map(text => this.small(text)), ...(pack?.warnings ?? []).map(text => this.small(text)), reports),
-            this.section('剧情交接', this.small(`当前有效正文中有 ${state.trail.byEvent.size} 个已写入事件。外部摘要是否逐条覆盖：未验证。`),
+            this.section('已进正文的内容', this.small(`当前有效正文中有 ${state.trail.byEvent.size} 个手机事件。`),
                 state.settings.sync === 'manual' ? this.button(state.armed ? '已安排下一轮' : '安排下一条正文发送', () => this.action('arm'), 'outline') : null,
                 ...statusRows.map(row => this.el('div', 'event-report', this.el('strong', '', `${this.status(row, state.trail)} · ${label[row.kind]} · #${state.trail.byEvent.get(row.id)?.floor ?? row.floor}`), this.small(`${row.speaker}：${row.text}`), row.memory ? this.el('small', '', `已保留本地长期记忆：${row.memory}`) : null))),
-            this.section('归档与错误', this.small('长会话按阈值建立本地阶段摘录；保留原文。模型建议不自动当作事实。'), this.small(state.notice || '暂无操作回执。')));
+            this.section('归档与错误', this.small('聊天太长时会在本机留一份节选，原文不删。'), this.small(state.notice || '还没有新的提示。')));
     }
 
     batchSelection(fields, onChange, compact = false) {
@@ -2603,7 +2625,7 @@ class Phone {
         },'primary');
         const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
         const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
-        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),this.button('查看生成记录',()=>this.batchDraftHistory(this.state),'outline'),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容；适用世界书、人设和历史摘要另取最多4000字符。'),advanced,this.small('生成后自动保存到所选应用，完整回复保留在本机生成记录中；不会自动把私人资料注入正文。'),status,run,cancel));
+        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),this.button('查看生成记录',()=>this.batchDraftHistory(this.state),'outline'),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容；适用世界书、人设和历史摘要另取最多4000字符。'),advanced,this.small('生成后自动保存到所选应用，完整回复保留在本机生成记录中；不会自动把私人资料带进正文。'),status,run,cancel));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 
@@ -2611,7 +2633,7 @@ class Phone {
         if(!state)return;
         const rows=await this.action('batchPhoneDrafts',{scope:state.scope});
         if(!Array.isArray(rows)||this.state?.scope!==state.scope)return;
-        this.dialog('已保留的生成结果',this.el('div','form',this.small('按发起生成的聊天保存。本机保留完整回复，刷新后仍可查看；不会自动注入正文。'),...rows.map(row=>this.button(`${row.actor} · ${new Date(row.created).toLocaleString()} · ${row.count} 项待保存`,async()=>{
+        this.dialog('已保留的生成结果',this.el('div','form',this.small('按发起生成的聊天保存。本机保留完整回复，刷新后仍可查看；不会自动带进正文。'),...rows.map(row=>this.button(`${row.actor} · ${new Date(row.created).toLocaleString()} · ${row.count} 项待保存`,async()=>{
             const result=await this.action('batchPhoneResume',{scope:state.scope,id:row.id});
             if(result&&this.state?.scope===state.scope)this.batchPhonePreview(this.state,result,batchId());
         },'outline')),!rows.length?this.small('还没有已完成的生成结果。'):null));
@@ -2629,7 +2651,7 @@ class Phone {
         const updateSelection=()=>{submit.disabled=!checks.some(x=>x.check.checked);selection.refresh();};
         const selection=this.batchSelection(checks.map(x=>x.check),()=>updateSelection());
         const rows=checks.map(({item,check})=>{check.onchange=updateSelection;return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
-        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；旧分支生活记录转为手动参考，不覆盖现有记录。':'生成结果已保留。只保存勾选内容，默认不注入正文。'),result.saveError?this.small('自动保存未完成：'+result.saveError):null,result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
+        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；之前剧情里的生活记录会转成手动记录，不覆盖现有内容。':'生成结果已保留。只保存勾选的内容，不会自动带进正文。'),result.saveError?this.small('自动保存未完成：'+result.saveError):null,result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 
@@ -2651,6 +2673,7 @@ class Phone {
     closeDialog() { this.flushAutosaves(); this.commentCleanup?.(); this.dialogCleanup?.(); this.dialogCleanup = null; this.pop?.remove(); this.pop = null; this.onDialogClosed?.(); }
 
     close() {
+        clearFocus(this);
         this.releaseGames();
         this.hideIncomingBanner();
         this.callIsland.dispose();

@@ -1,5 +1,5 @@
 const { APPS } = require('./app-catalog.cjs');
-const { EXTRA_APPS } = require('./extra-data.cjs');
+const { appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { MAX_HOME_PAGES, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { normalizeDate } = require('./countdown.cjs');
@@ -8,7 +8,7 @@ const { uploadImage } = require('./image-upload.cjs');
 
 const HOME_WIDGETS = {
     homeSettings(selected = 'messages') {
-        const app = this.select(Object.entries(APPS).filter(([key])=>this.settings.extraApps || !EXTRA_APPS.includes(key)).map(([key, [name]]) => [key, name]), selected);
+        const app = this.select(Object.entries(APPS).filter(([key])=>appEnabled(this.settings,key)).map(([key, [name]]) => [key, name]), selected);
         const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
         const layoutGroups = () => { const board = homeBoard(this.settings); return [...board.pages, board.dock]; };
         let groups = layoutGroups();
@@ -86,15 +86,15 @@ const HOME_WIDGETS = {
             this.button('添加小组件', () => this.widgetEditor(), 'outline')));
     },
 
-    widgetEditor(widget = null) {
+    widgetEditor(widget = null, preset = null) {
         const linked=widget?.type==='countdown' && widget.wishRef;
-        const type = this.select([['clock', '时钟'], ['note', '便签'], ['photo', '照片'], ['shortcut', '快捷入口'], ['countdown','纪念日']], widget?.type || 'clock');
-        const targetDate = this.input('date',widget?.targetDate || '');
+        const type = this.select([['clock', '时钟'], ['note', '便签'], ['photo', '照片'], ['shortcut', '快捷入口'], ['countdown','纪念日']], widget?.type || preset?.type || 'clock');
+        const targetDate = this.input('date',widget?.targetDate || preset?.targetDate || '');
         targetDate.min = '0001-01-01'; targetDate.max = '9999-12-31';
         const dateMode = this.select([['story','剧情日期'],['device','设备日期']],widget?.dateMode || 'story');
         const title = this.input('text', widget?.title || '', '标题'); title.maxLength = 40;
         const text = this.el('textarea'); text.value = widget?.text || ''; text.placeholder = '便签内容'; text.maxLength = 500;
-        const app = this.select(Object.entries(APPS).filter(([key])=>this.settings.extraApps || !EXTRA_APPS.includes(key)).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
+        const app = this.select(Object.entries(APPS).filter(([key])=>appEnabled(this.settings,key)).map(([key, [name]]) => [key, name]), widget?.app || 'messages');
         const board = homeBoard(this.settings);
         if (this.homeEditing && board.pages.length < MAX_HOME_PAGES && board.pages.at(-1).length) board.pages.push([]);
         const widgetKey = widget ? 'widget:' + widget.id : '';
@@ -143,7 +143,7 @@ const HOME_WIDGETS = {
             this.small('剧情日期须明确年份、月份、日期；设备模式按本地日历。打开或刷新手机时更新。'));
         targetDate.onchange = dateMode.onchange = update;
         const photoGroup = this.el('div', 'widget-form-group', this.el('label', 'widget-upload', this.icon('photo'), '从相册选择照片', file), url);
-        const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).filter(([key])=>this.settings.extraApps || !EXTRA_APPS.includes(key)).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
+        const shortcutGroup = this.el('div', 'widget-form-group', this.el('strong', '', '打开应用'), choices(app, Object.entries(APPS).filter(([key])=>appEnabled(this.settings,key)).map(([key, [name]]) => [key, name]), 'widget-app-choices'));
         title.oninput = text.oninput = update;
         url.oninput = () => { file.value = ''; if (localPreview) this.host.URL.revokeObjectURL(localPreview); localPreview = ''; update(); };
         file.onchange = () => {

@@ -31,7 +31,7 @@ function wishCountdown(widget,state) {
     const ref=cleanWishRef(widget.wishRef);
     if (!ref) return {title:widget.title||'纪念日',...countdownSummary(widget.targetDate,widget.dateMode,state?.rpTime)};
     const row=state?.scope && state.trail && digest(state.scope)===ref.scopeKey && state.life?.wishlist?.[ref.id];
-    if (!row || row.deleted || !linkActive(row.link,state.trail)) return {title:'共同清单',main:'暂不可用',sub:'仅在关联聊天与分支显示'};
+    if (!row || row.deleted || !linkActive(row.link,state.trail)) return {title:'共同清单',main:'暂不可用',sub:'回到原来的聊天就会显示'};
     const info=countdownSummary(row.targetDate,'story',state.rpTime);
     return {title:row.title,...info,...(row.done ? {main:'已完成',sub:row.targetDate||'共同约定'} : {})};
 }
@@ -52,7 +52,7 @@ function cleanEntry(kind, value) {
     const title = text(value.title, 80);
     if (!title || !Object.hasOwn(ORDER_CATEGORIES, value.category)) return null;
     const amount = Number.isSafeInteger(value.amount) && value.amount >= 0 && value.amount <= 99999999999 ? value.amount : null;
-    return { ...common, category: value.category, title, detail: text(value.detail, 240), status: ORDER_STATES[value.category].includes(value.status) ? value.status : '状态未知', amount };
+    return { ...common, category: value.category, title, detail: text(value.detail, 240), status: ORDER_STATES[value.category].includes(value.status) ? value.status : '状态未知', amount, ...(normalizeDate(value.targetDate) ? {targetDate:value.targetDate} : {}) };
 }
 function cleanWeather(value) {
     if (!record(value) || !validAnchor(value.anchor)) return null;
@@ -100,7 +100,7 @@ function mutateLife(value, data, { id, stamp: now, rpTime, anchor, link, trail }
     if (!['wishlist','orders','diary'].includes(kind)) throw new Error('未知生活应用。');
     const rows = life[kind];
     if (data.operation === 'add') {
-        if (lifeItems(life, kind, trail).length >= 60) throw new Error('当前清单最多保留 60 条有效记录，请先移除不需要的记录。');
+        if (lifeItems(life, kind, trail).length >= 60) throw new Error('最多保留 60 条，请先移除不需要的记录。');
         if (!safeId(id) || Object.hasOwn(rows,id)) throw new Error('无法创建新记录。');
     } else {
         id = data.id;
@@ -123,7 +123,8 @@ function mutateLife(value, data, { id, stamp: now, rpTime, anchor, link, trail }
         const cents = amount ? moneyCents(amount) : null;
         if (amount && cents == null) throw new Error('请填写有效的人民币金额（最多两位小数），或留空。');
         if (!Object.hasOwn(ORDER_CATEGORIES,data.item.category) || !ORDER_STATES[data.item.category].includes(data.item.status)) throw new Error('请选择有效的订单类型和状态。');
-        input = { ...common, category: data.item.category, title: data.item.title, detail: data.item.detail, status: data.item.status, amount: cents };
+        if (data.item.targetDate && !normalizeDate(data.item.targetDate)) throw new Error('请选择有效的日期或留空。');
+        input = { ...common, category: data.item.category, title: data.item.title, detail: data.item.detail, status: data.item.status, amount: cents, ...(data.item.targetDate === undefined ? {} : {targetDate: data.item.targetDate}) };
     }
     const next = cleanEntry(kind,input);
     if (!next) throw new Error(kind==='diary'?'请填写标题和内容。':'请填写标题。');
@@ -145,7 +146,7 @@ function lifeNoteText(life,kind,id,trail,extra) {
     const row=kind==='weather'?manualWeather(life,trail):life?.[kind]?.[id];
     if (!row || row.deleted || !linkActive(row.link,trail)) return '';
     if (kind==='wishlist') return small((row.referenceOnly?'作者收藏（未确认约定）：':'共同清单：')+small(row.title,48)+(row.targetDate?' · '+row.targetDate:'')+' · '+(row.done?'已完成':'待完成'),100);
-    if (kind==='orders') return small('生活订单：'+small(row.title,42)+' · '+ORDER_CATEGORIES[row.category]+' · '+row.status+(row.amount!=null?' · ¥'+(row.amount/100).toFixed(2):''),100);
+    if (kind==='orders') return small('生活订单：'+small(row.title,42)+' · '+ORDER_CATEGORIES[row.category]+' · '+row.status+(row.targetDate?' · '+row.targetDate:'')+(row.amount!=null?' · ¥'+(row.amount/100).toFixed(2):''),100);
     if (kind==='weather') return small('剧情天气：'+[small(row.location,24),small(row.condition,20),small(row.temp,16)].filter(Boolean).join(' · '),100);
     if (kind==='diary') return small((row.mode==='anonymous'?'匿名树洞':'私人日记')+'（参考资料）：'+small(row.title,24)+' · '+small(row.body,52),100);
     return '';
@@ -168,11 +169,11 @@ function queueLifeNote(value,data,{id,anchor,trail,audience,now,extra}) {
         return life;
     }
     const summary=lifeNoteText(life,data.kind,data.id,trail,extra);
-    if (!summary||summary!==data.summary) throw new Error('记录已变化，请重新预览。');
-    if(pending.length>=24) throw new Error('最多待注入 24 条，请先清理队列。');
+    if (!summary||summary!==data.summary) throw new Error('这条记录刚刚改过，请重新打开再选。');
+    if(pending.length>=24) throw new Error('最多选 24 条，请先去掉几条。');
     const next=cleanOutbox({kind:data.kind,sourceId:data.id,anchor,summary,audience,stamp:now});
-    if(!next||!safeId(id)||!id.startsWith(LIFE_NOTE_PREFIX)||Object.hasOwn(life.outbox,id)) throw new Error('无效的注入记录。');
-    if(pending.some(row=>row.kind===next.kind&&row.sourceId===next.sourceId&&JSON.stringify(row.audience)===JSON.stringify(next.audience))) throw new Error('这条摘要已在队列。');
+    if(!next||!safeId(id)||!id.startsWith(LIFE_NOTE_PREFIX)||Object.hasOwn(life.outbox,id)) throw new Error('这条记录不能选入正文。');
+    if(pending.some(row=>row.kind===next.kind&&row.sourceId===next.sourceId&&JSON.stringify(row.audience)===JSON.stringify(next.audience))) throw new Error('这条已经选过了。');
     life.outbox[id]=next; return life;
 }
 function serializeLifeNotes(value,trail,batch,extra) {

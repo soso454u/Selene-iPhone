@@ -74,7 +74,7 @@ test('skin appearance changes the shared geometry and mounts handheld controls o
     const node = (tag, cls, ...kids) => ({ tag, cls, kids, remove() { children.splice(children.indexOf(this), 1); } });
     Object.assign(phone, {
         panel: { dataset: {}, style: { setProperty: (key, value) => vars.set(key,value), getPropertyValue: key => vars.get(key) }, append: n => children.push(n) },
-        launch: {}, zoomButton: {}, el: node, button: (name, run, cls, label) => ({name,run,cls,label}), scheduleBound() {}, wallpaperStatus() {},
+        launch: { dataset: {}, replaceChildren(...kids) { this.art = kids; } }, icon: name => ({ name, attrs: {}, setAttribute(key, value) { this.attrs[key] = value; } }), zoomButton: {}, el: node, button: (name, run, cls, label) => ({name,run,cls,label}), scheduleBound() {}, wallpaperStatus() {},
         wallpaperSourceKey: 'https://example.test/wall.png', wallpaperResolved: 'https://example.test/wall.png'
     });
     const settings = phoneSettings({ wallpaperImage: 'https://example.test/wall.png' });
@@ -93,6 +93,23 @@ test('skin appearance changes the shared geometry and mounts handheld controls o
     phone.appearance(settings);
     assert.equal(phone.zoomButton.hidden,false);
     assert.equal(vars.get('--home-columns'), '4'); assert.equal(children.length, 0);
+
+    const moon = phone.launch.art[0];
+    assert.equal(phone.launch.dataset.style, 'moon'); assert.equal(moon.innerHTML, undefined);
+    phone.appearance({ ...settings, launcherStyle:'phone', skin:'lunar' });
+    const mini = phone.launch.art[0];
+    assert.deepEqual({ ...phone.launch.dataset }, { skin:'lunar', style:'phone' });
+    assert.equal(mini.attrs.viewBox, '0 0 56 56'); assert.match(mini.innerHTML, /mini-body/);
+    phone.appearance({ ...settings, launcherStyle:'phone', skin:'journal' });
+    assert.equal(phone.launch.art[0], mini); assert.equal(phone.launch.dataset.skin, 'journal');
+    phone.appearance(settings);
+    assert.equal(phone.launch.dataset.style, 'moon'); assert.equal(phone.launch.art[0].innerHTML, undefined);
+});
+
+test('launcher style keeps the moon for old or invalid settings', () => {
+    assert.equal(phoneSettings({}).launcherStyle, 'moon');
+    assert.equal(phoneSettings({ launcherStyle:'<svg>' }).launcherStyle, 'moon');
+    assert.equal(phoneSettings({ launcherStyle:'phone' }).launcherStyle, 'phone');
 });
 
 test('built-in launcher art is themed without changing original app artwork', () => {

@@ -18,7 +18,7 @@ test('extension opt-in retains existing desktop, names, widgets and skin-aware d
  assert.deepEqual(enabled.homeIcons,old.homeIcons);
  assert.equal(enabled.homeNames.album,'照片');
  assert.equal(old.notifyBanner,false); assert.equal(old.extraApps,false);
- assert.deepEqual(enabled.homeLayout[1].slice(0,6),EXTRA_APPS);
+ assert.deepEqual(enabled.homeLayout[1].slice(0,EXTRA_APPS.length),EXTRA_APPS);
  const disabled=phoneSettings({...enabled,extraApps:false});
  assert.deepEqual(homeBoard(disabled),homeBoard(old));
  const board=homeBoard(disabled),moved=moveTile(board,'album',0,'music');
@@ -85,7 +85,7 @@ test('five extra apps share short explicit story queue with life records and rej
  assert.equal(pendingLifeNotes(life,lineage([{mes:'另一条剧情',name:'角色'}]),extra).length,0);
  const cleared=queueLifeNote(life,{operation:'clear'},{trail,extra});
  assert.equal(pendingLifeNotes(mergeLife(life,cleared),trail,extra).length,0);
- assert.throws(()=>queueLifeNote(life,{operation:'add',kind:'notes',id:'notes1',summary:'过期摘要'},{...options,id:'life-summary:stale',audience:['玩家'],now:30,extra}),/重新预览/);
+ assert.throws(()=>queueLifeNote(life,{operation:'add',kind:'notes',id:'notes1',summary:'过期摘要'},{...options,id:'life-summary:stale',audience:['玩家'],now:30,extra}),/重新打开再选/);
 });
 
 test('extra story handoff honors global pause, feature switch and sends once in manual mode',async()=>{

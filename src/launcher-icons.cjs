@@ -7,6 +7,8 @@ const LAUNCHER_ART = {
     douyin: '<path d="M14 3v12a4 4 0 1 1-4-4M14 3c0 4 3 6 6 6" stroke="white" stroke-width="3.6" fill="none"/>',
     weibo: '<path d="M4 12c2-5 6-7 8-4 5-3 10 0 9 5 0 5-6 8-12 7-6-1-8-5-5-8Z" fill="white" stroke="none"/><ellipse cx="11" cy="14" rx="5" ry="3.5" fill="#f47528" stroke="none"/><ellipse cx="10" cy="14" rx="2" ry="1.7" fill="white" stroke="none"/><path d="M15 3a7 7 0 0 1 7 7m-7-4a4 4 0 0 1 4 4" stroke="white" stroke-width="1.8" fill="none"/>',
     forum: '<g stroke="none"><path fill="#a1e2ff" d="M9 10h13v9h-2v3l-4-3H9z"/><path fill="#fff" d="M6 3h9q4 0 4 4v5q0 4-4 4H9l-5 4v-4q-2 0-2-4V7q0-4 4-4"/><path stroke="#3474d7" d="M6 8h9m-9 4h6"/></g>',
+    inSync: line('<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>'),
+    calendar: line('<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 9.5h16M8.5 3v3.5M15.5 3v3.5"/><circle cx="15.5" cy="15" r="1.6" fill="currentColor" stroke="none"/>'),
     notes: '<g stroke="none"><path fill="#ffdda6" d="m2 6 17-3 3 16-17 3z"/><path fill="#fffcdf" d="M4 4h16v12l-5 5H4z"/><path fill="#e6ad59" d="M15 16h5l-5 5z"/><circle cx="12" cy="4" r="2.3" fill="#e85d53"/><path stroke="#b5894b" stroke-width="1.35" d="M7 10h10M7 13.5h6"/></g>',
     fortune: '<g stroke="none"><rect x="3" y="5" width="12" height="16" rx="2" transform="rotate(-15 9 13)" fill="#f5bb89"/><rect x="7" y="3" width="13" height="18" rx="2.3" fill="#fff3da"/><path fill="#cd4854" d="M13.5 6q.8 5 5 6-4.2.8-5 6-.8-5.2-5-6 4.2-1 5-6"/><circle cx="17.8" cy="5.6" r=".85" fill="#e39148"/></g>',
     sleep: '<g stroke="none"><circle cx="12" cy="12" r="10" fill="#ccc5ff" opacity=".17"/><path fill="#ffe7a4" d="M13 3A9 9 0 1 0 21 15 8.6 8.6 0 0 1 13 3Z"/><path fill="#fff" d="m17 4 1.3 3.4L22 9l-3.7 1.3L17 14l-1.4-3.7L12 9l3.6-1.6Z"/><circle cx="21" cy="4" r=".8" fill="#fff"/></g>',
@@ -29,4 +31,14 @@ const LAUNCHER_ART = {
     debug: line('<rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/>'),
     characterPhone: line('<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10 5h4M10.5 18.7h3"/><circle cx="12" cy="10.2" r="2"/><path d="M8.8 15a3.3 3.3 0 0 1 6.4 0"/>'),
 };
-module.exports={LAUNCHER_ART};
+// Miniature handset on the 56px launcher grid; themed through --mini-* in launcher.css.
+const cell = (x, y, index, size = 6) => `<rect class="mini-app mini-${index}" x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * .3}"/>`;
+const LAUNCHER_PHONE = `<g stroke="none">
+    <rect class="mini-body" x="12" y="1.5" width="32" height="53" rx="8.5"/>
+    <rect class="mini-wall" x="14.5" y="4" width="27" height="48" rx="6.2"/>
+    <path class="mini-moon" d="M27.2 9.2A6 6 0 1 0 33.6 17.6 6.2 6.2 0 0 1 27.2 9.2Z"/>
+    ${cell(17, 25, 1)}${cell(25, 25, 2)}${cell(33, 25, 3)}${cell(17, 33, 4)}${cell(25, 33, 5)}${cell(33, 33, 6)}
+    <rect class="mini-dock" x="16.2" y="42" width="23.6" height="8" rx="3.2"/>
+    ${cell(18.2, 43.6, 7, 4.8)}${cell(25.6, 43.6, 8, 4.8)}${cell(33, 43.6, 9, 4.8)}
+</g>`;
+module.exports={LAUNCHER_ART,LAUNCHER_PHONE};

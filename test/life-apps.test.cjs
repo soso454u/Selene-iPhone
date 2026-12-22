@@ -136,7 +136,7 @@ test('new app layout organizes the desktop once while retaining widgets and the 
     const legacy=[['album','music','redbook','douyin','weibo','x','forum','notifications'],['imagegen','debug','characterPhone'],['messages','contacts','moments','settings']];
     const home=phoneSettings({homeLayout:legacy,homeWidgets:[{id:'count',type:'countdown',targetDate:'2026-12-09',dateMode:'device',page:0,size:'small'}]});
     assert.deepEqual(home.homeLayout[0],require('../src/home-layout.cjs').PRIMARY_APPS); assert.deepEqual(home.homeLayout[2],legacy[2]);
-    assert.deepEqual(home.homeLayout[1],require('../src/home-layout.cjs').SECONDARY_APPS.filter(key=>!['notes','fortune','sleep','hotsearch','radar','highlights'].includes(key)));
+    assert.deepEqual(home.homeLayout[1],require('../src/home-layout.cjs').SECONDARY_APPS.filter(key=>!['notes','fortune','sleep','hotsearch','radar','highlights','calendar'].includes(key)));
     assert.equal(home.homeWidgets[0].dateMode,'device');
     const board=homeBoard(home);
     assert.ok(board.pages.flat().includes('widget:count'));
@@ -184,7 +184,7 @@ test('confirmed story links are branch-specific, idempotent, persist on edits an
     assert.equal(knownSuggestion(life,{...suggestions[0],id:'different',link:{...suggestions[0].link,title:'另外的标题'}}),true);
     const branch=lineage([{...chat[0],mes:'<content>不同剧情。</content>'},...chat.slice(1)]);
     assert.deepEqual(lifeItems(life,'wishlist',branch).map(row=>row.id),['manual']);
-    assert.throws(()=>importLifeSuggestions(manual,suggestions,{trail:branch,stamp:123}),/分支/);
+    assert.throws(()=>importLifeSuggestions(manual,suggestions,{trail:branch,stamp:123}),/剧情已变化/);
     const id=suggestions[0].id;
     assert.throws(()=>mutateLife(life,{kind:'wishlist',operation:'delete',id},{...options('x'),trail:branch}),/移除/);
     const edited=mutateLife(life,{kind:'wishlist',operation:'edit',id,item:{title:'约会',note:'改',targetDate:'2027-01-05'}},{...options('x'),trail});

@@ -1,5 +1,5 @@
 const { APPS } = require('./app-catalog.cjs');
-const { EXTRA_APPS } = require('./extra-data.cjs');
+const { appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, homeBoard } = require('./home-board.cjs');
 const games = require('../mini-games-pack/phone.cjs');
@@ -144,7 +144,7 @@ const HOME_VIEW = {
             this.homeSearch = search.value;
             const query = search.value.trim().toLocaleLowerCase();
             pages.hidden = pager.hidden = !!query; results.hidden = !query;
-            const matches = query ? Object.keys(APPS).filter(key=>this.settings.extraApps || !EXTRA_APPS.includes(key)).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
+            const matches = query ? Object.keys(APPS).filter(key=>appEnabled(this.settings,key)).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
             results.replaceChildren(...matches.map(key => appButton(key))); empty.hidden = !query || !!matches.length;
             if (!query && pages.isConnected) setPage(this.homePage || 0, 'auto');
         };

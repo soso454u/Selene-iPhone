@@ -8,6 +8,8 @@
 .phone[data-skin="default"] .springboard .app-icon.app-blindbox { background:linear-gradient(150deg,#87b6ef,#4a7ec5); }
 .phone[data-skin="default"] .springboard .app-icon.app-nameplates { background:linear-gradient(150deg,#edc365,#c69032); }
 .phone[data-skin="default"] .springboard .app-icon.app-buddy { background:linear-gradient(150deg,#b499e2,#8861b6); }
+.phone[data-skin="default"] .springboard .app-icon.app-inSync { background:linear-gradient(150deg,#6f97a6,#3d6474); }
+.phone[data-skin="default"] .springboard .app-icon.app-calendar { background:linear-gradient(150deg,#7f9c8a,#486654); }
 .phone[data-skin="default"] .springboard .app-icon.app-notes { background:linear-gradient(150deg,#ffc766,#df8820); }
 .phone[data-skin="default"] .springboard .app-icon.app-fortune { background:linear-gradient(150deg,#ff9881,#cb354f); }
 .phone[data-skin="default"] .springboard .app-icon.app-sleep { background:linear-gradient(150deg,#807aeb,#343170); }
@@ -41,6 +43,26 @@
     touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:grab;
 }
 .launcher svg { width:41px; height:41px; pointer-events:none; }
+.launcher[data-style=phone] {
+    --mini-wall:#50508c; --mini-moon:#fff3cf; --mini-dock:#ffffff2e;
+    --mini-1:#f4f2ee; --mini-2:#f0364f; --mini-3:#4a90ee; --mini-4:#f58a2c; --mini-5:#e8587f; --mini-6:#14161b; --mini-7:#45bd85; --mini-8:#bba68b; --mini-9:#92a3b5;
+    border-color:transparent; border-radius:15px; background:none; box-shadow:none;
+}
+.launcher[data-style=phone] svg { width:56px; height:56px; overflow:visible; filter:drop-shadow(0 3px 5px #0b10184d); }
+.launcher[data-skin=lunar] { --mini-wall:#22323a; --mini-moon:#efe6cf; --mini-1:#efe6cf; --mini-2:#c43a45; --mini-3:#3d6ea3; --mini-4:#d2702a; --mini-5:#c43a45; --mini-6:#0f1416; --mini-7:#3f9360; --mini-8:#5c6f79; --mini-9:#5c6f79; }
+.launcher:is([data-skin=obsidian],[data-skin=journal],[data-skin=jelly],[data-skin=handheld]) { --mini-1:var(--mini-ink); --mini-2:var(--mini-ink); --mini-3:var(--mini-ink); --mini-4:var(--mini-ink); --mini-5:var(--mini-ink); --mini-6:var(--mini-ink); --mini-7:var(--mini-ink); --mini-8:var(--mini-ink); --mini-9:var(--mini-ink); --mini-moon:var(--mini-ink); }
+.launcher[data-skin=obsidian] { --mini-wall:#dbe3e8; --mini-ink:#345b75; --mini-dock:#345b7524; }
+.launcher[data-skin=journal] { --mini-wall:#f6efdf; --mini-ink:#526c53; --mini-dock:#526c5324; }
+.launcher[data-skin=jelly] { --mini-wall:#e7e0f6; --mini-ink:#7651a0; --mini-dock:#7651a024; }
+.launcher[data-skin=handheld] { --mini-wall:#cedcbc; --mini-ink:#355339; --mini-dock:#35533924; }
+.mini-body { fill:#171b20; stroke:#dfe5ea; stroke-width:1; }
+.mini-wall { fill:var(--mini-wall); } .mini-moon { fill:var(--mini-moon); } .mini-dock { fill:var(--mini-dock); }
+.mini-1 { fill:var(--mini-1); } .mini-2 { fill:var(--mini-2); } .mini-3 { fill:var(--mini-3); }
+.mini-4 { fill:var(--mini-4); } .mini-5 { fill:var(--mini-5); } .mini-6 { fill:var(--mini-6); }
+.mini-7 { fill:var(--mini-7); } .mini-8 { fill:var(--mini-8); } .mini-9 { fill:var(--mini-9); }
+.launcher.launcher-preview { position:static; flex:none; cursor:default; pointer-events:none; }
+.launcher-choice { display:flex; align-items:center; gap:14px; }
+.launcher-choice > .field { flex:1; min-width:0; }
 .launcher.dragging { cursor:grabbing; }
 .launcher:active { filter:brightness(1.12); }
 .phone[data-skin=default][data-wallpaper=dusk] {

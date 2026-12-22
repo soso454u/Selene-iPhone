@@ -82,7 +82,7 @@ function knownSuggestion(life,suggestion) {
 function importLifeSuggestions(value,suggestions,{trail,stamp,rpTime}) {
     let life=cleanLife(value),added=0,skipped=0;
     for (const suggestion of suggestions) {
-        if (!linkActive(suggestion.link,trail)) throw new Error('剧情分支已变化，请重新提取。');
+        if (!linkActive(suggestion.link,trail)) throw new Error('剧情已变化，请重新提取。');
         if (knownSuggestion(life,suggestion)) { skipped++; continue; }
         if (lifeItems(life,suggestion.kind,trail).length>=60) throw new Error('生活清单已满，本次没有保存，请先移除不需要的记录。');
         life=mutateLife(life,{kind:suggestion.kind,operation:'add',item:suggestion.item},{id:suggestion.id,stamp:stamp+added,rpTime,link:suggestion.link,trail});

@@ -13,7 +13,7 @@ class RequestQueue {
         return promise;
     }
     cancelled(message) { return Object.assign(new Error(message), { queueCancelled: true }); }
-    clear(message = '已清空待执行请求') {
+    clear(message = '已取消还没开始的请求') {
         for (const task of this.pending.splice(0)) { if (task.key) this.keys.delete(task.key); task.reject(this.cancelled(message)); }
         this.onChange(0);
     }

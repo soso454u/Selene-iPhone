@@ -205,7 +205,7 @@ class CharacterPhone {
                 return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`),p.button('收藏',()=>this.collectWish(state,item.name),'character-record-action link'))));
             }));
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
-            body.append(el('p', 'character-phone-footnote', contents[this.app] ? '私人记录 · 可在「同步剧情」中选择注入' : ''));
+            body.append(el('p', 'character-phone-footnote', contents[this.app] ? '私人记录 · 可在「同步剧情」里选择带进正文' : ''));
         }
         return el('div', `character-phone character-phone-app character-app-${this.app}${this.app === 'messages' && this.thread ? ' character-phone-chat-app' : ''}`, top, body);
     }
@@ -296,7 +296,7 @@ class CharacterPhone {
         };
         owner.onchange = update; update();
         p.dialog('角色与 NPC 聊天', p.el('div', 'form', p.el('label', 'field', '手机主人', owner), p.el('label', 'field', '聊天对方', peer),
-            p.small('以所选角色的身份发消息。私聊仅两人知情，玩家不在会话中。'), start,
+            p.small('以所选角色的身份发消息。私聊只有两人知道，你不在会话里。'), start,
             p.button('添加联系人', () => p.contactEditor(owner.value), 'outline')));
     }
     composer(state, owner, peer, group) {
@@ -316,7 +316,7 @@ class CharacterPhone {
         }, 'primary');
         send.disabled = !input.value.trim();
         input.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send.click(); } };
-        return p.el('div', 'character-chat-compose', group?p.el('div', 'character-chat-identity', identity, p.small('仅群成员知情')):null,
+        return p.el('div', 'character-chat-compose', group?p.el('div', 'character-chat-identity', identity, p.small('只有群成员知道')):null,
             p.el('div', 'character-chat-input-row', p.iconButton('spark', '角色发言操作', () => this.replyMenu(state, owner, peer, group, data)), input, send));
     }
     replyMenu(state, owner, peer, group, data) {
@@ -336,7 +336,7 @@ class CharacterPhone {
         const p = this.phone, name = p.input('text', group.name, '群聊名称'); name.maxLength = 60; name.setAttribute('aria-label', '修改角色群聊名称');
         p.dialog('群聊设置', p.el('div', 'form', name, p.small(group.members.map(id => state.people.find(person => person.id === id)?.name || id).join('、')),
             p.button('保存名称', async () => { if (await p.action('renameGroup', { id: group.id, owner: owner.id, name: name.value })) p.closeDialog(); }, 'primary'),
-            p.button('删除群聊', () => p.dialog('删除群聊？', p.el('div', 'form', p.small('移除角色手机中的群聊，停止未交接消息的后续注入；可在通讯录 → 已删除恢复。'),
+            p.button('删除群聊', () => p.dialog('删除群聊？', p.el('div', 'form', p.small('移除角色手机中的群聊，还没进正文的消息不再同步；可在通讯录 → 已删除恢复。'),
                 p.button('确认删除', () => p.action('deleteGroup', { id: group.id, owner: owner.id }), 'outline danger'))), 'outline danger')));
     }
     choices(selected, counts = null) {
@@ -377,7 +377,7 @@ class CharacterPhone {
         const p=this.phone;
         const input=p.input('text','留意：'+String(title).slice(0,100));
         input.maxLength=120;
-        p.dialog('收藏到共同清单',p.el('div','form',p.small('仅作者手动收藏，不代表角色公开资料、已经购买或双方达成约定。不会自动注入正文。'),input),()=>p.action('lifeSave',{scope:state.scope,tail:state.trail.tail,kind:'wishlist',operation:'add',item:{title:input.value,note:'作者从角色手机收藏，未确认共同约定。',referenceOnly:true}}));
+        p.dialog('收藏到共同清单',p.el('div','form',p.small('仅作者手动收藏，不代表角色公开资料、已经购买或双方达成约定。不会自动带进正文。'),input),()=>p.action('lifeSave',{scope:state.scope,tail:state.trail.tail,kind:'wishlist',operation:'add',item:{title:input.value,note:'作者从角色手机收藏，未确认共同约定。',referenceOnly:true}}));
     }
     syncEditor(state, owner) {
         const p = this.phone, records = state.characterPhoneRows || [], thread = this.app === 'messages' ? this.thread : '';
@@ -387,7 +387,7 @@ class CharacterPhone {
         const defaults = staged.length ? staged.map(row => row.payload.phoneDisclosure.section) : this.app === 'home' ? [] : [this.app];
         const mode = p.select([['compact','精简（每栏最多2条）'],['full','完整栏目']], 'compact');
         const choices = this.choices(defaults, counts), preview = p.el('pre', 'character-sync-preview'), size = p.el('p', 'small');
-        const submit = p.button('安排下一条正文注入', async () => {
+        const submit = p.button('确定，下次带上', async () => {
             if (submit.disabled) return;
             submit.disabled = true;
             if (await p.action('syncCharacterPhone', { actor: owner.id, sections: choices.values(), compact:mode.value==='compact', thread, scope: state.scope, tail: state.trail.tail })) p.closeDialog();
@@ -407,10 +407,10 @@ class CharacterPhone {
             if (length > 24000) size.textContent = '所选记录过多，请分次选择栏目或只同步当前聊天会话。';
         };
         choices.inputs.forEach(({ input }) => { input.onchange = update; }); mode.onchange=update; update();
-        const details = p.el('details', 'character-sync-details', p.el('summary', '', '预览将注入的内容'), preview);
-        p.dialog(`${owner.name} · 同步剧情`, p.el('div', 'form character-phone-editor', p.small(thread ? '聊天记录仅包含当前会话；其他栏目可一起勾选。' : '按栏目选择手机资料，仅本次安排的内容会随下一条正文注入。'), p.el('label','field',p.el('span','','注入模式'),mode), choices.node, size, details,
+        const details = p.el('details', 'character-sync-details', p.el('summary', '', '看看会带上什么'), preview);
+        p.dialog(`${owner.name} · 同步剧情`, p.el('div', 'form character-phone-editor', p.small(thread ? '聊天记录仅包含当前会话；其他栏目可一起勾选。' : '勾选要给模型看的栏目，下次在酒馆发消息时一起带上，只带这一次。'), p.el('label','field',p.el('span','','带入方式'),mode), choices.node, size, details,
             p.el('div', 'character-sync-tip', '接下来在酒馆输入你的行动，例如：“我查看了她的手机，翻到她和朋友的聊天。” 同步只提供资料，不自动替 user 写行动或认定谁已经看见。'), submit,
-            staged.length ? p.button('取消待注入内容', async () => { if (await p.action('cancelCharacterPhoneSync', { actor: owner.id, scope: state.scope })) p.closeDialog(); }, 'outline') : null));
+            staged.length ? p.button('取消，不带了', async () => { if (await p.action('cancelCharacterPhoneSync', { actor: owner.id, scope: state.scope })) p.closeDialog(); }, 'outline') : null));
     }
 }
 

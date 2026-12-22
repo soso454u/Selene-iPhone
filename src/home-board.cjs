@@ -1,4 +1,4 @@
-const { EXTRA_APPS } = require('./extra-data.cjs');
+const { OPTIONAL_APPS, appEnabled } = require('./extra-data.cjs');
 const { skinGeometry } = require('./skins.cjs');
 const SYSTEM_CLOCK = 'clock:system';
 const MAX_HOME_PAGES = 25;
@@ -9,9 +9,9 @@ function homeBoard(settings) {
     const { columns, rows, small } = skinGeometry(settings.skin);
     const widgets = new Map(settings.homeWidgets.map(item => ['widget:' + item.id, item]));
     const rank = new Map(settings.homeTileOrder.map((key, index) => [key, index]));
-    const visible = key => settings.extraApps || !EXTRA_APPS.includes(key);
+    const visible = key => appEnabled(settings, key);
     const groups = settings.homeLayout.filter((_, index) => index !== 2).map(page=>page.filter(visible));
-    if (!settings.extraApps && settings.homeLayout.flat().some(key=>EXTRA_APPS.includes(key))) while(groups.length>2 && !groups.at(-1).length) groups.pop();
+    if (OPTIONAL_APPS.some(key=>!visible(key) && settings.homeLayout.flat().includes(key))) while(groups.length>2 && !groups.at(-1).length) groups.pop();
     const count = Math.max(groups.length, settings.homeClockPage + 1, ...settings.homeWidgets.map(item => item.page + 1));
     const pages = [];
     for (let index = 0; index < count; index++) {
@@ -64,8 +64,8 @@ function moveTile(board, key, destination, anchor) {
 function boardPatch(board, widgets, settings) {
     const apps = board.pages.map(page => page.filter(key => !isWidget(key)));
     const locations = new Map(board.pages.flatMap((page, index) => page.map(key => [key, index])));
-    if (settings && !settings.extraApps) {
-        const hidden=settings.homeLayout.flat().filter(key=>EXTRA_APPS.includes(key));
+    if (settings) {
+        const hidden=settings.homeLayout.flat().filter(key=>!appEnabled(settings,key));
         if(hidden.length)apps.push(hidden);
     }
     return {

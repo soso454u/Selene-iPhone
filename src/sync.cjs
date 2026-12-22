@@ -5,6 +5,7 @@ const { stickerUrl, xSideStory } = require('./media.cjs');
 const { collapseEventConflicts } = require('./event-merge.cjs');
 const { serializeLifeNotes, LIFE_NOTE_PREFIX } = require('./life-data.cjs');
 const { conversationDeleted } = require('./conversations.cjs');
+const { enabledExtra } = require('./extra-data.cjs');
 
 const echoText = value => String(value || '').replace(/\r\n/g, '\n').trim();
 function messageEchoKey(row, settings) {
@@ -266,8 +267,8 @@ class Sync {
         const reveals = pending.filter(row => row.kind === 'phoneReveal');
         const extra = reveals.length ? serializeHandoff(reveals, Infinity).block.length : 0;
         const handoff = serializeHandoff(pending, current.settings.syncChars + extra);
-        const short = current.settings.lifeSync!==false && ['auto','manual'].includes(current.settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail),current.settings.extraApps?summaryPrefs?.extra:undefined) : {block:''};
-        if (!handoff.block && pending.length) this.onError(new Error('最早的待同步事件超过交接预算；请调高设置中的交接字数。'));
+        const short = current.settings.lifeSync!==false && ['auto','manual'].includes(current.settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail),enabledExtra(summaryPrefs?.extra,current.settings)) : {block:''};
+        if (!handoff.block && pending.length) this.onError(new Error('最早那条消息太长，带不进正文。请到设置 → 正文同步，调高每次最多带多少字。'));
         if (!handoff.block && !short.block) return;
         const combined = [original,handoff.block,short.block].filter(Boolean).join('\n\n');
         row.mes = combined;

@@ -2,7 +2,7 @@ const { phoneSettings, DEFAULTS } = require('./context.cjs');
 const { fingerprint, phoneRegexes } = require('./resources.cjs');
 
 const STYLE_FIELD = 'tavern_pocket_style';
-const PRIVATE_STYLE_KEYS = new Set(['storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis', 'userAvatar']);
+const PRIVATE_STYLE_KEYS = new Set(['realLink','focusNotify','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis', 'userAvatar']);
 const STYLE_KEYS = Object.keys(DEFAULTS).filter(key => !PRIVATE_STYLE_KEYS.has(key));
 const styleValues = input => {
     const normalized = phoneSettings(input);

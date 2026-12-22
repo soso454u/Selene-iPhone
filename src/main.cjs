@@ -6,7 +6,7 @@ const { pictureCharacters } = require('./image-prompt.cjs');
 const { storyImageTarget, paintStoryImage, showStoryDescription } = require('./story-images.cjs');
 const { batchBackground, excerpt } = require('./batch-context.cjs');
 const { BatchDrafts, draftPreview, applyDraftLife } = require('./batch-drafts.cjs');
-const { EXTRA_KINDS } = require('./extra-data.cjs');
+const { EXTRA_KINDS, kindEnabled } = require('./extra-data.cjs');
 const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
 const { uploadImage, uploadSummary } = require('./image-upload.cjs');
@@ -370,8 +370,8 @@ function mountPhone(frame, host, context, getContext) {
         }):Promise.resolve(null);
         const callsQuery = tab === 'phoneCalls' ? eventIndex.load(scope).then(index=>index.callRows(accept).slice(0,80)) : Promise.resolve(null);
         const [page, overview, pending, characterRecords, wallet, calls, treeRows] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery, walletQuery, callsQuery, treeQuery]);
-        const life = lifePage || ['home','lock'].includes(tab) ? cleanLife(session.prefs.life) : null;
-        const weather = ['home','weather','lock'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
+        const life = lifePage || ['home','lock','inSync','calendar'].includes(tab) ? cleanLife(session.prefs.life) : null;
+        const weather = ['home','weather','lock','inSync'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
         let resourceTarget; let resourceError;
         if (tab === 'settings') { try { resources.context = session.context; resourceTarget = await resources.inspect(); } catch (error) { resourceError = error.message; } }
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -512,11 +512,11 @@ function mountPhone(frame, host, context, getContext) {
     }
 
     async function insert(session, inputs, extra = [], meta = []) {
-        if (!session?.valid()) throw new Error('聊天或有效分支已变化，未保存');
+        if (!session?.valid()) throw new Error('聊天或剧情已变化，未保存');
         const existing = await ledger.query(session.scope, { limit: 1 });
-        if (!session.valid()) throw new Error('聊天或有效分支已变化，未保存');
+        if (!session.valid()) throw new Error('聊天或剧情已变化，未保存');
         const prefs = await ledger.readMeta(`${session.scope}:prefs`) || {};
-        if (!session.valid()) throw new Error('聊天或有效分支已变化，未保存');
+        if (!session.valid()) throw new Error('聊天或剧情已变化，未保存');
         const stamp = Math.max(Date.now(), (existing.rows[0]?.stamp || 0) + 1);
         const rows = inputs.map((input, index) => {
             const group = input.participants?.length >= 3 && session.groups.find(group => group.id === input.thread);
@@ -558,7 +558,7 @@ function mountPhone(frame, host, context, getContext) {
         const connection = generationConnection(settings, credentials, ['post', 'comments'].includes(mode) ? thread.id : '');
         const job = { cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } };
         generation = job;
-        running = preview ? '正在重建上下文…' : '正在等待回复…';
+        running = preview ? '正在整理资料…' : '正在等待回复…';
         phone.activity(running);
         try {
             const xAccountKey = mode === 'post' && thread.id === 'x' ? `x-account:${account}:${actor.id}` : '';
@@ -601,7 +601,7 @@ function mountPhone(frame, host, context, getContext) {
             const accountHandle = xAccountKey ? knownHandle || outputs.map(row => xHandle(row.payload?.handle)).find(Boolean) : '';
             const bubbleGroup = newId();
             const originals = replace ? (await ledger.query(session.scope, { thread: thread.id, limit: 8, accept: row => active(row, session.trail) && (row.bubbleGroup ? row.bubbleGroup === replace.bubbleGroup : row.id === replace.id) })).rows : [];
-            if (originals.some(row => session.trail.byEvent.has(row.id))) throw new Error('该回复已交接到正文，不能重写旧事实。');
+            if (originals.some(row => session.trail.byEvent.has(row.id))) throw new Error('这条回复已经进了正文，不能再重写。');
             const inputs = outputs.flatMap(({ text, payload, memory }) => {
                 if (mode === 'post' && Array.isArray(payload?.media)) payload = { ...payload, media:payload.media.map(prepareVisual) };
                 if (mode !== 'post' && Array.isArray(payload?.components)) {
@@ -760,7 +760,7 @@ function mountPhone(frame, host, context, getContext) {
         if (name === 'refresh') return refresh();
         if (name === 'more') return refresh({ older: true });
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
-        if (name === 'clearRequestQueue') { requests.clear(); setNotice('已清空待执行请求。'); return; }
+        if (name === 'clearRequestQueue') { requests.clear(); setNotice('已取消还没开始的请求。'); return; }
         if (name === 'cancel') { generation?.cancel(); transport.cancel(); images.cancel(); if (images.job?.mode === 'tavern') setNotice('已取消保存本次生图；酒馆任务结束前不会再发起请求，可在原生生图面板停止任务。'); return; }
         if (name === 'addSticker') {
             const title = uniqueStickerName(data.name, settings.customStickers);
@@ -995,7 +995,7 @@ function mountPhone(frame, host, context, getContext) {
             const parser=parserKey(session.settings),revision=dataRevision;
             const job={kind:'batch-phone',cancelled:false,cancel(){this.cancelled=true;transport.cancel();}};
             const valid=()=>!disposed&&!job.cancelled;
-            generation=job;running='正在生成手机候选…';phone.activity(running);
+            generation=job;running='正在生成手机内容…';phone.activity(running);
             try{
                 if(!valid())throw new Error('请求已取消。');
                 plan.background=await batchBackground(session,plan.actor,{host,snapshot:sync.snapshot,loreSnapshot:sync.loreSnapshot});
@@ -1024,7 +1024,7 @@ function mountPhone(frame, host, context, getContext) {
             const valid=()=>!!preview&&!disposed&&!cloud.applying&&session.valid()&&preview.scope===scope;
             if(!valid()||data.scope!==scope)throw new Error('请回到原聊天保存；生成记录仍已保留。');
             const ids=new Set(Array.isArray(data.ids)?data.ids:[]),selected=preview.items.filter(i=>ids.has(i.id)&&!preview.savedIds?.includes(i.id));
-            if(!selected.length)throw new Error('请选择尚未保存的候选。');
+            if(!selected.length)throw new Error('请选择还没保存的内容。');
             const actor=session.people.find(p=>p.id===preview.plan.actor?.id&&p.id!==PLAYER&&!contactDeleted(p,session.prefs));
             if(selected.some(i=>!i.life)&&!actor)throw new Error('联系人已移除，生成原文仍保留在生成记录中。');
             const eventRevision=await ledger.eventRevision(scope);
@@ -1047,7 +1047,7 @@ function mountPhone(frame, host, context, getContext) {
                 records.push(post);
                 for(const input of commentInputs(session,post,item.comments||[],{sync:false}))records.push(makeEvent(scope,trail,input,session.people,{...input.extra,id:id+':comment:'+records.length,stamp:stamp+records.length,sync:false}));
             }
-            if(!valid())throw new Error('候选已失效。');
+            if(!valid())throw new Error('这份内容已过期，请重新生成。');
             const life=selected.filter(i=>i.life).map(i=>i.life),diaries=selected.filter(i=>i.diary);let imported;
             await ledger.writePhoneBatch(scope,records,eventRevision,valid,prefs=>{
                 const additions=selected.filter(i=>i.extra);let extra=prefs?.extra;
@@ -1070,10 +1070,10 @@ function mountPhone(frame, host, context, getContext) {
                 return additions.length||imported?.added||diaries.length?{...prefs,...(imported?.added||diaries.length?{life:diaryLife}:{}),...(additions.length?{extra}:{})}:undefined;
             });
             await batchDrafts.markSaved(scope,preview.id,selected.map(i=>i.id));
-            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)+diaries.length+selected.filter(i=>i.extra).length} 组更新，默认不注入正文。`);return refresh();
+            batchPreview=null;setNotice(`已保存 ${records.length+(imported?.added||0)+diaries.length+selected.filter(i=>i.extra).length} 组更新，不会自动带进正文。`);return refresh();
         }
         if (name === 'lifeSuggest') {
-            if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新提取。');
+            if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情已变化，请重新提取。');
             if (!['all','wishlist','orders'].includes(data.section)) throw new Error('未知提取范围。');
             if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
             lifePreview = null;
@@ -1116,7 +1116,7 @@ function mountPhone(frame, host, context, getContext) {
             return refresh();
         }
         if (name === 'lifeWidget') {
-            if (data.scope!==scope || data.tail!==trail.tail) throw new Error('聊天或剧情分支已变化。');
+            if (data.scope!==scope || data.tail!==trail.tail) throw new Error('聊天或剧情已变化。');
             if (cloud.applying) throw new Error('正在恢复数据，请稍后再试。');
             const latest=cleanLife((await ledger.readMeta(`${scope}:prefs`))?.life);
             const item=lifeItems(latest,'wishlist',trail).find(row=>row.id===data.id);
@@ -1150,17 +1150,17 @@ function mountPhone(frame, host, context, getContext) {
             return refresh();
         }
         if (name === 'lifeQueue') {
-            if(data.operation==='add'&&EXTRA_KINDS.includes(data.kind)&&!settings.extraApps)throw new Error('请先开启扩展应用。');
+            if(data.operation==='add'&&EXTRA_KINDS.includes(data.kind)&&!kindEnabled(settings,data.kind))throw new Error('请先在设置中开启对应应用。');
             if(data.scope!==scope||data.tail!==trail.tail||cloud.applying) throw new Error('聊天或剧情已变化，请重新打开。');
             const person=session.people.find(row=>row.id===data.audience&&row.id!==PLAYER&&!contactDeleted(row,session.prefs));
-            if(data.audience&&data.audience!==PLAYER&&!person) throw new Error('请选择有效的知情角色。');
+            if(data.audience&&data.audience!==PLAYER&&!person) throw new Error('请选择现有的角色。');
             const audience=[session.people.find(row=>row.id===PLAYER)?.name||'玩家',...(person?[person.name]:[])];
             const saved=await ledger.updateMeta(`${scope}:prefs`,prefs=>{
                 if(!session.valid()||cloud.applying) throw new Error('聊天已变化，未保存。');
                 return {...prefs,life:queueLifeNote(prefs?.life,data,{id:LIFE_NOTE_PREFIX+newId(),anchor:before(trail),trail,audience,now:Date.now(),extra:prefs?.extra})};
             });
             if(!saved)throw new Error('未保存，请重试。');
-            setNotice(data.operation==='clear'||data.operation==='cancel'?'已撤销待注入摘要，历史正文不变。':'已安排精简摘要；下一条正常正文消息按预算加入。');
+            setNotice(data.operation==='clear'||data.operation==='cancel'?'已取消，不会带进正文。':'已选好，下次在酒馆发消息时一起带上。');
             return refresh();
         }
         if(name==='lifeCall'){
@@ -1172,11 +1172,12 @@ function mountPhone(frame, host, context, getContext) {
             if(!Number.isSafeInteger(sec)||sec<0||sec>86400)throw new Error('请输入有效的通话秒数。');
             const text=(data.direction==='incoming'?'来电':'拨出')+' · '+data.status+(data.status==='已接听'&&summary?' · '+summary:'');
             await insert(session,[{kind:'call',speakerId:data.direction==='incoming'?peer.id:PLAYER,participants:[PLAYER,peer.id],audience:[PLAYER,peer.id],text,payload:{...(data.status==='已接听'&&summary?{caption:summary}:{}),components:[{type:'call',text:'',fields:{state:data.status,type:data.direction,...(data.status==='已接听'&&sec?{sec:String(sec)}:{})}}]}}]);
-            setNotice('已记录剧情通话；按现有消息同步规则交接。');
+            setNotice('已记录这通电话。');
             return refresh();
         }
-        if (['extraSave','pinNoteWidget','sendFortune'].includes(name)) {
-            if(!settings.extraApps || data.scope!==scope || data.tail!==trail.tail || cloud.applying || !session.valid()) throw new Error('聊天或扩展设置已变化，请重新打开应用。');
+        if (['extraSave','pinNoteWidget','sendFortune','realTell'].includes(name)) {
+            const enabled=name==='realTell'?settings.realLink:kindEnabled(settings,name==='extraSave'?data.kind:'');
+            if(!enabled || data.scope!==scope || data.tail!==trail.tail || cloud.applying || !session.valid()) throw new Error('聊天或扩展设置已变化，请重新打开应用。');
             if(name==='pinNoteWidget') {
                 const notes=extraItems((await ledger.readMeta(`${scope}:prefs`))?.extra,'notes',trail);
                 const note=notes.find(row=>row.id===data.note?.id);
@@ -1185,7 +1186,7 @@ function mountPhone(frame, host, context, getContext) {
                 if(widgets.length>=8)throw new Error('已有 8 个桌面组件，请先移除一个；原组件未改动。');
                 return saveSettings({homeWidgets:[...widgets,{id:'fridge-note',type:'note',title:'冰箱贴 · '+note.author,text:note.text,app:'notes',size:'wide',page:0}]},'冰箱贴已固定；原有组件已保留。');
             }
-            if(name==='sendFortune') {
+            if(name==='sendFortune'||name==='realTell') {
                 const actor=session.people.find(p=>p.id===data.actorId&&p.id!==PLAYER&&!contactDeleted(p,session.prefs));
                 const text=clip(data.text,1200);
                 if(!actor||!text)throw new Error('请选择有效联系人。');
@@ -1201,7 +1202,7 @@ function mountPhone(frame, host, context, getContext) {
             queueCloud(session);return refresh();
         }
         if (name === 'lifeSave') {
-            if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情分支已变化，请重新打开生活应用。');
+            if (data.scope !== scope || data.tail !== trail.tail) throw new Error('聊天或剧情已变化，请重新打开应用。');
             if (cloud.applying) throw new Error('正在恢复云端数据，请稍后再保存。');
             const saved = await ledger.updateMeta(`${scope}:prefs`, prefs => {
                 if (!session.valid() || cloud.applying) throw new Error('聊天已变化或正在恢复数据，未保存。');
@@ -1231,7 +1232,7 @@ function mountPhone(frame, host, context, getContext) {
                 if (!text) throw new Error('请先输入要发送的消息。');
                 await insert(session, [{ kind: 'message', speakerId: actor.id, participants: target.thread.members, audience: target.thread.members, thread: target.thread.id, text }]);
                 phone.characterPhone.draft = '';
-                setNotice(target.group ? `已以${actor.name}发送到${target.group.name}，仅群成员知情。` : `已以${target.owner.name}发送给${target.peer.name}，仅两人知情。`);
+                setNotice(target.group ? `已以${actor.name}发送到${target.group.name}，只有群成员知道。` : `已以${target.owner.name}发送给${target.peer.name}，只有两人知道。`);
                 return refresh();
             }
             return generate({ session, thread: target.thread, actor,
@@ -1250,7 +1251,7 @@ function mountPhone(frame, host, context, getContext) {
             }
             if (!session.valid()) throw new Error('正文已变化，未修改待同步内容。');
             await ledger.write([...previous.map(row => ({ ...row, sync: false, revision: row.revision + 1 })), ...records]);
-            setNotice(records.length ? `已安排 ${records.length} 个栏目，随下一条正常正文消息注入；请在正文中输入查看手机的行动。` : '已取消这部角色手机的待注入内容，历史正文保留。');
+            setNotice(records.length ? `已选好 ${records.length} 个栏目，下次在酒馆发消息时一起带上。记得在消息里写你看了手机。` : '已取消，这部手机的内容不会带进正文。');
             return refresh();
         }
         if (name === 'generateCharacterPhone') {
@@ -1293,7 +1294,7 @@ function mountPhone(frame, host, context, getContext) {
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
                 part = (source?.payload?.media || source?.payload?.components || [])[Number(data.index || 0)];
-                if (!source || !part || !isVisual(part) || !visibleInPhone(source, session)) {if(!clip(data.description,2000))throw new Error('图片来源已不在当前可见分支，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
+                if (!source || !part || !isVisual(part) || !visibleInPhone(source, session)) {if(!clip(data.description,2000))throw new Error('图片对应的消息已经不在了，请填写画面说明。');source=undefined;part=undefined;data={...data,sourceId:undefined};}
             }
             const description = clip(data.description ?? part?.text, 2000);
             const existingPrompt = clip(data.prompt ?? visualPrompt(part), 6000);
@@ -1393,7 +1394,7 @@ function mountPhone(frame, host, context, getContext) {
             }
             if (data.sourceId) {
                 source = await ledger.get(scope, data.sourceId);
-                if (!source || !(data.inlineStory ? active(source, trail) : visibleInPhone(source, session)) || !session.valid()) {if(data.inlineStory||!clip(data.description,2000))throw new Error('这张图片的来源已不在当前可见分支。');source=undefined;data={...data,sourceId:undefined,inAlbum:true,keepNote:false};}
+                if (!source || !(data.inlineStory ? active(source, trail) : visibleInPhone(source, session)) || !session.valid()) {if(data.inlineStory||!clip(data.description,2000))throw new Error('这张图片对应的消息已经不在了。');source=undefined;data={...data,sourceId:undefined,inAlbum:true,keepNote:false};}
             }
             if (name === 'savePhoto') {
                 let url = photoSource(data.url); let blob;
@@ -1516,10 +1517,10 @@ function mountPhone(frame, host, context, getContext) {
             phone.closeDialog();
             if (data.owner) { Object.assign(phone.characterPhone, { scope, owner: data.owner, app: 'messages', thread: '', draft: '', sender: '' }); phone.navigate('characterPhone', null, false); }
             else phone.navigate(name.endsWith('Contact') ? 'contacts' : 'messages', null, false);
-            queueCloud(); setNotice(name.startsWith('delete') ? '已从小手机移除，未交接会话停止同步；可在通讯录的「已删除」恢复。' : '已恢复会话与历史记录。');
+            queueCloud(); setNotice(name.startsWith('delete') ? '已从小手机移除，还没进正文的消息不再同步。可在通讯录的「已删除」恢复。' : '已恢复会话与历史记录。');
             return refresh();
         }
-        if (name === 'arm') { sync.arm(scope); setNotice('已安排在下一条正常正文用户消息中交接。'); }
+        if (name === 'arm') { sync.arm(scope); setNotice('已安排，下次在酒馆发消息时一起带上。'); }
         else if (name === 'addContact') {
             const contact = clip(data.name, 60);
             if (!contact || session.people.some(person => person.name === contact)) throw new Error('联系人姓名为空或已存在');
@@ -1572,7 +1573,7 @@ function mountPhone(frame, host, context, getContext) {
             return generate({ session, thread, actor, mode: name === 'initiative' ? 'initiative' : 'reply', preview: name === 'preview', recall: data.recall });
         } else if (['edit', 'delete', 'remember', 'retry', 'toggleSync'].includes(name)) {
             const row = await ledger.get(scope, data.id);
-            if (!row || !session.valid() || !active(row, trail) || !row.audience.includes(PLAYER)) throw new Error('这条记录不在当前有效分支');
+            if (!row || !session.valid() || !active(row, trail) || !row.audience.includes(PLAYER)) throw new Error('这条记录不在当前剧情里');
             if (xSideStory(row) && name === 'remember') throw new Error('X 番外仅保留在 X 应用内。');
             if (name === 'toggleSync' && row.kind === 'post') {
                 const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
@@ -1585,9 +1586,9 @@ function mountPhone(frame, host, context, getContext) {
                 const records = related.rows.map(toggle);
                 if (row.thread === 'x' || row.origin === 'phone' && !trail.byEvent.has(row.id)) records.push(toggle(row));
                 await ledger.write(records);
-                queueCloud(session); setNotice(enabled ? '已开启动态和未交接互动的正文同步；收藏仍仅自己可见。' : '已关闭：本帖及评论不再注入后续正文；已写入的历史内容保留。'); return refresh();
+                queueCloud(session); setNotice(enabled ? '已开启：这条动态和新互动会带进正文。收藏仍只有你自己能看到。' : '已关闭：这条动态和评论不再带进正文。已经写进去的不会消失。'); return refresh();
             }
-            if (name !== 'remember' && (trail.byEvent.has(row.id) || row.origin !== 'phone')) throw new Error('已交接或来自正文的记录，请在酒馆源楼层进行修正');
+            if (name !== 'remember' && (trail.byEvent.has(row.id) || row.origin !== 'phone')) throw new Error('这条已经在正文里了，请到酒馆对应的楼层修改');
             if (name === 'retry') {
                 if (!thread || row.speakerId === PLAYER || row.kind !== 'message' || row.id !== session.rows[0]?.id) throw new Error('只能重新生成当前最后一组角色回复');
                 return generate({ session, thread, actor: session.people.find(person => person.id === row.speakerId), replace: row });
@@ -1632,7 +1633,7 @@ function mountPhone(frame, host, context, getContext) {
             if (!session.valid()) throw new Error('聊天已切换，未导入');
             const rows = await cloud.restore(backup, session);
             scan = null;
-            setNotice(`已检查 ${rows} 条备份记录；同 ID 保留本地版本。未匹配有效分支的记录不会显示。`);
+            setNotice(`已检查 ${rows} 条备份记录，重复的保留本机版本。不属于当前剧情的记录不会显示。`);
         } else return;
         queueCloud(session);
         return refresh();

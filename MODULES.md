@@ -5,7 +5,9 @@
 | 需要调整的地方 | 源文件与职责 |
 | --- | --- |
 | 入口与桌面 | `src/app-catalog.cjs` 汇总应用，`home-layout.cjs` 定义默认顺序，`home-board.cjs` 计算排布。`home-view.cjs` 渲染和复用桌面，`home-editing.cjs` 处理长按和跨页，`home-widgets.cjs` 管理组件与图标。编辑状态改变时还要检查 `ui.cjs` 的 `reuseHome`。 |
-| 悬浮与移动端 | `src/phone-viewport.cjs` 管理拖动、缩放、键盘和 TauriTavern 安全视口。`icons.cjs` 提供月牙与通用图标，`launcher-icons.cjs` 提供彩色应用图标。`phone.css` 和 `skins.css` 为基础样式，`launcher.css` 管桌面与入口，`app-pages.css` 管内页。消息列表保留基础样式。 |
+| 悬浮与移动端 | `src/phone-viewport.cjs` 管理拖动、缩放、键盘和 TauriTavern 安全视口。`icons.cjs` 提供月牙与通用图标，`launcher-icons.cjs` 提供彩色应用图标和小手机样式的悬浮图标。`phone.css` 和 `skins.css` 为基础样式，`launcher.css` 管桌面与入口，`app-pages.css` 管内页。消息列表保留基础样式。 |
+| 现实联动 | `src/real-link.cjs` 提供城市、天气请求、专注时间、日历文件、台词图片和文件交付等函数，`real-app.cjs` 绘制「同频」，并用 `armFocus` 管到点提醒（开关 `focusNotify`，每个聊天一个一次性定时器，关闭或卸载时清除）。开关为 `realLink`，记录存为 `extra.real`，与扩展应用共用分支校验和正文摘要队列。城市只存本机键 `selene_phone_real_place_v1`，不进设置与备份。 |
+| 抽签与日历 | `src/fortune.cjs` 存签文并按日期、角色和聊天抽取，同一池用完一轮才重复。`src/story-calendar.cjs` 汇总约定、订单和纪念日小组件，只读现有记录，不另存数据；订单的可选日期为 `life.orders[id].targetDate`。两者归 `extraApps` 开关。 |
 | 联系人扫描 | `contact-scan.cjs` 本地提取当前角色卡、启用的世界书和最近 30 条正文中的候选，`ui.cjs` 预览勾选，`main.cjs` 对当前聊天的 `{scope}:contacts` 去重追加。原有档案自动识别在 `context.cjs`。 |
 | 社交互动 | `src/social-views.cjs` 绘制六个平台，`story-social.cjs` 处理正文卡片互动，`social-counts.cjs` 汇总原始计数、名单和用户操作。`main.cjs` 写互动，`event-index.cjs` 按作者或帖子查记录，`story-auto.cjs` 处理本轮公开片段、分开生成评论与本地私密记录，`sync.cjs` 接入正文提示，`main.cjs` 通过 `{scope}:story-auto:{tail}` 防重复请求，`media.cjs` 取每人的最新状态。`phone-preset.cjs` 与 `batch-phone.cjs` 分别负责单次和批量生成。 |
 | 生图 | `src/image-settings.cjs` 管设置，`image-v3.cjs` 存默认 XML，`image-v2.cjs` 保留用于升级识别，`image-rules.cjs` 识别旧默认，`image-styles.cjs` 存 A–K。`context.cjs` 组装文字任务，`image-adapter.cjs` 将每张图的 `aspect` 转为接口尺寸，`image-service.cjs` 发送图片请求。`inherit` 表示不叠加额外画风。 |

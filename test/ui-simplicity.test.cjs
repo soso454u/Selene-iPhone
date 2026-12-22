@@ -79,8 +79,9 @@ test('settings directory searches advanced fields, opens only one detail, and re
     phone.render();
     const form=phone.content.firstElementChild;
     const groups=form.querySelectorAll('.settings-group');
-    assert.equal(groups.length,13);
+    assert.equal(groups.length,14);
     assert.ok(groups.some(group=>group.dataset.title==='扩展应用'));
+    assert.ok(groups.some(group=>group.dataset.title==='现实联动'));
     assert.ok(groups.every(group=>group.lastElementChild.hidden));
     const search=form.querySelectorAll('.search').find(n=>n.dataset.keep==='settings-search');
     search.value='温度'; search.oninput();

@@ -89,26 +89,26 @@ const SOCIAL_VIEWS = {
     },
 
     postSyncPanel(state, post, update) {
-        if (!active(post, state.trail)) return this.small('已保留在本聊天 · 原剧情已变化，本帖和新互动不自动注入正文');
+        if (!active(post, state.trail)) return this.small('已保留在本聊天。原剧情已变化，本帖和新互动不会自动带进正文');
         const enabledFor = current => postSyncEnabled(post, this.settings, current?.prefs);
         const enabled = enabledFor(state);
         const toggle = this.input('checkbox', enabled); toggle.setAttribute('aria-label', '正文同步'); toggle.setAttribute('role', 'switch');
         const status = this.el('small', 'post-sync-status', enabled ? '已开启' : '已关闭');
-        const hint = this.el('small', 'post-sync-hint', enabled ? '本帖及评论允许注入正文' : '本帖及评论不注入后续正文');
+        const hint = this.el('small', 'post-sync-hint', enabled ? '本帖和评论会带进正文' : '本帖和评论不会带进正文');
         const historical = (state.rows || []).some(row => (row.id === post.id || row.target === post.id || post.reference && row.target === post.reference) && state.trail?.byEvent.has(row.id));
         toggle.onchange = async () => {
             toggle.disabled = true;
             try { await update(toggle.checked); }
-            finally { toggle.checked = enabledFor(this.state || state); toggle.disabled = false; status.textContent = toggle.checked ? '已开启' : '已关闭'; hint.textContent = toggle.checked ? '本帖及评论允许注入正文' : '本帖及评论不注入后续正文'; }
+            finally { toggle.checked = enabledFor(this.state || state); toggle.disabled = false; status.textContent = toggle.checked ? '已开启' : '已关闭'; hint.textContent = toggle.checked ? '本帖和评论会带进正文' : '本帖和评论不会带进正文'; }
         };
         return this.el('details', 'post-sync-panel',this.el('summary','post-sync-summary',`正文联动 · ${enabled?'已开启':'已关闭'}`),
             this.el('label', 'field switch post-sync-toggle', this.el('span', 'post-sync-title', this.icon('sync'), '正文同步'), this.el('span', 'post-sync-control', status, toggle)),
-            hint, post.thread === 'x' ? this.small('关闭时仅在 X 内作为番外，开启后本帖及评论可进入正文。') : null, historical ? this.el('small', 'post-sync-hint', '本帖或互动已写入历史正文，关闭不会删除历史。') : null,
+            hint, post.thread === 'x' ? this.small('关闭时只留在 X 里当番外，开启后本帖和评论会带进正文。') : null, historical ? this.el('small', 'post-sync-hint', '本帖或互动已经写进正文，关闭也不会删掉。') : null,
             this.el('div', 'post-sync-meta', this.el('small', 'post-sync-audience', `可见：${post.payload?.visibility === 'public' ? '公开 · 包括陌生网友' : post.audienceNames.join('、')}`),
                 this.el('details', 'post-sync-help', this.el('summary', '', '说明'), this.el('div', 'post-sync-content',
-                    this.small('开启：将本帖及评论纳入后续正文。关闭：停止后续注入。已写入正文的历史不会删除；收藏仅自己可见。'),
-                    post.origin === 'tavern' ? this.small('正文已有的帖子不会重复注入，仅同步手机中的新互动。') : null,
-                    this.settings.sync !== 'auto' ? this.small('实际交接遵循手机→正文的同步设置。') : null))));
+                    this.small('开启：下次在酒馆发消息时带上本帖和评论。关闭：以后不再带。已经写进正文的不会删除；收藏只有你自己能看到。'),
+                    post.origin === 'tavern' ? this.small('正文里已有的帖子不会重复带，只同步手机里的新互动。') : null,
+                    this.settings.sync !== 'auto' ? this.small('什么时候带进正文，按设置 → 正文同步里的选项来。') : null))));
     },
 
     socialPostMenu(state, post) {

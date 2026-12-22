@@ -1,7 +1,7 @@
 const { styleXML } = require('./image-styles.cjs');
 const { HOME_LAYOUT_VERSION, PRIMARY_APPS, SECONDARY_APPS, HOME_DOCK } = require('./home-layout.cjs');
 const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
-const { EXTRA_APPS } = require('./extra-data.cjs');
+const { EXTRA_APPS, REAL_APPS, OPTIONAL_APPS } = require('./extra-data.cjs');
 const { imagePreferences } = require('./image-preferences.cjs');
 const { imageRules: resolveImageRules, DEFAULT_IMAGE_RULES, SHORT_IMAGE_RULES, IMAGE_DRAFT_PROTOCOL } = require('./image-rules.cjs');
 const { PHONE_CONTENT_PROTOCOL } = require('./character-phone.cjs');
@@ -27,7 +27,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, showWindowZoom: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -42,6 +42,7 @@ function phoneSettings(input) {
     settings.storyAutoProfile = typeof input?.storyAutoProfile === 'string' ? input.storyAutoProfile : '';
     settings.showWindowZoom = settings.showWindowZoom !== false;
     settings.showLauncher = settings.showLauncher !== false;
+    settings.launcherStyle = settings.launcherStyle === 'phone' ? 'phone' : 'moon';
     settings.lifeSync = settings.lifeSync !== false;
     settings.autoCompressImages = settings.autoCompressImages !== false;
     settings.socialAliases = typeof settings.socialAliases === 'string' ? settings.socialAliases.slice(0, 12000) : DEFAULTS.socialAliases;
@@ -52,10 +53,12 @@ function phoneSettings(input) {
     settings.rpTimeAuto = settings.rpTimeAuto !== false;
     settings.autoCompressImages = true;
     settings.extraApps = settings.extraApps === true;
+    settings.realLink = settings.realLink === true;
+    settings.focusNotify = settings.focusNotify === true;
     settings.notifyBanner = settings.notifyBanner === true;
     settings.lockWallpaper = wallpaperImage(settings.lockWallpaper);
     const games = Object.keys(GAME_APPS);
-    const homeApps = new Set([...HOME_LAYOUT.flat(), ...EXTRA_APPS, ...games]);
+    const homeApps = new Set([...HOME_LAYOUT.flat(), ...OPTIONAL_APPS, ...games]);
     settings.homeIcons = Object.fromEntries(Object.entries(settings.homeIcons || {}).filter(([key, value]) => homeApps.has(key) && stickerSource(value)));
     settings.homeNames = Object.fromEntries(Object.entries(settings.homeNames || {}).filter(([key, value]) => homeApps.has(key) && typeof value === 'string' && value.trim()).map(([key, value]) => [key, clip(value, 16)]));
     settings.homeIconSize = [46, 56, 62].includes(settings.homeIconSize) ? settings.homeIconSize : 56;
@@ -72,11 +75,13 @@ function phoneSettings(input) {
         return source.filter(key => { if (!homeApps.has(key) || placed.has(key)) return false; placed.add(key); return true; });
     });
     const overflow = settings.homeLayout[2].splice(4);
-    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !games.includes(key) && !LIFE_APPS.includes(key) && !EXTRA_APPS.includes(key)));
+    settings.homeLayout[0].push(...overflow, ...[...homeApps].filter(key => !placed.has(key) && !games.includes(key) && !LIFE_APPS.includes(key) && !OPTIONAL_APPS.includes(key)));
     // New life apps join page two; existing placements and Dock stay intact.
     settings.homeLayout[1].push(...LIFE_APPS.filter(key => !placed.has(key)));
     const missingExtra = EXTRA_APPS.filter(key => !placed.has(key));
-    if (settings.extraApps && missingExtra.length) settings.homeLayout[1].unshift(...missingExtra);
+    // An app added later goes last, so a page the user already arranged does not shift.
+    if (settings.extraApps && missingExtra.length) settings.homeLayout[1][missingExtra.length === EXTRA_APPS.length ? 'unshift' : 'push'](...missingExtra);
+    if (settings.realLink) settings.homeLayout[1].unshift(...REAL_APPS.filter(key => !placed.has(key)));
     // Append once, keeping custom pages, the Dock (slot 2) and later moves intact.
     const missingGames = games.filter(key => !placed.has(key));
     if (missingGames.length) {

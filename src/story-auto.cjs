@@ -26,7 +26,7 @@ function audienceContext(post,platform,people,settings) {
     ].map(s=>({...s,tokens:estimate(s.content),required:true,group:'task'}));
     // Ledger rows are newest first. Keep whole replies, never shorten the post or the reader list.
     const available = settings.budget - sources[0].tokens;
-    if (sources[1].tokens > available) throw Error('原帖超过上下文预算，未发送。请在设置 → 上下文与记忆调高预算。');
+    if (sources[1].tokens > available) throw Error('原帖超过预算，未发送。请到设置 → 上下文与记忆，调高每次发给模型的资料上限。');
     const comments = data.已展示评论;
     const compact = settings.compactContext !== false;
     const limit = compact ? Math.min(800, available - sources[1].tokens) : available - sources[1].tokens;

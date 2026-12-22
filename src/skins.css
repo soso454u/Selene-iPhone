@@ -206,3 +206,87 @@
 .phone[data-skin]:not([data-skin="default"]) .call-island-badge { color:var(--skin-ink); }
 .phone[data-skin]:not([data-skin="default"]) .call-island-detail { color:var(--skin-muted); }
 .phone[data-skin]:not([data-skin="default"]) .character-phone-tile .app-icon { color:var(--skin-accent);background:var(--skin-surface);box-shadow:none; }
+
+/* 月白: flat pigment icons, a real moon phase, and pages without decorative cards.
+   Scoped to its own skin so every other theme keeps its current look. */
+.phone[data-skin="lunar"] {
+    --skin-paper-light: #f1f4f5; --skin-card-light: #ffffff; --skin-ink-light: #1a2327; --skin-muted-light: #5a676d; --skin-surface-light: #e4e9eb; --skin-line-light: #d2d9dc; --skin-accent-light: #1f4a57; --skin-button-light: #1f4a57; --skin-wall-light: #22323a; --skin-own-light: #f2e2b3; --skin-own-ink-light: #2e2710;
+    --skin-paper-dark: #12181b; --skin-card-dark: #1b2327; --skin-ink-dark: #edf1f2; --skin-muted-dark: #a3b0b6; --skin-surface-dark: #242e33; --skin-line-dark: #354248; --skin-accent-dark: #ead8a2; --skin-button-dark: #2f6270; --skin-wall-dark: #151f24; --skin-own-dark: #ead8a2; --skin-own-ink-dark: #2a240f;
+    --skin-frame-radius: 34px; --skin-radius: 12px; --skin-control-radius: 9px; --skin-icon-radius: 27%; --skin-home-bar: 72px;
+    --skin-card-shadow: none; --skin-icon-shadow: none;
+}
+.phone[data-skin="lunar"][data-skin][data-skin-wallpaper=skin].wall:not(.custom-surface) { --skin-home-ink: #fff; }
+.phone[data-skin="lunar"][data-skin][data-skin-wallpaper=skin].wall:not(.custom-surface) .lock-clock::before { content: ''; display: block; width: 72px; aspect-ratio: 1; margin: 0 auto 18px; background: var(--moon) center / contain no-repeat; }
+.phone[data-skin="lunar"][data-skin] .springboard .home-page .home-widget { padding: 0 11px 4px; align-items: flex-end; color: var(--skin-home-ink); background: none; border: 0; }
+.phone[data-skin="lunar"][data-skin][data-skin-wallpaper=skin] .springboard .home-page .home-widget::after { content: ''; flex: none; align-self: center; width: clamp(40px,17cqh,78px); aspect-ratio: 1; background: var(--moon) center / contain no-repeat; }
+.phone[data-skin="lunar"][data-skin] .home-widget-clock { flex-direction: column-reverse; gap: 4px; }
+.phone[data-skin="lunar"][data-skin] .home-page .home-widget-clock > strong { font-size: clamp(30px,13cqh,60px); font-weight: 300; line-height: .95; letter-spacing: -.05em; }
+.phone[data-skin="lunar"][data-skin] .home-widget-date { font-size: 13px; opacity: 1; }
+.phone[data-skin="lunar"][data-skin] .home-widget-context { display: none; }
+.phone[data-skin="lunar"][data-skin] .springboard .app-icon { --pigment: #5b6d76; color: #fff; background: var(--pigment); border: 0; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-messages,.app-moments,.app-phoneCalls,.app-farm,.app-calendar) { --pigment: #3f8f5f; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-redbook,.app-music,.app-notifications,.app-fortune,.app-wishlist) { --pigment: #c23b45; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-weibo,.app-hotsearch,.app-orders,.app-kitchen) { --pigment: #cf6f2c; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-forum,.app-weather,.app-imagegen,.app-blindbox) { --pigment: #3a6d9e; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-douyin,.app-x,.app-highlights,.app-arcade) { --pigment: #0e1214; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-album,.app-notes,.app-inSync,.app-atelier) { --pigment: #efe6cf; color: #2e2710; }
+.phone[data-skin="lunar"][data-skin] .springboard :is(.app-wallet,.app-radar,.app-characterPhone,.app-sleep,.app-treehole) { --pigment: #1f6470; }
+.phone[data-skin="lunar"][data-skin] .springboard .app-label { font-weight: 450; }
+.phone[data-skin="lunar"][data-skin] .springboard .dock { background: #ffffff1f; border: 0; border-radius: 24px; }
+.phone[data-skin="lunar"][data-skin].wall .home-search { color: var(--skin-home-ink); background: #ffffff1f; border: 0; border-radius: 99px; }
+.phone[data-skin="lunar"][data-skin].wall .home-search input, .phone[data-skin="lunar"][data-skin].wall .home-search input::placeholder { color: var(--skin-home-ink); }
+.phone[data-skin="lunar"][data-skin] .home-page-dot[aria-current=page]::before { width: 7px; }
+.phone[data-skin="lunar"][data-skin].wall .lock-clock h1 { font-weight: 300; letter-spacing: -.05em; }
+
+/* The page heading already names the app; a second title in the bar only repeats it. */
+.phone[data-skin="lunar"][data-skin]:has(.content .page-heading) .nav-title { visibility: hidden; }
+.phone[data-skin="lunar"][data-skin]:not(.wall) .nav { border-bottom: 0; }
+.phone[data-skin="lunar"][data-skin] .page-heading .icon-button { background: none; border: 0; color: var(--ink); }
+.phone[data-skin="lunar"][data-skin] .settings .settings-icon { background: none; color: var(--ink); }
+.phone[data-skin="lunar"][data-skin] :is(.small,.life-summary-entry,.link,.list-info small) { font-size: 12px; }
+.phone[data-skin="lunar"][data-skin] .life-empty-icon { display: none; }
+
+.phone[data-skin="lunar"][data-skin] .life-wishlist { gap: 0; }
+.phone[data-skin="lunar"][data-skin] .life-wish-hero { padding: 0 1px; background: none; border: 0; }
+.phone[data-skin="lunar"][data-skin] .life-wish-hero > :not(.small) { display: none; }
+.phone[data-skin="lunar"][data-skin] .life-wish-hero > .small { margin: 0; font-size: 14px; }
+.phone[data-skin="lunar"][data-skin] .life-wishlist .life-inline-actions { margin-block: 14px 8px; }
+.phone[data-skin="lunar"][data-skin] .life-wish-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 14px 1px 8px; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.phone[data-skin="lunar"][data-skin] .life-wish-card > :is(.life-wish-row,.life-date-row) { flex: 1 1 100%; }
+.phone[data-skin="lunar"][data-skin] .life-wish-card input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: none; }
+.phone[data-skin="lunar"][data-skin] .life-wish-card input[type=checkbox]:checked { border-color: var(--accent); background: radial-gradient(circle,var(--accent) 0 5.5px,transparent 6.5px); }
+.phone[data-skin="lunar"][data-skin] .life-wish-card .life-item-title { font-size: 16px; font-weight: 550; }
+.phone[data-skin="lunar"][data-skin] .life-wish-card .life-item-copy small { font-size: 13px; }
+
+.phone[data-skin="lunar"][data-skin] .life-order-categories { display: flex; gap: 22px; border-bottom: 1px solid var(--line); }
+.phone[data-skin="lunar"][data-skin] .life-order-categories button { display: flex; flex-direction: row; align-items: baseline; gap: 4px; width: auto; min-height: 42px; padding: 0; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 15px; }
+.phone[data-skin="lunar"][data-skin] .life-order-categories button svg { display: none; }
+.phone[data-skin="lunar"][data-skin] .life-order-categories button.selected { color: var(--ink); border-color: var(--ink); }
+.phone[data-skin="lunar"][data-skin] .life-receipt { position: relative; padding: 18px 16px 24px; border: 0; border-radius: 3px 3px 0 0; -webkit-mask: conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% / 14px 100%; mask: conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% / 14px 100%; }
+.phone[data-skin="lunar"][data-skin] .life-receipt :is(.life-receipt-icon,.life-receipt-total .life-kicker) { display: none; }
+.phone[data-skin="lunar"][data-skin] .life-receipt .life-item-title { font-size: 17px; }
+.phone[data-skin="lunar"][data-skin] .life-receipt .life-pill { padding: 0; color: var(--accent); background: none; border: 0; font-size: 14px; font-weight: 650; }
+.phone[data-skin="lunar"][data-skin] .life-receipt .life-order-detail { font-size: 14px; }
+.phone[data-skin="lunar"][data-skin] .life-receipt-total { padding-block: 10px; background: none; border: 0; border-block: 1px dashed var(--muted); border-radius: 0; }
+.phone[data-skin="lunar"][data-skin] .life-receipt-total strong { font: 600 19px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace; }
+
+.phone[data-skin="lunar"][data-skin] .hotsearch-list { gap: 0; }
+.phone[data-skin="lunar"][data-skin] .hotsearch-item { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.phone[data-skin="lunar"][data-skin] .hotsearch-head { padding: 14px 0; }
+.phone[data-skin="lunar"][data-skin] .hotsearch-title { font-size: 16px; font-weight: 550; }
+.phone[data-skin="lunar"][data-skin] .hotsearch-rank { width: 24px; color: var(--muted); background: none; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.phone[data-skin="lunar"][data-skin] .hotsearch-rank:is(.top-1,.top-2,.top-3) { color: #d4402f; }
+.phone[data-skin="lunar"][data-skin][data-theme=dark] .hotsearch-rank:is(.top-1,.top-2,.top-3) { color: #f07a69; }
+.phone[data-skin="lunar"][data-skin] .hotsearch-badge { border-radius: 3px; }
+
+.phone[data-skin="lunar"][data-skin] .life-wallet-hero { padding: 4px 1px 14px; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.phone[data-skin="lunar"][data-skin] .life-wallet-hero .life-hero-top { display: none; }
+.phone[data-skin="lunar"][data-skin] .life-wallet-hero .life-hero-value { font-size: 42px; font-weight: 350; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.phone[data-skin="lunar"][data-skin] .sleep-hero { color: var(--ink); background: none; border-block: 1px solid var(--line); border-radius: 0; }
+.phone[data-skin="lunar"][data-skin] .sleep-hero small { color: var(--muted); }
+.phone[data-skin="lunar"][data-skin] :is(.weibo-screen,.forum-screen) { background: none; }
+.phone[data-skin="lunar"][data-skin] .fortune-card { box-shadow: none; }
+.phone[data-skin="lunar"][data-skin] .fortune-card .outline { color: #1f4a57; border-color: #1f4a5766; }
+
+/* 抖音 is a dark page in every theme. Skin palettes would otherwise put its white text on a light background. */
+.phone[data-skin]:not([data-skin="default"])[data-page=douyin] { --paper: #111218; --card: #1d1f29; --surface: #272a35; --line: #343742; --ink: #f9f9fc; --muted: #b1b5c1; --accent: #f5f5fa; }

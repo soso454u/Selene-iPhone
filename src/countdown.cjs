@@ -27,4 +27,4 @@ function countdownSummary(targetDate, mode = 'story', rpTime = '', now = new Dat
     const days = dayNumber(target) - dayNumber(today);
     return { main: days > 0 ? `还剩 ${days} 天` : days < 0 ? `已过 ${-days} 天` : '就是今天', sub: `${mode === 'device' ? '设备' : '剧情'} · ${target}`, days };
 }
-module.exports = { normalizeDate, storyDate, countdownSummary };
+module.exports = { normalizeDate, civilDate, dayNumber, storyDate, countdownSummary };

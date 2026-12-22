@@ -1,6 +1,9 @@
 const { stageButton, queueEntry } = require('./life-apps.cjs');
 const { PLAYER, threadKey } = require('./domain.cjs');
 const { contactDeleted } = require('./conversations.cjs');
+const { deliverFile, quoteImage } = require('./real-link.cjs');
+const { drawFortune } = require('./fortune.cjs');
+const { calendarView } = require('./story-calendar.cjs');
 const { EXTRA_APPS, extraItems, extraVersion, fortuneDate } = require('./extra-data.cjs');
 const ACTION_KINDS={saveNotes:'notes',saveSleep:'sleep',saveHotsearch:'hotsearch',saveRadar:'radar',saveHighlights:'highlights'};
 function extraAction(p,state,name,data) {
@@ -60,6 +63,8 @@ class ExtraViews {
         return this.el('div', 'screen notes-screen', this.heading('共享冰箱贴', 'FRIDGE NOTES', controls), queueEntry(this,state), composer, board);
     }
 
+    calendarView(state) { return calendarView(this, state); }
+
     fortuneView(state) {
         const act = (name, data) => extraAction(this, state, name, data);
         const actors = (state.people || []).filter(person => person.id !== PLAYER);
@@ -67,50 +72,21 @@ class ExtraViews {
         if (!this.fortuneActorId || !actors.some(a => a.id === this.fortuneActorId)) this.fortuneActorId = primary.id;
         const activeActor = actors.find(a => a.id === this.fortuneActorId) || primary;
         const dateKey = fortuneDate(state.rpTime);
-        const seedText = `${dateKey}::${activeActor.name}::${state.scope || ''}`;
-        let hash = 2166136261;
-        for (let i = 0; i < seedText.length; i++) { hash ^= seedText.charCodeAt(i); hash = Math.imul(hash, 16777619); }
-        const pick = (arr, salt = 0) => arr[Math.abs((hash >>> 0) + salt * 2654435761) % arr.length];
-        const tiers = [
-            { name: '上上签', sub: '万事顺遂 · 心动加倍', badge: 'best' },
-            { name: '上吉', sub: '宜靠近 · 会有好消息', badge: 'good' },
-            { name: '中吉', sub: '平淡里有温柔伏笔', badge: 'mid' },
-            { name: '小吉', sub: '慢一点反而更合拍', badge: 'calm' },
-            { name: '平签', sub: '宜留白 · 顺其自然', badge: 'calm' },
-        ];
-        const goodPool = ['买热可可', '主动发一条晚安', '一起去便利店散步', '翻翻旧合照', '点一份平时舍不得吃的甜点', '听一首老歌', '给对方留张纸条', '趁雨停前出门走走', '把心里话直说出来', '早点关灯休息'];
-        const badPool = ['熬夜刷手机', '口是心非', '独自生闷气', '空腹喝冰咖啡', '把回复拖到明天', '胡思乱想', '忘记带伞', '临时爽约'];
-        const itemsPool = ['暖手宝', '薄荷糖', '拍立得相纸', '便利店关东煮', '银色耳夹', '旧书签', '热拿铁', '毛绒钥匙扣', '蓝莓汽水', '手写明信片'];
-        const colorsPool = ['奶油杏', '雾霾蓝', '海盐白', '焦糖棕', '樱花粉', '鼠尾草绿', '月光银'];
-        const linesPool = [
-            '今天适合把藏在嘴边的小事说出来，对方比你想象得更愿意听。',
-            '别急着赶路，转角或下一条消息里藏着让人嘴角上扬的细节。',
-            '一点不经意的偏爱，会比盛大的承诺更让人记很久。',
-            '如果忽然想起某个人，不妨现在就发一条毫无目的的废话。',
-            '今天的气场很适合分享同一副耳机，或者同一杯温热的饮料。',
-            '稍微放慢节奏，今晚的晚风和聊天都会格外温柔。',
-        ];
-        const tier = pick(tiers, 1);
-        const good1 = pick(goodPool, 2);
-        let good2 = pick(goodPool, 3); if (good2 === good1) good2 = goodPool[(goodPool.indexOf(good1) + 1) % goodPool.length];
-        const bad1 = pick(badPool, 4);
-        let bad2 = pick(badPool, 5); if (bad2 === bad1) bad2 = badPool[(badPool.indexOf(bad1) + 1) % badPool.length];
-        const luckyItem = pick(itemsPool, 6);
-        const luckyColor = pick(colorsPool, 7);
-        const omen = pick(linesPool, 8);
-        const shareText = `【今日运势 · ${tier.name}】\n日期：${dateKey}\n宜：${good1}、${good2}\n忌：${bad1}、${bad2}\n幸运小物：${luckyItem}（${luckyColor}）\n签语：${omen}`;
+        const sign = drawFortune(dateKey, activeActor.name, state.scope || '');
+        const [good1, good2] = sign.good, [bad1, bad2] = sign.bad;
+        const shareText = `【今日运势 · ${sign.tier}】\n日期：${dateKey}\n宜：${good1}、${good2}\n忌：${bad1}、${bad2}\n幸运小物：${sign.item}（${sign.color}）\n签语：${sign.omen}`;
         const selector = actors.length > 1 ? this.select(actors.map(a => [a.id, `与 ${a.name} 的今日签`]), activeActor.id) : null;
         if (selector) selector.onchange = () => { this.fortuneActorId = selector.value; this.render(this.state); };
-        const card = this.el('section', `fortune-card ${tier.badge}`,
-            this.el('div', 'fortune-card-top', this.el('span', 'fortune-date', dateKey), this.el('span', 'fortune-zero-api', '纯本地 · 0 API')),
-            this.el('div', 'fortune-tier', this.el('h2', '', tier.name), this.el('small', '', tier.sub)),
+        const card = this.el('section', `fortune-card ${sign.badge}`,
+            this.el('div', 'fortune-card-top', this.el('span', 'fortune-date', dateKey), this.el('span', 'fortune-zero-api', '今日签')),
+            this.el('div', 'fortune-tier', this.el('h2', '', sign.tier), this.el('small', '', sign.sub)),
             this.el('div', 'fortune-yiji',
                 this.el('div', 'fortune-col good', this.el('strong', '', '宜'), this.el('p', '', `${good1} / ${good2}`)),
                 this.el('div', 'fortune-col bad', this.el('strong', '', '忌'), this.el('p', '', `${bad1} / ${bad2}`))),
             this.el('div', 'fortune-meta',
-                this.el('span', '', `幸运小物 · ${luckyItem}`),
-                this.el('span', '', `幸运色 · ${luckyColor}`)),
-            this.el('p', 'fortune-omen', `“${omen}”`),
+                this.el('span', '', `幸运小物 · ${sign.item}`),
+                this.el('span', '', `幸运色 · ${sign.color}`)),
+            this.el('p', 'fortune-omen', `“${sign.omen}”`),
             this.el('div', 'fortune-actions',
                 actors.length ? this.button(`发给 ${activeActor.name} 当开场白`, () => act('sendFortune', { actorId: activeActor.id, text: shareText }), 'primary') : null,
                 this.button('复制签文', async () => {
@@ -308,12 +284,20 @@ class ExtraViews {
                 this.el('div', 'film-foot',
                     this.el('span', '', `— ${item.speaker || '未知'}${item.note ? ` · ${item.note}` : ''}`),
                     stageButton(this,state,'highlights',item.id),
+                    this.button('存成图片', async event => {
+                        const button = event.currentTarget; button.disabled = true;
+                        try {
+                            const image = await quoteImage(this.host, { text: item.text, speaker: item.speaker || '未知', when: item.rpTime });
+                            if (await deliverFile(this.host, image, '台词.png') === 'downloaded') this.notice('图片已保存到下载。');
+                        } catch (error) { this.notice(error.message, true); }
+                        finally { button.disabled = false; }
+                    }, 'link'),
                     this.button('移出', () => act('saveHighlights', { items: items.filter(entry => entry.id !== item.id) }), 'link danger')));
             reel.append(frame);
         });
-        if (!visible.length) reel.append(this.el('p', 'empty', '回忆胶卷还是空的。可以在聊天里长按消息点“存高光”，或点右上角从聊天/动态一键挑选（0 API 消耗）。'));
+        if (!visible.length) reel.append(this.el('p', 'empty', '回忆胶卷还是空的。可以在聊天里长按消息点“存高光”，或点右上角从聊天/动态一键挑选。'));
         const controls = this.el('div', 'actions', this.button('挑选收藏', openPicker, 'outline'), this.button('手记', openManual, 'primary'));
-        return this.el('div', 'screen highlights-screen', this.heading('高光胶卷', 'MEMORY REEL · 0 API', controls), queueEntry(this,state), filterBar, reel);
+        return this.el('div', 'screen highlights-screen', this.heading('高光胶卷', 'MEMORY REEL', controls), queueEntry(this,state), filterBar, reel);
     }
 
 }
