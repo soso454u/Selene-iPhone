@@ -557,8 +557,10 @@ function mountPhone(frame, host, context, getContext) {
         if (!Number.isInteger(count) || count < 1 || count > maxPosts || (mode !== 'post' && count !== 1)) throw new Error(`本平台每次最多生成 ${maxPosts} 条动态`);
         const connection = generationConnection(settings, credentials, ['post', 'comments'].includes(mode) ? thread.id : '');
         const job = { cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } };
+        const isLiveChat = !['post', 'comments'].includes(mode) && !preview && !!thread?.id;
         generation = job;
         running = preview ? '正在整理资料…' : '正在等待回复…';
+        if (isLiveChat) phone.setChatTyping?.({ scope: session.scope, thread: thread.id, actor: { id: actor.id, name: actor.name, avatar: actor.avatar }, active: true });
         phone.activity(running);
         try {
             const xAccountKey = mode === 'post' && thread.id === 'x' ? `x-account:${account}:${actor.id}` : '';
@@ -633,11 +635,17 @@ function mountPhone(frame, host, context, getContext) {
                 try { await checkpoint(ledger, session, thread.id, row => accepts(session, row)); }
                 catch { setNotice('回复已保存，本地阶段整理未完成。', true); return; }
             }
+            const viewingThisChat = isLiveChat && phone.visible && phone.view === 'chat' && phone.thread === thread.id;
+            if (viewingThisChat && settings.naturalChat !== false && savedRows.length > 1) {
+                phone.stageIncomingBubbles?.(session.scope, thread.id, actor, savedRows);
+            }
             if(mode!=='post'&&!phone.visible&&settings.notifyBanner&&session.valid()&&outputs[0]?.text)phone.showIncomingBanner({title:actor.name,text:outputs[0].text,view:'chat',thread:thread.id,avatar:actor});
-            setNotice(mode === 'post' ? `已发布 ${outputs.length} 条动态${outputs.length < count ? '，其余未生成可发布内容' : ''}` : '手机回复已保存');
+            if (mode === 'post') setNotice(`已发布 ${outputs.length} 条动态${outputs.length < count ? '，其余未生成可发布内容' : ''}`);
+            else if (!viewingThisChat) setNotice('手机回复已保存');
         } finally {
             if (generation === job) generation = null;
             running = '';
+            if (isLiveChat) phone.setChatTyping?.({ scope: session.scope, thread: thread.id, active: false });
             if (!disposed) { phone.activity(''); await refresh(); }
             if (!disposed && job.autoCandidate) host.setTimeout(() => { if (session.valid()) action('generateImage', { ...job.autoCandidate, taskId: `${session.scope}:${job.autoCandidate.sourceId}:${job.autoCandidate.index}`, inAlbum: false, automatic: true }).catch(fail); }, 0);
         }
@@ -1560,6 +1568,25 @@ function mountPhone(frame, host, context, getContext) {
             const pins = new Set(session.prefs.pins || []);
             if (pins.has(thread.id)) pins.delete(thread.id); else pins.add(thread.id);
             await savePrefs(session, { pins: [...pins] });
+        } else if (name === 'patChat' && thread) {
+            if (!session.valid()) throw new Error('聊天已变化，未发送拍一拍。');
+            const target = session.people.find(person => person.id === data.targetId) || { id: data.targetId, name: clip(data.targetName, 40) || '对方' };
+            const targetName = target.id === PLAYER ? '' : (contactName(target, settings) || target.name || '对方');
+            const text = target.id === PLAYER ? '你拍了拍自己' : `你拍了拍“${targetName}”`;
+            await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: thread.members, audience: thread.members, thread: thread.id, text, payload: { components: [{ type: 'sys', text }] } }]);
+            return refresh();
+        } else if (name === 'reactMessage') {
+            if (!session.valid() || !data.id) throw new Error('聊天已变化，未保存表情回应。');
+            const allowed = new Set(['❤️', '😂', '🥰', '👍', '❓', '😭']);
+            if (data.emoji && !allowed.has(data.emoji)) throw new Error('不支持的表情回应。');
+            const reactions = { ...(session.prefs?.reactions || {}) };
+            if (!data.emoji || (data.toggle !== false && reactions[data.id] === data.emoji)) delete reactions[data.id];
+            else reactions[data.id] = data.emoji;
+            const keys = Object.keys(reactions);
+            if (keys.length > 500) for (const key of keys.slice(0, keys.length - 500)) delete reactions[key];
+            await savePrefs(session, { reactions });
+            queueCloud(session);
+            return refresh();
         } else if (['send', 'reply', 'initiative', 'preview', 'call'].includes(name) && thread) {
             if (!thread.members.includes(PLAYER)) throw new Error('玩家不是该会话的参与者');
             const actor = chosen(session, thread, data.actor, data.text);

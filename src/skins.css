@@ -142,7 +142,13 @@
 }
 .phone[data-skin]:not([data-skin="default"]) :is(.settings .primary,.settings .outline,.settings .settings-body input:not([type=checkbox]):not([type=range]),.settings .settings-body select,.settings .settings-body textarea,.settings-subsection,.search-box,.dialog-option,.dialog .outline,.widget-segments,.widget-segments button,.widget-form-group,.widget-editor > .primary) { border-radius: var(--skin-control-radius); }
 .phone[data-skin]:not([data-skin="default"]) .settings .settings-footer .primary { box-shadow: none; }
-.phone[data-skin]:not([data-skin="default"]) .dialog:not(.wechat-full-dialog,.message-context,.note-detail-dialog,.social-detail-dialog,.comment-compose-dialog) { border-radius: var(--skin-radius); }
+.phone[data-skin]:not([data-skin="default"]) .dialog:not(.wechat-full-dialog,.message-context,.note-detail-dialog,.social-detail-dialog,.comment-compose-dialog) { border-radius: var(--skin-radius) var(--skin-radius) 0 0; }
+.phone[data-skin]:not([data-skin="default"]) .springboard .folder-icon { background: var(--skin-card); border-color: var(--skin-line); }
+.phone[data-skin]:not([data-skin="default"]) .folder-mini-item { background: var(--skin-surface); color: var(--skin-icon-ink); }
+.phone[data-skin]:not([data-skin="default"]) .home-drop-folder .app-icon { outline-color: var(--skin-accent); }
+.phone[data-skin]:not([data-skin="default"]) :is(.cc-sheet,.home-folder-card) { border-radius: var(--skin-radius); border-color: var(--skin-line); background: var(--skin-card); color: var(--skin-ink); }
+.phone[data-skin]:not([data-skin="default"]) :is(.cc-card,.cc-pill) { border-radius: var(--skin-control-radius); }
+.phone[data-skin]:is([data-skin=obsidian],[data-skin=handheld]) .home-page .folder-mini-grid { gap: 2px; }
 .phone[data-skin]:not([data-skin="default"]) .author-monogram { background: var(--skin-button); border-radius: var(--skin-icon-radius); box-shadow: none; }
 .phone[data-skin]:not([data-skin="default"]) .wechat-chat .bubble:not(.wechat-sticker-bubble,.wechat-photo-bubble,.wechat-photo-description-bubble,.wechat-red-bubble,.wechat-pay-bubble,.wechat-loc-bubble) {
     border: 1px solid var(--line); border-radius: var(--skin-control-radius);

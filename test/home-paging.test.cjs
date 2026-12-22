@@ -43,3 +43,22 @@ test('long press keeps the same drag alive and holding at the edge moves the app
  await listeners.get('pointerup')({...event,type:'pointerup',clientX:195});
  assert(patch.homeLayout[1].includes('album'));assert(!patch.homeLayout[0].includes('album'));
 });
+test('homeFolders projects folder tiles, hides member apps, protects dock, and restores flat apps when dissolved',()=>{
+ const base=phoneSettings({});
+ assert.deepEqual(base.homeFolders,[]);
+ const withFolder=phoneSettings({homeFolders:[{id:'life',name:'日常',apps:['album','music','messages'],page:0},{id:'dup',name:'重复',apps:['album'],page:1}]});
+ assert.equal(withFolder.homeFolders.length,1);
+ assert.deepEqual(withFolder.homeFolders[0].apps,['album','music']); // messages stays in dock
+ const board=homeBoard(withFolder);
+ assert(board.pages[0].includes('folder:life'));
+ assert(!board.pages.flat().includes('album'));
+ assert(!board.pages.flat().includes('music'));
+ assert(board.dock.includes('messages'));
+ assert.equal(moveTile(board,'folder:life',-1),null); // folders cannot move into dock
+ const dissolved=phoneSettings({...withFolder,...boardPatch(board,withFolder.homeWidgets,withFolder,[])});
+ assert.deepEqual(dissolved.homeFolders,[]);
+ const flatBoard=homeBoard(dissolved);
+ assert(!flatBoard.pages.flat().includes('folder:life'));
+ assert(flatBoard.pages.flat().includes('album'));
+ assert(flatBoard.pages.flat().includes('music'));
+});

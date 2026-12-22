@@ -28,7 +28,7 @@ function realView(p, state) {
             p.button('发送', () => { if (message.value.trim()) extraAction(p, state, 'realTell', { actorId: actor.value, text: message.value.trim() }); }, 'primary')));
     };
 
-    return p.el('div', 'screen sync-screen', p.heading('同频', ''),
+    return p.el('div', 'screen sync-screen', p.heading('同频', '', p.helpButton?.('同频', '连接你的真实天气与专注时间。只有搜索城市或点「更新天气」时才请求 Open-Meteo，城市只保存在本机。', '到点提醒依赖酒馆页面保持打开；不支持系统通知的浏览器会自动改为页面横幅。')),
         nowSection(p, state, { items, save, sheet, repaint, field, tell }),
         focusSection(p, state, { items, people, partner, save, tell, repaint }),
         calendarSection(p, state, { sheet, field }),
@@ -105,10 +105,10 @@ function focusAlert(p) {
     const api = p.host.isSecureContext === false ? null : p.host.Notification;
     const on = p.settings.focusNotify === true;
     const toggle = p.input('checkbox', on); toggle.checked = on; toggle.dataset.keep = 'sync-alert';
-    const hint = !on ? '关着时到点不提醒，要自己回来看。'
-        : !api ? '这个浏览器发不了系统通知，到点会在酒馆页面里弹横幅。'
-        : api.permission === 'granted' ? '到点弹系统通知。酒馆页面要一直开着；手机锁屏或切走太久，可能会晚一点。'
-        : '浏览器没有允许通知，到点只在酒馆页面里弹横幅。想要系统通知，到浏览器的网站设置里允许，再重新打开这个开关。';
+    const hint = !on ? '关闭中'
+        : !api ? '到点弹出页面横幅'
+        : api.permission === 'granted' ? '已开启系统通知'
+        : '未授权限，改为页面横幅';
     toggle.onchange = async () => {
         toggle.disabled = true;
         const next = toggle.checked;

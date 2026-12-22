@@ -1,13 +1,17 @@
 const { APPS } = require('./app-catalog.cjs');
-const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
+const { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, isFolder, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 
 const HOME_EDITING = {
     homeTilePlacement(key) {
+        if (isFolder(key)) {
+            const folder = (this.settings.homeFolders || []).find(item => 'folder:' + item.id === key);
+            if (folder) { this.folderEditor(folder); return; }
+        }
         const board=homeBoard(this.settings),widget=this.settings.homeWidgets.find(item=>'widget:'+item.id===key);
         const title=APPS[key]?.[0]||widget?.title||(key===SYSTEM_CLOCK?'时钟':'小组件');
         const choices=board.pages.map((_,index)=>[index,`移到第 ${index+1} 页`]);
         if(board.pages.length<MAX_HOME_PAGES)choices.push([board.pages.length,'移到新一页']);
-        if(!isWidget(key)&&board.dock.length<4)choices.push([-1,'移到底部常用栏']);
+        if(!isWidget(key)&&!isFolder(key)&&board.dock.length<4)choices.push([-1,'移到底部常用栏']);
         this.dialog(`移动${this.settings.homeNames[key]||title}`,this.el('div','form',this.small('也可按住拖到左右边缘停留，翻页后松手放置。'),...choices.map(([page,label])=>this.button(label,async()=>{
             if(page===board.pages.length)board.pages.push([]);
             const moved=moveTile(board,key,page);
@@ -23,12 +27,13 @@ const HOME_EDITING = {
             const rect=pages.getBoundingClientRect();
             const inPages=x>=rect.left-24&&x<=rect.right+24&&y>=rect.top&&y<=rect.bottom;
             const area = hit?.closest('[data-board-page], .dock') || (inPages?pages.children[this.homePage||0]:null);
-            if (!area || (area === dock && isWidget(press.key))) return null;
+            if (!area || (area === dock && (isWidget(press.key) || isFolder(press.key)))) return null;
             return { area, page: area === dock ? -1 : Number(area.dataset.boardPage), key: tile?.dataset.tile };
         };
         const clearDrop = () => {
             drop?.area.classList.remove('home-drop-area');
             drop?.area.querySelector('.home-drop-tile')?.classList.remove('home-drop-tile');
+            drop?.area.querySelector('.home-drop-folder')?.classList.remove('home-drop-folder');
             drop = null;
         };
         const preview = (x, y) => {
@@ -38,7 +43,13 @@ const HOME_EDITING = {
             clearDrop();
             drop = findDrop(x, y);
             drop?.area.classList.add('home-drop-area');
-            if (drop?.key) [...drop.area.querySelectorAll('[data-tile]')].find(node => node.dataset.tile === drop.key)?.classList.add('home-drop-tile');
+            if (drop?.key) {
+                const targetNode = [...drop.area.querySelectorAll('[data-tile]')].find(node => node.dataset.tile === drop.key);
+                if (targetNode) {
+                    const dropIntoFolder = press && !isWidget(press.key) && !isFolder(press.key) && isFolder(drop.key);
+                    targetNode.classList.add(dropIntoFolder ? 'home-drop-folder' : 'home-drop-tile');
+                }
+            }
         };
         root.addEventListener('pointerdown', event => {
             if (saving || press || event.button !== 0 || event.target.closest('.widget-edit, .home-results')) return;
@@ -102,6 +113,23 @@ const HOME_EDITING = {
             ghost.remove(); ghost = null; clearDrop();
             this.homeSwipeClickAfter = Date.now() + 400;
             if (target) {
+                if (!isWidget(key) && !isFolder(key) && isFolder(target.key)) {
+                    const folderId = target.key.slice('folder:'.length);
+                    const folders = (this.settings.homeFolders || []).map(folder => ({
+                        ...folder,
+                        apps: folder.id === folderId
+                            ? [...new Set([...folder.apps, key])]
+                            : folder.apps.filter(app => app !== key),
+                    }));
+                    const nextBoard = {
+                        pages: board.pages.map(page => page.filter(item => item !== key)),
+                        dock: board.dock.filter(item => item !== key),
+                    };
+                    saving = true;
+                    try { await this.action('homeArrange', boardPatch(nextBoard, this.settings.homeWidgets, this.settings, folders)); }
+                    finally { saving = false; }
+                    return;
+                }
                 const moved = moveTile(board, key, target.page, target.key);
                 if (moved) {
                     saving = true;

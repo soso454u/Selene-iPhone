@@ -80,7 +80,7 @@ const PHONE_VIEWPORT = {
         };
     },
 
-    // Only the two bottom controls capture unlock gestures. Notification touches stay native.
+    // Only the bottom indicator captures swipe gestures; lock screen drags the face, other views return home.
     bindUnlockSwipe(handle) {
         let moved = false;
         handle.addEventListener('click', event => {
@@ -91,34 +91,129 @@ const PHONE_VIEWPORT = {
         }, true);
         dragHandle(handle, () => {
             moved = false;
-            if (this.view !== 'lock') return;
-            const screen = this.content.querySelector('.lock-screen');
-            if (!screen) return;
             const scale = this.displayScale || 1;
             const animate = !this.host.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            if (this.view === 'lock') {
+                const screen = this.content.querySelector('.lock-screen');
+                if (!screen) return;
+                let rise = 0;
+                return {
+                    move: (dx, dy) => {
+                        moved = true;
+                        rise = -dy > Math.abs(dx) * 1.25 ? -dy / scale : 0;
+                        if (animate) screen.style.transform = `translateY(-${Math.min(rise, 140)}px)`;
+                    },
+                    end: commit => {
+                        screen.style.removeProperty('transform');
+                        if (!this.visible || this.view !== 'lock' || !screen.isConnected) return;
+                        if (commit && rise >= 52) {
+                            this.navigate('home');
+                        } else if (animate && rise) {
+                            screen.animate?.([{transform:`translateY(-${Math.min(rise, 140)}px)`}, {transform:'none'}],
+                                {duration:160, easing:'ease-out'});
+                        }
+                    },
+                };
+            }
+            const target = this.pop || this.content?.firstElementChild;
             let rise = 0;
             return {
                 move: (dx, dy) => {
                     moved = true;
-                    rise = -dy > Math.abs(dx) * 1.25 ? -dy / scale : 0;
-                    if (animate) screen.style.transform = `translateY(-${Math.min(rise, 140)}px)`;
+                    rise = -dy > Math.abs(dx) * 1.2 ? -dy / scale : 0;
+                    if (animate && target && !this.controlCenterOpen && this.view !== 'home') {
+                        const lift = Math.min(rise, 72);
+                        target.style.transform = `translateY(-${lift * 0.45}px) scale(${1 - lift * 0.0008})`;
+                    }
                 },
                 end: commit => {
-                    screen.style.removeProperty('transform');
-                    if (!this.visible || this.view !== 'lock' || !screen.isConnected) return;
-                    if (commit && rise >= 52) {
-                        this.navigate('home');
-                    } else if (animate && rise) {
-                        screen.animate?.([{transform:`translateY(-${Math.min(rise, 140)}px)`}, {transform:'none'}],
-                            {duration:160, easing:'ease-out'});
+                    if (target) target.style.removeProperty('transform');
+                    if (!this.visible) return;
+                    if (commit && rise >= 42) {
+                        if (this.controlCenterOpen) this.toggleControlCenter?.(false);
+                        else if (this.openFolderId) this.closeFolder?.();
+                        else if (this.pop) this.closeDialog();
+                        else if (this.view === 'characterPhone' && this.characterPhone.app !== 'home') this.characterPhone.home();
+                        else if (this.view !== 'home') this.navigate('home');
+                    } else if (animate && rise && target && this.view !== 'home') {
+                        target.animate?.([{ transform: `translateY(-${Math.min(rise, 72) * 0.45}px)` }, { transform: 'none' }],
+                            { duration: 150, easing: 'ease-out' });
                     }
                 },
             };
         });
     },
 
+    installEdgeBack() {
+        const indicator = this.el('div', 'edge-back-indicator', this.icon('back'));
+        indicator.hidden = true;
+        this.panel.append(indicator);
+        let swipe = null;
+        const canBack = () => {
+            if (this.controlCenterOpen) return () => this.toggleControlCenter(false);
+            if (this.openFolderId) return () => this.closeFolder?.();
+            if (this.pop) {
+                const layer = this.pop.querySelector('.note-inline-layer');
+                if (layer) return () => layer.remove();
+                const backBtn = this.pop.classList.contains('wechat-full-dialog') ? this.pop.querySelector('.wechat-page-head .icon-button') : null;
+                return () => backBtn ? backBtn.click() : this.closeDialog();
+            }
+            if (!['home', 'lock'].includes(this.view) && !this.gamePage) {
+                return () => this.view === 'characterPhone'
+                    ? this.characterPhone.back()
+                    : this.view === 'settings' && this.settingsSection
+                        ? this.backSettings()
+                        : this.navigate(this.view === 'chat' ? 'messages' : 'home');
+            }
+            return null;
+        };
+        const reset = () => {
+            swipe = null;
+            indicator.hidden = true;
+            indicator.classList.remove('ready');
+            indicator.style.removeProperty('transform');
+        };
+        this.panel.addEventListener('pointerdown', event => {
+            if (swipe || event.button !== 0 || event.isPrimary === false || this.homeEditing || this.gamePage) return;
+            if (event.target?.matches?.('input[type=range]')) return;
+            const rect = this.panel.getBoundingClientRect();
+            const scale = this.displayScale || 1;
+            const localX = (event.clientX - rect.left) / scale;
+            const localY = (event.clientY - rect.top) / scale;
+            if (localX > 22 || localY < 46 || localY > (rect.height / scale) - 24) return;
+            const action = canBack();
+            if (!action) return;
+            swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, scale, action, active: false };
+        }, true);
+        this.panel.addEventListener('pointermove', event => {
+            if (swipe?.id !== event.pointerId) return;
+            const dx = (event.clientX - swipe.x) / swipe.scale;
+            const dy = (event.clientY - swipe.y) / swipe.scale;
+            if (!swipe.active) {
+                if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) { reset(); return; }
+                if (dx < 12 || dx < Math.abs(dy) * 1.25) return;
+                swipe.active = true;
+                indicator.hidden = false;
+                indicator.style.top = `${Math.max(80, Math.min((this.panel.offsetHeight || 700) - 80, (event.clientY - this.panel.getBoundingClientRect().top) / swipe.scale))}px`;
+            }
+            event.preventDefault();
+            const reach = Math.max(0, Math.min(84, dx));
+            indicator.style.transform = `translate3d(${reach * 0.45 - 12}px,-50%,0)`;
+            indicator.classList.toggle('ready', dx >= 58);
+        }, true);
+        const finish = event => {
+            if (swipe?.id !== event.pointerId) return;
+            const dx = (event.clientX - swipe.x) / swipe.scale;
+            const current = swipe;
+            reset();
+            if (event.type === 'pointerup' && current.active && dx >= 58) current.action();
+        };
+        for (const type of ['pointerup', 'pointercancel']) this.panel.addEventListener(type, finish, true);
+    },
+
     installDrag() {
         this.bindUnlockSwipe(this.home);
+        this.installEdgeBack();
         const begin = event => {
             if (this.windowZoom) return;
             const path = event.composedPath();

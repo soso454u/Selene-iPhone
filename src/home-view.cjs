@@ -1,13 +1,15 @@
 const { APPS } = require('./app-catalog.cjs');
 const { appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
-const { SYSTEM_CLOCK, MAX_HOME_PAGES, homeBoard } = require('./home-board.cjs');
+const { SYSTEM_CLOCK, MAX_HOME_PAGES, isFolder, homeBoard } = require('./home-board.cjs');
 const games = require('../mini-games-pack/phone.cjs');
 
-// 主屏底部常用快捷动作：只做跳转，顺序按使用频率排。
-const QUICK_ACTIONS = ['messages', 'moments', 'imagegen', 'settings'];
-
 const HOME_VIEW = {
+    closeFolder() {
+        this.openFolderId = null;
+        this.content?.querySelector?.('.home-folder-overlay')?.remove();
+    },
+
     updateHomeView(root, state) {
         const card = state?.context.characters?.[state.context.characterId];
         const group = state?.context.groups?.find(item => String(item.id) === String(state.context.groupId));
@@ -26,6 +28,17 @@ const HOME_VIEW = {
             const label = unread > 99 ? '99+' : String(unread);
             if (badge.textContent !== label) badge.textContent = label;
         }
+        const folders = Array.isArray(this.settings?.homeFolders) ? this.settings.homeFolders : [];
+        for (const node of root.querySelectorAll('[data-folder] .folder-icon')) {
+            const id = node.parentElement?.dataset?.folder;
+            const folder = folders.find(item => item.id === id);
+            const hasMessages = !!folder?.apps?.includes('messages');
+            let badge = node.querySelector('.badge');
+            if (!hasMessages || !unread) { badge?.remove(); continue; }
+            if (!badge) { badge = this.el('span', 'badge'); node.append(badge); }
+            const label = unread > 99 ? '99+' : String(unread);
+            if (badge.textContent !== label) badge.textContent = label;
+        }
         for (const clock of root.querySelectorAll('.custom-widget-clock')) clock.textContent = this.clock.textContent;
         const countdowns = new Map(this.settings.homeWidgets.filter(item => item.type === 'countdown').map(item => ['widget:' + item.id,item]));
         for (const tile of root.querySelectorAll('.custom-home-widget[data-tile]')) {
@@ -39,13 +52,15 @@ const HOME_VIEW = {
     },
 
     homeView(state) {
+        const unreadTotal = this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
         const appButton = (key, inDock = false) => {
-            const unread = this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
+            const unread = unreadTotal;
             const [defaultName, color] = APPS[key];
             const name = this.settings.homeNames[key] || defaultName;
             const badge = key === 'messages' && unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
             const app = this.button('', event => {
                 if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
+                this.closeFolder?.();
                 this.navigate(key);
             }, `app${inDock ? ' dock-app' : ''}`, `打开${name}`);
             app.dataset.app = app.dataset.tile = key;
@@ -59,6 +74,53 @@ const HOME_VIEW = {
             if (!inDock) app.append(this.el('span', 'app-label', name));
             return app;
         };
+        const dockKeys = new Set(this.settings.homeLayout?.[2] || []);
+        const folderMap = new Map(
+            (Array.isArray(this.settings.homeFolders) ? this.settings.homeFolders : [])
+                .map(folder => ({ ...folder, visibleApps: (folder.apps || []).filter(key => APPS[key] && appEnabled(this.settings, key) && !dockKeys.has(key)) }))
+                .filter(folder => folder.visibleApps.length > 0)
+                .map(folder => ['folder:' + folder.id, folder])
+        );
+        const openFolderSheet = (root, folder) => {
+            root.querySelector('.home-folder-overlay')?.remove();
+            this.openFolderId = folder.id;
+            const overlay = this.el('div', 'home-folder-overlay');
+            const close = () => this.closeFolder();
+            overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
+            const title = this.el('strong', 'home-folder-title', folder.name);
+            const edit = this.iconButton('edit', `编辑${folder.name}文件夹`, () => { close(); this.folderEditor(folder); }, 'home-folder-edit');
+            const grid = this.el('div', 'home-folder-grid', ...folder.visibleApps.map(key => appButton(key)));
+            const card = this.el('div', 'home-folder-card', this.el('div', 'home-folder-head', title, edit), grid);
+            card.setAttribute('role', 'dialog');
+            card.setAttribute('aria-label', folder.name);
+            overlay.append(card);
+            overlay.tabIndex = -1;
+            overlay.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
+            root.append(overlay);
+            overlay.focus({ preventScroll: true });
+        };
+        const folderButton = folder => {
+            const hasUnread = folder.visibleApps.includes('messages') && unreadTotal > 0;
+            const badge = hasUnread ? this.el('span', 'badge', unreadTotal > 99 ? '99+' : String(unreadTotal)) : null;
+            const mini = this.el('span', 'folder-mini-grid', ...folder.visibleApps.slice(0, 4).map(key => {
+                const [, color] = APPS[key];
+                const customIcon = this.settings.homeIcons[key];
+                let artwork = this.homeAppIcon(key);
+                if (customIcon) { artwork = this.el('img', 'custom-app-icon'); artwork.src = customIcon; artwork.alt = ''; }
+                return this.el('span', `folder-mini-item ${color} app-${key}`, artwork);
+            }));
+            const btn = this.button('', event => {
+                if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
+                openFolderSheet(root, folder);
+            }, 'app home-folder', `打开${folder.name}文件夹`);
+            btn.dataset.tile = 'folder:' + folder.id;
+            btn.dataset.folder = folder.id;
+            btn.title = `${folder.name} · 长按排列 · 右键编辑文件夹`;
+            btn.addEventListener('contextmenu', event => { event.preventDefault(); this.folderEditor(folder); });
+            if (this.settings.homeIconSize !== 56) btn.style.setProperty('--home-icon-size', `${this.settings.homeIconSize}px`);
+            btn.append(this.el('span', 'app-icon folder-icon', mini, badge), this.el('span', 'app-label', folder.name));
+            return btn;
+        };
         const pages = this.el('div', 'home-pages');
         pages.tabIndex = 0; pages.setAttribute('aria-label', '主屏幕，左右滑动切换页面');
         const clock = this.button('', () => this.navigate('lock'), 'home-widget', '查看时钟与通知');
@@ -69,7 +131,7 @@ const HOME_VIEW = {
         const widgets = new Map(this.settings.homeWidgets.map(item => ['widget:' + item.id, item]));
         if (this.homeEditing && board.pages.length < MAX_HOME_PAGES && board.pages.at(-1).length) board.pages.push([]);
         for (const [index, keys] of board.pages.entries()) {
-            const page = this.el('section', 'home-page', ...keys.map(key => key === SYSTEM_CLOCK ? clock : widgets.has(key) ? this.homeWidget(widgets.get(key)) : appButton(key)));
+            const page = this.el('section', 'home-page', ...keys.map(key => key === SYSTEM_CLOCK ? clock : widgets.has(key) ? this.homeWidget(widgets.get(key)) : isFolder(key) && folderMap.has(key) ? folderButton(folderMap.get(key)) : appButton(key)));
             page.dataset.boardPage = String(index);
             page.setAttribute('aria-label', `第 ${index + 1} 页，共 ${board.pages.length} 页`);
             pages.append(page);
@@ -155,17 +217,10 @@ const HOME_VIEW = {
         this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
         const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');
-        const quick = this.el('div', 'home-quick');
-        quick.setAttribute('aria-label', '常用快捷动作');
-        for (const key of QUICK_ACTIONS) {
-            if (!APPS[key] || !appEnabled(this.settings, key)) continue;
-            const label = this.settings.homeNames[key] || APPS[key][0];
-            quick.append(this.button(label, () => { if (Date.now() < (this.homeSwipeClickAfter || 0)) return; this.navigate(key); }, 'home-quick-item', `打开${label}`));
-        }
-        quick.hidden = !quick.children.length;
-        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, quick, this.el('label', 'home-search', this.icon('search'), search), dock));
+        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
         const enterEditing=()=>{
             if(root.classList.contains('home-editing'))return;
+            this.closeFolder?.();
             this.homeEditing=true;games.syncDesktop(this);root.classList.add('home-editing');
             if(board.pages.length<MAX_HOME_PAGES&&board.pages.at(-1).length){
                 const index=board.pages.length;board.pages.push([]);
@@ -178,12 +233,14 @@ const HOME_VIEW = {
                 this.homeSwipeClickAfter = 0;
                 this.render(this.state);
             },'home-edit-control');
+            const addFolder=this.button('＋ 文件夹',()=>this.folderEditor(),'home-edit-control');
             const add=this.button('＋ 小组件',()=>this.widgetEditor(),'home-edit-control');
             search.parentElement.hidden=true;
-            search.parentElement.after(this.el('div','home-edit-actions',add,done));
+            search.parentElement.after(this.el('div','home-edit-actions',addFolder,add,done));
         };
         if(this.homeEditing)enterEditing();
         this.bindHomeEditing(root,pages,dock,board,setPage,enterEditing);
+        if (this.openFolderId && folderMap.has('folder:' + this.openFolderId)) openFolderSheet(root, folderMap.get('folder:' + this.openFolderId));
         return this.updateHomeView(root, state);
     },
 };

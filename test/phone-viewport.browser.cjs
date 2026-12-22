@@ -77,7 +77,10 @@ async function checkWindowDrag(page, panel, frame) {
 
 async function checkLockSwipes(page) {
     const session = await page.context().newCDPSession(page);
-    const lock = () => page.locator('[aria-label="锁屏"]').tap();
+    const lock = async () => {
+        await page.locator('[aria-label="控制中心"]').tap();
+        await page.locator('.cc-sheet [aria-label="锁屏"]').tap();
+    };
     const body = page.locator('.lock-body');
     const swipe = async (selector, dx, dy, end='touchEnd') => {
         const rect = await page.locator(selector).boundingBox();
@@ -212,7 +215,9 @@ async function run(browser, tauri, scale) {
     for (const height of [480,550,670,782,850]) assert.deepEqual(await resize(height), full);
     assert.deepEqual(await resize(874), full);
     assert.deepEqual(await homeMetrics(), normal);
-    await page.locator('.nav [aria-label="最小化手机"]').tap();
+    await page.locator('[aria-label="控制中心"]').tap();
+    await page.locator('.cc-sheet').waitFor();
+    await page.locator('.cc-sheet [aria-label="最小化手机"]').tap();
     await page.locator('#send_text').focus();
     await resize(410);
     await page.locator('.launcher').tap();

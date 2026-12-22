@@ -178,7 +178,7 @@ class CharacterPhone {
         generate.append(p.icon('spark'), el('span', '', generating ? '生成中' : '生成资料')); generate.disabled = generating;
         const sync = p.button('', () => this.syncEditor(state, owner), 'character-phone-sync', '同步剧情');
         sync.append(p.icon('sync'), el('span', '', staged.length ? `待同步 · ${staged.length}` : '同步剧情'));
-        const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', generate, sync));
+        const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。'), generate, sync));
         const changeApp = app => { this.app = app; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };
         if (this.app === 'home') {
             const grid = el('div', 'character-phone-grid', ...Object.entries(PHONE_SECTIONS).map(([key, [title, icon]]) => {
@@ -192,8 +192,7 @@ class CharacterPhone {
             const time = p.clock.textContent === 'RP' ? '—:—' : p.clock.textContent;
             return el('div', 'character-phone character-phone-home', top,
                 el('div','character-phone-widget',el('div','character-widget-copy',el('small','','私人空间'),el('strong','',`${rows.length+Object.values(contents).reduce((sum,section)=>sum+(section?.items?.length||0),0)} 条记录`)),el('div','character-widget-time',el('strong','',time),el('small','','手机时间'))),
-                el('div','character-phone-section-label',el('span','','手机资料'),el('small','','轻点查看')),grid,
-                el('p','character-phone-footnote','私人记录不会自动加入正文。需要时点「同步剧情」。'));
+                el('div','character-phone-section-label',el('span','','手机资料'),el('small','','轻点查看')),grid);
         }
         let body;
         if (this.app === 'messages') body = this.messages(state, owner, rows);
@@ -205,7 +204,6 @@ class CharacterPhone {
                 return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`),p.button('收藏',()=>this.collectWish(state,item.name),'character-record-action link'))));
             }));
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
-            body.append(el('p', 'character-phone-footnote', contents[this.app] ? '私人记录 · 可在「同步剧情」里选择带进正文' : ''));
         }
         return el('div', `character-phone character-phone-app character-app-${this.app}${this.app === 'messages' && this.thread ? ' character-phone-chat-app' : ''}`, top, body);
     }

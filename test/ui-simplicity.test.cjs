@@ -102,3 +102,45 @@ test('settings directory searches advanced fields, opens only one detail, and re
     assert.equal(phone.content.scrollTop,45);
     assert.ok(phone.content.firstElementChild.classList.contains('settings-directory'));
 });
+
+test('naturalChat and classicTopBar defaults keep backward compatibility and portable prefs sanitize reactions', () => {
+    const defaults = phoneSettings({});
+    assert.equal(defaults.naturalChat, true);
+    assert.equal(defaults.classicTopBar, false);
+    assert.equal(phoneSettings({ naturalChat: false, classicTopBar: true }).naturalChat, false);
+    assert.equal(phoneSettings({ naturalChat: false, classicTopBar: true }).classicTopBar, true);
+    const { portablePrefs } = require('../src/portable.cjs');
+    const cleaned = portablePrefs({ reactions: { m1: '❤️', m2: 'invalid', m3: '😂' } });
+    assert.deepEqual(cleaned.reactions, { m1: '❤️', m3: '😂' });
+});
+
+test('staged incoming bubbles reveal sequentially and clear cleanly on cancel', () => {
+    const jobs = new Map(); let next = 0; let renders = 0;
+    const phone = Object.create(context.Phone.prototype);
+    Object.assign(phone, {
+        visible: true, view: 'chat', thread: 't1', state: { scope: 's1', thread: { id: 't1' } },
+        host: {
+            setTimeout(fn, ms) { const id = ++next; jobs.set(id, { fn, ms }); return id; },
+            clearTimeout(id) { jobs.delete(id); },
+        },
+        render() { renders++; },
+    });
+    phone.stageIncomingBubbles('s1', 't1', { id: 'a1', name: '夏禾' }, [
+        { id: 'r1', kind: 'message', stamp: 1, text: '第一句' },
+        { id: 'r2', kind: 'message', stamp: 2, text: '第二句稍长一点' },
+        { id: 'r3', kind: 'message', stamp: 3, text: '第三句' },
+    ]);
+    assert.ok(phone.stagedReveal);
+    assert.equal(phone.stagedReveal.hiddenIds.size, 2);
+    assert.equal(phone.activeChatTypingActor(phone.state).name, '夏禾');
+    const firstJob = [...jobs.values()][0];
+    assert.ok(firstJob.ms >= 420 && firstJob.ms <= 1150);
+    jobs.clear();
+    firstJob.fn();
+    assert.equal(phone.stagedReveal.hiddenIds.size, 1);
+    assert.equal(renders, 1);
+    phone.clearStagedBubbles();
+    assert.equal(phone.stagedReveal, null);
+    assert.equal(phone.activeChatTypingActor(phone.state), null);
+    assert.equal(jobs.size, 0);
+});

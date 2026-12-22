@@ -5,10 +5,11 @@ const { fingerprint } = require('./resources.cjs');
 const { cleanLife } = require('./life-data.cjs');
 
 // Connection settings and credentials stay on the receiving device.
-const CONNECTION_KEYS = new Set(['realLink','focusNotify','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
+const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
 const SETTINGS_KEYS = Object.keys(DEFAULTS).filter(key => !CONNECTION_KEYS.has(key));
 const IMAGE_KEYS = Object.keys(IMAGE_DEFAULTS).filter(key => !['provider', 'format', 'endpoint', 'upstreamEndpoint', 'modelsEndpoint', 'model', 'token', 'upstreamKey'].includes(key));
-const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra'];
+const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions'];
+const ALLOWED_REACTIONS = new Set(['❤️', '😂', '🥰', '👍', '❓', '😭']);
 const safeKeys = value => Object.keys(value || {}).filter(key => !['__proto__', 'constructor', 'prototype'].includes(key));
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value || {}, key)).map(key => [key, value[key]]));
 
@@ -16,6 +17,12 @@ function portablePrefs(input) {
     const prefs = pick(input, PREF_KEYS);
     if (Object.hasOwn(prefs, 'life')) prefs.life = cleanLife(prefs.life);
     if (Object.hasOwn(prefs,'extra')) prefs.extra=cleanExtra(prefs.extra);
+    if (Object.hasOwn(prefs, 'reactions')) {
+        const raw = prefs.reactions;
+        prefs.reactions = raw && typeof raw === 'object' && !Array.isArray(raw)
+            ? Object.fromEntries(safeKeys(raw).filter(key => ALLOWED_REACTIONS.has(raw[key])).slice(-500).map(key => [key, raw[key]]))
+            : {};
+    }
     return prefs;
 }
 

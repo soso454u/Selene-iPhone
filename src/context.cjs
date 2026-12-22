@@ -27,7 +27,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -55,6 +55,8 @@ function phoneSettings(input) {
     settings.extraApps = settings.extraApps === true;
     settings.realLink = settings.realLink === true;
     settings.focusNotify = settings.focusNotify === true;
+    settings.naturalChat = settings.naturalChat !== false;
+    settings.classicTopBar = settings.classicTopBar === true;
     settings.notifyBanner = settings.notifyBanner === true;
     settings.lockWallpaper = wallpaperImage(settings.lockWallpaper);
     const games = Object.keys(GAME_APPS);
@@ -99,7 +101,26 @@ function phoneSettings(input) {
         page: Number.isInteger(item.page) && item.page >= 0 && item.page < 25 ? item.page : 0, size: item.size === 'small' ? 'small' : 'wide',
     }));
     settings.homeClockPage = Number.isInteger(settings.homeClockPage) && settings.homeClockPage >= 0 && settings.homeClockPage < 25 ? settings.homeClockPage : 0;
-    const tileIds = new Set(['clock:system', ...homeApps, ...settings.homeWidgets.map(item => 'widget:' + item.id)]);
+    const dockSet = new Set(settings.homeLayout[2]);
+    const folderIds = new Set();
+    const folderAssigned = new Set();
+    settings.homeFolders = (Array.isArray(settings.homeFolders) ? settings.homeFolders : []).reduce((list, item) => {
+        if (list.length >= 16 || !item || typeof item.id !== 'string') return list;
+        const id = item.id.trim().slice(0, 40);
+        if (!id || /[\s\x00-\x1f]/.test(id) || folderIds.has(id)) return list;
+        const apps = [...new Set((Array.isArray(item.apps) ? item.apps : []).filter(key => homeApps.has(key) && !dockSet.has(key) && !folderAssigned.has(key)))];
+        if (!apps.length) return list;
+        folderIds.add(id);
+        for (const app of apps) folderAssigned.add(app);
+        list.push({
+            id,
+            name: clip(item.name, 16) || '文件夹',
+            apps,
+            page: Number.isInteger(item.page) && item.page >= 0 && item.page < 25 ? item.page : 0,
+        });
+        return list;
+    }, []);
+    const tileIds = new Set(['clock:system', ...homeApps, ...settings.homeWidgets.map(item => 'widget:' + item.id), ...settings.homeFolders.map(item => 'folder:' + item.id)]);
     settings.homeTileOrder = [...new Set((Array.isArray(settings.homeTileOrder) ? settings.homeTileOrder : []).filter(key => tileIds.has(key)))];
     settings.scale = Number.isFinite(Number(settings.scale)) ? Math.min(150, Math.max(50, Number(settings.scale))) : 100;
     for (const key of ['launcherPosition', 'windowPosition']) {

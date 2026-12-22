@@ -3,6 +3,7 @@ const { skinGeometry } = require('./skins.cjs');
 const SYSTEM_CLOCK = 'clock:system';
 const MAX_HOME_PAGES = 25;
 const isWidget = key => key === SYSTEM_CLOCK || key.startsWith('widget:');
+const isFolder = key => typeof key === 'string' && key.startsWith('folder:');
 
 // The legacy settings store the Dock at index 2. Additional desktop pages follow it.
 function homeBoard(settings) {
@@ -10,12 +11,25 @@ function homeBoard(settings) {
     const widgets = new Map(settings.homeWidgets.map(item => ['widget:' + item.id, item]));
     const rank = new Map(settings.homeTileOrder.map((key, index) => [key, index]));
     const visible = key => appEnabled(settings, key);
-    const groups = settings.homeLayout.filter((_, index) => index !== 2).map(page=>page.filter(visible));
+    const dock = settings.homeLayout[2].filter(visible);
+    const dockSet = new Set(dock);
+    const rawFolders = Array.isArray(settings.homeFolders) ? settings.homeFolders : [];
+    const activeFolders = rawFolders
+        .map(folder => ({ ...folder, visibleApps: (folder.apps || []).filter(key => visible(key) && !dockSet.has(key)) }))
+        .filter(folder => folder.visibleApps.length > 0);
+    const folders = new Map(activeFolders.map(folder => ['folder:' + folder.id, folder]));
+    const foldedApps = new Set(activeFolders.flatMap(folder => folder.visibleApps));
+    const groups = settings.homeLayout.filter((_, index) => index !== 2).map(page => page.filter(key => visible(key) && !foldedApps.has(key)));
     if (OPTIONAL_APPS.some(key=>!visible(key) && settings.homeLayout.flat().includes(key))) while(groups.length>2 && !groups.at(-1).length) groups.pop();
-    const count = Math.max(groups.length, settings.homeClockPage + 1, ...settings.homeWidgets.map(item => item.page + 1));
+    const count = Math.max(groups.length, settings.homeClockPage + 1, ...settings.homeWidgets.map(item => item.page + 1), ...activeFolders.map(folder => folder.page + 1));
     const pages = [];
     for (let index = 0; index < count; index++) {
-        const tiles = [...(settings.homeClockPage === index ? [SYSTEM_CLOCK] : []), ...[...widgets.keys()].filter(key => widgets.get(key).page === index), ...(groups[index] || [])];
+        const tiles = [
+            ...(settings.homeClockPage === index ? [SYSTEM_CLOCK] : []),
+            ...[...widgets.keys()].filter(key => widgets.get(key).page === index),
+            ...[...folders.keys()].filter(key => folders.get(key).page === index),
+            ...(groups[index] || []),
+        ];
         tiles.sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity));
         let page = [], cursor = 0;
         for (const key of tiles) {
@@ -35,12 +49,12 @@ function homeBoard(settings) {
         if (empty < 0) break;
         pages.splice(empty, 1);
     }
-    return { pages, dock: settings.homeLayout[2].filter(visible) };
+    return { pages, dock };
 }
 
 
 function moveTile(board, key, destination, anchor) {
-    if (key === anchor || (destination === -1 && isWidget(key))) return null;
+    if (key === anchor || (destination === -1 && (isWidget(key) || isFolder(key)))) return null;
     const pages = board.pages.map(page => [...page]);
     const dock = [...board.dock];
     const source = [dock, ...pages].find(group => group.includes(key));
@@ -61,19 +75,40 @@ function moveTile(board, key, destination, anchor) {
     return { pages, dock };
 }
 
-function boardPatch(board, widgets, settings) {
-    const apps = board.pages.map(page => page.filter(key => !isWidget(key)));
+function boardPatch(board, widgets, settings, folders = settings?.homeFolders || []) {
     const locations = new Map(board.pages.flatMap((page, index) => page.map(key => [key, index])));
+    const dockSet = new Set(board.dock);
+    const nextFolders = (Array.isArray(folders) ? folders : [])
+        .map(folder => ({
+            id: folder.id,
+            name: folder.name,
+            apps: (Array.isArray(folder.apps) ? folder.apps : []).filter(app => !dockSet.has(app)),
+            page: Math.max(0, locations.get('folder:' + folder.id) ?? folder.page ?? 0),
+        }))
+        .filter(folder => folder.apps.length > 0);
+    const apps = board.pages.map(page => page.filter(key => !isWidget(key) && !isFolder(key)));
+    // Keep folded apps in their folder's page slot so dissolving a folder restores them in place.
+    for (const folder of nextFolders) {
+        while (apps.length <= folder.page && apps.length < MAX_HOME_PAGES) apps.push([]);
+        const slot = apps[Math.min(folder.page, apps.length - 1)];
+        for (const app of folder.apps) {
+            if (!dockSet.has(app) && !apps.some(group => group.includes(app))) slot.push(app);
+        }
+    }
     if (settings) {
         const hidden=settings.homeLayout.flat().filter(key=>!appEnabled(settings,key));
         if(hidden.length)apps.push(hidden);
     }
-    return {
+    const patch = {
         homeLayout: [...apps.slice(0, 2), board.dock, ...apps.slice(2)],
         homeWidgets: widgets.map(item => ({ ...item, page: locations.get('widget:' + item.id) ?? item.page })),
         homeTileOrder: board.pages.flat(),
         homeClockPage: locations.get(SYSTEM_CLOCK) ?? 0,
     };
+    if (settings || nextFolders.length || (Array.isArray(folders) && folders.length === 0 && arguments.length >= 4)) {
+        patch.homeFolders = nextFolders;
+    }
+    return patch;
 }
 
-module.exports = { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, homeBoard, moveTile, boardPatch };
+module.exports = { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, isFolder, homeBoard, moveTile, boardPatch };

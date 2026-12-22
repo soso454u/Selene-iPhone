@@ -1,10 +1,18 @@
 const { APPS } = require('./app-catalog.cjs');
+const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
 const { appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { MAX_HOME_PAGES, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { normalizeDate } = require('./countdown.cjs');
 const { safeUrl } = require('./media.cjs');
 const { uploadImage } = require('./image-upload.cjs');
+
+const AUTO_FOLDER_GROUPS = [
+    ['social', '社交广场', ['moments', 'redbook', 'douyin', 'weibo', 'forum', 'x', 'notifications']],
+    ['life', '生活日常', ['wishlist', 'orders', 'wallet', 'weather', 'treehole', 'phoneCalls', 'characterPhone', 'inSync', 'calendar', 'notes', 'fortune', 'sleep', 'hotsearch', 'radar', 'highlights']],
+    ['studio', '创作与影音', ['album', 'imagegen', 'music', 'debug']],
+    ['games', '摸鱼游戏', Object.keys(GAME_APPS)],
+];
 
 const HOME_WIDGETS = {
     homeSettings(selected = 'messages') {
@@ -81,9 +89,99 @@ const HOME_WIDGETS = {
                 const icons = { ...this.settings.homeIcons }; delete icons[app.value];
                 await this.action('settings', { homeIcons: icons }); update();
             }, 'outline'),
+            this.el('h3', '', '桌面文件夹'),
+            this.button('新建文件夹', () => this.folderEditor(), 'outline'),
+            this.button('一键分类收纳桌面', () => this.autoOrganizeFolders(), 'outline'),
+            (this.settings.homeFolders || []).length
+                ? this.button('解散全部文件夹（恢复平铺）', () => this.dissolveAllFolders(), 'outline danger')
+                : null,
             this.el('h3', '', '小组件'),
-            this.small('长按主屏幕进入编辑，拖动图标或小组件；点组件的“···”编辑或移除。'),
+            this.small('长按主屏幕进入编辑，可把应用拖进文件夹或跨页排列；点组件的“···”编辑或移除。'),
             this.button('添加小组件', () => this.widgetEditor(), 'outline')));
+    },
+
+    async autoOrganizeFolders() {
+        const dockSet = new Set(this.settings.homeLayout?.[2] || []);
+        const assigned = new Set();
+        const folders = [];
+        for (const [id, name, list] of AUTO_FOLDER_GROUPS) {
+            const apps = list.filter(key => APPS[key] && appEnabled(this.settings, key) && !dockSet.has(key) && !assigned.has(key));
+            if (!apps.length) continue;
+            for (const app of apps) assigned.add(app);
+            folders.push({ id, name, apps, page: 0 });
+        }
+        if (!folders.length) { this.notice('没有可收纳的应用。'); return; }
+        const nextTileOrder = (this.settings.homeTileOrder || []).filter(key => !key.startsWith('folder:'));
+        if (await this.action('settings', { homeFolders: folders, homeTileOrder: nextTileOrder })) {
+            this.closeFolder?.();
+            this.notice('已按类别收纳桌面图标，可随时解散恢复平铺。');
+            if (this.pop?.querySelector('.home-settings-editor')) this.homeSettings();
+        }
+    },
+
+    async dissolveAllFolders() {
+        const nextTileOrder = (this.settings.homeTileOrder || []).filter(key => !key.startsWith('folder:'));
+        if (await this.action('settings', { homeFolders: [], homeTileOrder: nextTileOrder })) {
+            this.closeFolder?.();
+            this.notice('已解散全部文件夹，图标已恢复平铺。');
+            if (this.pop?.querySelector('.home-settings-editor')) this.homeSettings();
+        }
+    },
+
+    folderEditor(folder = null) {
+        const board = homeBoard(this.settings);
+        const dockSet = new Set(board.dock);
+        const existingFolders = Array.isArray(this.settings.homeFolders) ? this.settings.homeFolders : [];
+        const name = this.input('text', folder?.name || '', '文件夹名称');
+        name.maxLength = 16;
+        name.setAttribute('aria-label', '文件夹名称');
+        const currentPage = folder ? Math.max(0, board.pages.findIndex(keys => keys.includes('folder:' + folder.id))) : (this.homePage || 0);
+        const pageChoices = board.pages.map((_, index) => [String(index), `第 ${index + 1} 页`]);
+        if (board.pages.length < MAX_HOME_PAGES) pageChoices.push([String(board.pages.length), '新一页']);
+        const page = this.select(pageChoices, String(Math.min(currentPage, pageChoices.length - 1)));
+        const chosen = new Set(folder?.apps || []);
+        const list = this.el('div', 'checks folder-app-checks');
+        const enabledApps = Object.keys(APPS).filter(key => appEnabled(this.settings, key) && !dockSet.has(key));
+        for (const key of enabledApps) {
+            const owner = existingFolders.find(item => item.id !== folder?.id && item.apps.includes(key));
+            const check = this.input('checkbox', chosen.has(key));
+            check.onchange = () => { if (check.checked) chosen.add(key); else chosen.delete(key); };
+            const caption = (this.settings.homeNames[key] || APPS[key][0]) + (owner ? `（在「${owner.name}」中）` : '');
+            list.append(this.el('label', '', check, caption));
+        }
+        const error = this.el('p', 'editor-error');
+        const save = this.button('保存文件夹', async () => {
+            const apps = [...chosen];
+            if (!folder && !apps.length) { error.textContent = '请至少勾选一个应用。'; return; }
+            const targetId = folder?.id || `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            const targetName = name.value.trim() || '文件夹';
+            const targetPage = Math.max(0, Number(page.value) || 0);
+            const nextFolders = existingFolders
+                .filter(item => item.id !== targetId)
+                .map(item => ({ ...item, apps: item.apps.filter(app => !chosen.has(app)) }))
+                .filter(item => item.apps.length > 0);
+            if (apps.length) nextFolders.push({ id: targetId, name: targetName, apps, page: targetPage });
+            const ok = await this.action('settings', {
+                homeFolders: nextFolders,
+                homeTileOrder: (this.settings.homeTileOrder || []).filter(key => key !== 'folder:' + targetId),
+            });
+            if (ok) { this.closeFolder?.(); this.closeDialog(); }
+        }, 'primary');
+        this.fullPage(folder ? '编辑文件夹' : '新建文件夹', this.el('div', 'wechat-page-body form folder-editor',
+            this.el('label', 'field', '文件夹名称', name),
+            this.el('label', 'field', '所在页面', page),
+            this.el('strong', '', '包含应用（底栏应用保留在常用栏）'),
+            list,
+            error,
+            save,
+            folder ? this.button('解散此文件夹（图标放回桌面）', async () => {
+                const nextFolders = existingFolders.filter(item => item.id !== folder.id);
+                const ok = await this.action('settings', {
+                    homeFolders: nextFolders,
+                    homeTileOrder: (this.settings.homeTileOrder || []).filter(key => key !== 'folder:' + folder.id),
+                });
+                if (ok) { this.closeFolder?.(); this.closeDialog(); }
+            }, 'outline danger') : null));
     },
 
     widgetEditor(widget = null, preset = null) {

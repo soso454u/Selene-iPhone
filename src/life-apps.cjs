@@ -39,7 +39,7 @@ function evidence(p, item) {
 }
 function linkEntry(p,state,section='all') {
     const button=p.button('',()=>storyExtract(p,state,section),'life-link-entry','从近期剧情提取生活记录');
-    button.append(p.el('span','life-link-icon',p.icon('spark')),p.el('span','life-link-copy',p.el('strong','','从剧情提取'),p.el('small','','查看原文依据，确认后保存')),p.icon('right'));
+    button.append(p.el('span','life-link-icon',p.icon('spark')),p.el('span','life-link-copy',p.el('strong','','从剧情提取')),p.icon('right'));
     return button;
 }
 function storyExtract(p,state,section) {
@@ -126,11 +126,10 @@ function wishlistView(p,state) {
     const hero=p.el('section','life-hero life-wish-hero',p.el('div','life-hero-top',p.el('span','life-kicker','OUR LITTLE PROMISES'),p.el('span','life-hero-mark',p.icon('heart'))),
         p.el('div','life-wish-progress-text',p.el('strong','life-hero-value',`${done} / ${items.length}`),p.el('span','','已经一起完成')),progress,p.small(items.length?`还有 ${items.length-done} 件想一起做的事`:'把平凡的小事，慢慢变成共同回忆。'));
     const pending=items.filter(item=>!item.done),finished=items.filter(item=>item.done);
-    return p.el('div','screen life-screen life-wishlist',p.heading('共同清单','',p.iconButton('add','新增约定',()=>wishlistEditor(p,state))),hero,p.el('div','life-inline-actions',linkEntry(p,state,'wishlist'),queueEntry(p,state)),
+    return p.el('div','screen life-screen life-wishlist',p.heading('共同清单','',p.el('div','actions',p.helpButton?.('共同清单','手动记录跟着当前聊天保存。从剧情提取的记录，对应的那楼被改掉或换掉后会先隐藏。','在记录上点「选入正文」，可在下次发消息时带给模型。设好完整日期的约定可添加关联桌面倒计时。'),p.iconButton('add','新增约定',()=>wishlistEditor(p,state)))),hero,p.el('div','life-inline-actions',linkEntry(p,state,'wishlist'),queueEntry(p,state)),
         items.length?null:empty(p,'heart','收藏你们的约定','点击 ＋ 新建，或从剧情提取。'),
         pending.length?groupTitle(p,'想要一起完成',String(pending.length)):null,...pending.map(item=>wishlistRow(p,state,item)),
-        finished.length?groupTitle(p,'已经完成',String(finished.length)):null,...finished.map(item=>wishlistRow(p,state,item)),
-        p.small('手动记录跟着当前聊天保存。从剧情提取的记录，对应的那楼被改掉或换掉后会先隐藏。'));
+        finished.length?groupTitle(p,'已经完成',String(finished.length)):null,...finished.map(item=>wishlistRow(p,state,item)));
 }
 
 function orderEditor(p,state,item,category='takeout',day='') {
@@ -165,9 +164,8 @@ function ordersView(p,state) {
         const btn=p.button('',()=>{p.feedTabs.set('orders',key);p.render(p.state);},tab===key?'selected':'');
         btn.append(p.icon(categoryIcon[key]||'cart'),p.el('span','',label),p.el('small','',String(key==='all'?items.length:items.filter(item=>item.category===key).length)));btn.setAttribute('aria-pressed',String(tab===key));return btn;
     }));
-    return p.el('div','screen life-screen life-orders',p.heading('生活订单','',p.iconButton('add','新增生活卡片',()=>orderEditor(p,state,null,tab==='all'?'takeout':tab))),tabs,p.el('div','life-inline-actions',linkEntry(p,state,'orders'),queueEntry(p,state)),
-        groupTitle(p,tab==='all'?'生活票夹':ORDER_CATEGORIES[tab],`${filtered.length} 条记录`),filtered.length?p.el('div','life-order-list',...filtered.map(item=>orderRow(p,state,item))):empty(p,'orders','票夹暂时空着','记录剧情里的外卖、包裹和出行观演。'),
-        p.small('剧情记录 · 不产生真实订单或钱包扣款。订单状态可手动编辑。'));
+    return p.el('div','screen life-screen life-orders',p.heading('生活订单','',p.el('div','actions',p.helpButton?.('生活订单','只做剧情记录，不会真的下单、查快递或扣款。订单金额独立记录，不自动计入钱包。','需要让正文知道时，点记录上的「选入正文」。'),p.iconButton('add','新增生活卡片',()=>orderEditor(p,state,null,tab==='all'?'takeout':tab)))),tabs,p.el('div','life-inline-actions',linkEntry(p,state,'orders'),queueEntry(p,state)),
+        groupTitle(p,tab==='all'?'生活票夹':ORDER_CATEGORIES[tab],`${filtered.length} 条记录`),filtered.length?p.el('div','life-order-list',...filtered.map(item=>orderRow(p,state,item))):empty(p,'orders','票夹暂时空着','记录剧情里的外卖、包裹和出行观演。'));
 }
 
 function weatherEditor(p,state) {
@@ -191,17 +189,17 @@ function weatherKind(condition='') {
 function weatherView(p,state) {
     const current=state.weather||{},kind=weatherKind(current.condition);
     const visual=p.el('span',`life-weather-visual life-weather-${kind}`,p.icon(`sky-${kind}`));
-    return p.el('div','screen life-screen life-weather',p.heading('剧情天气','',p.iconButton('edit','设置剧情天气',()=>weatherEditor(p,state))),
+    return p.el('div','screen life-screen life-weather',p.heading('剧情天气','',p.el('div','actions',p.helpButton?.('剧情天气','只读正文里写明的天气，不读取现实天气或设备定位。','手动设置的天气会联动桌面时钟，也可点「选入正文」带给模型。'),p.iconButton('edit','设置剧情天气',()=>weatherEditor(p,state)))),
         p.el('section',`life-hero weather-hero sky-${kind}`,
             p.el('div','life-hero-top',p.el('div','life-order-kind',p.icon('location'),current.location||'尚未明确地点'),p.el('span','life-pill',current.source||'尚未识别')),
             p.el('div','life-weather-main',p.el('div','life-weather-value',p.el('strong','life-hero-value',current.temp||'—'),p.el('span','',current.condition||'天气未知')),visual),
             p.el('p','life-order-detail',current.tip||[current.date,current.time].filter(Boolean).join(' ')||'等待剧情明确天气或手动设置。')),
-        p.el('section','life-card life-weather-info',groupTitle(p,'当前场景','不使用现实天气'),
+        p.el('section','life-card life-weather-info',groupTitle(p,'当前场景','剧情联动'),
             p.el('div','life-info-row',p.icon('calendar'),p.el('span','','剧情时间'),p.el('strong','',state.rpTime||'未明确')),
             p.el('div','life-info-row',p.icon('sync'),p.el('span','','识别方式'),p.el('strong','',current.source==='手动设置'?'手动设置':'自动读取')),
             p.el('div','life-info-row',p.icon('home'),p.el('span','','桌面时钟'),p.el('strong','','同步显示')),
             p.button(current.source==='手动设置'?'修改手动天气 / 恢复自动':'手动设置剧情天气',()=>weatherEditor(p,state),'outline')),
-        p.el('div','life-inline-actions',groupTitle(p,'生活联动'),queueEntry(p,state)),lifeNoteText(state.life,'weather','weather',state.trail)?stageButton(p,state,'weather','weather'):null,linkEntry(p,state),p.small('只读正文里写明的天气，不猜以后的天气，也不读取你的定位。'));
+        p.el('div','life-inline-actions',groupTitle(p,'生活联动'),queueEntry(p,state)),lifeNoteText(state.life,'weather','weather',state.trail)?stageButton(p,state,'weather','weather'):null,linkEntry(p,state));
 }
 
 const STATUS_LABEL={settled:'已确认',pending:'待处理',returned:'已退回 / 取消',unknown:'待核实'};
@@ -229,13 +227,12 @@ function walletView(p,state) {
     if(!entries.length)list.append(empty(p,'wallet','没有相关账单','剧情聊天中的红包与转账会自动显示在这里。'));
     const previous=p.button('上一页',()=>setPage(p.walletPage-1),'outline');previous.disabled=p.walletPage===0;
     const next=p.button('下一页',()=>setPage(p.walletPage+1),'outline');next.disabled=p.walletPage>=pages-1;
-    return p.el('div','screen life-screen life-wallet',p.heading('钱包',''),
+    return p.el('div','screen life-screen life-wallet',p.heading('钱包','',p.helpButton?.('钱包','只统计当前剧情里你收发的红包和转账。待领取、退回或金额/收款人不明的记录不计入净额。','点击任意账单可回到对应聊天记录。')),
         p.el('section','life-hero life-wallet-hero',p.el('div','life-hero-top',p.el('span','life-kicker','SELENE · 剧情钱包'),p.el('span','life-hero-mark',p.icon('wallet'))),
             p.el('small','life-kicker','已确认收支 · 人民币'),p.el('strong','life-hero-value',`${wallet.net>=0?'+':'−'}${moneyText(Math.abs(wallet.net))}`),
             p.el('div','life-wallet-stats',p.el('div','',p.el('small','','收入'),p.el('strong','',moneyText(wallet.income))),p.el('div','',p.el('small','','支出'),p.el('strong','',moneyText(wallet.expense))))),
         p.el('div','life-wallet-summary',p.el('div','',p.el('strong','',String(wallet.entries.length)),p.el('small','','全部账单')),p.el('div','',p.el('strong','',String(wallet.pendingCount)),p.el('small','','待处理')),p.el('div','',p.el('strong','',String(wallet.unknownCount)),p.el('small','','待核实'))),
-        groupTitle(p,'交易明细','自动关联聊天'),tabs,list,pages>1?p.el('div','life-pagination',previous,p.small(`${p.walletPage+1} / ${pages}`),next):null,
-        p.small('只统计当前剧情里你收发的红包和转账。没领取的、金额或收款人不清楚的、退款的，都不算进净额。这不是真实的钱。'));
+        groupTitle(p,'交易明细','自动关联聊天'),tabs,list,pages>1?p.el('div','life-pagination',previous,p.small(`${p.walletPage+1} / ${pages}`),next):null);
 }
 function diaryEditor(p,state,item,mode='private'){
     const title=textInput(p,item?.title,'给今天留个标题',80),body=textArea(p,item?.body,'写下想保存的心情或剧情记录…',1500);
@@ -261,9 +258,9 @@ function treeholeView(p,state){
     const mode=p.feedTabs.get('treehole')||'private';
     const all=lifeItems(state.life,'diary',state.trail),items=all.filter(row=>row.mode===mode);
     const tabs=p.el('div','life-tabs',...[['private','私人日记'],['anonymous','匿名树洞']].map(([key,label])=>p.button(label,()=>{p.feedTabs.set('treehole',key);p.render(p.state);},key===mode?'selected':'')));
-    return p.el('div','screen life-screen life-diary',p.heading('树洞日记','',p.el('div','actions',p.iconButton('spark','更新角色日记',()=>p.batchPhoneEditor(state,['diary:'+mode])),p.iconButton('add','新增记录',()=>diaryEditor(p,state,null,mode)))),
+    return p.el('div','screen life-screen life-diary',p.heading('树洞日记','',p.el('div','actions',p.helpButton?.('树洞日记','匿名树洞使用独立昵称，点赞和评论只留在树洞内，不会自动带进正文。','记录未加密，导出的聊天备份中可见。'),p.iconButton('spark','更新角色日记',()=>p.batchPhoneEditor(state,['diary:'+mode])),p.iconButton('add','新增记录',()=>diaryEditor(p,state,null,mode)))),
         tabs,p.el('div','life-diary-intro',p.el('small','',mode==='private'?'仅保存在当前聊天的日记':'使用独立匿名身份的心情记录'),queueEntry(p,state)),groupTitle(p,mode==='private'?'私人日记':'匿名心情',items.length+' 篇'),
-        ...(items.length?items.map(item=>p.el('article','life-card life-diary-card',p.el('div','life-diary-meta',p.el('span','life-pill',item.mood),p.small([item.mode==='anonymous'?(state.life?.identity||anonymousIdentity(state.scope)).name:'',item.rpTime||'剧情记录'].filter(Boolean).join(' · '))),p.el('h3','',item.title),p.el('p','life-diary-body',item.body),item.mode==='anonymous'?treeInteractions(p,state,item):null,p.el('div','life-row-actions',p.button('更多',()=>lifeDialog(p,state,'记录操作',p.el('div','form',p.button('编辑记录',()=>diaryEditor(p,state,item),'outline'),p.button('选入正文',()=>stageLife(p,state,'diary',item.id),'outline'),p.button('移除记录',()=>removeItem(p,state,'diary',item),'outline danger'))),'link')))):[empty(p,'treehole','还没有写下的心事','点击 ＋ 留下一篇私人日记或匿名记录。')]),p.small('树洞里用单独的匿名昵称，互动不会带进正文。记录没有加密，导出的备份里也能看到。'));
+        ...(items.length?items.map(item=>p.el('article','life-card life-diary-card',p.el('div','life-diary-meta',p.el('span','life-pill',item.mood),p.small([item.mode==='anonymous'?(state.life?.identity||anonymousIdentity(state.scope)).name:'',item.rpTime||'剧情记录'].filter(Boolean).join(' · '))),p.el('h3','',item.title),p.el('p','life-diary-body',item.body),item.mode==='anonymous'?treeInteractions(p,state,item):null,p.el('div','life-row-actions',p.button('更多',()=>lifeDialog(p,state,'记录操作',p.el('div','form',p.button('编辑记录',()=>diaryEditor(p,state,item),'outline'),p.button('选入正文',()=>stageLife(p,state,'diary',item.id),'outline'),p.button('移除记录',()=>removeItem(p,state,'diary',item),'outline danger'))),'link')))):[empty(p,'treehole','还没有写下的心事','点击 ＋ 留下一篇私人日记或匿名记录。')]));
 }
 function callEditor(p,state,direction){
     const peers=contacts(state);
@@ -289,7 +286,7 @@ function callsView(p,state){
         const button=p.button('',()=>simulateCall(p,state,direction),'life-call-action',label);
         button.append(p.el('span','',p.icon(icon)),p.el('strong','',label));return button;
     };
-    return p.el('div','screen life-screen life-calls',p.heading('电话','',p.iconButton('add','补记通话',()=>lifeDialog(p,state,'补记通话',p.el('div','form',p.button('补记来电',()=>callEditor(p,state,'incoming'),'outline'),p.button('补记拨出',()=>callEditor(p,state,'outgoing'),'outline'))))),
+    return p.el('div','screen life-screen life-calls',p.heading('电话','',p.el('div','actions',p.helpButton?.('电话','显示你能看到的最近 80 条剧情通话，点击任意记录可回到对应聊天。','模拟来电会在灵动岛展示，不拨打真实电话。'),p.iconButton('add','补记通话',()=>lifeDialog(p,state,'补记通话',p.el('div','form',p.button('补记来电',()=>callEditor(p,state,'incoming'),'outline'),p.button('补记拨出',()=>callEditor(p,state,'outgoing'),'outline')))))),
         p.el('div','life-call-actions',callAction('模拟来电','call-incoming','incoming'),callAction('模拟拨出','call-outgoing','outgoing')),
         groupTitle(p,'最近通话',rows.length+' 条'),rows.length?p.el('div','list life-list',...rows.map(row=>{
             const peer=(state.people||[]).find(person=>person.id!==PLAYER&&row.participants?.includes(person.id));
@@ -297,7 +294,7 @@ function callsView(p,state){
             const direction=part?.type==='incoming'?'来电':part?.type==='outgoing'?'拨出':row.speakerId===PLAYER?'拨出':'来电';
             const button=p.button('',()=>p.navigate('chat',row.thread),'list-row life-wallet-row life-call-row');
             button.append(p.el('span','life-money-icon',p.icon('phoneCalls')),p.el('span','list-info',p.el('strong','',peer?.name||row.names?.join('、')||'剧情联系人'),p.el('small','',[direction,status,part?.sec?part.sec+' 秒':'',row.rpTime].filter(Boolean).join(' · ')),p.el('small','life-call-description',row.text||'')),p.icon('right'));return button;
-        })):empty(p,'phoneCalls','暂无通话','可手动创建剧情通话；已有明确通话记录也会显示。'),p.small('显示你能看到的最近 80 条通话，点一下回到对应聊天。'));
+        })):empty(p,'phoneCalls','暂无通话','可手动创建剧情通话；已有明确通话记录也会显示。'));
 }
 const LIFE_VIEWS={wallet:walletView,wishlist:wishlistView,orders:ordersView,weather:weatherView,treehole:treeholeView,phoneCalls:callsView};
 module.exports={LIFE_VIEWS,weatherKind,stageButton,queueEntry,wishlistEditor,orderEditor};
