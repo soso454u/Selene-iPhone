@@ -318,30 +318,61 @@
         poly(dark,29,40,51,40,59+flutter,edge-2,50,edge-3,41,edge,33,edge-3,21+flutter,edge-2);
         poly(c,31,40,49,40,53+flutter,edge-5,38,edge-2,26+flutter,edge-5);
         both(()=>{poly(mid,33,43,34,49,28,edge-4,25,edge-4);rect(gold,30,edge-4,3)});
-        sprite(print==='star'?'crescent':print==='tie'?'star':'heart',36,44,false);
+        if(print==='flower'&&bottom==='frill'){
+          // 森林精灵：叶脉从肩头延伸到斗篷下摆。
+          both(()=>{poly('#42856b',29,44,39,50,36,53,28,49);rect('#acdf95',31,48,4,2)});
+          sprite('flower',36,45,false);
+        }else if(print==='flower'){
+          rect(light,29,48,22,4);sprite('flower',36,45,false);
+        }else if(print==='heart'){
+          poly('#a72d49',27,41,53,41,48,49,40,53,32,49);
+          poly('#ed5262',29,41,51,41,46,48,40,51,34,48);
+          sprite('heart',36,45,false);
+        }else sprite(print==='star'?'crescent':print==='tie'?'star':'heart',36,44,false);
         rect(gold,39,edge-3,3,2);
       } else if(top==='robe'){
         both(()=>{poly(mid,29,41,24,43,14,57,27,61,34,47);poly(c,28,43,17,55,26,58,33,46);
           poly(trim,17,54,28,57,27,59,16,56);rect(trim,29,49,11,3);
           poly(dark,37,51,40,54,28+flutter,edge,26+flutter,edge-4);
           poly(trim,37,52,39,53,29+flutter,edge-2,28+flutter,edge-3)});
-        sprite(print==='flower'?'flower':'star',36,45);
+        if(print==='tie')sprite('bow',34,47);
+        else if(print==='scarf'){
+          rect(white,28,49,24,4);rect(light,37,48,6,6);rect(white,41,52,3,6);
+        }else if(print==='cross'){
+          both(()=>poly(gold,28,42,31,42,41,49,39,51));
+          rect(dark,36,48,8,3);rect(gold,39,47,2,5);
+        }else if(print==='button'){
+          rect(dark,39,41,2,13);for(let y=44;y<=52;y+=4)rect(gold,37,y,6,2);
+        }else sprite(print==='flower'?'flower':print==='moon'?'crescent':'star',36,45);
       } else if(top==='hood'){
         poly(dark,27,40,52,40,52,45,45,51,34,51,27,46);poly(light,29,40,51,40,49,45,41,49,31,45);
         rect(c,32,42,15,3);rect(trim,32,53,16);
         if(print==='space')sprite('star',36,45);
+        if(print==='lace')both(()=>sprite('bunny',31,45));
+        if(print==='zip')both(()=>{rect(dark,30,46,4,8);rect('#67efff',31,47,2,5)});
       } else if(top==='bib'||top==='apron'){
         rect(white,29,40,22,13);both(()=>{poly(mid,29,40,33,40,50,52,47,54);rect(c,29,51,11,5)});
-        sprite(print==='strap'?'star':print==='lace'?'bow':'heart',print==='lace'?34:36,48,false);
+        if(print==='pocket'){rect(dark,33,48,14,7);rect(light,34,49,12,2);dot(40,52,gold)}
+        else if(print==='heart'&&top==='apron'){rect('#d34362',35,48,10,3);rect('#d34362',38,45,4,9)}
+        else sprite(print==='strap'?'star':print==='lace'?'bow':'heart',print==='lace'?34:36,48,false);
       } else if(top==='vest' && print==='zip'){
         rect('#1e2035',28,40,24,16);both(()=>{rect('#53edf3',29,42,3,9);rect('#516086',32,43,3,10)});
         poly('#5ad8ff',35,43,45,43,39,48,44,48,36,54,39,49,35,49,40,45);rect(white,37,43,5);
+      } else if(print==='sport'&&top==='jacket'&&bottom==='stripe'){
+        both(()=>{poly(white,28,42,40,48,40,51,28,45);poly(light,28,47,40,53,40,55,28,49)});
       } else if(print==='sport'){
         rect(white,34,44,5,2);rect(white,37,46,2,2);rect(white,34,48,5);rect(white,34,49,2,2);rect(white,34,51,5);
         for(const y of [44,48,51])rect(white,41,y,5);rect(white,44,44,2,8);both(()=>rect(trim,30,43,2,10));
+        if(top==='jacket')both(()=>rect(dark,28,52,12,3));
       } else if(top==='coat'||top==='blazer'){
         poly(mid,29,49,51,49,55,edge-2,40,edge-4,25,edge-2);rect(dark,28,51,24,2);rect(light,36,51,8,2);
         rect(light,39,42,1,8);both(()=>rect(gold,32,51,2,2));
+        if(print==='strap'){
+          poly(dark,27,41,53,41,55,48,40,51,25,48);
+          poly(light,28,41,52,41,53,47,40,49,27,47);rect(gold,39,46,2,2);
+        }
+        if(print==='button')both(()=>{rect(white,29,43,4,7);rect(gold,30,47,2,2)});
+        if(print==='tie')both(()=>{rect(gold,27,43,9,2);rect(gold,30,46,6,2)});
         if(print==='cross'){rect('#fffafa',30,40,20,10);rect('#d6425a',36,44,8,3);rect('#d6425a',39,42,2,7)}
         if(print==='crown'||print==='flower')sprite(print,35,42,false);
       } else if(top==='jacket'){
@@ -349,13 +380,30 @@
         if(print==='stud')for(let i=29;i<51;i+=4)rect(gold,i,43,2,2);
         if(print==='zip')rect(white,30,46,20,2);
         if(print==='pocket')rect(light,34,45,12,6);
-        if(print==='belt')rect(ink,29,52,22,3);
+        if(print==='belt'){
+          rect(ink,29,52,22,3);
+          if(bottom==='cargo')both(()=>{poly(white,27,44,39,47,39,50,29,48);rect(gold,34,50,5,1)});
+        }
       } else {
         const mark={moon:'crescent',lace:'bow',tie:'star',print:'heart',button:'flower'}[print]||print;
         if(print==='scarf'){
           rect(accent,27,39,26,4);poly(accent,46,40,57,40,67,43+flutter,65,47+flutter,46,44);
         }else sprite(mark,mark==='bow'?34:36,44,false);
-        if(top==='puff')sprite('bow',34,51);
+        if(top==='puff'){
+          if(print==='lace')for(let x=28;x<52;x+=4)rect(white,x,48,3,3);
+          if(print==='heart'&&bottom==='skirt')both(()=>rect(white,31,42,3,11));
+          sprite('bow',34,51);
+        }
+        if(top==='vest'&&print==='tie')rect(dark,29,52,22,3);
+        if(top==='vest'&&print==='stud'){
+          for(let y=44;y<=52;y+=4)for(let x=32;x<=48;x+=4)rect((x+y)%8?gold:white,x,y,2,2);
+        }
+        if(top==='vest'&&print==='cross'){
+          both(()=>poly(dark,27,42,40,46,40,54,30,50));rect('#76ecff',37,46,6,5);
+        }
+        if(top==='shirt'&&print==='space'){
+          oval(gold,40,46,4,4);both(()=>{rect(white,30,50,10,2);rect(light,32,53,6)});
+        }
         if(top==='knit')for(let x=31;x<50;x+=4)rect(light,x,52,2,3);
       }
     }

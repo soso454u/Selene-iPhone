@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.106',date:'2026-12-22',changes:[
+        '修复暮光海桥跑酷中部分穿搭背影重复的问题。60 套穿搭各有对应的背面细节，滑行时也能区分。',
+    ]},
     {version:'0.1.105',date:'2026-12-22',changes:[
         'Q 版形象工坊新增 24 套穿搭（共 60 套），衣橱改用缩略图直接看款式，可按风格筛选并收藏喜欢的衣服。',
         '重做恶魔轮盘大厅与星盘配色，终局可生成战绩卡保存或分享。',
