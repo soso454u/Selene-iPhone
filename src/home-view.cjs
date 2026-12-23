@@ -167,17 +167,16 @@ const HOME_VIEW = {
             if (event.target !== pages || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
             event.preventDefault(); setPage((this.homePage || 0) + (event.key === 'ArrowRight' ? 1 : -1));
         });
-        // Blank areas scroll natively. Tiles reserve touch for long-press editing.
+        // Touch, pen and mouse use the same page target, even during a second swipe.
         let drag;
         pages.addEventListener('pointerdown', event => {
             if (event.button !== 0 || event.isPrimary === false) return;
             const tile = event.target.closest('[data-tile]');
-            if (event.pointerType === 'touch' && !tile) { destination = null; return; }
             if (this.homeEditing && tile) return;
-            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, page: this.homePage || 0, moved: false };
+            drag = { id: event.pointerId, tile, x: event.clientX, y: event.clientY, page: this.homePage || 0, moved: false };
         });
         pages.addEventListener('pointermove', event => {
-            if(this.homeEditing){drag=null;pages.classList.remove('is-swiping');return;}
+            if(this.homeEditing && drag?.tile){drag=null;pages.classList.remove('is-swiping');return;}
             if (drag?.id !== event.pointerId) return;
             if (!event.buttons) { drag = null; pages.classList.remove('is-swiping'); return; }
             const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
@@ -209,7 +208,10 @@ const HOME_VIEW = {
         pages.addEventListener('dragstart', event => event.preventDefault());
         const results = this.el('div', 'home-results spotlight-results'); results.hidden = true;
         const empty = this.el('p', 'home-search-empty', '未找到相关应用、联系人或记录'); empty.hidden = true;
-        const search = this.input('search', this.homeSearch || '', '搜索应用、联系人、消息、动态…'); search.setAttribute('aria-label', '全局搜索'); search.dataset.keep = 'home-search';
+        const search = this.input('search', this.homeSearch || '', '搜索');
+        search.setAttribute('aria-label', '全局搜索'); search.dataset.keep = 'home-search';
+        search.onfocus = () => { search.placeholder = '搜索应用、联系人、消息、动态'; };
+        search.onblur = () => { search.placeholder = '搜索'; };
         let notes = [], notesSource, notesTrail;
         const filter = () => {
             this.homeSearch = search.value;
@@ -279,6 +281,7 @@ const HOME_VIEW = {
                 })));
             }
             results.replaceChildren(...sections);
+            results.hidden = !sections.length;
             empty.hidden = sections.length > 0;
         };
         search.oninput = filter;

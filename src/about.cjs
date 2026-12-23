@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.116',date:'2026-12-24',changes:[
+        '修复桌面搜索收起后仍占用半屏、图标缩小和搜索提示被截断的问题，统一桌面翻页手势。',
+        '区分状态栏拖窗、轻点与下拉，改善通知中心、控制中心、快捷回复和边缘返回的手势。',
+        '会话左滑时保留头像与名称，右滑可收起，取消手势会复原。修复置顶后列表未刷新和待发篮无法显示的问题。',
+        '改善微信页面、手帐空间、角色手机、小红书与抖音的滚动和布局。',
+    ]},
     {version:'0.1.115',date:'2026-12-23',changes:[
         '优化桌面搜索、快捷回复和手帐空间的数据读取。修复手帐空间首次开启时图标未显示、搜索结果未随消息刷新、快捷回复重复提交或失败后收起、锁屏小组件打开错误标签页等问题。',
         '方向 G｜系统级真机交互与生活聚合：新增可选超级 App「手帐空间」（控制中心与外观设置可随时开关，默认关闭），将共同清单、生活订单、剧情日历、作息、查岗、冰箱贴、树洞日记、抽签馆、剧情天气聚合为多标签页，同时完整保留原桌面位置可无损恢复。',

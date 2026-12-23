@@ -1601,8 +1601,7 @@ function mountPhone(frame, host, context, getContext) {
                 reveals: events.filter(row => row.kind === 'phoneReveal'),
                 lifeNotes,
             };
-        }
-        if (name === 'setCharLock') {
+        } else if (name === 'setCharLock') {
             const actor = session.people.find(person => person.id === data.actor && person.id !== PLAYER);
             if (!actor) throw new Error('请选择有效的角色。');
             const locks = { ...(session.prefs?.charLocks || {}) };
@@ -1845,7 +1844,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => (name==='generateImage' && data?.quick) || ['scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => (name==='generateImage' && data?.quick) || ['inspectOutbox', 'scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     // Resolve cards by stable avatar key. The game gets display data and an
     // isolated decision endpoint, never the host context or other cards' text.
     phone.rouletteChar = () => {

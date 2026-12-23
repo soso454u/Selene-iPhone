@@ -126,6 +126,48 @@ async function checkLockSwipes(page) {
     await session.detach();
 }
 
+async function checkStatusAndInbox(page, panel) {
+    const session = await page.context().newCDPSession(page);
+    const swipe = async (selector, dx, dy, cancel = false) => {
+        const box = await page.locator(selector).first().boundingBox();
+        const x = box.x + box.width * (dx < 0 ? .8 : dx > 0 ? .16 : .5);
+        const y = box.y + box.height / 2;
+        for (let i = 0; i <= 5; i++) {
+            await session.send('Input.dispatchTouchEvent', {
+                type: i ? 'touchMove' : 'touchStart',
+                touchPoints: [{ id: 1, x: x + dx * i / 5, y: y + dy * i / 5 }],
+            });
+        }
+        await session.send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] });
+    };
+    const position = await panel.boundingBox();
+    await swipe('.clock', 0, 55, true);
+    assert.equal(await page.locator('.nc-sheet').count(), 0);
+    await swipe('.clock', 0, 55);
+    await page.locator('.nc-sheet').waitFor();
+    assert.deepEqual(await panel.boundingBox(), position);
+    await page.locator('.nc-close-btn').tap();
+    await swipe('.cc-trigger', 0, 55);
+    await page.locator('.cc-sheet [aria-label="待带入正文"]').tap();
+    await page.locator('.outbox-summary-card').waitFor();
+    await page.locator('.wechat-page-head .icon-button').first().tap();
+    await page.locator('.dock [data-app=messages]').tap();
+    const row = '.inbox-swipe-row';
+    await page.locator(row).first().waitFor();
+    const opened = page.locator('.inbox-swipe-item.is-open');
+    await swipe(row, -90, 2, true);
+    assert.equal(await opened.count(), 0);
+    await swipe(row, -90, 2);
+    await opened.waitFor();
+    await swipe(row, 65, 0);
+    assert.equal(await opened.count(), 0);
+    await swipe(row, -90, 2);
+    await opened.locator('.swipe-btn.pin').tap();
+    await page.locator('.inbox-swipe-item.is-pinned').first().waitFor();
+    assert.equal(await opened.count(), 0);
+    await session.detach();
+}
+
 async function run(browser, tauri, scale) {
     const page = await browser.newPage({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     page.setDefaultTimeout(4000);
@@ -246,6 +288,7 @@ async function run(browser, tauri, scale) {
     assert.equal((await resize(874)).width, full.width);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(storageKey)).scale), scale);
     await checkLockSwipes(page);
+    await checkStatusAndInbox(page, panel);
     assert.deepEqual(errors, []);
     console.log(tauri?'safeFrame':'visualViewport', scale, full, short, '通过');
     await page.close();

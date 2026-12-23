@@ -7,8 +7,9 @@ function dragHandle(handle, begin) {
         if (drag || event.button !== 0 || event.isPrimary === false) return;
         const handlers = begin(event);
         if (!handlers) return;
-        try { handle.setPointerCapture(event.pointerId); } catch { return; }
-        drag = { ...handlers, id: event.pointerId, x: event.clientX, y: event.clientY };
+        const capture = handlers.capture || handle;
+        try { capture.setPointerCapture(event.pointerId); } catch { return; }
+        drag = { ...handlers, capture, id: event.pointerId, x: event.clientX, y: event.clientY };
     });
     function move(event) {
         if (drag?.id !== event.pointerId) return;
@@ -20,11 +21,12 @@ function dragHandle(handle, begin) {
     }
     function end(event) {
         if (drag?.id !== event.pointerId) return;
+        if (event.type === 'lostpointercapture' && event.target !== drag.capture) return;
         const commit = event.type === 'pointerup';
         if (commit) move(event);
         const finished = drag;
         drag = null;
-        if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+        if (finished.capture.hasPointerCapture(event.pointerId)) finished.capture.releasePointerCapture(event.pointerId);
         if (finished.moved) finished.end(commit);
     }
     handle.addEventListener('pointermove', move);
@@ -121,7 +123,7 @@ const PHONE_VIEWPORT = {
                 move: (dx, dy) => {
                     moved = true;
                     rise = -dy > Math.abs(dx) * 1.2 ? -dy / scale : 0;
-                    if (animate && target && !this.controlCenterOpen && this.view !== 'home') {
+                    if (animate && target && !this.controlCenterOpen && !this.notificationCenterOpen && this.view !== 'home') {
                         const lift = Math.min(rise, 72);
                         target.style.transform = `translateY(-${lift * 0.45}px) scale(${1 - lift * 0.0008})`;
                     }
@@ -130,7 +132,8 @@ const PHONE_VIEWPORT = {
                     if (target) target.style.removeProperty('transform');
                     if (!this.visible) return;
                     if (commit && rise >= 42) {
-                        if (this.controlCenterOpen) this.toggleControlCenter?.(false);
+                        if (this.notificationCenterOpen) this.toggleNotificationCenter(false);
+                        else if (this.controlCenterOpen) this.toggleControlCenter?.(false);
                         else if (this.openFolderId) this.closeFolder?.();
                         else if (this.pop) this.closeDialog();
                         else if (this.view === 'characterPhone' && this.characterPhone.app !== 'home') this.characterPhone.home();
@@ -150,6 +153,7 @@ const PHONE_VIEWPORT = {
         this.panel.append(indicator);
         let swipe = null;
         const canBack = () => {
+            if (this.notificationCenterOpen) return () => this.toggleNotificationCenter(false);
             if (this.controlCenterOpen) return () => this.toggleControlCenter(false);
             if (this.openFolderId) return () => this.closeFolder?.();
             if (this.pop) {
@@ -175,7 +179,7 @@ const PHONE_VIEWPORT = {
         };
         this.panel.addEventListener('pointerdown', event => {
             if (swipe || event.button !== 0 || event.isPrimary === false || this.homeEditing || this.gamePage) return;
-            if (event.target?.matches?.('input[type=range]')) return;
+            if (event.target.closest('input,textarea,select,.status,.nav,.phone-tuck,.couple-space-tabs,.inbox-swipe-item.is-open,.douyin-visual-track')) return;
             const rect = this.panel.getBoundingClientRect();
             const scale = this.displayScale || 1;
             const localX = (event.clientX - rect.left) / scale;
@@ -190,9 +194,10 @@ const PHONE_VIEWPORT = {
             const dx = (event.clientX - swipe.x) / swipe.scale;
             const dy = (event.clientY - swipe.y) / swipe.scale;
             if (!swipe.active) {
-                if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) { reset(); return; }
+                if (dx < -8 || (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx))) { reset(); return; }
                 if (dx < 12 || dx < Math.abs(dy) * 1.25) return;
                 swipe.active = true;
+                this.panel.setPointerCapture(event.pointerId);
                 indicator.hidden = false;
                 indicator.style.top = `${Math.max(80, Math.min((this.panel.offsetHeight || 700) - 80, (event.clientY - this.panel.getBoundingClientRect().top) / swipe.scale))}px`;
             }
@@ -209,6 +214,8 @@ const PHONE_VIEWPORT = {
             if (event.type === 'pointerup' && current.active && dx >= 58) current.action();
         };
         for (const type of ['pointerup', 'pointercancel']) this.panel.addEventListener(type, finish, true);
+        this.panel.addEventListener('pointerleave', finish);
+        this.panel.addEventListener('lostpointercapture', event => { if (event.target === this.panel) finish(event); });
     },
 
     installDrag() {
@@ -218,8 +225,8 @@ const PHONE_VIEWPORT = {
             if (this.windowZoom) return;
             const path = event.composedPath();
             const controls = path.slice(0, path.indexOf(this.panel));
-            if (controls.some(node => node !== this.tuckCover && node.matches?.('button,a,input,select,textarea'))) return;
-            if (path.includes(this.camera) && (this.musicIsland?.interactive() || this.callIsland?.session)) return;
+            if (controls.some(node => node !== this.tuckCover && node !== this.clock && node.matches?.('button,a,input,select,textarea'))) return;
+            if (path.includes(this.camera) && (this.liveActivity || this.musicIsland?.interactive() || this.callIsland?.session)) return;
             const { left, top, width, height } = this.panel.getBoundingClientRect();
             this.windowGlide?.cancel();
             this.tuckDragged = false;
@@ -258,7 +265,37 @@ const PHONE_VIEWPORT = {
         this.tuckCover.append(this.el('span', 'phone-tuck-grip', this.icon('back')));
         this.tuckCover.hidden = true;
         this.panel.append(this.tuckCover);
-        for (const handle of [this.statusBar, this.nav, this.tuckCover]) dragHandle(handle, begin);
+        // Keep taps on the actual control. Lock a pull or a window drag to one direction.
+        let suppressTap = false;
+        this.statusBar.addEventListener('click', event => {
+            if (!suppressTap || !event.detail) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, true);
+        dragHandle(this.statusBar, event => {
+            suppressTap = false;
+            const target = event.target.closest('.clock,.cc-trigger,.window-zoom,.signals');
+            if (!target || target === this.zoomButton) return begin(event);
+            const windowDrag = begin(event);
+            const threshold = 22 * (this.displayScale || 1);
+            let pull, ready = false;
+            return {
+                capture: target,
+                move: (dx, dy) => {
+                    suppressTap = true;
+                    pull ??= dy > Math.abs(dx) * 1.2;
+                    if (!pull) windowDrag?.move(dx, dy);
+                    else ready = dy >= threshold;
+                },
+                end: commit => {
+                    if (!pull) return windowDrag?.end(commit);
+                    if (!commit || !ready) return;
+                    if (target === this.clock) this.toggleNotificationCenter(true);
+                    else this.toggleControlCenter(true);
+                },
+            };
+        });
+        for (const handle of [this.nav, this.tuckCover]) dragHandle(handle, begin);
         // On the lock face, horizontal drags move the panel; vertical swipes scroll notices.
         dragHandle(this.content, event => {
             if (this.view === 'lock' && event.target.closest('.lunar-lock-body .lock-clock')) return begin(event);

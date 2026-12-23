@@ -71,52 +71,14 @@ class Phone {
         this.panel.setAttribute('aria-label', 'Selene手机');
         this.panel.hidden = true;
         this.statusBar = this.el('div', 'status');
-        this.clock = this.el('span', 'clock nc-trigger');
-        this.clock.title = '下拉或轻触打开通知中心';
-        let ncPull = null;
-        this.clock.addEventListener('pointerdown', event => {
-            if (event.button !== 0 || event.isPrimary === false) return;
-            ncPull = { id: event.pointerId, x: event.clientX, y: event.clientY, triggered: false };
-        });
-        this.clock.addEventListener('pointermove', event => {
-            if (ncPull?.id !== event.pointerId || ncPull.triggered) return;
-            const dx = event.clientX - ncPull.x, dy = event.clientY - ncPull.y;
-            if (dy > 18 && dy > Math.abs(dx)) {
-                ncPull.triggered = true;
-                this.ncSwipeClickAfter = Date.now() + 350;
-                this.toggleNotificationCenter(true);
-            }
-        });
-        for (const type of ['pointerup', 'pointercancel']) this.clock.addEventListener(type, event => { if (ncPull?.id === event.pointerId) ncPull = null; });
-        this.clock.addEventListener('click', event => {
-            if (Date.now() < (this.ncSwipeClickAfter || 0)) { event.preventDefault(); return; }
-            event.stopPropagation();
-            this.toggleNotificationCenter();
-        });
+        this.clock = this.button('', () => this.toggleNotificationCenter(), 'clock nc-trigger', '下拉或轻触打开通知中心');
+        this.clock.setAttribute('aria-expanded', 'false');
         this.camera = this.el('div', 'camera');
         this.zoomButton = this.iconButton('expandWindow', '放大窗口', () => this.setWindowZoom(!this.windowZoom), 'window-zoom');
         this.zoomButton.setAttribute('aria-pressed', 'false');
-        this.ccButton = this.iconButton('controlCenter', '控制中心', event => {
-            if (Date.now() < (this.ccSwipeClickAfter || 0)) { event.preventDefault(); return; }
-            this.toggleControlCenter();
-        }, 'cc-trigger');
+        this.ccButton = this.iconButton('controlCenter', '控制中心', () => this.toggleControlCenter(), 'cc-trigger');
         this.ccButton.setAttribute('aria-expanded', 'false');
         this.signals = this.el('span', 'signals', this.icon('wifi'), this.icon('battery'), this.zoomButton, this.ccButton);
-        let ccPull = null;
-        this.signals.addEventListener('pointerdown', event => {
-            if (event.button !== 0 || event.isPrimary === false) return;
-            ccPull = { id: event.pointerId, x: event.clientX, y: event.clientY, triggered: false };
-        });
-        this.signals.addEventListener('pointermove', event => {
-            if (ccPull?.id !== event.pointerId || ccPull.triggered) return;
-            const dx = event.clientX - ccPull.x, dy = event.clientY - ccPull.y;
-            if (dy > 18 && dy > Math.abs(dx)) {
-                ccPull.triggered = true;
-                this.ccSwipeClickAfter = Date.now() + 350;
-                this.toggleControlCenter(true);
-            }
-        });
-        for (const type of ['pointerup', 'pointercancel']) this.signals.addEventListener(type, event => { if (ccPull?.id === event.pointerId) ccPull = null; });
         this.statusBar.append(this.clock, this.camera, this.signals);
         this.panel.addEventListener('keydown', event => {
             if (event.key === 'Escape' && this.notificationCenterOpen && !event.defaultPrevented) {
@@ -481,13 +443,7 @@ class Phone {
         const topRow = this.el('div', 'ios-toast-row', body, replyToggle, closeBtn);
         if (canReply) {
             replyBox = this.quickReplyForm(scope, thread, `回复 ${title}…`, true, () => this.hideIncomingBanner());
-            let swipeY = null;
-            topRow.addEventListener('pointerdown', event => { if (event.button === 0) swipeY = event.clientY; });
-            topRow.addEventListener('pointermove', event => {
-                if (swipeY == null) return;
-                if (event.clientY - swipeY > 16) { swipeY = null; openReply(); }
-            });
-            for (const type of ['pointerup', 'pointercancel']) topRow.addEventListener(type, () => { swipeY = null; });
+            this.bindVerticalPull(body, 1, openReply);
         }
         this.toastBanner.classList.remove('is-replying');
         this.toastBanner.replaceChildren(topRow);
@@ -593,10 +549,38 @@ class Phone {
         );
     }
 
+    bindVerticalPull(handle, direction, run) {
+        let start, pulled = false;
+        handle.addEventListener('pointerdown', event => {
+            pulled = false;
+            if (event.button !== 0 || event.isPrimary === false) return;
+            const control = event.target.closest('button,input,form,.nc-list');
+            if (control && control !== handle) return;
+            start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            handle.setPointerCapture(start.id);
+        });
+        const end = event => {
+            if (start?.id !== event.pointerId || (event.type === 'lostpointercapture' && event.target !== handle)) return;
+            const dy = (event.clientY - start.y) * direction;
+            const dx = Math.abs(event.clientX - start.x);
+            start = null;
+            if (event.type !== 'pointerup' || dy < 24 || dy < dx * 1.2) return;
+            pulled = true;
+            run();
+        };
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, end);
+        handle.addEventListener('click', event => {
+            if (!pulled || !event.detail) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, true);
+    }
+
     toggleNotificationCenter(force) {
         const next = typeof force === 'boolean' ? force : !this.notificationCenterOpen;
         if (next === !!this.notificationCenterOpen && (!next || this.notificationCenter?.isConnected)) return;
         this.notificationCenterOpen = next;
+        this.clock?.setAttribute('aria-expanded', String(next));
         if (!next) {
             this.notificationCenter?.remove();
             this.notificationCenter = null;
@@ -604,6 +588,7 @@ class Phone {
         }
         this.toggleControlCenter?.(false);
         this.musicIsland?.closeCard?.();
+        if (this.liveCard) this.liveCard.hidden = true;
         this.notificationCenter?.remove();
         this.notificationCenter = this.renderNotificationCenter();
         this.panel?.append(this.notificationCenter);
@@ -653,13 +638,7 @@ class Phone {
         sheet.tabIndex = -1;
         sheet.setAttribute('role', 'dialog');
         sheet.setAttribute('aria-label', '通知中心');
-        let dragY = null;
-        sheet.addEventListener('pointerdown', event => { if (event.button === 0 && !event.target.closest('button,input,form')) dragY = event.clientY; });
-        sheet.addEventListener('pointermove', event => {
-            if (dragY == null) return;
-            if (dragY - event.clientY > 42) { dragY = null; close(); }
-        });
-        for (const type of ['pointerup', 'pointercancel']) sheet.addEventListener(type, () => { dragY = null; });
+        this.bindVerticalPull(sheet, -1, close);
         backdrop.append(sheet);
         return backdrop;
     }
@@ -676,6 +655,7 @@ class Phone {
         }
         this.toggleNotificationCenter?.(false);
         this.musicIsland?.closeCard?.();
+        if (this.liveCard) this.liveCard.hidden = true;
         this.controlCenter?.remove();
         this.controlCenter = this.renderControlCenter();
         this.panel?.append(this.controlCenter);
@@ -795,15 +775,7 @@ class Phone {
         sheet.tabIndex = -1;
         sheet.setAttribute('role', 'dialog');
         sheet.setAttribute('aria-label', '控制中心');
-        // Swipe up on sheet to dismiss
-        let dragY = null;
-        sheet.addEventListener('pointerdown', event => { if (event.button === 0 && !event.target.closest('button')) dragY = event.clientY; });
-        sheet.addEventListener('pointermove', event => {
-            if (dragY == null) return;
-            const dy = event.clientY - dragY;
-            if (dy < -18) { dragY = null; close(); }
-        });
-        for (const type of ['pointerup', 'pointercancel']) sheet.addEventListener(type, () => { dragY = null; });
+        this.bindVerticalPull(sheet, -1, close);
         backdrop.append(sheet);
         return backdrop;
     }
@@ -951,13 +923,18 @@ class Phone {
         const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
         const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
         const lockScroll = this.view === 'lock' && this.content.querySelector('.lock-body');
-        const prevTop = (chatScroll || lockScroll || this.content).scrollTop;
+        const wechatScroll = this.content.firstElementChild?.classList.contains('wechat-tab-shell') && this.content.firstElementChild.firstElementChild;
+        const hub = this.view === 'coupleSpace';
+        const hubScroll = hub && this.content.querySelector('.couple-space-body');
+        const prevTop = (chatScroll || lockScroll || wechatScroll || hubScroll || this.content).scrollTop;
         const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
         const albumScroll=this.content.querySelector('.album-scroll');
         const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
         const prevHeight = (chatScroll || this.content).scrollHeight;
-        const viewKey = `${this.view}:${this.thread || ''}${this.view === 'settings' ? ':' + this.settingsSection : ''}`;
+        const section = this.view === 'settings' ? this.settingsSection : this.view === 'characterPhone' ? this.characterPhone.app : '';
+        const viewKey = `${this.view}:${this.thread || ''}${section ? ':' + section : ''}`;
         const sameView = this.content.dataset.view === viewKey;
+        const sameHubTab = hubScroll && hubScroll.dataset.tab === this.coupleSpaceTab;
         const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.lifeHub === true, this.settings.extraApps === true, this.settings.realLink === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
         // Long press enters edit mode in place, without going through render().
         const board = this.content.firstElementChild;
@@ -1050,6 +1027,13 @@ class Phone {
             if (scroll) scroll.scrollTop = scroll.scrollHeight;
             this.content.scrollTop = 0;
         }
+        else if (hub && state) {
+            const bar = node.querySelector('.couple-space-tabs');
+            const active = bar.querySelector('.is-active');
+            bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
+            if (sameView && sameHubTab) node.querySelector('.couple-space-body').scrollTop = prevTop;
+        }
+        else if (sameView && wechatScroll && node.classList.contains('wechat-tab-shell')) node.firstElementChild.scrollTop = prevTop;
         else if (sameView && lockScroll && prevTop) (node.querySelector('.lock-body') || this.content).scrollTop = prevTop;
         else this.content.scrollTop = sameView ? prevTop : 0;
         if(this.view==='album'&&sameView&&albumPosition){const scroll=this.content.querySelector('.album-scroll');if(scroll?.dataset.albumKey===albumPosition.key)scroll.scrollTop=albumPosition.top;}
@@ -1112,7 +1096,9 @@ class Phone {
         } else {
             body = this.el('p', 'empty', '暂不可用');
         }
-        return this.el('div', 'couple-space-view', bar, this.el('div', 'couple-space-body', body));
+        const content = this.el('div', 'couple-space-body', body);
+        content.dataset.tab = active;
+        return this.el('div', 'couple-space-view', bar, content);
     }
 
     lockView() {
@@ -1562,7 +1548,7 @@ class Phone {
         const matchedRows = new Set(state.rows.map(row => row.thread));
         const threads = state.threads.filter(thread => !this.search || matchedRows.has(thread.id) || thread.name.toLowerCase().includes(this.search.toLowerCase()));
         const list = this.el('div', 'list inbox-list');
-        this.activeInboxSwipe = null;
+        let activeSwipe = null;
         const shortTime = value => {
             const text = String(value || '').trim();
             const clock = text.match(/\d{1,2}:\d{2}/)?.[0];
@@ -1584,17 +1570,25 @@ class Phone {
                 ? this.el('span', 'unread', thread.unread > 99 ? '99+' : String(thread.unread))
                 : thread.muted ? this.el('span', 'inbox-mute-mark', '🔕') : null;
             const meta = this.el('span', 'inbox-row-meta', timeLabel ? this.el('small', 'inbox-time', timeLabel) : null, statusNode);
-            let swipeAfter = 0;
+            let suppressClick = false;
             const item = this.el('div', `inbox-swipe-item${pinned ? ' is-pinned' : ''}`);
-            const closeSwipe = () => {
-                item.classList.remove('is-open');
-                button.style.transform = '';
-                if (this.activeInboxSwipe === closeSwipe) this.activeInboxSwipe = null;
+            const setOpen = (open, width) => {
+                item.classList.toggle('is-open', open);
+                actions.inert = !open;
+                item.style.setProperty('--reveal', open ? `${width}px` : '0px');
+                if (open) {
+                    item.style.setProperty('--actions-width', `${width}px`);
+                    activeSwipe = closeSwipe;
+                } else if (activeSwipe === closeSwipe) activeSwipe = null;
             };
-            const button = this.button('', event => {
-                if (Date.now() < swipeAfter) { event.preventDefault(); return; }
-                if (item.classList.contains('is-open')) { closeSwipe(); return; }
-                this.activeInboxSwipe?.();
+            const closeSwipe = () => setOpen(false);
+            item.addEventListener('click', event => {
+                if (!suppressClick || !event.detail) return;
+                event.preventDefault();
+                event.stopPropagation();
+            }, true);
+            const button = this.button('', () => {
+                if (activeSwipe) { activeSwipe(); return; }
                 this.navigate('chat', thread.id);
             }, `list-row inbox-swipe-row${pinned ? ' is-pinned' : ''}`);
             button.append(avatarWrap, this.el('span', 'list-info', titleLine, this.el('small', '', previewText)), meta);
@@ -1603,58 +1597,62 @@ class Phone {
                 this.button(hasUnread ? '标为已读' : '标为未读', () => { this.closeDialog(); this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread }); }, 'outline'),
                 this.button(thread.muted ? '关闭消息免打扰' : '开启消息免打扰', () => { this.closeDialog(); this.action('muteChat', { threadId: thread.id, enabled: !thread.muted }); }, 'outline'),
                 (group || peer) ? this.button(group ? '删除群聊' : '删除联系人', () => this.removeConversation(state, group || peer, !!group), 'outline danger') : null));
-            button.addEventListener('contextmenu', event => { event.preventDefault(); openQuickMenu(); });
+            button.addEventListener('contextmenu', event => { event.preventDefault(); activeSwipe?.(); openQuickMenu(); });
+            const actionButton = (kind, icon, label, run) => {
+                const control = this.button('', () => { closeSwipe(); run(); }, 'swipe-btn ' + kind, label);
+                control.append(this.icon(icon), this.el('span', '', label));
+                return control;
+            };
             const actions = this.el('div', 'inbox-swipe-actions',
-                this.button(pinned ? '取消置顶' : '置顶', () => { closeSwipe(); this.action('pin', { threadId: thread.id }); }, 'swipe-btn pin'),
-                this.button(hasUnread ? '标为已读' : '标为未读', () => { closeSwipe(); this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread }); }, 'swipe-btn unread-toggle'),
-                this.button(thread.muted ? '取消静音' : '免打扰', () => { closeSwipe(); this.action('muteChat', { threadId: thread.id, enabled: !thread.muted }); }, 'swipe-btn mute'),
-                (group || peer) ? this.button('删除', () => { closeSwipe(); this.removeConversation(state, group || peer, !!group); }, 'swipe-btn delete') : null);
-            const maxShift = (group || peer) ? 236 : 184;
+                actionButton('pin', 'pin', pinned ? '取消置顶' : '置顶', () => this.action('pin', { threadId: thread.id })),
+                actionButton('unread-toggle', hasUnread ? 'check' : 'unread', hasUnread ? '标为已读' : '标为未读', () => this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread })),
+                actionButton('mute', thread.muted ? 'notifications' : 'mute', thread.muted ? '取消静音' : '免打扰', () => this.action('muteChat', { threadId: thread.id, enabled: !thread.muted })),
+                (group || peer) ? actionButton('delete', 'trash', '删除', () => this.removeConversation(state, group || peer, !!group)) : null);
+            actions.inert = true;
             let drag = null;
-            button.addEventListener('pointerdown', event => {
+            item.addEventListener('pointerdown', event => {
                 if (event.button !== 0 || event.isPrimary === false) return;
-                drag = { id: event.pointerId, x: event.clientX, y: event.clientY, base: item.classList.contains('is-open') ? -maxShift : 0, moved: false };
+                suppressClick = false;
+                drag = { capture: event.target.closest('button') || item, id: event.pointerId, x: event.clientX, y: event.clientY, scale: this.displayScale || 1, open: activeSwipe === closeSwipe };
+                drag.capture.setPointerCapture(event.pointerId);
             });
-            button.addEventListener('pointermove', event => {
+            item.addEventListener('pointermove', event => {
                 if (drag?.id !== event.pointerId) return;
-                const dx = (event.clientX - drag.x) / (this.displayScale || 1);
-                const dy = (event.clientY - drag.y) / (this.displayScale || 1);
-                if (!drag.moved) {
-                    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
-                    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
-                    if (this.activeInboxSwipe && this.activeInboxSwipe !== closeSwipe) this.activeInboxSwipe();
-                    drag.moved = true;
+                const dx = (event.clientX - drag.x) / drag.scale;
+                const dy = (event.clientY - drag.y) / drag.scale;
+                if (!drag.width) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+                    suppressClick = true;
+                    if (Math.abs(dx) < Math.abs(dy) * 1.2 || (!drag.open && dx > 0)) { drag = null; return; }
+                    if (activeSwipe && !drag.open) activeSwipe();
+                    drag.width = actions.offsetWidth;
                     item.classList.add('is-dragging');
-                    button.setPointerCapture?.(event.pointerId);
                 }
-                const nextShift = Math.max(-maxShift, Math.min(0, drag.base + dx));
-                button.style.transform = `translateX(${nextShift}px)`;
-                drag.lastShift = nextShift;
-                swipeAfter = Date.now() + 300;
+                const reveal = Math.max(0, Math.min(drag.width, (drag.open ? drag.width : 0) - dx));
+                item.style.setProperty('--reveal', `${reveal}px`);
             });
             const finishDrag = event => {
                 if (drag?.id !== event.pointerId) return;
-                const finished = drag; drag = null;
+                if (event.type === 'lostpointercapture' && event.target !== drag.capture) return;
+                const finished = drag;
+                drag = null;
+                if (!finished.width) return;
                 item.classList.remove('is-dragging');
-                if (button.hasPointerCapture?.(event.pointerId)) button.releasePointerCapture(event.pointerId);
-                if (!finished.moved) return;
-                swipeAfter = Date.now() + 300;
-                const open = (finished.lastShift ?? 0) < -48;
-                if (open) {
-                    this.activeInboxSwipe?.();
-                    item.classList.add('is-open');
-                    button.style.transform = `translateX(-${maxShift}px)`;
-                    this.activeInboxSwipe = closeSwipe;
-                } else {
-                    closeSwipe();
-                }
+                const dx = (event.clientX - finished.x) / finished.scale;
+                const threshold = Math.min(48, finished.width * .25);
+                const open = event.type !== 'pointerup' ? finished.open : finished.open ? dx < threshold : dx < -threshold;
+                setOpen(open, finished.width);
             };
-            for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, finishDrag);
-            item.append(actions, button);
+            for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) item.addEventListener(type, finishDrag);
+            item.append(button, actions);
             list.append(item);
         }
         if (!threads.length) list.append(this.el('p', 'empty', this.search ? '没有匹配的会话。' : '暂无联系人。'));
         const screen = this.el('div', 'screen inbox-screen', this.heading('消息', 'INBOX', this.iconButton('add', '添加联系人或发起聊天', () => this.inboxMenu(state))), this.el('label', 'search-box', this.icon('search'), search), list);
+        screen.addEventListener('scroll', () => activeSwipe?.(), { passive: true });
+        screen.addEventListener('click', event => {
+            if (!event.target.closest('.inbox-swipe-item')) activeSwipe?.();
+        });
         return this.el('div', 'wechat-tab-shell', screen, this.wechatTabBar(state, 'messages'));
     }
 

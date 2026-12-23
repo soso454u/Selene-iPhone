@@ -2,6 +2,9 @@ const { GAME_ICONS } = require('../mini-games-pack/apps.cjs');
 
 const ICONS = {
     ...GAME_ICONS,
+    pin: '<path d="m15 3 6 6-3 1-4 5v4l-9-9h4l5-4ZM9.5 14.5 3 21"/>',
+    mute: '<path d="M4 4l16 16M7 8v5l-2 4h11M10 5a5 5 0 0 1 7 5v3l1 2M10 20a2.3 2.3 0 0 0 4 0"/>',
+    unread: '<path d="M11 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6M4 7l8 6 4-3"/><circle cx="18" cy="5" r="3" fill="currentColor"/>',
     expandWindow: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
     shrinkWindow: '<path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/>',
     inSync: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',

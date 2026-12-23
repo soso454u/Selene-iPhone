@@ -53,6 +53,7 @@ const HOME_EDITING = {
         };
         root.addEventListener('pointerdown', event => {
             if (saving || press || event.button !== 0 || event.target.closest('.widget-edit, .home-results')) return;
+            this.homeSwipeClickAfter = 0;
             const tile = event.target.closest('[data-tile]');
             if (!tile && event.target.closest('button, input')) return;
             const current = press = { id: event.pointerId, tile, key: tile?.dataset.tile, x: event.clientX, y: event.clientY };

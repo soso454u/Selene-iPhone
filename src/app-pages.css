@@ -15,7 +15,7 @@
     background:transparent;
 }
 .phone[data-skin=default]:not([data-page=messages]) :is(.settings-section,.character-phone-tile,.life-order-card,.radar-card,.life-call-action,.card,.note-tile,.player-hero,.forum-post-card,.life-hero) { box-shadow:none; }
-.phone[data-skin=default] :is(.list-row,.life-call-action,.character-phone-tile,.icon-button,.post-metric):active { opacity:.7; }
+.phone[data-skin=default] :is(.list-row:not(.inbox-swipe-row),.life-call-action,.character-phone-tile,.icon-button,.post-metric):active { opacity:.7; }
 .phone[data-skin=default] .contacts-screen .list { border-radius:0; padding-inline:0; background:transparent; }
 .phone[data-skin=default]:not([data-page=messages]) .list-row .list-info { gap:3px; }
 .phone[data-skin=default] .notifications-screen .notification { padding:11px 2px; background:transparent; border:0; border-bottom:1px solid var(--tonal-line); border-radius:0; }
@@ -60,7 +60,7 @@
 .douyin-follow .avatar { width:40px; height:40px; border:1.5px solid white; box-shadow:0 1px 5px #0004; }
 .douyin-follow-mark { display:grid; place-items:center; position:absolute; bottom:0; left:12px; width:20px; height:20px; background:#fe2c55; font:700 17px/1 system-ui; color:white; border-radius:50%; }
 .douyin-follow[aria-pressed=true] .douyin-follow-mark { background:white; color:#eb2554; font-size:13px; }
-.douyin-action-rail { width:46px; right:7px; bottom:clamp(70px,17%,115px); gap:9px; }
+.douyin-action-rail { width:46px; right:7px; bottom:clamp(14px,5%,36px); gap:9px; }
 .douyin-action-rail > .post-metric { min-width:44px; min-height:44px; font-weight:600; line-height:1.1; }
 .douyin-action-rail .post-metric[aria-label="点赞抖音动态"] svg { fill:currentColor; }
 @media (pointer:coarse) {
