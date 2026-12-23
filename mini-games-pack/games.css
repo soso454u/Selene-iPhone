@@ -1,6 +1,6 @@
 /* Selene 小手机 · 小游戏厅样式表 */
 .mg-root {
-  --mg-bg: #f6f4ef;
+  --mg-bg: var(--game-bg, #f6f4ef);
   --mg-card: #ffffff;
   --mg-ink: #1e2028;
   --mg-muted: #767a8a;

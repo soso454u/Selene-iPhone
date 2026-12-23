@@ -62,7 +62,8 @@ const HOME_WIDGETS = {
             finally { save.disabled = false; }
         }, 'primary');
         this.fullPage('主屏幕', this.el('div', 'wechat-page-body form home-settings-editor',
-            this.el('h3', '', '应用图标与排列'), app, preview,
+            this.el('h3', '', '应用图标与排列'),
+            this.el('div', 'home-icon-picker-row', preview, this.el('label', 'field', '选择应用', app)),
             this.el('label', 'widget-option-row', '名称', name),
             this.el('label', 'widget-option-row', '位置', location),
             this.el('label', 'widget-option-row', '顺序', position),

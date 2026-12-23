@@ -167,3 +167,24 @@ test('patSuffixes defaults to empty (no suffix), mergedApps hides only desktop s
     assert.match(mainSource, /import|require\('\.\/domain\.cjs'\)/);
     assert.match(mainSource, /socialNickname,\s*contactName,\s*screenPeople/);
 });
+
+test('homeSettings layout prevents clipped controls and unified tonal CSS removes jarring white blocks', () => {
+    const css = readFileSync(require('node:path').join(__dirname, '../src/phone.css'), 'utf8');
+    assert.match(css, /\.wechat-page-body\.form\s*\{[^}]*display:\s*flex/);
+    assert.match(css, /\.wechat-page-body\.form\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/);
+    assert.match(css, /select:where\(:not\(\.model-dropdown\)\)\s*\{[^}]*appearance:\s*none/);
+    assert.match(css, /min-height:\s*38px/);
+    assert.match(css, /\.settings-detail\s*>\s*\.settings-group\s*\{[^}]*background:\s*transparent/);
+    assert.ok(!css.includes('--app-chrome:var(--card)'));
+    assert.match(css, /\.phone\.custom-surface\s+\.wechat-tabbar/);
+
+    const phone = ui();
+    let pageBody = null;
+    phone.homeAppIcon = name => node('svg', name);
+    phone.fullPage = (title, body) => { pageBody = body; };
+    phone.homeSettings('messages');
+    assert.ok(pageBody.classList.contains('home-settings-editor'));
+    assert.equal(pageBody.querySelectorAll('.home-icon-picker-row').length, 1);
+    assert.equal(pageBody.querySelectorAll('.home-icon-preview').length, 1);
+    assert.equal(pageBody.querySelectorAll('.widget-option-row').length, 4);
+});

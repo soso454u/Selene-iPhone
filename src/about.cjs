@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.111',date:'2026-12-23',changes:[
+        '统一全应用「一页一底色」视觉体系：消除设置详情页及各应用中间突兀的大白块，改为柔和同色阶表面与平铺细线分隔；打通状态栏、导航栏、内容区、底部导航栏与手势横条颜色同步（涵盖所有内置主题、浅色/深色模式、从桌面/锁屏打开全屏页及小游戏大厅）。',
+        '修复设置 → 主屏幕 →「应用图标与排列」等全屏表单中下拉框与输入框被压缩、文字被挡住一半的问题，优化图标预览与应用选择排版，并补齐高光胶卷筛选胶囊样式。',
+    ]},
     {version:'0.1.110',date:'2026-12-23',changes:[
         '修复聊天双击头像拍一拍提示“contactName is not defined”的报错；拍一拍默认无后缀（如“你拍了拍“顾远””），也可在聊天详情、联系人更多设置或“我”页自定义或恢复默认无后缀。',
         '应用内聚合（方向 C）：消息、通讯录、朋友圈、我（含钱包）整合为完整微信底部 4 Tab；微博内置「热搜」Tab 与广场热搜条，支持搜微博与带话题发博；设置页新增「待入正文待发篮」统一管理聊天、动态、生活摘要与角色手机查阅，并将「调试与上下文面板」收进设置；控制中心与主屏幕新增可选「精简聚合桌面」开关（默认关闭），一键收起重复子图标。',

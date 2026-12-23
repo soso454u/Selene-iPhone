@@ -61,11 +61,11 @@
 .phone[data-skin]:not([data-skin="default"]) .music-seek::-moz-range-track { background: var(--skin-line); }
 .phone[data-skin]:not([data-skin="default"]) .music-seek::-moz-range-progress { background: var(--skin-accent); }
 .phone[data-skin]:not([data-skin="default"]) .music-seek::-moz-range-thumb { background: var(--skin-accent); }
-.phone[data-skin]:not([data-skin="default"]):not(.wall) .nav { border-bottom: 1px solid var(--line); }
+.phone[data-skin]:not([data-skin="default"]):not(.wall) .nav { border-bottom: 1px solid var(--tonal-line); }
 .phone[data-skin]:not([data-skin="default"]) .nav .icon-button { border-radius: var(--skin-control-radius); }
 .phone[data-skin]:not([data-skin="default"]) .nav-title { font-weight: 650; color: inherit; }
 .phone[data-skin]:not([data-skin="default"]) :is(button,input,textarea,select,summary):focus-visible { outline-color: var(--accent); }
-.phone[data-skin]:not([data-skin="default"]):not(.wall):not(.custom-surface) .home-indicator { background: var(--paper); }
+.phone[data-skin]:not([data-skin="default"]):not(.wall):not(.custom-surface) .home-indicator { background: var(--app-chrome, var(--paper)); }
 .phone[data-skin]:not([data-skin="default"]) .home-indicator::before { width: var(--skin-home-bar); border-radius: var(--skin-control-radius); opacity: .65; }
 
 /* Use the same tokens across home, lock screen, search, dock and editing. */
@@ -76,6 +76,7 @@
 .phone[data-skin]:not([data-skin="default"]).wall :is(.nav .icon-button,.home-indicator,.app-label,.home-search-empty,.home-context) { color: var(--skin-home-ink); }
 .phone[data-skin]:not([data-skin="default"]).wall[data-skin-wallpaper=skin] :is(.app-label,.home-context) { text-shadow: none; }
 .phone[data-skin]:not([data-skin="default"]).wall[data-skin-wallpaper=custom]:not(.custom-surface) :is(.status,.app-label,.home-context,.lock-clock) { text-shadow: 0 1px 4px #000c, 0 0 12px #0007; }
+.phone[data-skin]:not([data-skin="default"]).wall:has(>.dialog:is(.wechat-full-dialog,.note-detail-dialog,.social-detail-dialog):not(.douyin-comments-dialog)[open]) > :is(.status,.home-indicator) { background: var(--paper); color: var(--ink); text-shadow: none; }
 .phone[data-skin]:not([data-skin="default"]) .springboard { gap: 10px; padding: 8px 14px 6px; }
 .phone[data-skin]:not([data-skin="default"]) .home-page {
     grid-template-columns: repeat(var(--home-columns,4), minmax(0,1fr));
@@ -193,7 +194,7 @@
 }
 .phone[data-skin="handheld"] :is(.clock,.home-widget-clock > strong,.lock-clock h1,.custom-widget-clock) { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
 .phone[data-skin="handheld"] .home-indicator { display: none; }
-.phone[data-skin="handheld"] .handheld-controls { display: grid; grid-template-columns: 1fr 1fr; flex: none; height: var(--skin-footer); gap: 1px; padding: 0 12px; border-top: 1px solid var(--skin-line); background: var(--skin-surface); color: var(--skin-ink); }
+.phone[data-skin="handheld"] .handheld-controls { display: grid; grid-template-columns: 1fr 1fr; flex: none; height: var(--skin-footer); gap: 1px; padding: 0 12px; border-top: 1px solid var(--tonal-line); background: var(--paper); color: var(--skin-ink); }
 .phone[data-skin="handheld"] .handheld-btn { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; font-weight: 650; min-width: 0; color: inherit; }
 .phone[data-skin="handheld"] .handheld-btn::before { display: grid; place-items: center; width: 21px; height: 21px; color: var(--skin-own-ink); background: var(--skin-own); border-radius: var(--skin-control-radius); font: 650 11px ui-monospace,monospace; }
 .phone[data-skin="handheld"] .handheld-btn:first-child::before { content: "B"; }
