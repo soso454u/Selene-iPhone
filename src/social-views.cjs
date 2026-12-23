@@ -4,6 +4,9 @@ const { PLATFORMS, SocialIndex, xHandle, xSideStory } = require('./media.cjs');
 const { postSyncEnabled } = require('./sync.cjs');
 const { photoSource, visualUrl } = require('./photos.cjs');
 const { wallpaperSource } = require('./wallpapers.cjs');
+const { extraItems } = require('./extra-data.cjs');
+const { extraAction } = require('./extra-apps.cjs');
+const { stageButton } = require('./life-apps.cjs');
 
 const SOCIAL_VIEWS = {
     resetSocialFilter(platform) {
@@ -162,12 +165,74 @@ const SOCIAL_VIEWS = {
         }
         if (!posts.length) list.append(this.el('div', 'discussion-empty', this.icon(platform), this.el('strong', '', tab === 'saved' ? '还没有收藏的帖子' : tab === 'following' ? '关注感兴趣的作者' : tab === 'mine' ? '这里是你发布的帖子' : '还没有帖子，来聊个话题吧')));
         if (state.next) list.append(this.button('载入更早的帖子', () => this.action('more'), 'outline discussion-load'));
-        const tabs = this.el('div', 'discussion-tabs', ...[['all', forum ? '最新' : '广场'], ...(!forum ? [['following', '关注']] : []), ['mine', '我的'], ['saved', '收藏']].map(([value, title]) => this.button(title, () => { this.feedTabs.set(platform, value); this.render(this.state); }, value === tab ? 'active' : '')));
+        const hotItems = !forum ? extraItems(state.prefs?.extra, 'hotsearch', state.trail) : [];
+        const tabs = this.el('div', 'discussion-tabs', ...[['all', forum ? '最新' : '广场'], ...(!forum ? [['hotsearch', '热搜'], ['following', '关注']] : []), ['mine', '我的'], ['saved', '收藏']].map(([value, title]) => this.button(title, () => { this.feedTabs.set(platform, value); this.render(this.state); }, value === tab ? 'active' : '')));
         const search = this.input('search', '', forum ? '搜索话题、帖子或作者' : '搜索博文或作者'); search.className = 'search'; search.setAttribute('aria-label', '搜索当前应用内容');
         search.oninput = () => { const query = search.value.trim().toLowerCase(); for (const card of list.children) if (card.dataset.search) card.hidden = !card.dataset.search.toLowerCase().includes(query); };
+        if (!forum && tab === 'hotsearch') {
+            const hotList = this.el('div', 'hotsearch-list weibo-hot-panel');
+            if (!this.settings.extraApps) {
+                hotList.append(this.el('div', 'card weibo-hot-enable',
+                    this.el('strong', '', '启用热搜编辑与生成'),
+                    this.small('开启后可一键刷新剧情热搜、新增词条，并在微博内带话题讨论。'),
+                    this.button('一键开启', () => this.action('settings', { extraApps: true }), 'primary')));
+            } else {
+                const openAdd = () => {
+                    const title = this.input('text', '', '热搜词条标题');
+                    const badge = this.select([['爆', '爆'], ['热', '热'], ['新', '新'], ['沸', '沸'], ['', '无角标']], '热');
+                    const heat = this.input('text', '186万', '热度值，如 248万');
+                    const summary = this.el('textarea'); summary.rows = 2; summary.placeholder = '简短事件梗概';
+                    const comment = this.input('text', '', '可选：一条路人热评');
+                    this.dialog('新增热搜词条', this.el('div', 'form', title, badge, heat, summary, comment), async () => {
+                        if (!title.value.trim()) return;
+                        const next = [{ id: this.host.crypto.randomUUID(), title: title.value.trim(), badge: badge.value, heat: heat.value.trim() || '120万', summary: summary.value.trim(), comments: comment.value.trim() ? [{ nickname: '吃瓜群众', text: comment.value.trim() }] : [], rpTime: state.rpTime || '' }, ...hotItems];
+                        await extraAction(this, state, 'saveHotsearch', { items: next });
+                    });
+                };
+                hotList.append(this.el('div', 'actions weibo-hot-actions',
+                    this.button('一键刷新热搜', () => this.batchPhoneEditor(this.state, ['hotsearch']), 'outline'),
+                    this.button('新增词条', openAdd, 'primary')));
+            }
+            hotItems.slice(0, 10).forEach((item, index) => {
+                const rank = index + 1;
+                const badgeClass = item.badge === '爆' ? 'boom' : item.badge === '新' ? 'new' : item.badge === '沸' ? 'boil' : 'hot';
+                hotList.append(this.el('details', 'hotsearch-item',
+                    this.el('summary', 'hotsearch-head',
+                        this.el('span', `hotsearch-rank${rank <= 3 ? ` top-${rank}` : ''}`, String(rank)),
+                        this.el('span', 'hotsearch-title', item.title),
+                        item.badge ? this.el('span', `hotsearch-badge ${badgeClass}`, item.badge) : null,
+                        this.el('small', 'hotsearch-heat', item.heat || '')),
+                    this.el('div', 'hotsearch-body',
+                        item.summary ? this.el('p', 'hotsearch-summary', item.summary) : null,
+                        ...(item.comments || []).map(c => this.el('div', 'hotsearch-comment', this.el('strong', '', `${c.nickname}：`), this.el('span', '', c.text))),
+                        this.el('div', 'hotsearch-foot',
+                            this.button('搜微博', () => {
+                                this.feedTabs.set('weibo', 'all');
+                                this.weiboInitialSearch = item.title;
+                                this.render(this.state);
+                            }, 'link'),
+                            this.button('带话题发博', () => this.postEditor(this.state, false, `#${item.title}#`), 'link'),
+                            stageButton(this, state, 'hotsearch', item.id),
+                            this.settings.extraApps ? this.button('移除', () => extraAction(this, state, 'saveHotsearch', { items: hotItems.filter(entry => entry.id !== item.id) }), 'link danger') : null))));
+            });
+            if (!hotItems.length) hotList.append(this.el('p', 'empty', '暂无热搜词条，可点上方刷新或新增。'));
+            return this.el('div', `screen discussion-screen ${platform}-screen`,
+                this.el('div', 'discussion-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('edit', '发布动态', () => this.postEditor(state))),
+                hotList);
+        }
+        const ticker = !forum && tab === 'all' && hotItems.length
+            ? this.button('', () => { this.feedTabs.set('weibo', 'hotsearch'); this.render(this.state); }, 'weibo-hot-ticker', '查看微博热搜榜')
+            : null;
+        if (ticker) ticker.append(this.el('span', 'hotsearch-badge hot', '热搜'), this.el('strong', '', `1. ${hotItems[0].title}`), this.el('small', '', hotItems[0].heat || `${hotItems.length} 条`));
+        if (!forum && this.weiboInitialSearch) {
+            search.value = this.weiboInitialSearch;
+            this.weiboInitialSearch = '';
+            search.oninput();
+        }
         return this.el('div', `screen discussion-screen ${platform}-screen`,
             forum ? this.el('div', 'forum-banner', this.el('span', 'forum-banner-icon', this.icon('forum')), this.el('div', '', this.el('strong', '', '话题广场'), this.el('small', '', '有话题，就有回响'))) : null,
             this.el('div', 'discussion-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('edit', '发布动态', () => this.postEditor(state))),
+            ticker,
             this.el('label', 'discussion-search', this.icon('search'), search), list);
     },
 
@@ -446,7 +511,8 @@ const SOCIAL_VIEWS = {
         const tabs = this.el('div', 'moments-segments', ...[['all', '动态'], ['mine', '我的'], ['saved', '收藏']].map(([key, name]) => this.button(name, () => { this.feedTabs.set('moments', key); this.render(this.state); }, tab === key ? 'selected' : '')));
         const search = this.input('search', '', '搜索朋友圈'); search.setAttribute('aria-label', '搜索朋友圈');
         search.oninput = () => { const query = search.value.trim().toLowerCase(); for (const item of list.children) if (item.dataset.search) item.hidden = !item.dataset.search.toLowerCase().includes(query); };
-        return this.el('div', 'moments-screen', cover, this.el('div', 'moments-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('camera', '发布动态', () => this.postEditor(state))), this.el('label', 'moments-search', this.icon('search'), search), list);
+        const screen = this.el('div', 'moments-screen', cover, this.el('div', 'moments-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('camera', '发布动态', () => this.postEditor(state))), this.el('label', 'moments-search', this.icon('search'), search), list);
+        return this.wechatTabBar ? this.el('div', 'wechat-tab-shell', screen, this.wechatTabBar(state, 'moments')) : screen;
     },
 
     moments(state) {

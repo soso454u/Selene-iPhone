@@ -43,10 +43,10 @@
 }
 /* The idle top bar is typography, not a fake camera cutout. The active music
    island retains the artwork, waveform, expansion and actual playback controls. */
-.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active):not(.call-active) {
+.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active):not(.call-active):not(.live-active) {
     width: 83px; height: 21px; border: 0; background: transparent; box-shadow: none;
 }
-.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active):not(.call-active)::after {
+.phone[data-skin]:not([data-skin="default"]) .camera:not(.music-active):not(.call-active):not(.live-active)::after {
     content: "SELENE"; position: absolute; inset: 0; display: grid; place-items: center;
     width: auto; height: auto; margin: 0; border-radius: 0; background: none; box-shadow: none;
     color: currentColor; font-size: 9px; letter-spacing: .24em; font-weight: 650; opacity: .8;
@@ -149,6 +149,9 @@
 .phone[data-skin]:not([data-skin="default"]) :is(.cc-sheet,.home-folder-card) { border-radius: var(--skin-radius); border-color: var(--skin-line); background: var(--skin-card); color: var(--skin-ink); }
 .phone[data-skin]:not([data-skin="default"]) :is(.cc-card,.cc-pill) { border-radius: var(--skin-control-radius); }
 .phone[data-skin]:is([data-skin=obsidian],[data-skin=handheld]) .home-page .folder-mini-grid { gap: 2px; }
+.phone[data-skin]:not([data-skin="default"]) .wechat-tab-item.active { color: var(--skin-accent); }
+.phone[data-skin]:not([data-skin="default"]) .camera.live-active { background: var(--skin-button); color: #fff; border-radius: var(--skin-control-radius); }
+.phone[data-skin]:not([data-skin="default"]) .live-step-bar span.done { background: var(--skin-accent); }
 .phone[data-skin]:not([data-skin="default"]) .author-monogram { background: var(--skin-button); border-radius: var(--skin-icon-radius); box-shadow: none; }
 .phone[data-skin]:not([data-skin="default"]) .wechat-chat .bubble:not(.wechat-sticker-bubble,.wechat-photo-bubble,.wechat-photo-description-bubble,.wechat-red-bubble,.wechat-pay-bubble,.wechat-loc-bubble) {
     border: 1px solid var(--line); border-radius: var(--skin-control-radius);

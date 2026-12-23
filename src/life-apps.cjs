@@ -93,6 +93,7 @@ function stageLife(p,state,kind,id){
 function queueEntry(p,state){
     const items=pendingLifeNotes(state.life||cleanLife(state.prefs?.life),state.trail,state.prefs?.extra);
     const button=p.button('',()=>{
+        if (p.openOutbox) { p.openOutbox(); return; }
         lifeDialog(p,state,'已选入正文的内容',p.el('div','form',p.small('下次你在酒馆发消息时会一起带上。一次最多 3 条、合计约 600 字，多的留到下一次。如果设置里暂停或关掉了正文同步，会先留着不发。'),...items.map(item=>p.el('div','life-card',p.el('p','',item.summary),p.small('谁会知道：'+item.audience.join('、')),saveButton(p,'不带这条了',()=>queueAction(p,state,{operation:'cancel',id:item.id})))),items.length?saveButton(p,'全部不带了',()=>queueAction(p,state,{operation:'clear'})):p.small('现在没有选中的内容。在约定、订单、冰箱贴等记录上点「选入正文」，就会出现在这里。')));
     },'life-summary-entry',items.length?`已选入正文 ${items.length} 条，点开查看`:'还没有选入正文的内容');
     button.append(p.icon('sync'),...(items.length?[p.el('span','','已选入正文'),p.el('strong','',String(items.length))]:[p.el('span','','还没选入正文')]));
@@ -278,7 +279,7 @@ function simulateCall(p,state,direction){
     if(!peers.length){lifeDialog(p,state,'剧情通话',p.small('请先添加联系人。'));return;}
     const peer=p.select(peers.map(person=>[person.id,person.name]),peers[0].id);
     const summary=textArea(p,'','选填：打算聊什么，最多100字',100);
-    lifeDialog(p,state,direction==='incoming'?'模拟剧情来电':'模拟剧情拨出',p.el('div','form',field(p,'联系人',peer),field(p,'打算聊什么',summary),p.small('来电将在灵动岛展示，30秒内可以接听或拒接；接听后计时，挂断后保存记录。音乐持续播放，不拨打真实电话。切换聊天、收起或关闭手机会取消这通电话。'),p.button('开始模拟',()=>{if(p.callIsland.start(state,peers.find(person=>person.id===peer.value),direction,summary.value))p.closeDialog();},'primary')));
+    lifeDialog(p,state,direction==='incoming'?'模拟剧情来电':'模拟剧情拨出',p.el('div','form',field(p,'联系人',peer),field(p,'打算聊什么',summary),p.small('将打开全屏模拟通话，可随时收起为灵动岛小窗；挂断后自动保存通话记录。不拨打真实电话。'),p.button('开始模拟',()=>{if(p.callIsland.start(state,peers.find(person=>person.id===peer.value),direction,summary.value,{fullscreen:true}))p.closeDialog();},'primary')));
 }
 function callsView(p,state){
     const rows=state.calls||[];

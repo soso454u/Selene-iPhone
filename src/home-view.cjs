@@ -56,7 +56,7 @@ const HOME_VIEW = {
         const appButton = (key, inDock = false) => {
             const unread = unreadTotal;
             const [defaultName, color] = APPS[key];
-            const name = this.settings.homeNames[key] || defaultName;
+            const name = this.settings.homeNames[key] || (key === 'messages' && this.settings.mergedApps ? '微信' : defaultName);
             const badge = key === 'messages' && unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
             const app = this.button('', event => {
                 if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }

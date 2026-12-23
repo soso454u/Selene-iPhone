@@ -6,18 +6,18 @@ const { pictureCharacters } = require('./image-prompt.cjs');
 const { storyImageTarget, paintStoryImage, showStoryDescription } = require('./story-images.cjs');
 const { batchBackground, excerpt } = require('./batch-context.cjs');
 const { BatchDrafts, draftPreview, applyDraftLife } = require('./batch-drafts.cjs');
-const { EXTRA_KINDS, kindEnabled } = require('./extra-data.cjs');
+const { EXTRA_KINDS, kindEnabled, enabledExtra } = require('./extra-data.cjs');
 const { extraItems, extraVersion, saveExtraList } = require('./extra-data.cjs');
 const { IMAGE_CHARACTER_KEYS, imagePreferences } = require('./image-preferences.cjs');
 const { uploadImage, uploadSummary } = require('./image-upload.cjs');
 const { RequestQueue } = require('./request-queue.cjs');
-const { PLAYER, active, visibleInPhone, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, screenPeople, phoneEventMapper } = require('./domain.cjs');
+const { PLAYER, active, visibleInPhone, before, clip, digest, dialogue, eventStatus, lineage, makeEvent, newId, threadKey, unique, socialAliases, socialNickname, contactName, screenPeople, phoneEventMapper } = require('./domain.cjs');
 const { PHONE_SECTIONS, phoneSections, phoneGenerationPlan, parsePhoneContents, phoneContents, characterMessages, phoneDisclosure, compactPhoneDisclosure, disclosureEvents } = require('./character-phone.cjs');
 const { DEFAULTS, phoneSettings, normalizeOutput, basePeople, scanPeople, buildContext, loadModule } = require('./context.cjs');
 const { DEFAULT_PRESET, PRESET_LIMIT, validatePreset, postCounts, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts } = require('./phone-preset.cjs');
 const { scanContacts, newContacts, nameKey } = require('./contact-scan.cjs');
 const { Ledger, conversationMemory, checkpoint } = require('./storage.cjs');
-const { Sync, reconcileStories, postSyncEnabled } = require('./sync.cjs');
+const { Sync, reconcileStories, postSyncEnabled, pendingSyncEvents } = require('./sync.cjs');
 const { Transport, parseReply, replyJson, filterPlayerComments } = require('./api.cjs');
 const { Phone } = require('./ui.cjs');
 const { Resources, phoneAvatarCss } = require('./resources.cjs');
@@ -34,7 +34,7 @@ const { resolveRpTime } = require('./story-time.cjs');
 const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
 const { EventIndex, compareRows } = require('./event-index.cjs');
-const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
+const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, pendingLifeNotes, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
@@ -355,7 +355,7 @@ function mountPhone(frame, host, context, getContext) {
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
         const rowsQuery = lifePage ? Promise.resolve({ rows: [], next: null }) : ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
-        const summaryQuery = ['chat', 'messages'].includes(tab) ? eventIndex.load(scope).then(index => {
+        const summaryQuery = ['chat', 'messages', 'contacts', 'moments', 'wallet'].includes(tab) ? eventIndex.load(scope).then(index => {
             const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
             const key = JSON.stringify([trail.tail, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
             return index.overview(key, accept, rows => summarizeThread(session, rows));
@@ -370,7 +370,7 @@ function mountPhone(frame, host, context, getContext) {
         }):Promise.resolve(null);
         const callsQuery = tab === 'phoneCalls' ? eventIndex.load(scope).then(index=>index.callRows(accept).slice(0,80)) : Promise.resolve(null);
         const [page, overview, pending, characterRecords, wallet, calls, treeRows] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery, walletQuery, callsQuery, treeQuery]);
-        const life = lifePage || ['home','lock','inSync','calendar'].includes(tab) ? cleanLife(session.prefs.life) : null;
+        const life = cleanLife(session.prefs.life);
         const weather = ['home','weather','lock','inSync'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
         let resourceTarget; let resourceError;
         if (tab === 'settings') { try { resources.context = session.context; resourceTarget = await resources.inspect(); } catch (error) { resourceError = error.message; } }
@@ -727,7 +727,7 @@ function mountPhone(frame, host, context, getContext) {
         await requests.enqueue(() => generate({ session, actor, thread, mode: settings.auto === 'post' ? 'post' : 'initiative', hint: '仅判断是否确有必要另发一条新内容；不重发正文已有的消息。' }), { valid: session.valid });
     }
 
-    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
+    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'generateCharLock', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
@@ -1568,11 +1568,88 @@ function mountPhone(frame, host, context, getContext) {
             const pins = new Set(session.prefs.pins || []);
             if (pins.has(thread.id)) pins.delete(thread.id); else pins.add(thread.id);
             await savePrefs(session, { pins: [...pins] });
+        } else if (name === 'inspectOutbox') {
+            const events = await pendingSyncEvents(ledger, scope, trail, 45, false);
+            const lifeNotes = settings.lifeSync !== false ? pendingLifeNotes(cleanLife(session.prefs?.life), trail, enabledExtra(session.prefs?.extra, settings)) : [];
+            return {
+                syncMode: settings.sync,
+                lifeSync: settings.lifeSync !== false,
+                armed: sync.armed.has(scope),
+                chats: events.filter(row => ['message', 'call'].includes(row.kind)),
+                social: events.filter(row => !['message', 'call', 'phoneReveal'].includes(row.kind)),
+                reveals: events.filter(row => row.kind === 'phoneReveal'),
+                lifeNotes,
+            };
+        }
+        if (name === 'setCharLock') {
+            const actor = session.people.find(person => person.id === data.actor && person.id !== PLAYER);
+            if (!actor) throw new Error('请选择有效的角色。');
+            const locks = { ...(session.prefs?.charLocks || {}) };
+            if (data.enabled === false) {
+                if (locks[actor.id]) locks[actor.id] = { ...locks[actor.id], enabled: false };
+                else delete locks[actor.id];
+            } else {
+                const pin = String(data.pin || '').trim();
+                if (!/^\d{4}$/.test(pin)) throw new Error('请输入 4 位数字密码。');
+                locks[actor.id] = {
+                    enabled: data.enabled !== false,
+                    pin,
+                    clue1: clip(data.clue1, 120),
+                    clue2: clip(data.clue2, 120),
+                };
+            }
+            await savePrefs(session, { charLocks: locks });
+            queueCloud(session);
+            setNotice(data.enabled === false ? '已关闭密码锁。' : `已设置 ${actor.name} 的手机密码锁。`);
+            return refresh();
+        } else if (name === 'generateCharLock') {
+            if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
+            const actor = session.people.find(person => person.id === data.actor && person.id !== PLAYER);
+            if (!actor) throw new Error('请选择有效的角色。');
+            const job = { kind: 'char-lock', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } };
+            generation = job;
+            running = `正在为 ${actor.name} 设定密码谜题…`; phone.activity(running);
+            try {
+                const persona = actor.notes || session.context.characters?.[actor.index]?.data?.description || '';
+                const recent = session.chat.slice(-4).map(row => `${row.name}：${clip(row.mes, 280)}`).join('\n');
+                const connection = generationConnection(settings, credentials);
+                const messages = [
+                    { role: 'system', content: '你为角色扮演小手机生成一道有趣的4位数字锁屏密码谜题。仅输出JSON对象：{"pin":"4位数字","clue1":"隐晦但公平的生活/设定线索","clue2":"更直接指向这4位数字的提示"}。不要输出任何额外文字或Markdown。' },
+                    { role: 'user', content: JSON.stringify({ 角色: actor.name, 设定摘要: clip(persona, 800), 近期剧情: clip(recent, 800), 剧情时间: session.rpTime || '' }) },
+                ];
+                const raw = await transport.execute(connection.settings, session.context, messages, { token: connection.token });
+                if (!session.valid() || job.cancelled) throw new Error('聊天已变化或请求已取消。');
+                const parsed = replyJson(raw);
+                const pin = String(parsed?.pin || '').trim();
+                if (!/^\d{4}$/.test(pin)) throw new Error('模型未返回有效的 4 位数字密码。');
+                const locks = { ...(session.prefs?.charLocks || {}) };
+                locks[actor.id] = { enabled: true, pin, clue1: clip(parsed.clue1, 120) || '回想一下TA最在意的一组数字', clue2: clip(parsed.clue2, 120) || `提示：前两位是 ${pin.slice(0, 2)}` };
+                await savePrefs(session, { charLocks: locks });
+                phone.characterPhone?.unlocked?.delete?.(`${scope}:${actor.id}`);
+                queueCloud(session);
+                setNotice(`已为 ${actor.name} 的手机生成密码锁，快来破译吧！`);
+                await refresh();
+                return true;
+            } finally { if (generation === job) generation = null; running = ''; if (!disposed) phone.activity(''); }
+        } else if (name === 'setPatSuffix') {
+            const person = session.people.find(item => item.id === data.person);
+            if (!person) throw new Error('请选择有效人物。');
+            const clean = clip(data.suffix, 30).replace(/[\r\n<>]/g, '').trim();
+            const next = { ...(settings.patSuffixes || {}) };
+            delete next[person.id];
+            if (person.id !== PLAYER) delete next[person.name];
+            if (clean) {
+                next[person.id] = clean;
+                if (person.id !== PLAYER) next[person.name] = clean;
+            }
+            return saveSettings({ patSuffixes: next }, clean ? '拍一拍后缀已保存。' : '已恢复默认拍一拍（无后缀）。');
         } else if (name === 'patChat' && thread) {
             if (!session.valid()) throw new Error('聊天已变化，未发送拍一拍。');
             const target = session.people.find(person => person.id === data.targetId) || { id: data.targetId, name: clip(data.targetName, 40) || '对方' };
             const targetName = target.id === PLAYER ? '' : (contactName(target, settings) || target.name || '对方');
-            const text = target.id === PLAYER ? '你拍了拍自己' : `你拍了拍“${targetName}”`;
+            const rawSuffix = settings.patSuffixes?.[target.id] || (target.name ? settings.patSuffixes?.[target.name] : '') || '';
+            const suffix = typeof rawSuffix === 'string' ? clip(rawSuffix, 30) : '';
+            const text = target.id === PLAYER ? `你拍了拍自己${suffix}` : `你拍了拍“${targetName}”${suffix}`;
             await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: thread.members, audience: thread.members, thread: thread.id, text, payload: { components: [{ type: 'sys', text }] } }]);
             return refresh();
         } else if (name === 'reactMessage') {

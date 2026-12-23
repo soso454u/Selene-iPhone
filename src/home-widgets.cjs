@@ -92,6 +92,11 @@ const HOME_WIDGETS = {
             this.el('h3', '', '桌面文件夹'),
             this.button('新建文件夹', () => this.folderEditor(), 'outline'),
             this.button('一键分类收纳桌面', () => this.autoOrganizeFolders(), 'outline'),
+            this.button(this.settings.mergedApps ? '恢复独立图标（关闭精简聚合桌面）' : '精简聚合桌面（合并微信/微博/调试图标）', async () => {
+                if (await this.action('settings', { mergedApps: !this.settings.mergedApps })) {
+                    this.homeSettings();
+                }
+            }, 'outline'),
             (this.settings.homeFolders || []).length
                 ? this.button('解散全部文件夹（恢复平铺）', () => this.dissolveAllFolders(), 'outline danger')
                 : null,

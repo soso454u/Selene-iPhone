@@ -203,3 +203,19 @@ test('snapshot lookup skips invalid newer records, respects deleted records and 
     assert.deepEqual(characterMessages(rows, actor.id, trail, people, settings).map(row => row.text), ['保留历史']);
     assert.equal(phoneDisclosure(rows, actor, trail, people, settings, ['notes'])[0].items[0].content, '便签');
 });
+
+test('drafts section validates cleanly while keeping legacy 4-section JSON compatible, and charLocks sanitizes pins', () => {
+    const legacy = parsePhoneContents(JSON.stringify({ messages: [], notes: [], history: [], cart: [] }));
+    assert.ok(!('drafts' in legacy));
+    const withDrafts = parsePhoneContents(JSON.stringify({ drafts: [{ target: '林遥', kind: '未发消息', content: '其实我今晚想见你', reason: '怕打扰' }] }), ['drafts']);
+    assert.equal(withDrafts.drafts.length, 1);
+    assert.equal(withDrafts.drafts[0].content, '其实我今晚想见你');
+    assert.throws(() => parsePhoneContents(JSON.stringify({ drafts: [{ target: '林遥', content: '' }] }), ['drafts']), /缺少内容/);
+    const { cleanCharLocks } = require('../src/portable.cjs');
+    assert.deepEqual(cleanCharLocks({
+        'card:gu.png': { enabled: true, pin: '0520', clue1: '纪念日', clue2: '五月' },
+        bad: { enabled: true, pin: 'abc' },
+    }), {
+        'card:gu.png': { enabled: true, pin: '0520', clue1: '纪念日', clue2: '五月' },
+    });
+});

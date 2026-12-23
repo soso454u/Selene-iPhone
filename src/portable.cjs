@@ -5,13 +5,31 @@ const { fingerprint } = require('./resources.cjs');
 const { cleanLife } = require('./life-data.cjs');
 
 // Connection settings and credentials stay on the receiving device.
-const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
+const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','liveIsland','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
 const SETTINGS_KEYS = Object.keys(DEFAULTS).filter(key => !CONNECTION_KEYS.has(key));
 const IMAGE_KEYS = Object.keys(IMAGE_DEFAULTS).filter(key => !['provider', 'format', 'endpoint', 'upstreamEndpoint', 'modelsEndpoint', 'model', 'token', 'upstreamKey'].includes(key));
-const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions'];
+const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions', 'charLocks'];
 const ALLOWED_REACTIONS = new Set(['❤️', '😂', '🥰', '👍', '❓', '😭']);
 const safeKeys = value => Object.keys(value || {}).filter(key => !['__proto__', 'constructor', 'prototype'].includes(key));
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value || {}, key)).map(key => [key, value[key]]));
+
+function cleanCharLocks(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    for (const key of safeKeys(raw).slice(0, 60)) {
+        const entry = raw[key];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const pin = typeof entry.pin === 'string' && /^\d{4}$/.test(entry.pin) ? entry.pin : '';
+        if (!pin) continue;
+        out[key] = {
+            enabled: entry.enabled === true,
+            pin,
+            clue1: typeof entry.clue1 === 'string' ? entry.clue1.trim().slice(0, 120) : '',
+            clue2: typeof entry.clue2 === 'string' ? entry.clue2.trim().slice(0, 120) : '',
+        };
+    }
+    return out;
+}
 
 function portablePrefs(input) {
     const prefs = pick(input, PREF_KEYS);
@@ -23,6 +41,7 @@ function portablePrefs(input) {
             ? Object.fromEntries(safeKeys(raw).filter(key => ALLOWED_REACTIONS.has(raw[key])).slice(-500).map(key => [key, raw[key]]))
             : {};
     }
+    if (Object.hasOwn(prefs, 'charLocks')) prefs.charLocks = cleanCharLocks(prefs.charLocks);
     return prefs;
 }
 
@@ -102,4 +121,4 @@ function sameBackup(left, right) {
     return byId.size === b.length && new Set(a.map(row => row.id)).size === a.length && a.every(row => sameData(row, byId.get(row.id))) && sameData(restA, restB);
 }
 
-module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, portablePrefs, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };
+module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, cleanCharLocks, portablePrefs, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };

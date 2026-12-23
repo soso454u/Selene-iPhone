@@ -2,12 +2,12 @@ const { PLAYER, active, before, clip, digest, makeEvent, socialAliases, socialNi
 const { contactDeleted, characterConversation } = require('./conversations.cjs');
 const { chatTimeline, historicalTime } = require('./chat-time.cjs');
 
-const PHONE_SECTIONS = { messages: ['聊天记录', 'messages'], notes: ['备忘录', 'edit'], history: ['浏览记录', 'search'], cart: ['购物车', 'cart'] };
+const PHONE_SECTIONS = { messages: ['聊天记录', 'messages'], notes: ['备忘录', 'edit'], drafts: ['草稿箱', 'notes'], history: ['浏览记录', 'search'], cart: ['购物车', 'cart'] };
 const PHONE_CONTENT_PROTOCOL = `本轮只准备指定角色手机里的私人生活记录，供玩家以作者视角查看，不实际发送消息，不推进正文或 RP 时间。
 一次请求返回所有选中栏目，不要求追加请求。按人物设定与有效剧情写简体中文内容，不捏造重大既往事实，不让其他角色自动知情。
 仅输出 JSON 对象，按本轮指定栏目返回：
-{"messages":[{"peer":"其他NPC的姓名","messages":[{"from":"owner","text":"手机主人发出的原话","time":"已知剧情时间或留空"},{"from":"peer","text":"对方的原话","time":""}]}],"notes":[{"title":"标题","content":"备忘内容","time":""}],"history":[{"title":"浏览标题或搜索词","site":"网站或应用名","summary":"浏览内容摘要","time":""}],"cart":[{"name":"商品名","price":"模拟价格或留空","quantity":1,"reason":"规格或加入购物车的缘由","time":""}]}
-messages 是手机主人与其他 NPC 的已存聊天记录，from 仅用 owner / peer；不得生成 user 的发言，也不得把玩家作为新聊天的对方。同一联系人的不同会话及会话内消息按时间先后排列。已有正文与聊天原话保留，不重复改写；模拟记录不代表此刻新发消息，不应覆盖已发生事实。
+{"messages":[{"peer":"其他NPC的姓名","messages":[{"from":"owner","text":"手机主人发出的原话","time":"已知剧情时间或留空"},{"from":"peer","text":"对方的原话","time":""}]}],"notes":[{"title":"标题","content":"备忘内容","time":""}],"drafts":[{"target":"收件人或平台，如：给玩家未发出 / 朋友圈草稿","kind":"聊天草稿","content":"写了一半删掉或没勇气发出的内容","reason":"未发出的心理或缘由","time":""}],"history":[{"title":"浏览标题或搜索词","site":"网站或应用名","summary":"浏览内容摘要","time":""}],"cart":[{"name":"商品名","price":"模拟价格或留空","quantity":1,"reason":"规格或加入购物车的缘由","time":""}]}
+messages 是手机主人与其他 NPC 的已存聊天记录，from 仅用 owner / peer；不得生成 user 的发言，也不得把玩家作为新聊天的对方。drafts 是未真正发出的草稿或删改残稿（可以写给玩家但未发出，因为并没有真的发送）。同一联系人的不同会话及会话内消息按时间先后排列。已有正文与聊天原话保留，不重复改写；模拟记录不代表此刻新发消息，不应覆盖已发生事实。
 按本轮生成计划的数量准备：默认聊天 6 段会话，每段 4–10 句，备忘录、浏览记录和购物车各 10 条。会话可以是同一联系人在不同时期的聊天。上限为 12 段会话、每段 20 句、聊天共 120 句，其余每栏 30 条；没有合理记录时可少于目标或用空数组，未选栏目省略。
 历史范围不限于当前剧情：结合人物年龄、经历、关系和已知时间线，呈现最近几天、几个月前乃至几年前的普通生活痕迹，不把所有记录都写成当前事件的延伸。不得把刚认识的人写成多年好友，也不编造重大过往。已知年月日用明确日期，只有相对时间依据时可写“三天前”“半个月前”“几年前”；时间锚点是本轮 RP 日期，无法确定就留空，不借用现实日期。
 购物车不代表已购买或付款；浏览记录不提供虚构 URL，不访问真实网站。时间未知留空，不借用设备日期。只返回数据，不输出 HTML、脚本、分析或 Markdown。`;
@@ -38,8 +38,11 @@ function parsePhoneContents(raw, sections = 'all', { owner, playerNames = [] } =
         if ((value != null && typeof value !== 'string') || (value?.length || 0) > max || (required && !value?.trim())) throw new Error('角色手机条目缺少内容或超出长度，未保存。');
         return clip(value, max);
     };
+    const activeKeys = sections === 'all' && input.drafts === undefined
+        ? keys.filter(key => key !== 'drafts')
+        : keys;
     let messageCount = 0;
-    return Object.fromEntries(keys.map(key => {
+    return Object.fromEntries(activeKeys.map(key => {
         const rows = input[key];
         if (!Array.isArray(rows) || rows.length > (key === 'messages' ? 12 : 30)) throw new Error('角色手机栏目缺失或超过条数上限，未保存。');
         return [key, rows.map(item => {
@@ -56,6 +59,7 @@ function parsePhoneContents(raw, sections = 'all', { owner, playerNames = [] } =
                 }) };
             }
             if (key === 'notes') return { title: text(item, 'title', 100, true), content: text(item, 'content', 2000, true), time: text(item, 'time', 80) };
+            if (key === 'drafts') return { target: text(item, 'target', 60), kind: text(item, 'kind', 24) || '未发草稿', content: text(item, 'content', 2000, true), reason: text(item, 'reason', 200), time: text(item, 'time', 80) };
             if (key === 'history') return { title: text(item, 'title', 200, true), site: text(item, 'site', 100), summary: text(item, 'summary', 1000), time: text(item, 'time', 80) };
             const quantity = item.quantity ?? 1;
             if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new Error('购物车商品数量无效，未保存。');
@@ -133,6 +137,7 @@ function compactPhoneDisclosure(entries) {
     return entries.map(({section,items})=>({section,items:(section==='messages'?items.slice(-2):items.slice(0,2)).map(item=>{
         if(section==='messages') return {from:short(item.from,32),participants:(item.participants||[]).map(name=>short(name,32)),text:short(item.text,100),time:short(item.time,24),...(item.group?{group:{id:item.group.id,name:short(item.group.name,24),members:item.group.members}}:{}),...(item.attachments?.length?{attachments:item.attachments.slice(0,2).map(part=>({type:part.type,text:short(part.text,32),fields:{}}))}:{})};
         if(section==='notes')return {title:short(item.title,40),content:short(item.content,100),time:short(item.time,24)};
+        if(section==='drafts')return {target:short(item.target,32),kind:short(item.kind,20),content:short(item.content,100),reason:short(item.reason,48),time:short(item.time,24)};
         if(section==='history')return {title:short(item.title,40),site:short(item.site,24),summary:short(item.summary,64),time:short(item.time,24)};
         return {name:short(item.name,40),quantity:item.quantity,price:short(item.price,20),reason:short(item.reason,64),time:short(item.time,24)};
     })}));
@@ -148,8 +153,8 @@ function disclosureEvents(session, owner, entries, stamp = Date.now()) {
 }
 
 class CharacterPhone {
-    constructor(phone) { this.phone = phone; this.pending = new Set(); this.reset(); }
-    reset() { this.owner = ''; this.app = 'home'; this.thread = ''; this.scope = ''; this.draft = ''; this.sender = ''; }
+    constructor(phone) { this.phone = phone; this.pending = new Set(); this.unlocked = new Set(); this.pinInput = ''; this.pinAttempts = 0; this.reset(); }
+    reset() { this.owner = ''; this.app = 'home'; this.thread = ''; this.scope = ''; this.draft = ''; this.sender = ''; this.pinInput = ''; this.pinAttempts = 0; }
     back() {
         if (this.thread) { this.thread = ''; this.draft = ''; this.sender = ''; }
         else if (this.app !== 'home') this.app = 'home';
@@ -178,12 +183,17 @@ class CharacterPhone {
         generate.append(p.icon('spark'), el('span', '', generating ? '生成中' : '生成资料')); generate.disabled = generating;
         const sync = p.button('', () => this.syncEditor(state, owner), 'character-phone-sync', '同步剧情');
         sync.append(p.icon('sync'), el('span', '', staged.length ? `待同步 · ${staged.length}` : '同步剧情'));
-        const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。'), generate, sync));
+        const lock = state.prefs?.charLocks?.[owner.id];
+        const lockKey = `${state.scope}:${owner.id}`;
+        const locked = !!(lock?.enabled && /^\d{4}$/.test(lock.pin) && !this.unlocked.has(lockKey));
+        const lockBtn = p.iconButton('lock', `${owner.name} 手机密码锁`, () => this.lockEditor(state, owner, lock, lockKey), 'character-phone-lock');
+        const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。', '草稿箱保留角色写了一半未发出的内容；点锁头可设置或让 AI 生成 4 位密码谜题。'), lockBtn, generate, sync));
+        if (locked) return this.renderLockScreen(state, owner, lock, lockKey, top);
         const changeApp = app => { this.app = app; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };
         if (this.app === 'home') {
             const grid = el('div', 'character-phone-grid', ...Object.entries(PHONE_SECTIONS).map(([key, [title, icon]]) => {
                 const count = key === 'messages' ? rows.length : contents[key]?.items.length || 0;
-                const latest = key === 'messages' ? rows[0]?.text : key === 'notes' ? contents[key]?.items[0]?.title : key === 'history' ? contents[key]?.items[0]?.title : contents[key]?.items[0]?.name;
+                const latest = key === 'messages' ? rows[0]?.text : key === 'notes' ? contents[key]?.items[0]?.title : key === 'drafts' ? contents[key]?.items[0]?.content : key === 'history' ? contents[key]?.items[0]?.title : contents[key]?.items[0]?.name;
                 const button = p.button('', () => changeApp(key), 'character-phone-tile', `查看角色${title}`);
                 button.dataset.characterApp = key;
                 button.append(el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.homeAppIcon(icon)), el('span','character-tile-copy',el('strong','',title),el('small','',`${count} 条记录`)),p.icon('right'),el('span','character-tile-preview',latest || '暂无记录'));
@@ -200,12 +210,76 @@ class CharacterPhone {
             const entries = (contents[this.app]?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents[this.app].rpTime) }));
             body = el('div', `character-phone-records character-records-${this.app}`, ...entries.map((item, index) => {
                 if (this.app === 'notes') return el('article', 'character-note', el('small', 'character-note-number', item.time || `备忘 ${String(index + 1).padStart(2, '0')}`), el('h3', '', item.title), el('p', '', item.content),p.button('收藏到共同清单',()=>this.collectWish(state,item.title),'character-record-action link'));
+                if (this.app === 'drafts') return el('article', 'character-draft-card', el('div', 'draft-head', el('span', 'draft-stamp', item.kind || '未发草稿'), el('small', '', [item.target ? `致：${item.target}` : '', item.time].filter(Boolean).join(' · '))), el('p', 'draft-content', item.content), item.reason ? el('small', 'draft-reason', `未发送原因：${item.reason}`) : null);
                 if (this.app === 'history') return el('article', 'character-history', el('span', 'character-record-icon', p.icon('search')), el('div', '', el('h3', '', item.title), el('p', '', item.summary), el('small', '', [item.site, item.time].filter(Boolean).join(' · '))));
                 return el('article', 'character-cart-item', el('span', 'character-cart-art', p.icon('gift')), el('div', '', el('h3', '', item.name), el('p', '', item.reason), item.time ? el('small', '', item.time) : null, el('div', 'character-cart-price', el('strong', '', item.price || '价格未知'), el('small', '', `× ${item.quantity}`),p.button('收藏',()=>this.collectWish(state,item.name),'character-record-action link'))));
             }));
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
         }
         return el('div', `character-phone character-phone-app character-app-${this.app}${this.app === 'messages' && this.thread ? ' character-phone-chat-app' : ''}`, top, body);
+    }
+    renderLockScreen(state, owner, lock, lockKey, top) {
+        const p = this.phone, el = p.el.bind(p);
+        const dots = el('div', 'char-pin-dots', ...[0, 1, 2, 3].map(i => el('i', i < this.pinInput.length ? 'filled' : '')));
+        const hint = el('p', 'char-pin-hint', lock.clue1 || '输入 4 位数字密码解锁');
+        const extraClue = this.pinAttempts >= 1 && lock.clue2 ? el('p', 'char-pin-hint extra', `线索 2：${lock.clue2}`) : null;
+        const press = digit => {
+            if (this.pinInput.length >= 4) return;
+            this.pinInput += digit;
+            if (this.pinInput.length === 4) {
+                if (this.pinInput === lock.pin) {
+                    this.pinInput = ''; this.pinAttempts = 0;
+                    this.unlocked.add(lockKey);
+                    p.notice(`已解锁 ${owner.name} 的手机！`);
+                    p.render(p.state);
+                    return;
+                }
+                this.pinAttempts++;
+                this.pinInput = '';
+                dots.classList.add('pin-shake');
+                p.host?.setTimeout?.(() => p.render(p.state), 340);
+                return;
+            }
+            p.render(p.state);
+        };
+        const pad = el('div', 'char-pin-pad',
+            ...['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(d => p.button(d, () => press(d), 'char-pin-key')),
+            el('span'),
+            p.button('0', () => press('0'), 'char-pin-key'),
+            p.button('⌫', () => { this.pinInput = this.pinInput.slice(0, -1); p.render(p.state); }, 'char-pin-key del', '删除一位')
+        );
+        const screen = el('div', 'char-lock-screen',
+            p.avatar(owner, 'large'),
+            el('h3', '', `${owner.name} 的手机已锁定`),
+            hint, extraClue, dots, pad,
+            el('div', 'char-lock-actions',
+                p.button('作者直接解锁', () => { this.unlocked.add(lockKey); this.pinInput = ''; this.pinAttempts = 0; p.render(p.state); }, 'link'),
+                p.button('锁屏设置', () => this.lockEditor(state, owner, lock, lockKey), 'link')
+            ));
+        return el('div', 'character-phone character-phone-locked', top, screen);
+    }
+    lockEditor(state, owner, lock, lockKey) {
+        const p = this.phone;
+        const pin = p.input('text', lock?.pin || '', '4 位数字密码，如 0520');
+        pin.maxLength = 4; pin.inputMode = 'numeric';
+        const clue1 = p.input('text', lock?.clue1 || '', '线索 1（初始显示）'); clue1.maxLength = 120;
+        const clue2 = p.input('text', lock?.clue2 || '', '线索 2（输错一次后显示）'); clue2.maxLength = 120;
+        p.dialog(`${owner.name} · 手机密码锁`, p.el('div', 'form',
+            p.button('AI 生成密码谜题并上锁', async () => {
+                p.closeDialog();
+                await p.action('generateCharLock', { actor: owner.id });
+            }, 'primary'),
+            p.small('或手动设置 4 位密码与线索：'),
+            p.el('label', 'field', '4 位密码', pin),
+            p.el('label', 'field', '提示 1', clue1),
+            p.el('label', 'field', '提示 2', clue2),
+            p.button('保存并上锁', async () => {
+                if (await p.action('setCharLock', { actor: owner.id, enabled: true, pin: pin.value, clue1: clue1.value, clue2: clue2.value })) {
+                    this.unlocked.delete(lockKey); this.pinInput = ''; this.pinAttempts = 0; p.closeDialog();
+                }
+            }, 'outline'),
+            lock?.enabled ? p.button('立即重新上锁', () => { this.unlocked.delete(lockKey); this.pinInput = ''; this.pinAttempts = 0; p.closeDialog(); p.render(p.state); }, 'outline') : null,
+            lock?.enabled ? p.button('关闭密码锁', async () => { if (await p.action('setCharLock', { actor: owner.id, enabled: false })) p.closeDialog(); }, 'outline danger') : null));
     }
     messages(state, owner, rows) {
         const p = this.phone, el = p.el.bind(p), groups = new Map();
@@ -396,6 +470,7 @@ class CharacterPhone {
             preview.textContent = selected.map(({ section, items }) => `${PHONE_SECTIONS[section][0]}\n\n${items.map(item => {
                 if (section === 'messages') return `${item.time ? `${item.time} · ` : ''}${item.from} → ${item.participants.filter(name => name !== item.from).join('、')}\n${item.text}${item.quote ? `\n引用：${item.quote}` : ''}${item.attachments?.length ? `\n${item.attachments.map(part => part.text || part.type).join('\n')}` : ''}`;
                 if (section === 'notes') return `${item.title}${item.time ? ` · ${item.time}` : ''}\n${item.content}`;
+                if (section === 'drafts') return `[${item.kind || '未发草稿'}]${item.target ? ` 致：${item.target}` : ''}${item.time ? ` · ${item.time}` : ''}\n${item.content}${item.reason ? `\n未发送原因：${item.reason}` : ''}`;
                 if (section === 'history') return `${[item.title, item.site, item.time].filter(Boolean).join(' · ')}${item.summary ? `\n${item.summary}` : ''}`;
                 return `${item.name} × ${item.quantity}${item.price ? ` · ${item.price}` : ''}${item.reason ? `\n${item.reason}` : ''}`;
             }).join('\n\n')}`).join('\n\n────────\n\n');

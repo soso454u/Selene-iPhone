@@ -3,6 +3,7 @@ const { storyDate } = require('./countdown.cjs');
 const EXTRA_APPS = Object.freeze(['notes', 'fortune', 'sleep', 'hotsearch', 'radar', 'highlights', 'calendar']);
 const REAL_APPS = Object.freeze(['inSync']);
 const OPTIONAL_APPS = Object.freeze([...EXTRA_APPS, ...REAL_APPS]);
+const MERGED_SUB_APPS = Object.freeze(['contacts', 'moments', 'wallet', 'hotsearch', 'debug']);
 const appEnabled = (settings, key) => EXTRA_APPS.includes(key) ? !!settings.extraApps : REAL_APPS.includes(key) ? !!settings.realLink : true;
 const EXTRA_KINDS = ['notes', 'sleep', 'hotsearch', 'radar', 'highlights', 'real'];
 const kindEnabled = (settings, kind) => kind === 'real' ? !!settings.realLink : !!settings.extraApps;
@@ -74,4 +75,4 @@ function extraNoteText(value,kind,id,trail) {
     if(kind==='real'&&row.type==='weather')summary='玩家现实天气（场外参考）：'+short(row.note,60);
     return short(summary,100);
 }
-module.exports={EXTRA_APPS,REAL_APPS,OPTIONAL_APPS,appEnabled,kindEnabled,enabledExtra,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};
+module.exports={EXTRA_APPS,REAL_APPS,OPTIONAL_APPS,MERGED_SUB_APPS,appEnabled,kindEnabled,enabledExtra,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};

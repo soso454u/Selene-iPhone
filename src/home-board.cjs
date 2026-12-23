@@ -1,4 +1,4 @@
-const { OPTIONAL_APPS, appEnabled } = require('./extra-data.cjs');
+const { OPTIONAL_APPS, MERGED_SUB_APPS, appEnabled } = require('./extra-data.cjs');
 const { skinGeometry } = require('./skins.cjs');
 const SYSTEM_CLOCK = 'clock:system';
 const MAX_HOME_PAGES = 25;
@@ -10,7 +10,8 @@ function homeBoard(settings) {
     const { columns, rows, small } = skinGeometry(settings.skin);
     const widgets = new Map(settings.homeWidgets.map(item => ['widget:' + item.id, item]));
     const rank = new Map(settings.homeTileOrder.map((key, index) => [key, index]));
-    const visible = key => appEnabled(settings, key);
+    const hiddenOnDesktop = settings.mergedApps ? new Set(MERGED_SUB_APPS) : null;
+    const visible = key => appEnabled(settings, key) && !hiddenOnDesktop?.has(key);
     const dock = settings.homeLayout[2].filter(visible);
     const dockSet = new Set(dock);
     const rawFolders = Array.isArray(settings.homeFolders) ? settings.homeFolders : [];

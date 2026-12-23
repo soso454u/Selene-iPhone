@@ -191,7 +191,7 @@ class ExtraViews {
             list.append(detail);
         });
         if (!items.length) list.append(this.el('p', 'empty', '热搜榜暂时安静。点右上角“一键刷新”按当前世界观生成实时热搜，或手动新增词条。'));
-        const controls = this.el('div', 'actions', this.button('一键刷新', () => this.batchPhoneEditor(this.state), 'outline'), this.button('新增', openAdd, 'primary'));
+        const controls = this.el('div', 'actions', this.button('去微博', () => { this.feedTabs.set('weibo', 'hotsearch'); this.navigate('weibo'); }, 'outline'), this.button('一键刷新', () => this.batchPhoneEditor(this.state), 'outline'), this.button('新增', openAdd, 'primary'));
         return this.el('div', 'screen hotsearch-screen', this.heading('实时热搜榜', 'TRENDING TOP 10', controls), queueEntry(this,state), list);
     }
 

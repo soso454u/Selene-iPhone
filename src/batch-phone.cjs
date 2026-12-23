@@ -14,7 +14,7 @@ const LABELS = {'diary:private':'角色私人日记','diary:anonymous':'角色�
 const clean = (v,n) => typeof v==='string' ? v.trim().slice(0,n) : '';
 function batchPlan(data, people) {
     const sections = unique(Array.isArray(data.sections)?data.sections:[]);
-    if (!sections.length || sections.length>17 || sections.some(k=>!Object.hasOwn(LABELS,k))) throw new Error('请选择有效更新栏目。');
+    if (!sections.length || sections.length>18 || sections.some(k=>!Object.hasOwn(LABELS,k))) throw new Error('请选择有效更新栏目。');
     const actors=people.filter(p=>p.id!==PLAYER);
     const actor=actors.find(p=>p.id===data.actor);
     if (sections.some(k=>SOCIAL.includes(k)||k.startsWith('private:')||k.startsWith('diary:')||['notes','hotsearch','radar'].includes(k)) && !actor) throw new Error('请选择有效角色，不能代替玩家发言。');

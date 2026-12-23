@@ -31,3 +31,17 @@ test('call island times out only in valid scope; branch/hide/dispose cancel all 
     phone.doc.hidden=false;island.start(state,{id:'a',name:'甲'},'outgoing');island.dispose();assert.equal(timers.size,0);assert.equal(actions.length,1);
     assert.deepEqual(Object.keys(phone.doc.events),[]);
 });
+test('call island supports fullscreen start, minimize to island, and reopen',()=>{
+    const f=fixture(),{island,state}=f;
+    assert.equal(island.start(state,{id:'a',name:'甲'},'incoming','测试',{fullscreen:true}),true);
+    assert.equal(island.full.hidden,false);
+    assert.equal(island.card.hidden,true);
+    island.closeFull();
+    assert.equal(island.full.hidden,true);
+    assert.equal(island.card.hidden,false);
+    island.openFull();
+    assert.equal(island.full.hidden,false);
+    assert.equal(island.card.hidden,true);
+    island.cancel();
+    assert.equal(island.full.hidden,true);
+});

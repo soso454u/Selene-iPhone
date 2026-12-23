@@ -23,11 +23,11 @@ const HOME_LAYOUT = [PRIMARY_APPS, SECONDARY_APPS.filter(key=>!EXTRA_APPS.includ
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, compactContext: true, storyLimit: 20,
-    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' },
+    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' }, patSuffixes: {},
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, mergedApps: false, liveIsland: true, lockWallpaper: '', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -47,6 +47,7 @@ function phoneSettings(input) {
     settings.autoCompressImages = settings.autoCompressImages !== false;
     settings.socialAliases = typeof settings.socialAliases === 'string' ? settings.socialAliases.slice(0, 12000) : DEFAULTS.socialAliases;
     for (const key of ['socialNames', 'contactRemarks']) settings[key] = Object.fromEntries(Object.entries(settings[key] || {}).filter(([name, value]) => !['__proto__', 'constructor', 'prototype'].includes(name) && typeof value === 'string' && value.trim() && !/[=＝\r\n<>]/.test(value)).slice(0, 200).map(([name, value]) => [name, clip(value, 80)]));
+    settings.patSuffixes = Object.fromEntries(Object.entries(settings.patSuffixes || {}).filter(([name, value]) => !['__proto__', 'constructor', 'prototype'].includes(name) && typeof value === 'string' && value.trim() && !/[\r\n<>]/.test(value)).slice(0, 200).map(([name, value]) => [name, clip(value, 30)]));
     settings.excludeTags = typeof settings.excludeTags === 'string' ? settings.excludeTags.slice(0, 500) : DEFAULTS.excludeTags;
     settings.storyTags = typeof settings.storyTags === 'string' ? settings.storyTags.slice(0, 500) : DEFAULTS.storyTags;
     settings.musicIsland = settings.musicIsland !== false;
@@ -57,6 +58,8 @@ function phoneSettings(input) {
     settings.focusNotify = settings.focusNotify === true;
     settings.naturalChat = settings.naturalChat !== false;
     settings.classicTopBar = settings.classicTopBar === true;
+    settings.mergedApps = settings.mergedApps === true;
+    settings.liveIsland = settings.liveIsland !== false;
     settings.notifyBanner = settings.notifyBanner === true;
     settings.lockWallpaper = wallpaperImage(settings.lockWallpaper);
     const games = Object.keys(GAME_APPS);

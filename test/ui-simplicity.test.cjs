@@ -144,3 +144,26 @@ test('staged incoming bubbles reveal sequentially and clear cleanly on cancel', 
     assert.equal(phone.activeChatTypingActor(phone.state), null);
     assert.equal(jobs.size, 0);
 });
+
+test('patSuffixes defaults to empty (no suffix), mergedApps hides only desktop sub-icons, and liveIsland defaults on', () => {
+    const base = phoneSettings({});
+    assert.deepEqual(base.patSuffixes, {});
+    assert.equal(base.mergedApps, false);
+    assert.equal(base.liveIsland, true);
+    const cleaned = phoneSettings({ patSuffixes: { $player: '的肩膀', bad: 'x\ny', empty: '   ', 'card:gu.png': '的脑袋' }, mergedApps: true });
+    assert.deepEqual(cleaned.patSuffixes, { $player: '的肩膀', 'card:gu.png': '的脑袋' });
+    const { homeBoard } = require('../src/home-board.cjs');
+    const flatBoard = homeBoard(base);
+    const mergedBoard = homeBoard(cleaned);
+    assert.ok(flatBoard.dock.includes('contacts'));
+    assert.ok(flatBoard.dock.includes('moments'));
+    for (const sub of ['contacts', 'moments', 'wallet', 'hotsearch', 'debug']) {
+        assert.ok(!mergedBoard.pages.flat().includes(sub) && !mergedBoard.dock.includes(sub), `should hide ${sub}`);
+    }
+    const restoredBoard = homeBoard(phoneSettings({ ...cleaned, mergedApps: false }));
+    assert.deepEqual(restoredBoard.dock, flatBoard.dock);
+    assert.ok(restoredBoard.pages.flat().includes('debug'));
+    const mainSource = readFileSync(require('node:path').join(__dirname, '../src/main.cjs'), 'utf8');
+    assert.match(mainSource, /import|require\('\.\/domain\.cjs'\)/);
+    assert.match(mainSource, /socialNickname,\s*contactName,\s*screenPeople/);
+});
