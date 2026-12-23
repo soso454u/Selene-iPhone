@@ -339,17 +339,21 @@ const SOCIAL_VIEWS = {
                 author.setAttribute('aria-pressed', String(followed));
                 author.append(avatar, this.el('span', 'douyin-follow-mark', followed ? '✓' : '+'));
             }
+            const disc = this.el('span', 'douyin-disc', this.avatar(info.person));
+            disc.title = `${post.speaker} 的原声`;
             const rail = this.el('div', 'douyin-action-rail', author,
                 this.socialMetric('heart', '点赞抖音动态', info.likes, () => this.updateSocial(post, 'like'), info.has('like')),
                 this.socialMetric('messages', '查看抖音评论', this.socialCount(state, post, 'comment'), () => this.socialDetail(this.state, post, true)),
                 this.socialMetric('bookmark', '收藏抖音动态', '收藏', () => this.updateSocial(post, 'collect'), info.has('collect')),
                 this.socialMetric('share', '分享抖音动态', '分享', () => this.forwardEditor(this.state, post)),
-                this.iconButton('more', '抖音动态更多操作', () => this.socialPostMenu(this.state, post)));
-            const caption = this.el('div','douyin-caption');
+                this.iconButton('more', '抖音动态更多操作', () => this.socialPostMenu(this.state, post)),
+                disc);
+            const caption = this.el('div', 'douyin-caption');
             caption.append(this.el('strong', '', `@${post.speaker}`), this.el('small', '', info.time), this.el('p', '', post.text));
             const details = this.socialScreenDetails(post); if (details) caption.append(details);
-            if (post.payload?.tags) caption.append(this.el('span', '', post.payload.tags));
-            reels.append(this.el('article', 'douyin-reel', track, count, rail, caption));
+            if (post.payload?.tags) caption.append(this.el('span', 'douyin-tags', post.payload.tags));
+            caption.append(this.el('div', 'douyin-audio-ticker', this.icon('music'), this.el('span', '', `${post.speaker} 创作的原声 · 剧情短视频`)));
+            reels.append(this.el('article', 'douyin-reel', track, this.el('div', 'douyin-scrim'), count, rail, caption));
         }
         if (!posts.length) reels.append(this.el('div', 'douyin-empty', this.icon('douyin'), this.el('strong', '', tab === 'saved' ? '收藏你喜欢的内容' : tab === 'following' ? '关注感兴趣的作者' : tab === 'mine' ? '记录你的生活' : '看看故事的另一种画面'), this.button('生成角色动态', () => this.postEditor(state, true), 'outline')));
         if (state.next) reels.append(this.button('载入更早的内容', () => this.action('more'), 'douyin-load'));
@@ -563,9 +567,18 @@ const SOCIAL_VIEWS = {
             if (media && platform !== 'redbook') card.append(this.photoActions({ sourceId: post.id, index: 0, ownerId: post.speakerId, title: post.payload?.title, description: media.text, url: visualUrl(media) }));
             card.classList.add('social-post'); card.dataset.search = `${post.payload?.title || ''} ${post.text} ${post.speaker}`;
             if (platform === 'redbook') {
-                const compact = this.el('article', 'note-tile'); compact.dataset.search = card.dataset.search;
+                const ratioClasses = ['ratio-tall', 'ratio-portrait', 'ratio-square', 'ratio-portrait', 'ratio-tall'];
+                const ratioClass = ratioClasses[items.children.length % ratioClasses.length];
+                const compact = this.el('article', `note-tile ${ratioClass}`); compact.dataset.search = card.dataset.search;
+                const cover = this.socialCover(post, platform);
+                const firstTag = String(post.payload?.tags || '').match(/#[^\s#]+/)?.[0] || '';
+                const mediaCount = (post.payload?.media || []).length;
+                const coverWrap = this.el('div', 'note-cover-wrap', cover,
+                    firstTag ? this.el('span', 'note-tag-pill', firstTag.slice(0, 12)) : null,
+                    mediaCount > 1 ? this.el('span', 'note-media-pill', `${mediaCount} 图`) : null
+                );
                 const open = this.button('', () => this.noteDetail(state, post), 'note-open');
-                open.append(this.socialCover(post, platform), this.el('strong', 'note-title', post.payload?.title || post.text));
+                open.append(coverWrap, this.el('strong', 'note-title', post.payload?.title || post.text));
                 compact.append(open, this.el('div', 'note-author', this.avatar(people.get(post.speakerId)), this.el('span', '', post.speaker), this.socialMetric('heart', '点赞或取消点赞', this.socialCount(state, post, 'like'), () => this.action('like', { id: post.id }), this.socialIndex(state).reactions(post, 'like').some(row => row.speakerId === PLAYER))));
                 card.replaceWith(compact);
             } else if (platform === 'douyin') card.prepend(this.socialCover(post, platform));

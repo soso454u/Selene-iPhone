@@ -347,10 +347,10 @@ function mountPhone(frame, host, context, getContext) {
         if (lifePreview && (lifePreview.scope !== scope || lifePreview.tail !== trail.tail || lifePreview.parser !== parserKey(session.settings))) lifePreview = null;
         if(batchPreview&&batchPreview.scope!==scope)batchPreview=null;
         if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || (!phone.pop.dataset.batchPersistent&&phone.pop.dataset.lifeTail!==trail.tail))) phone.closeDialog();
-        const accept = row => (row.thread !== 'treehole' || phone.view==='treehole') && visibleInPhone(row, session) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
+        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
         const lifePage = LIFE_APPS.includes(tab);
-        const limit = ['sleep','highlights'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : PLATFORMS[tab] ? 80 : 80;
+        const limit = ['sleep','highlights','coupleSpace'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : 80;
         const previous = older && current?.scope === scope && current?.trail.tail === trail.tail && current?.view === tab ? current : null;
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
@@ -363,15 +363,17 @@ function mountPhone(frame, host, context, getContext) {
         const characterQuery = tab === 'characterPhone' ? ledger.query(scope, { limit: Infinity, accept: row => active(row, trail) && accepts(session, row) && ['message', 'call', 'phoneSnapshot', 'phoneReveal'].includes(row.kind) }) : Promise.resolve(null);
         const pendingQuery = tab === 'debug' ? ledger.query(scope, { origin: 'phone', limit: 45, accept: row => active(row, trail) && !trail.byEvent.has(row.id) && row.sync !== false }) : Promise.resolve(null);
         const walletQuery = tab === 'wallet' ? eventIndex.load(scope).then(index => walletSummary(index.walletRows(accept), session.people, session.prefs?.walletStates)) : Promise.resolve(null);
-        const treeQuery=tab==='treehole'?eventIndex.load(scope).then(async index=>{
-            const ids=new Set(lifeItems(cleanLife(session.prefs.life),'diary',trail).filter(row=>row.mode==='anonymous').map(row=>row.id));
-            const keys=index.related('target',ids,row=>row.thread==='treehole'&&['comment','like'].includes(row.kind)&&accept(row));
-            return keys.map(id=>index.rows.get(id)).filter(row=>row.thread==='treehole'&&ids.has(row.target)&&accept(row)).sort(compareRows);
-        }):Promise.resolve(null);
+        const life = cleanLife(session.prefs.life);
+        const diaryIds = tab === 'treehole' || tab === 'coupleSpace'
+            ? new Set(lifeItems(life, 'diary', trail).filter(row => row.mode === 'anonymous').map(row => row.id))
+            : null;
+        const treeQuery = diaryIds?.size ? eventIndex.load(scope).then(index => {
+            const keys = index.related('target', diaryIds, row => row.thread === 'treehole' && ['comment','like'].includes(row.kind) && accept(row));
+            return keys.map(id => index.rows.get(id));
+        }) : diaryIds ? [] : null;
         const callsQuery = tab === 'phoneCalls' ? eventIndex.load(scope).then(index=>index.callRows(accept).slice(0,80)) : Promise.resolve(null);
         const [page, overview, pending, characterRecords, wallet, calls, treeRows] = await Promise.all([rowsQuery, summaryQuery, pendingQuery, characterQuery, walletQuery, callsQuery, treeQuery]);
-        const life = cleanLife(session.prefs.life);
-        const weather = ['home','weather','lock','inSync'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
+        const weather = ['home','weather','lock','inSync','coupleSpace'].includes(tab) ? resolveWeather(life, trail, session.chat, session.settings) : null;
         let resourceTarget; let resourceError;
         if (tab === 'settings') { try { resources.context = session.context; resourceTarget = await resources.inspect(); } catch (error) { resourceError = error.message; } }
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -642,7 +644,7 @@ function mountPhone(frame, host, context, getContext) {
             if (viewingThisChat && settings.naturalChat !== false && savedRows.length > 1) {
                 phone.stageIncomingBubbles?.(session.scope, thread.id, actor, savedRows);
             }
-            if(mode!=='post'&&!phone.visible&&settings.notifyBanner&&session.valid()&&outputs[0]?.text)phone.showIncomingBanner({title:actor.name,text:outputs[0].text,view:'chat',thread:thread.id,avatar:actor});
+            if (mode !== 'post' && !viewingThisChat && settings.notifyBanner && session.valid() && outputs[0]?.text) phone.showIncomingBanner({ title: actor.name, text: outputs[0].text, view: 'chat', thread: thread.id, scope: session.scope, avatar: actor });
             if (mode === 'post') setNotice(`已发布 ${outputs.length} 条动态${outputs.length < count ? '，其余未生成可发布内容' : ''}`);
             else if (!viewingThisChat) setNotice('手机回复已保存');
         } finally {
@@ -1747,6 +1749,22 @@ function mountPhone(frame, host, context, getContext) {
                 mode: 'initiative',
                 hint: `玩家刚刚看了你的手机（页面：「${clip(data.sectionTitle, 40) || '私密记录'}」${snippet ? `，涉及内容：「${snippet}」` : ''}），留下了亮屏或误触痕迹被你发觉。请按你的人设与当前关系立即发微信消息反应（如质问“你刚才动我手机了？”、心虚、慌张、害羞或追问看到了多少），自然口语，不要替玩家发言。`,
             });
+        } else if (name === 'quickReply') {
+            if (data.scope !== scope) throw new Error('聊天已变化，未发送回复。');
+            const cleanText = clip(data.text, 2000);
+            if (!cleanText) throw new Error('请先输入回复内容');
+            const targetId = String(data.thread || '').trim();
+            if (!targetId) throw new Error('未找到目标会话');
+            let targetThread = session.threads.find(item => item.id === targetId);
+            if (!targetThread) {
+                const index = await eventIndex.load(scope);
+                const rows = [...(index.threads.get(targetId)?.values() || [])].filter(row => active(row, trail) && accepts(session, row));
+                targetThread = resolveThreads(session, rows).find(item => item.id === targetId);
+            }
+            if (!targetThread || !targetThread.members.includes(PLAYER)) throw new Error('未找到可回复的会话');
+            await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: targetThread.members, thread: targetThread.id, text: cleanText }]);
+            setNotice('已快捷回复');
+            return refresh();
         } else if (['send', 'reply', 'initiative', 'preview', 'call'].includes(name) && thread) {
             if (!thread.members.includes(PLAYER)) throw new Error('玩家不是该会话的参与者');
             const actor = chosen(session, thread, data.actor, data.text);

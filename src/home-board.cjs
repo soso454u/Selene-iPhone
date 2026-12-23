@@ -1,17 +1,24 @@
-const { OPTIONAL_APPS, MERGED_SUB_APPS, appEnabled } = require('./extra-data.cjs');
+const { OPTIONAL_APPS, MERGED_SUB_APPS, LIFE_HUB_APPS, appEnabled } = require('./extra-data.cjs');
 const { skinGeometry } = require('./skins.cjs');
 const SYSTEM_CLOCK = 'clock:system';
 const MAX_HOME_PAGES = 25;
 const isWidget = key => key === SYSTEM_CLOCK || key.startsWith('widget:');
 const isFolder = key => typeof key === 'string' && key.startsWith('folder:');
 
+function hiddenDesktopApps(settings) {
+    return new Set([
+        ...(settings?.mergedApps ? MERGED_SUB_APPS : []),
+        ...(settings?.lifeHub ? LIFE_HUB_APPS : []),
+    ]);
+}
+
 // The legacy settings store the Dock at index 2. Additional desktop pages follow it.
 function homeBoard(settings) {
     const { columns, rows, small } = skinGeometry(settings.skin);
     const widgets = new Map(settings.homeWidgets.map(item => ['widget:' + item.id, item]));
     const rank = new Map(settings.homeTileOrder.map((key, index) => [key, index]));
-    const hiddenOnDesktop = settings.mergedApps ? new Set(MERGED_SUB_APPS) : null;
-    const visible = key => appEnabled(settings, key) && !hiddenOnDesktop?.has(key);
+    const hiddenOnDesktop = hiddenDesktopApps(settings);
+    const visible = key => appEnabled(settings, key) && !hiddenOnDesktop.has(key);
     const dock = settings.homeLayout[2].filter(visible);
     const dockSet = new Set(dock);
     const rawFolders = Array.isArray(settings.homeFolders) ? settings.homeFolders : [];
@@ -21,7 +28,9 @@ function homeBoard(settings) {
     const folders = new Map(activeFolders.map(folder => ['folder:' + folder.id, folder]));
     const foldedApps = new Set(activeFolders.flatMap(folder => folder.visibleApps));
     const groups = settings.homeLayout.filter((_, index) => index !== 2).map(page => page.filter(key => visible(key) && !foldedApps.has(key)));
-    if (OPTIONAL_APPS.some(key=>!visible(key) && settings.homeLayout.flat().includes(key))) while(groups.length>2 && !groups.at(-1).length) groups.pop();
+    if (settings.homeLayout.some(page => page.some(key => OPTIONAL_APPS.includes(key) && !visible(key)))) {
+        while (groups.length > 2 && !groups.at(-1).length) groups.pop();
+    }
     const count = Math.max(groups.length, settings.homeClockPage + 1, ...settings.homeWidgets.map(item => item.page + 1), ...activeFolders.map(folder => folder.page + 1));
     const pages = [];
     for (let index = 0; index < count; index++) {
@@ -79,11 +88,12 @@ function moveTile(board, key, destination, anchor) {
 function boardPatch(board, widgets, settings, folders = settings?.homeFolders || []) {
     const locations = new Map(board.pages.flatMap((page, index) => page.map(key => [key, index])));
     const savedDock = [...board.dock];
-    if (settings?.mergedApps) {
+    const preservedHidden = hiddenDesktopApps(settings);
+    if (preservedHidden.size) {
         const legacyDock = settings.homeLayout?.[2] || [];
         for (let i = 0; i < legacyDock.length && savedDock.length < 4; i++) {
             const key = legacyDock[i];
-            if (MERGED_SUB_APPS.includes(key) && appEnabled(settings, key) && !savedDock.includes(key)) {
+            if (preservedHidden.has(key) && appEnabled(settings, key) && !savedDock.includes(key)) {
                 savedDock.splice(Math.min(i, savedDock.length), 0, key);
             }
         }
@@ -106,9 +116,9 @@ function boardPatch(board, widgets, settings, folders = settings?.homeFolders ||
             if (!savedDockSet.has(app) && !apps.some(group => group.includes(app))) slot.push(app);
         }
     }
-    if (settings?.mergedApps) {
+    if (preservedHidden.size) {
         const legacyPages = (settings.homeLayout || []).filter((_, index) => index !== 2);
-        for (const key of MERGED_SUB_APPS) {
+        for (const key of preservedHidden) {
             if (!appEnabled(settings, key) || savedDockSet.has(key) || apps.some(group => group.includes(key))) continue;
             const origPage = legacyPages.findIndex(page => page.includes(key));
             const targetPage = Math.min(origPage >= 0 ? origPage : 0, MAX_HOME_PAGES - 1);
@@ -132,4 +142,4 @@ function boardPatch(board, widgets, settings, folders = settings?.homeFolders ||
     return patch;
 }
 
-module.exports = { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, isFolder, homeBoard, moveTile, boardPatch };
+module.exports = { SYSTEM_CLOCK, MAX_HOME_PAGES, isWidget, isFolder, hiddenDesktopApps, homeBoard, moveTile, boardPatch };

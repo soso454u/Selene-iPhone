@@ -2,9 +2,11 @@ const { digest } = require('./domain.cjs');
 const { storyDate } = require('./countdown.cjs');
 const EXTRA_APPS = Object.freeze(['notes', 'fortune', 'sleep', 'hotsearch', 'radar', 'highlights', 'calendar']);
 const REAL_APPS = Object.freeze(['inSync']);
-const OPTIONAL_APPS = Object.freeze([...EXTRA_APPS, ...REAL_APPS]);
+const LIFE_HUB_APPS = Object.freeze(['wishlist', 'orders', 'calendar', 'sleep', 'radar', 'notes', 'treehole', 'fortune', 'weather']);
+const LIFE_HUB_ENTRY = Object.freeze(['coupleSpace']);
+const OPTIONAL_APPS = Object.freeze([...EXTRA_APPS, ...REAL_APPS, ...LIFE_HUB_ENTRY]);
 const MERGED_SUB_APPS = Object.freeze(['contacts', 'moments', 'wallet', 'hotsearch', 'debug']);
-const appEnabled = (settings, key) => EXTRA_APPS.includes(key) ? !!settings.extraApps : REAL_APPS.includes(key) ? !!settings.realLink : true;
+const appEnabled = (settings, key) => EXTRA_APPS.includes(key) ? !!settings.extraApps : REAL_APPS.includes(key) ? !!settings.realLink : LIFE_HUB_ENTRY.includes(key) ? !!settings.lifeHub : true;
 const EXTRA_KINDS = ['notes', 'sleep', 'hotsearch', 'radar', 'highlights', 'real'];
 const kindEnabled = (settings, kind) => kind === 'real' ? !!settings.realLink : !!settings.extraApps;
 const LIMITS = { notes: 40, sleep: 90, hotsearch: 30, radar: 24, highlights: 120, real: 60 };
@@ -27,16 +29,26 @@ function cleanExtraItem(kind, row) {
     }
     return null;
 }
-function cleanExtra(value) {
-    return Object.fromEntries(EXTRA_KINDS.map(kind => [kind, Object.fromEntries(Object.entries(record(value?.[kind]) ? value[kind] : {}).filter(([id]) => safeId(id)).flatMap(([id,row]) => {
+function cleanExtraKind(value, kind) {
+    const items = value?.[kind];
+    return Object.fromEntries(Object.entries(record(items) ? items : {}).filter(([id]) => safeId(id)).flatMap(([id,row]) => {
         if (!record(row) || !validAnchor(row.anchor)) return [];
         const anchor = { length: row.anchor.length, key: row.anchor.key };
         if (row.deleted === true) return [[id,{ deleted:true, anchor }]];
         const item = cleanExtraItem(kind,row);
         return item ? [[id,{ ...item, anchor, stamp: Number.isSafeInteger(row.stamp) && row.stamp>=0 ? row.stamp : 0, rpTime: text(row.rpTime,80) }]] : [];
-    }))]));
+    }));
 }
-const extraItems = (value, kind, trail) => Object.entries(cleanExtra(value)[kind] || {}).filter(([,row]) => !row.deleted && trail?.hashes[row.anchor.length] === row.anchor.key).map(([id,row]) => ({id,...row})).sort((a,b) => b.stamp-a.stamp || a.id.localeCompare(b.id));
+function cleanExtra(value) {
+    return Object.fromEntries(EXTRA_KINDS.map(kind => [kind, cleanExtraKind(value, kind)]));
+}
+function extraItems(value, kind, trail) {
+    if (!EXTRA_KINDS.includes(kind)) return [];
+    return Object.entries(cleanExtraKind(value, kind))
+        .filter(([,row]) => !row.deleted && trail?.hashes[row.anchor.length] === row.anchor.key)
+        .map(([id,row]) => ({id,...row}))
+        .sort((a,b) => b.stamp-a.stamp || a.id.localeCompare(b.id));
+}
 const enabledExtra = (value, settings) => Object.fromEntries(Object.entries(cleanExtra(value)).filter(([kind]) => kindEnabled(settings, kind)));
 const extraVersion = value => digest(JSON.stringify(cleanExtra(value)));
 function saveExtraList(value, kind, items, { trail, anchor, rpTime, now=Date.now() }) {
@@ -75,4 +87,4 @@ function extraNoteText(value,kind,id,trail) {
     if(kind==='real'&&row.type==='weather')summary='玩家现实天气（场外参考）：'+short(row.note,60);
     return short(summary,100);
 }
-module.exports={EXTRA_APPS,REAL_APPS,OPTIONAL_APPS,MERGED_SUB_APPS,appEnabled,kindEnabled,enabledExtra,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};
+module.exports={EXTRA_APPS,REAL_APPS,LIFE_HUB_APPS,LIFE_HUB_ENTRY,OPTIONAL_APPS,MERGED_SUB_APPS,appEnabled,kindEnabled,enabledExtra,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};

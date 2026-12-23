@@ -200,17 +200,23 @@ class CharacterPhone {
         const choose = p.select(people.map(person => [person.id, person.name]), owner.id);
         choose.setAttribute('aria-label', '选择要查看的角色手机'); choose.title = owner.name;
         choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; this.peekSteps = 0; this.albumFilter = 'all'; p.render(p.state); };
-        const identity = el('div', 'character-phone-owner', p.avatar(owner), el('div', 'list-info', choose, el('small', '', '角色视角 · 私人资料')));
+        const identity = el('div', 'character-phone-owner',
+            el('span', `cp-avatar-ring${this.peekMode === 'real' ? ' is-live' : ''}`, p.avatar(owner)),
+            el('div', 'list-info', choose, el('small', '', `${owner.name} 的私人设备`)));
         const generate = p.button('', () => this.editor(owner, this.app === 'home' ? 'all' : this.app), 'character-phone-generate', '生成手机内容');
         const generating = this.pending.has(`${state.scope}:${owner.id}`);
-        generate.append(p.icon('spark'), el('span', '', generating ? '生成中' : '生成资料')); generate.disabled = generating;
-        const sync = p.button('', () => this.syncEditor(state, owner), 'character-phone-sync', '同步剧情');
+        generate.append(p.icon('spark'), el('span', '', generating ? '生成中…' : '生成资料')); generate.disabled = generating;
+        const sync = p.button('', () => this.syncEditor(state, owner), `character-phone-sync${staged.length ? ' has-pending' : ''}`, '同步剧情');
         sync.append(p.icon('sync'), el('span', '', staged.length ? `待同步 · ${staged.length}` : '同步剧情'));
         const lock = state.prefs?.charLocks?.[owner.id];
         const lockKey = `${state.scope}:${owner.id}`;
         const locked = !!(lock?.enabled && /^\d{4}$/.test(lock.pin) && !this.unlocked.has(lockKey));
-        const lockBtn = p.iconButton('lock', `${owner.name} 手机密码锁`, () => this.lockEditor(state, owner, lock, lockKey), 'character-phone-lock');
-        const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。', '草稿箱保留角色写了一半未发出的内容；点锁头可设置或让 AI 生成 4 位密码谜题。'), lockBtn, generate, sync));
+        const lockBtn = p.iconButton('lock', `${owner.name} 手机密码锁`, () => this.lockEditor(state, owner, lock, lockKey), `character-phone-lock${lock?.enabled ? ' is-armed' : ''}`);
+        const topHead = el('div', 'character-phone-top-row',
+            identity,
+            el('div', 'character-phone-util', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。', '草稿箱保留角色写了一半未发出的内容；点锁头可设置或让 AI 生成 4 位密码谜题。'), lockBtn)
+        );
+        const top = el('div', 'character-phone-top', topHead, el('div', 'character-phone-actions', generate, sync));
         if (locked) return this.renderLockScreen(state, owner, lock, lockKey, top);
         const changeApp = app => {
             this.app = app; this.thread = ''; this.draft = ''; this.sender = '';
@@ -225,16 +231,19 @@ class CharacterPhone {
             p.render(p.state);
         };
         const peekBar = el('div', 'character-peek-bar',
-            p.button('👁️ 无痕偷看', () => { this.peekMode = 'stealth'; this.peekSteps = 0; p.render(p.state); }, `peek-mode-btn${this.peekMode === 'stealth' ? ' active' : ''}`, '上帝视角无痕浏览，不影响剧情'),
-            p.button('📱 真实拿手机', () => { this.peekMode = 'real'; this.peekSteps = 0; p.render(p.state); }, `peek-mode-btn${this.peekMode === 'real' ? ' active is-real' : ''}`, '沉浸式拿起角色手机翻看，有概率误触被抓包')
+            p.button('无痕偷看', () => { this.peekMode = 'stealth'; this.peekSteps = 0; p.render(p.state); }, `peek-mode-btn${this.peekMode === 'stealth' ? ' active' : ''}`, '上帝视角无痕浏览，不影响剧情'),
+            p.button('真实拿手机', () => { this.peekMode = 'real'; this.peekSteps = 0; p.render(p.state); }, `peek-mode-btn${this.peekMode === 'real' ? ' active is-real' : ''}`, '沉浸式拿起角色手机翻看，有概率误触被抓包')
         );
         const peekStatus = this.peekMode === 'real'
             ? el('div', 'character-peek-status',
-                el('span', '', this.peekSteps ? `已翻看 ${this.peekSteps} 处私密角落 · 小心被抓包` : '屏息翻看中 · 别误触亮屏'),
+                el('span', 'cp-pulse-dot'),
+                el('span', 'cp-peek-text', this.peekSteps ? `已翻看 ${this.peekSteps} 处私密角落 · 小心被抓包` : '屏息翻看中 · 别误触亮屏'),
                 p.button('摊牌问TA', () => this.openPeekIncident(state, owner, { sectionTitle: this.title, snippet: '', manual: true }), 'link'))
             : null;
         if (this.app === 'home') {
             const deletedAlbumCount = (contents.album?.items || []).filter(item => item.deleted).length;
+            const totalRecords = rows.length + Object.values(contents).reduce((sum, section) => sum + (section?.items?.length || 0), 0);
+            const filledApps = Object.keys(PHONE_SECTIONS).filter(key => (key === 'messages' ? rows.length : contents[key]?.items?.length || 0) > 0).length;
             const grid = el('div', 'character-phone-grid', ...Object.entries(PHONE_SECTIONS).map(([key, [title, icon]]) => {
                 const count = key === 'messages' ? rows.length : contents[key]?.items.length || 0;
                 const latest = key === 'messages' ? rows[0]?.text
@@ -244,16 +253,34 @@ class CharacterPhone {
                     : key === 'listening' ? (contents[key]?.items[0] ? `♫ ${contents[key].items[0].song}` : '')
                     : key === 'history' ? contents[key]?.items[0]?.title
                     : contents[key]?.items[0]?.name;
-                const countLabel = key === 'album' && deletedAlbumCount ? `${count} 条 · 最近删除 ${deletedAlbumCount}` : `${count} 条记录`;
-                const button = p.button('', () => changeApp(key), 'character-phone-tile', `查看角色${title}`);
+                const countLabel = key === 'album' && deletedAlbumCount ? `${count} · 删 ${deletedAlbumCount}` : `${count} 条`;
+                const button = p.button('', () => changeApp(key), `character-phone-tile${count ? ' has-items' : ''}`, `查看角色${title}`);
                 button.dataset.characterApp = key;
-                button.append(el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.homeAppIcon(icon)), el('span','character-tile-copy',el('strong','',title),el('small','',countLabel)),p.icon('right'),el('span','character-tile-preview',latest || '暂无记录'));
+                button.append(
+                    el('div', 'character-tile-head',
+                        el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.homeAppIcon(icon)),
+                        el('span', 'character-tile-copy', el('strong', '', title), el('small', '', countLabel)),
+                        p.icon('right')
+                    ),
+                    el('span', `character-tile-preview${latest ? '' : ' is-empty'}`, latest || '暂无记录')
+                );
                 return button;
             }));
             const time = p.clock.textContent === 'RP' ? '—:—' : p.clock.textContent;
+            const hero = el('section', `character-phone-widget${this.peekMode === 'real' ? ' is-real-peek' : ''}`,
+                el('div', 'character-widget-copy',
+                    el('span', 'cp-widget-kicker', this.peekMode === 'real' ? '正在翻看 · 实时持机' : '私人空间 · 仅你可见'),
+                    el('strong', '', `${totalRecords} 条私密记录`),
+                    el('small', '', filledApps ? `已收录 ${filledApps} / ${Object.keys(PHONE_SECTIONS).length} 个应用内容` : '点击上方「生成资料」探索 TA 的手机')
+                ),
+                el('div', 'character-widget-time',
+                    el('strong', '', time),
+                    el('small', '', lock?.enabled ? '已设密码锁' : '手机时间')
+                )
+            );
             return el('div', 'character-phone character-phone-home', top, peekBar, peekStatus,
-                el('div','character-phone-widget',el('div','character-widget-copy',el('small','','私人空间'),el('strong','',`${rows.length+Object.values(contents).reduce((sum,section)=>sum+(section?.items?.length||0),0)} 条记录`)),el('div','character-widget-time',el('strong','',time),el('small','','手机时间'))),
-                el('div','character-phone-section-label',el('span','','手机资料'),el('small','','轻点查看')),grid);
+                hero,
+                el('div', 'character-phone-section-label', el('span', '', '手机应用'), el('small', '', '轻点查看详情')), grid);
         }
         let body;
         if (this.app === 'messages') body = this.messages(state, owner, rows);

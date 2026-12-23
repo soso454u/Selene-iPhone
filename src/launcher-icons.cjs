@@ -30,6 +30,7 @@ const LAUNCHER_ART = {
     imagegen: '<g stroke="none"><rect x="2" y="5" width="18" height="16" rx="4" fill="#efeaff"/><path fill="#9c7de1" d="m4 18 5-7 4 5 2-2 3 4Z"/><circle cx="7" cy="9" r="1.6" fill="#ffb580"/><path fill="#ffde97" stroke="#8857ba" stroke-width=".9" d="M17 1q1 5.2 6 6-5 .9-6 6-1-5.1-6-6 5-.8 6-6Z"/></g>',
     debug: line('<rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/>'),
     characterPhone: line('<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10 5h4M10.5 18.7h3"/><circle cx="12" cy="10.2" r="2"/><path d="M8.8 15a3.3 3.3 0 0 1 6.4 0"/>'),
+    coupleSpace: '<g stroke="none"><rect x="4" y="3" width="16" height="18" rx="3.4" fill="#fff7f9"/><rect x="4" y="3" width="3.8" height="18" rx="1.6" fill="#d97592"/><path fill="#e36d8d" d="M16.2 9.4c-.9-.9-2.2-.8-2.8.1-.6-.9-1.9-1-2.8-.1-1 1-.6 2.5.5 3.5l2.3 2 2.3-2c1.1-1 1.5-2.5.5-3.5Z"/><rect x="9.6" y="16.5" width="7.4" height="1.5" rx=".75" fill="#e6b2c2"/></g>',
 };
 // Miniature handset on the 56px launcher grid; themed through --mini-* in launcher.css.
 const cell = (x, y, index, size = 6) => `<rect class="mini-app mini-${index}" x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * .3}"/>`;

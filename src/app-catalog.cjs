@@ -15,6 +15,7 @@ const APPS = {
     wallet: ['钱包', 'green', '剧情红包与转账账单'],
     wishlist: ['共同清单', 'rose', '愿望与约定待办'],
     orders: ['生活订单', 'sunset', '外卖、快递与票根'],
+    coupleSpace: ['手帐空间', 'rose', '清单、订单、日历、树洞与日常聚合'],
     weather: ['剧情天气', 'blue', '当前剧情地点与天气'],
 
     characterPhone: ['角色手机', 'violet', '查看角色的聊天、备忘录、浏览记录和购物车'],

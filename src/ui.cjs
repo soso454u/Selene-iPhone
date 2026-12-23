@@ -8,7 +8,7 @@ const { HOME_EDITING } = require('./home-editing.cjs');
 const { HOME_WIDGETS } = require('./home-widgets.cjs');
 const games = require('../mini-games-pack/phone.cjs');
 const { LAUNCHER_ART, LAUNCHER_PHONE } = require('./launcher-icons.cjs');
-const { appEnabled, extraItems } = require('./extra-data.cjs');
+const { EXTRA_APPS, appEnabled, extraItems } = require('./extra-data.cjs');
 const { EXTRA_VIEWS, extraAction } = require('./extra-apps.cjs');
 const { realView, armFocus, clearFocus } = require('./real-app.cjs');
 const { SOCIAL_VIEWS } = require('./social-views.cjs');
@@ -71,7 +71,28 @@ class Phone {
         this.panel.setAttribute('aria-label', 'Selene手机');
         this.panel.hidden = true;
         this.statusBar = this.el('div', 'status');
-        this.clock = this.el('span', 'clock');
+        this.clock = this.el('span', 'clock nc-trigger');
+        this.clock.title = '下拉或轻触打开通知中心';
+        let ncPull = null;
+        this.clock.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || event.isPrimary === false) return;
+            ncPull = { id: event.pointerId, x: event.clientX, y: event.clientY, triggered: false };
+        });
+        this.clock.addEventListener('pointermove', event => {
+            if (ncPull?.id !== event.pointerId || ncPull.triggered) return;
+            const dx = event.clientX - ncPull.x, dy = event.clientY - ncPull.y;
+            if (dy > 18 && dy > Math.abs(dx)) {
+                ncPull.triggered = true;
+                this.ncSwipeClickAfter = Date.now() + 350;
+                this.toggleNotificationCenter(true);
+            }
+        });
+        for (const type of ['pointerup', 'pointercancel']) this.clock.addEventListener(type, event => { if (ncPull?.id === event.pointerId) ncPull = null; });
+        this.clock.addEventListener('click', event => {
+            if (Date.now() < (this.ncSwipeClickAfter || 0)) { event.preventDefault(); return; }
+            event.stopPropagation();
+            this.toggleNotificationCenter();
+        });
         this.camera = this.el('div', 'camera');
         this.zoomButton = this.iconButton('expandWindow', '放大窗口', () => this.setWindowZoom(!this.windowZoom), 'window-zoom');
         this.zoomButton.setAttribute('aria-pressed', 'false');
@@ -98,6 +119,9 @@ class Phone {
         for (const type of ['pointerup', 'pointercancel']) this.signals.addEventListener(type, event => { if (ccPull?.id === event.pointerId) ccPull = null; });
         this.statusBar.append(this.clock, this.camera, this.signals);
         this.panel.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && this.notificationCenterOpen && !event.defaultPrevented) {
+                event.preventDefault(); event.stopPropagation(); this.toggleNotificationCenter(false); return;
+            }
             if (event.key === 'Escape' && this.controlCenterOpen && !event.defaultPrevented) {
                 event.preventDefault(); event.stopPropagation(); this.toggleControlCenter(false); return;
             }
@@ -305,6 +329,7 @@ class Phone {
     minimize() {
         if (this.windowZoom) this.setWindowZoom(false);
         this.toggleControlCenter?.(false);
+        this.toggleNotificationCenter?.(false);
         this.closeFolder?.();
         this.clearStagedBubbles?.();
         this.chatTyping = null;
@@ -330,6 +355,7 @@ class Phone {
     navigate(view, thread = null, notify = true) {
         this.releaseGames();
         this.toggleControlCenter?.(false);
+        this.toggleNotificationCenter?.(false);
         this.closeFolder?.();
         this.gameDetail = games.isGame(view) ? thread : null;
         if (games.isGame(view)) thread = null;
@@ -355,13 +381,14 @@ class Phone {
             if (notify) this.action('refresh');
             return;
         }
-        this.content.replaceChildren(this.el('p', 'empty', '正在读取…'));
+        this.content.replaceChildren(this.skeletonLoader());
         if (notify) this.action('refresh');
     }
 
     reset() {
         this.releaseGames();
         this.toggleControlCenter?.(false);
+        this.toggleNotificationCenter?.(false);
         this.closeFolder?.();
         this.clearStagedBubbles?.();
         this.chatTyping = null;
@@ -393,13 +420,43 @@ class Phone {
         if(this.toastBanner){this.toastBanner.hidden=true;this.toastBanner.classList.remove('show');}
     }
 
-    showIncomingBanner({ title = '新消息', text = '', view = 'messages', thread = null, avatar = null, icon = 'messages', label = '打开新消息' } = {}) {
+    quickReplyForm(scope, thread, placeholder, banner, onSent) {
+        const input = this.input('text', '', placeholder);
+        input.className = banner ? 'ios-toast-input' : 'nc-reply-input';
+        const send = this.el('button', banner ? 'ios-toast-send' : 'nc-reply-send', '发送');
+        send.type = 'submit';
+        send.title = banner ? '发送快捷回复' : '发送回复';
+        send.setAttribute('aria-label', send.title);
+        const form = this.el('form', banner ? 'ios-toast-reply' : 'nc-reply-form', input, send);
+        form.hidden = true;
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const text = input.value.trim();
+            if (!text || send.disabled) return;
+            input.disabled = send.disabled = true;
+            try {
+                const sent = await this.action('quickReply', { scope, thread, text });
+                if (sent && form.isConnected) onSent();
+            } finally {
+                input.disabled = send.disabled = false;
+            }
+        });
+        return form;
+    }
+
+    showIncomingBanner({ title = '新消息', text = '', view = 'messages', thread = null, scope = this.state?.scope, avatar = null, icon = 'messages', label = '打开新消息' } = {}) {
         if (!this.toastBanner) return;
         this.hideIncomingBanner();
-        this.host.clearTimeout(this.toastTimer);
+        const canReply = view === 'chat' && !!thread;
+        const scheduleHide = (delay = 6200) => {
+            this.host.clearTimeout(this.toastTimer);
+            this.toastTimer = this.host.setTimeout(() => {
+                this.toastBanner.classList.remove('show');
+                this.toastHideTimer = this.host.setTimeout(() => { if (!this.toastBanner.classList.contains('show')) this.toastBanner.hidden = true; }, 260);
+            }, delay);
+        };
         const openTarget = () => {
-            this.toastBanner.hidden = true;
-            this.toastBanner.classList.remove('show');
+            this.hideIncomingBanner();
             if (!this.visible) this.open();
             this.navigate(view, thread);
         };
@@ -407,19 +464,39 @@ class Phone {
         body.append(
             avatar ? this.avatar(avatar) : this.el('span', 'ios-toast-badge', this.icon(icon)),
             this.el('span', 'ios-toast-copy',
-                this.el('span', 'ios-toast-head', this.el('strong', '', title), this.el('small', '', '现在')),
+                this.el('span', 'ios-toast-head', this.el('strong', '', title), this.el('small', '', canReply ? '现在 · 下拉回复' : '现在')),
                 this.el('p', '', String(text || '').slice(0, 90)))
         );
-        const closeBtn = this.button('×', event => { event.stopPropagation(); this.toastBanner.hidden = true; this.toastBanner.classList.remove('show'); }, 'ios-toast-close', '关闭通知横幅');
-        this.toastBanner.replaceChildren(body, closeBtn);
+        const closeBtn = this.button('×', event => { event.stopPropagation(); this.hideIncomingBanner(); }, 'ios-toast-close', '关闭通知横幅');
+        let replyBox = null;
+        const openReply = event => {
+            if (event) event.stopPropagation();
+            if (!canReply || !replyBox) return;
+            this.host.clearTimeout(this.toastTimer);
+            replyBox.hidden = false;
+            this.toastBanner.classList.add('is-replying');
+            replyBox.querySelector('input')?.focus();
+        };
+        const replyToggle = canReply ? this.button('回复', openReply, 'ios-toast-reply-toggle', '快捷回复') : null;
+        const topRow = this.el('div', 'ios-toast-row', body, replyToggle, closeBtn);
+        if (canReply) {
+            replyBox = this.quickReplyForm(scope, thread, `回复 ${title}…`, true, () => this.hideIncomingBanner());
+            let swipeY = null;
+            topRow.addEventListener('pointerdown', event => { if (event.button === 0) swipeY = event.clientY; });
+            topRow.addEventListener('pointermove', event => {
+                if (swipeY == null) return;
+                if (event.clientY - swipeY > 16) { swipeY = null; openReply(); }
+            });
+            for (const type of ['pointerup', 'pointercancel']) topRow.addEventListener(type, () => { swipeY = null; });
+        }
+        this.toastBanner.classList.remove('is-replying');
+        this.toastBanner.replaceChildren(topRow);
+        if (replyBox) this.toastBanner.append(replyBox);
         this.toastBanner.hidden = false;
         this.toastBanner.classList.remove('show');
         void this.toastBanner.offsetWidth;
         this.toastBanner.classList.add('show');
-        this.toastTimer = this.host.setTimeout(() => {
-            this.toastBanner.classList.remove('show');
-            this.toastHideTimer = this.host.setTimeout(() => { if (!this.toastBanner.classList.contains('show')) this.toastBanner.hidden = true; }, 260);
-        }, 6200);
+        scheduleHide(6200);
     }
 
     activeChatTypingActor(state = this.state) {
@@ -507,6 +584,86 @@ class Phone {
         }, 'app-help-btn');
     }
 
+    skeletonLoader() {
+        return this.el('div', 'skeleton-screen',
+            this.el('div', 'skeleton-hero skeleton-shimmer'),
+            this.el('div', 'skeleton-row', this.el('span', 'skeleton-avatar skeleton-shimmer'), this.el('div', 'skeleton-lines', this.el('span', 'skeleton-line w-60 skeleton-shimmer'), this.el('span', 'skeleton-line w-90 skeleton-shimmer'))),
+            this.el('div', 'skeleton-row', this.el('span', 'skeleton-avatar skeleton-shimmer'), this.el('div', 'skeleton-lines', this.el('span', 'skeleton-line w-45 skeleton-shimmer'), this.el('span', 'skeleton-line w-80 skeleton-shimmer'))),
+            this.el('div', 'skeleton-row', this.el('span', 'skeleton-avatar skeleton-shimmer'), this.el('div', 'skeleton-lines', this.el('span', 'skeleton-line w-55 skeleton-shimmer'), this.el('span', 'skeleton-line w-75 skeleton-shimmer')))
+        );
+    }
+
+    toggleNotificationCenter(force) {
+        const next = typeof force === 'boolean' ? force : !this.notificationCenterOpen;
+        if (next === !!this.notificationCenterOpen && (!next || this.notificationCenter?.isConnected)) return;
+        this.notificationCenterOpen = next;
+        if (!next) {
+            this.notificationCenter?.remove();
+            this.notificationCenter = null;
+            return;
+        }
+        this.toggleControlCenter?.(false);
+        this.musicIsland?.closeCard?.();
+        this.notificationCenter?.remove();
+        this.notificationCenter = this.renderNotificationCenter();
+        this.panel?.append(this.notificationCenter);
+        this.notificationCenter.querySelector('.nc-sheet')?.focus({ preventScroll: true });
+    }
+
+    renderNotificationCenter() {
+        const backdrop = this.el('div', 'notification-center-backdrop');
+        backdrop.addEventListener('click', event => { if (event.target === backdrop) this.toggleNotificationCenter(false); });
+        const close = () => this.toggleNotificationCenter(false);
+        const notifications = notificationRows(this.state?.rows || [], this.state?.prefs, PLAYER);
+        const device = this.settings?.clockMode === 'device';
+        const now = new Date();
+        const timeStr = device ? now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : this.rpTime.match(/\d{1,2}:\d{2}/)?.[0] || '—:—';
+        const dateStr = device ? now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || '剧情时间';
+        const list = this.el('div', 'nc-list');
+        for (const row of notifications.slice(0, 12)) {
+            const isChat = row.kind === 'message' && row.thread;
+            const targetView = ['message', 'call'].includes(row.kind) ? 'chat' : row.thread;
+            const targetThread = ['message', 'call'].includes(row.kind) ? row.thread : null;
+            const card = this.el('article', 'nc-item');
+            const main = this.button('', () => { close(); this.navigate(targetView, targetThread); }, 'nc-item-main', `打开 ${row.speaker} 的通知`);
+            main.append(
+                this.el('span', 'notification-icon', this.icon(row.kind === 'message' ? 'messages' : row.kind === 'call' ? 'phoneCalls' : 'notifications')),
+                this.el('span', 'nc-item-copy', this.el('strong', '', row.speaker), this.el('small', '', row.text))
+            );
+            let replyForm = null;
+            let replyBtn = null;
+            if (isChat) {
+                replyForm = this.quickReplyForm(this.state.scope, row.thread, `快捷回复 ${row.speaker}…`, false, close);
+                replyBtn = this.button('回复', event => {
+                    event.stopPropagation();
+                    replyForm.hidden = !replyForm.hidden;
+                    if (!replyForm.hidden) replyForm.querySelector('input')?.focus();
+                }, 'nc-reply-toggle', '展开快捷回复');
+            }
+            card.append(this.el('div', 'nc-item-head', main, replyBtn));
+            if (replyForm) card.append(replyForm);
+            list.append(card);
+        }
+        if (!notifications.length) list.append(this.el('div', 'nc-empty', this.icon('notifications'), this.el('strong', '', '暂无新通知'), this.el('small', '', '新消息、来电和社交动态会汇总在这里')));
+        const head = this.el('div', 'nc-header',
+            this.el('div', 'nc-clock', this.el('strong', '', timeStr), this.el('small', '', dateStr)),
+            this.el('div', 'nc-header-actions', this.clearNotificationsButton(notifications), this.button('收起', close, 'nc-close-btn', '关闭通知中心'))
+        );
+        const sheet = this.el('section', 'nc-sheet', head, this.el('div', 'nc-title-row', this.el('span', '', `通知中心 · ${notifications.length}`), this.button('查看全部', () => { close(); this.navigate('notifications'); }, 'link')), list, this.el('span', 'cc-grabber'));
+        sheet.tabIndex = -1;
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-label', '通知中心');
+        let dragY = null;
+        sheet.addEventListener('pointerdown', event => { if (event.button === 0 && !event.target.closest('button,input,form')) dragY = event.clientY; });
+        sheet.addEventListener('pointermove', event => {
+            if (dragY == null) return;
+            if (dragY - event.clientY > 42) { dragY = null; close(); }
+        });
+        for (const type of ['pointerup', 'pointercancel']) sheet.addEventListener(type, () => { dragY = null; });
+        backdrop.append(sheet);
+        return backdrop;
+    }
+
     toggleControlCenter(force) {
         const next = typeof force === 'boolean' ? force : !this.controlCenterOpen;
         if (next === !!this.controlCenterOpen && (!next || this.controlCenter?.isConnected)) return;
@@ -517,6 +674,7 @@ class Phone {
             this.controlCenter = null;
             return;
         }
+        this.toggleNotificationCenter?.(false);
         this.musicIsland?.closeCard?.();
         this.controlCenter?.remove();
         this.controlCenter = this.renderControlCenter();
@@ -540,6 +698,20 @@ class Phone {
             }
         });
         this.notice?.(nextMerged ? '已进入精简桌面' : '已退出精简桌面');
+    }
+
+    async setLifeHubDesktop(next = !this.settings?.lifeHub) {
+        const nextHub = Boolean(next);
+        this.toggleControlCenter?.(false);
+        this.closeFolder?.();
+        this.homeEditing = false;
+        if (this.pop) this.closeDialog();
+        // The first activation adds the hub to the normalized home layout.
+        const saved = await this.action('settingsAuto', { lifeHub: nextHub });
+        if (!saved || !this.visible || this.settings.lifeHub !== nextHub) return;
+        if (this.view !== 'home') this.navigate('home', null, false);
+        else this.render(this.state);
+        this.notice?.(nextHub ? '已开启手帐空间聚合' : '已还原独立生活应用');
     }
 
     renderControlCenter() {
@@ -600,21 +772,26 @@ class Phone {
         const syncPill = this.button('', run(() => this.openOutbox()), `cc-pill cc-pill-wide${pendingNotes.length ? ' is-accent' : ''}`, '待带入正文');
         syncPill.append(this.icon('sync'), this.el('span', '', pendingNotes.length ? `待入正文 · ${pendingNotes.length} 条摘要` : `待入正文待发篮 · ${this.settings?.sync === 'off' ? '已关闭' : this.settings?.sync === 'pause' ? '已暂停' : this.settings?.sync === 'manual' ? '手动' : '自动'}`));
         const folderCount = (this.settings?.homeFolders || []).length;
+        const declutterRow = this.el('div', 'cc-pills',
+            this.button('', () => this.setMergedDesktop(!this.settings?.mergedApps), `cc-pill${this.settings?.mergedApps ? ' is-accent' : ''}`, '精简聚合桌面'),
+            this.button('', () => this.setLifeHubDesktop(!this.settings?.lifeHub), `cc-pill${this.settings?.lifeHub ? ' is-accent' : ''}`, '手帐空间生活聚合')
+        );
+        declutterRow.children[0].append(this.icon('home'), this.el('span', '', this.settings?.mergedApps ? '精简桌面 ✓' : '精简桌面'));
+        declutterRow.children[1].append(this.icon('coupleSpace'), this.el('span', '', this.settings?.lifeHub ? '手帐空间 ✓' : '手帐空间'));
         const bottomRow = this.el('div', 'cc-pills',
             this.button('', run(() => this.homeSettings()), 'cc-pill', '桌面文件夹整理'),
-            this.button('', () => this.setMergedDesktop(!this.settings?.mergedApps), `cc-pill${this.settings?.mergedApps ? ' is-accent' : ''}`, '精简聚合桌面')
+            this.button('', run(() => this.navigate('settings')), 'cc-pill', '打开设置')
         );
         bottomRow.children[0].append(this.icon('folder'), this.el('span', '', folderCount ? `桌面整理 · ${folderCount}` : '桌面整理'));
-        bottomRow.children[1].append(this.icon('home'), this.el('span', '', this.settings?.mergedApps ? '精简桌面 ✓' : '精简桌面'));
+        bottomRow.children[1].append(this.icon('settings'), this.el('span', '', '设置与调试'));
         const sheet = this.el('section', 'cc-sheet',
             this.el('div', 'cc-grid', sysGrid, musicCard),
             pills,
             syncPill,
+            declutterRow,
             bottomRow,
-            this.button('', run(() => this.navigate('settings')), 'cc-pill cc-pill-wide', '打开设置'),
             this.el('span', 'cc-grabber')
         );
-        sheet.children[4].append(this.icon('settings'), this.el('span', '', '设置与调试'));
         sheet.tabIndex = -1;
         sheet.setAttribute('role', 'dialog');
         sheet.setAttribute('aria-label', '控制中心');
@@ -781,7 +958,7 @@ class Phone {
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const viewKey = `${this.view}:${this.thread || ''}${this.view === 'settings' ? ':' + this.settingsSection : ''}`;
         const sameView = this.content.dataset.view === viewKey;
-        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.extraApps === true, this.settings.realLink === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
+        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.lifeHub === true, this.settings.extraApps === true, this.settings.realLink === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
         // Long press enters edit mode in place, without going through render().
         const board = this.content.firstElementChild;
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && board?.classList.contains('springboard')
@@ -842,6 +1019,7 @@ class Phone {
         else if (this.view === 'settings') node = this.settingsView(state);
         else if (!state) node = this.el('div', 'empty', '先在酒馆选择角色和聊天。');
         else if (this.view === 'wallet') node = this.wechatMeView(state);
+        else if (this.view === 'coupleSpace') node = this.coupleSpaceView(state);
         else if (Object.hasOwn(LIFE_VIEWS, this.view)) node = LIFE_VIEWS[this.view](this,state);
         else if (this.view === 'characterPhone') node = this.characterPhone.render(state);
         else if (EXTRA_VIEWS[this.view] && this.settings.extraApps) node = EXTRA_VIEWS[this.view](this,state);
@@ -894,6 +1072,49 @@ class Phone {
         if (status) status.textContent = `当前剧情时间：${value || '尚未识别'}。读取正文的明确时间，不按设备时间推算；关闭自动读取可手动指定。`;
     }
 
+    openLifeApp(key) {
+        if (this.settings.lifeHub) this.coupleSpaceTab = key;
+        this.navigate(this.settings.lifeHub ? 'coupleSpace' : key);
+    }
+
+    coupleSpaceView(state) {
+        const tabs = [
+            ['wishlist', '清单'],
+            ['orders', '订单'],
+            ['treehole', '树洞'],
+            ['weather', '天气'],
+            ['calendar', '日历'],
+            ['notes', '冰箱贴'],
+            ['sleep', '作息'],
+            ['radar', '查岗'],
+            ['fortune', '抽签'],
+        ];
+        if (!this.coupleSpaceTab || !tabs.some(([key]) => key === this.coupleSpaceTab)) this.coupleSpaceTab = 'wishlist';
+        const active = this.coupleSpaceTab;
+        const bar = this.el('nav', 'couple-space-tabs', ...tabs.map(([key, label]) => {
+            const btn = this.button('', () => { this.coupleSpaceTab = key; this.render(this.state); }, `couple-space-tab${active === key ? ' is-active' : ''}`, label);
+            btn.append(this.icon(key), this.el('span', '', label));
+            return btn;
+        }));
+        let body;
+        if (Object.hasOwn(LIFE_VIEWS, active)) body = LIFE_VIEWS[active](this, state);
+        else if (EXTRA_VIEWS[active] && this.settings.extraApps) body = EXTRA_VIEWS[active](this, state);
+        else if (EXTRA_APPS.includes(active)) {
+            body = this.el('div', 'couple-space-unlock card',
+                this.el('span', 'couple-space-unlock-icon', this.icon(active)),
+                this.el('h3', '', `${APPS[active]?.[0] || active} 未开启`),
+                this.small('开启“扩展生活应用”后即可在手帐空间内直接使用此模块。'),
+                this.button('一键开启扩展生活应用', async () => {
+                    const saved = await this.action('settingsAuto', { extraApps: true });
+                    if (saved && this.view === 'coupleSpace') this.render(this.state);
+                }, 'primary')
+            );
+        } else {
+            body = this.el('p', 'empty', '暂不可用');
+        }
+        return this.el('div', 'couple-space-view', bar, this.el('div', 'couple-space-body', body));
+    }
+
     lockView() {
         const device = this.settings.clockMode === 'device';
         const now = new Date();
@@ -901,15 +1122,83 @@ class Phone {
         const date = device ? now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) : this.rpTime.replace(/\d{1,2}:\d{2}/, '').trim() || 'RP 时间尚未设定';
         const notifications = notificationRows(this.state?.rows || [], this.state?.prefs, PLAYER);
         const rows = notifications.slice(0, 3);
-        const widgets=this.el('div','lock-widgets');
-        if(this.settings.extraApps){
-            const weather=this.state?.weather;
-            if(weather)widgets.append(this.button([weather.location,weather.condition,weather.temp].filter(Boolean).join(' · '),()=>this.navigate('weather'),'lock-weather-pill'));
-            const note=extraItems(this.state?.prefs?.extra,'notes',this.state?.trail).find(n=>n.pinned);
-            if(note)widgets.append(this.button(`${note.author}：${note.text.slice(0,44)}`,()=>this.navigate('notes'),'lock-widget-card'));
-            const countdown=this.settings.homeWidgets.find(w=>w.type==='countdown');
-            if(countdown){const info=wishCountdown(countdown,this.state);widgets.append(this.button(`${info.title} · ${info.main}`,()=>this.navigate('home'),'lock-widget-card'));}
-            widgets.append(this.el('div','lock-quick-row',...['fortune','radar','hotsearch'].map(key=>this.button(APPS[key][0],()=>this.navigate(key),'lock-shortcut-pill'))));
+        const widgets = this.el('div', 'lock-widgets');
+        const weather = this.state?.weather;
+        if (weather) widgets.append(this.button([weather.location, weather.condition, weather.temp].filter(Boolean).join(' · '), () => this.openLifeApp('weather'), 'lock-weather-pill'));
+        if (this.settings.extraApps) {
+            const note = extraItems(this.state?.prefs?.extra, 'notes', this.state?.trail).find(n => n.pinned);
+            if (note) widgets.append(this.button(`${note.author}：${note.text.slice(0, 44)}`, () => this.openLifeApp('notes'), 'lock-widget-card'));
+            widgets.append(this.el('div', 'lock-quick-row', ...['fortune', 'radar', 'hotsearch'].map(key => this.button(APPS[key][0], () => this.navigate(key), 'lock-shortcut-pill'))));
+        }
+        // Frosted-glass Music Player Card when a track is loaded
+        const music = this.musicIsland?.readCurrent?.();
+        let musicCard = null;
+        if (music && (music.loaded || music.title)) {
+            const elapsed = this.musicIsland?.estimatedTime?.() ?? music.currentTime ?? 0;
+            const duration = music.duration || 0;
+            const pct = duration > 0 ? Math.max(0, Math.min(100, (elapsed / duration) * 100)) : 0;
+            const coverUrl = safeUrl(music.cover || music.artwork || '');
+            const art = coverUrl ? this.el('img', 'lock-music-cover') : this.el('span', 'lock-music-cover is-fallback', this.icon('music'));
+            if (coverUrl) { art.src = coverUrl; art.alt = music.title || '封面'; }
+            const runMusic = async cmd => {
+                await this.musicIsland.call(cmd);
+                if (musicCard.isConnected && this.visible && this.view === 'lock') this.render(this.state);
+            };
+            const openMusic = this.button('', () => this.navigate('music'), 'lock-music-meta', '打开音乐播放器');
+            openMusic.append(art, this.el('span', 'lock-music-copy', this.el('strong', '', music.title || 'Selene 音乐'), this.el('small', '', music.artist || (music.playing ? '正在播放' : '已暂停'))));
+            const bar = this.el('div', 'lock-music-progress', this.el('span', 'lock-music-progress-fill'));
+            bar.firstElementChild.style.width = `${pct.toFixed(1)}%`;
+            const controls = this.el('div', 'lock-music-controls',
+                this.iconButton('previous', '上一首', () => runMusic('previousTrack')),
+                this.iconButton(music.playing ? 'pause' : 'play', music.playing ? '暂停' : '播放', () => runMusic('togglePlayback'), 'is-main'),
+                this.iconButton('next', '下一首', () => runMusic('nextTrack'))
+            );
+            musicCard = this.el('section', 'lock-music-card', openMusic, bar, controls);
+        }
+        // Lock-screen Live Activities: ongoing orders, active focus timer, countdowns
+        const liveStack = this.el('div', 'lock-live-stack');
+        if (this.state) {
+            const life = this.state.life || cleanLife(this.state.prefs?.life);
+            const activeOrders = lifeItems(life, 'orders', this.state.trail).filter(item => !['已送达', '已签收', '已使用', '已完成', '已取消'].includes(item.status)).slice(0, 2);
+            for (const order of activeOrders) {
+                const steps = (ORDER_STATES[order.category] || []).filter(s => !['已取消', '状态未知'].includes(s));
+                const idx = Math.max(0, steps.indexOf(order.status));
+                const pct = steps.length > 1 ? Math.round((idx / (steps.length - 1)) * 100) : 50;
+                const card = this.button('', () => this.openLifeApp('orders'), 'lock-live-card', `查看${order.title}`);
+                const meter = this.el('span', 'lock-live-bar', this.el('i', ''));
+                meter.firstElementChild.style.width = `${Math.max(12, pct)}%`;
+                card.append(
+                    this.el('span', 'lock-live-top', this.el('span', 'lock-live-badge', ORDER_CATEGORIES[order.category] || '订单'), this.el('small', '', order.status)),
+                    this.el('strong', 'lock-live-title', order.title),
+                    meter
+                );
+                liveStack.append(card);
+            }
+            const focus = this.settings.realLink && extraItems(this.state.prefs?.extra, 'real', this.state.trail).find(item => item.type === 'focus' && !item.endedAt);
+            if (focus) {
+                const elapsedMin = Math.max(0, Math.floor((Date.now() - focus.startedAt) / 60000));
+                const rem = Math.max(0, focus.minutes - elapsedMin);
+                const pct = focus.minutes > 0 ? Math.min(100, Math.round((elapsedMin / focus.minutes) * 100)) : 0;
+                const card = this.button('', () => this.navigate('inSync'), 'lock-live-card is-focus', '查看专注倒计时');
+                const meter = this.el('span', 'lock-live-bar', this.el('i', ''));
+                meter.firstElementChild.style.width = `${Math.max(8, pct)}%`;
+                card.append(
+                    this.el('span', 'lock-live-top', this.el('span', 'lock-live-badge', '一起专注'), this.el('small', '', rem ? `剩余 ${rem} 分钟` : '即将完成')),
+                    this.el('strong', 'lock-live-title', `${focus.title || '专注时光'}${focus.withName ? ` · ${focus.withName}` : ''}`),
+                    meter
+                );
+                liveStack.append(card);
+            }
+            const countdown = this.settings.homeWidgets.find(w => w.type === 'countdown');
+            if (countdown) {
+                const info = wishCountdown(countdown, this.state);
+                const card = this.button('', () => this.openLifeApp('wishlist'), 'lock-live-card is-countdown', info.title);
+                card.append(
+                    this.el('span', 'lock-live-top', this.el('span', 'lock-live-badge', '倒数日'), this.el('small', '', info.main)),
+                    this.el('strong', 'lock-live-title', info.title)
+                );
+                liveStack.append(card);
+            }
         }
         const lunar = this.panel.dataset.skin.startsWith('lunar');
         const clock = this.el('div', 'lock-clock', this.el('p', '', date), this.el('h1', '', time), this.el('small', '', device ? '设备时钟' : '剧情时间'));
@@ -920,7 +1209,7 @@ class Phone {
             }), rows.length ? null : this.el('p', 'lock-empty', '暂无新通知'));
         const unlock = this.button('上滑解锁', () => this.navigate('home'), 'unlock', '上滑或轻触解锁');
         this.bindUnlockSwipe(unlock);
-        const parts = [clock, this.settings.extraApps ? widgets : null, list];
+        const parts = [clock, widgets.childElementCount ? widgets : null, musicCard, liveStack.childElementCount ? liveStack : null, list];
         const body = this.el('div', 'lock-body' + (lunar ? ' lunar-lock-body' : '') + (list ? ' has-notices' : ''), ...parts);
         return this.el('div', 'lock-screen', body, unlock);
     }
@@ -3280,10 +3569,11 @@ class Phone {
                 field('naturalChat', '真实聊天输入态与逐条弹出', 'checkbox'),
                 field('classicTopBar', '经典常驻顶栏按钮', 'checkbox'),
                 field('mergedApps', '精简聚合桌面（合并微信/微博/调试图标）', 'checkbox'),
+                field('lifeHub', '手帐空间聚合（将清单/订单/日历/树洞/天气等折叠为一个超级 App）', 'checkbox'),
                 field('liveIsland', '灵动岛生活与日程实时活动', 'checkbox'),
-                this.small('关闭“真实聊天输入态”后会一次展示全部回复气泡；开启“精简聚合桌面”会隐藏已聚合的通讯录/朋友圈/钱包/热搜/调试独立图标，关闭即可恢复。'),
+                this.small('关闭“真实聊天输入态”后会一次展示全部回复气泡；开启“精简聚合桌面”或“手帐空间聚合”会折叠对应桌面图标并保留原位，随时关闭即可无损恢复。'),
                 subsection('壁纸与应用背景',this.backgroundPages(state),this.small('本地图片上传按用途适量压缩；小图保留原文件，动图保留动画。'),
-                    field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'), field('lockWallpaper','锁屏专属壁纸链接（留空跟随桌面）'), field('notifyBanner','收起手机时显示来消息横幅','checkbox'),this.button('预览来消息横幅',()=>this.showIncomingBanner({title:'Selene 小手机',text:'这是一条通知预览',view:'messages'}),'outline'),
+                    field('wallpaperImage', '自定义壁纸图片链接（留空使用所选壁纸）'), field('wallpaperShade', '壁纸遮罩 0–85', 'number'), field('lockWallpaper','锁屏专属壁纸链接（留空跟随桌面）'), field('notifyBanner','非当前聊天时显示来消息横幅（支持快捷回复）','checkbox'),this.button('预览来消息横幅',()=>this.showIncomingBanner({title:'Selene 小手机',text:'这是一条通知预览，下拉或点回复可体验快捷回复',view:'messages'}),'outline'),
                     this.wallpaperLibraryView(), this.button('上传本地壁纸', () => this.wallpaperEditor(), 'outline'),
                     this.button('恢复内置壁纸', () => this.action('settings', { wallpaper: 'dusk', wallpaperImage: '', wallpaperShade: 30 }), 'outline')),
                 subsection('时钟与灵动岛',field('clockMode', '锁屏与状态栏时钟', 'choice', [['device', '设备时钟（不推进剧情）'], ['rp', '剧情时间（未知时留空）']]),

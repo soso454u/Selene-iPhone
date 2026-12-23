@@ -1,7 +1,10 @@
 const { APPS } = require('./app-catalog.cjs');
-const { MERGED_SUB_APPS, appEnabled } = require('./extra-data.cjs');
+const { appEnabled, extraItems } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
-const { SYSTEM_CLOCK, MAX_HOME_PAGES, isFolder, homeBoard } = require('./home-board.cjs');
+const { SYSTEM_CLOCK, MAX_HOME_PAGES, isFolder, hiddenDesktopApps, homeBoard } = require('./home-board.cjs');
+const { PLAYER, threadKey, contactName } = require('./domain.cjs');
+const { contactDeleted } = require('./conversations.cjs');
+const { PLATFORMS } = require('./media.cjs');
 const games = require('../mini-games-pack/phone.cjs');
 
 const HOME_VIEW = {
@@ -11,6 +14,7 @@ const HOME_VIEW = {
     },
 
     updateHomeView(root, state) {
+        if (this.homeSearch?.trim()) root.querySelector('.home-search input')?.oninput?.();
         const card = state?.context.characters?.[state.context.characterId];
         const group = state?.context.groups?.find(item => String(item.id) === String(state.context.groupId));
         const scope = state ? group?.name || card?.name || JSON.parse(state.scope).at(-1) : '尚未选择聊天';
@@ -52,12 +56,11 @@ const HOME_VIEW = {
     },
 
     homeView(state) {
-        const unreadTotal = this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0) || 0;
         const appButton = (key, inDock = false) => {
-            const unread = unreadTotal;
+            const unread = key === 'messages' && this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0);
             const [defaultName, color] = APPS[key];
             const name = this.settings.homeNames[key] || (key === 'messages' && this.settings.mergedApps ? '微信' : defaultName);
-            const badge = key === 'messages' && unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
+            const badge = unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
             const app = this.button('', event => {
                 if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
                 this.closeFolder?.();
@@ -75,10 +78,10 @@ const HOME_VIEW = {
             return app;
         };
         const dockKeys = new Set(this.settings.homeLayout?.[2] || []);
-        const hiddenSub = this.settings.mergedApps ? new Set(MERGED_SUB_APPS) : null;
+        const hiddenSub = hiddenDesktopApps(this.settings);
         const folderMap = new Map(
             (Array.isArray(this.settings.homeFolders) ? this.settings.homeFolders : [])
-                .map(folder => ({ ...folder, visibleApps: (folder.apps || []).filter(key => APPS[key] && appEnabled(this.settings, key) && !hiddenSub?.has(key) && !dockKeys.has(key)) }))
+                .map(folder => ({ ...folder, visibleApps: (folder.apps || []).filter(key => APPS[key] && appEnabled(this.settings, key) && !hiddenSub.has(key) && !dockKeys.has(key)) }))
                 .filter(folder => folder.visibleApps.length > 0)
                 .map(folder => ['folder:' + folder.id, folder])
         );
@@ -101,7 +104,8 @@ const HOME_VIEW = {
             overlay.focus({ preventScroll: true });
         };
         const folderButton = folder => {
-            const hasUnread = folder.visibleApps.includes('messages') && unreadTotal > 0;
+            const unreadTotal = folder.visibleApps.includes('messages') && this.state?.threads.reduce((total, thread) => total + (thread.unread || 0), 0);
+            const hasUnread = unreadTotal > 0;
             const badge = hasUnread ? this.el('span', 'badge', unreadTotal > 99 ? '99+' : String(unreadTotal)) : null;
             const mini = this.el('span', 'folder-mini-grid', ...folder.visibleApps.slice(0, 4).map(key => {
                 const [, color] = APPS[key];
@@ -203,18 +207,81 @@ const HOME_VIEW = {
         };
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pages.addEventListener(type, end);
         pages.addEventListener('dragstart', event => event.preventDefault());
-        const results = this.el('div', 'home-results app-grid'); results.hidden = true;
-        const empty = this.el('p', 'home-search-empty', '未找到应用'); empty.hidden = true;
-        const search = this.input('search', this.homeSearch || '', '搜索'); search.setAttribute('aria-label', '搜索应用'); search.dataset.keep = 'home-search';
+        const results = this.el('div', 'home-results spotlight-results'); results.hidden = true;
+        const empty = this.el('p', 'home-search-empty', '未找到相关应用、联系人或记录'); empty.hidden = true;
+        const search = this.input('search', this.homeSearch || '', '搜索应用、联系人、消息、动态…'); search.setAttribute('aria-label', '全局搜索'); search.dataset.keep = 'home-search';
+        let notes = [], notesSource, notesTrail;
         const filter = () => {
             this.homeSearch = search.value;
             const query = search.value.trim().toLocaleLowerCase();
             pages.hidden = pager.hidden = !!query; results.hidden = !query;
-            const matches = query ? Object.keys(APPS).filter(key=>appEnabled(this.settings,key)).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${key}`.toLocaleLowerCase().includes(query)) : [];
-            results.replaceChildren(...matches.map(key => appButton(key))); empty.hidden = !query || !!matches.length;
-            if (!query && pages.isConnected) setPage(this.homePage || 0, 'auto');
+            if (!query) {
+                results.replaceChildren(); empty.hidden = true;
+                if (pages.isConnected) setPage(this.homePage || 0, 'auto');
+                return;
+            }
+            // The desktop DOM survives refreshes. Always search the current session.
+            const current = this.state;
+            const sections = [];
+            const addSection = (title, content) => sections.push(this.el('section', 'spotlight-section', this.el('h4', 'spotlight-heading', title), content));
+            const appMatches = Object.keys(APPS).filter(key => appEnabled(this.settings, key)).filter(key => `${this.settings.homeNames[key] || ''} ${APPS[key][0]} ${APPS[key][2] || ''} ${key}`.toLocaleLowerCase().includes(query));
+            if (appMatches.length) addSection(`应用 · ${appMatches.length}`, this.el('div', 'spotlight-app-grid app-grid', ...appMatches.slice(0, 8).map(key => appButton(key))));
+            const peopleMatches = [];
+            for (const person of current?.people || []) {
+                if (person.id === PLAYER || !`${person.name || ''} ${contactName(person, this.settings)}`.toLocaleLowerCase().includes(query)) continue;
+                if (contactDeleted(person, current.prefs)) continue;
+                peopleMatches.push(person);
+                if (peopleMatches.length === 5) break;
+            }
+            if (peopleMatches.length) {
+                addSection(`联系人 · ${peopleMatches.length}`, this.el('div', 'spotlight-list', ...peopleMatches.map(person => {
+                    const display = contactName(person, this.settings) || person.name;
+                    const row = this.button('', () => this.navigate('chat', threadKey([PLAYER, person.id])), 'spotlight-row', `与 ${display} 聊天`);
+                    row.append(this.avatar(person), this.el('span', 'spotlight-copy', this.el('strong', '', display), this.el('small', '', display !== person.name ? `原名：${person.name}` : '点击进入私聊')), this.icon('right'));
+                    return row;
+                })));
+            }
+            const chatMatches = [], postMatches = [];
+            for (const row of current?.rows || []) {
+                if (row.kind === 'message' && row.thread && chatMatches.length < 6) {
+                    if (`${row.speaker || ''} ${row.text || ''}`.toLocaleLowerCase().includes(query)) chatMatches.push(row);
+                } else if (row.kind === 'post' && PLATFORMS[row.thread] && postMatches.length < 5) {
+                    if (`${row.speaker || ''} ${row.payload?.title || ''} ${row.text || ''} ${row.payload?.tags || ''}`.toLocaleLowerCase().includes(query)) postMatches.push(row);
+                }
+                if (chatMatches.length === 6 && postMatches.length === 5) break;
+            }
+            if (chatMatches.length) {
+                addSection(`聊天记录 · ${chatMatches.length}`, this.el('div', 'spotlight-list', ...chatMatches.map(item => {
+                    const row = this.button('', () => this.navigate('chat', item.thread), 'spotlight-row', `查看 ${item.speaker} 的消息`);
+                    row.append(this.el('span', 'spotlight-badge', this.icon('messages')), this.el('span', 'spotlight-copy', this.el('strong', '', item.speaker || '消息'), this.el('small', '', String(item.text || '').slice(0, 60))), this.icon('right'));
+                    return row;
+                })));
+            }
+            const extra = this.settings.extraApps && current?.prefs?.extra;
+            if (extra !== notesSource || current?.trail !== notesTrail) {
+                notesSource = extra;
+                notesTrail = current?.trail;
+                notes = extra ? extraItems(extra, 'notes', notesTrail) : [];
+            }
+            const noteMatches = notes.filter(note => `${note.author} ${note.text}`.toLocaleLowerCase().includes(query)).slice(0, 4);
+            if (noteMatches.length) {
+                addSection(`冰箱贴 · ${noteMatches.length}`, this.el('div', 'spotlight-list', ...noteMatches.map(note => {
+                    const row = this.button('', () => this.openLifeApp('notes'), 'spotlight-row', '打开冰箱贴');
+                    row.append(this.el('span', 'spotlight-badge', this.icon('notes')), this.el('span', 'spotlight-copy', this.el('strong', '', note.author || '便利贴'), this.el('small', '', String(note.text || '').slice(0, 60))), this.icon('right'));
+                    return row;
+                })));
+            }
+            if (postMatches.length) {
+                addSection(`社交动态 · ${postMatches.length}`, this.el('div', 'spotlight-list', ...postMatches.map(post => {
+                    const row = this.button('', () => this.navigate(post.thread), 'spotlight-row', `打开 ${PLATFORMS[post.thread]}`);
+                    row.append(this.el('span', 'spotlight-badge', this.icon(post.thread)), this.el('span', 'spotlight-copy', this.el('strong', '', `${post.speaker} · ${PLATFORMS[post.thread]}`), this.el('small', '', String(post.payload?.title || post.text || '').slice(0, 60))), this.icon('right'));
+                    return row;
+                })));
+            }
+            results.replaceChildren(...sections);
+            empty.hidden = sections.length > 0;
         };
-        search.oninput = filter; filter();
+        search.oninput = filter;
         this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
         const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');

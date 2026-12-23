@@ -102,6 +102,7 @@ const ICONS = {
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-3-7 1.5-1.5M5.5 18.5 7 17m0-10L5.5 5.5m13 13L17 17"/>',
+    coupleSpace: '<rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 3.5v17"/><path d="M14.5 9.6c-.8-.9-2.2-.8-2.8.2-.6-1-2-1.1-2.8-.2-.9 1-.6 2.6.5 3.6l2.3 2 2.3-2c1.1-1 1.4-2.6.5-3.6Z"/>',
 };
 
 module.exports = { ICONS };

@@ -24,6 +24,7 @@
 .phone[data-skin="default"] .springboard .app-icon.app-music { background:linear-gradient(150deg,#ff94ad,#dd3363); }
 .phone[data-skin="default"] .springboard .app-icon.app-wallet { background:linear-gradient(150deg,#4dd29e,#187071); }
 .phone[data-skin="default"] .springboard .app-icon.app-wishlist { background:linear-gradient(150deg,#d894a8,#b9708c); }
+.phone[data-skin="default"] .springboard .app-icon.app-coupleSpace { background:linear-gradient(150deg,#e48ba6,#bd6787); }
 .phone[data-skin="default"] .springboard .app-icon.app-orders { background:linear-gradient(150deg,#ddb07a,#bf8e58); }
 .phone[data-skin="default"] .springboard .app-icon.app-weather { background:linear-gradient(150deg,#6eceff,#3676da); }
 .phone[data-skin="default"] .springboard .app-icon.app-treehole { background:linear-gradient(150deg,#967aff,#5c4da9); }
@@ -94,6 +95,7 @@
 .phone[data-skin=default] .springboard .folder-mini-item.app-imagegen { background:linear-gradient(150deg,#c999ff,#7850be); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-music { background:linear-gradient(150deg,#ff94ad,#dd3363); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-wishlist { background:linear-gradient(150deg,#d894a8,#b9708c); }
+.phone[data-skin=default] .springboard .folder-mini-item.app-coupleSpace { background:linear-gradient(150deg,#e48ba6,#bd6787); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-orders { background:linear-gradient(150deg,#ddb07a,#bf8e58); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-wallet { background:linear-gradient(150deg,#4dd29e,#187071); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-weather { background:linear-gradient(150deg,#6eceff,#3676da); }

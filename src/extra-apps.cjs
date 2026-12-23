@@ -302,8 +302,11 @@ class ExtraViews {
 
 }
 const EXTRA_VIEWS=Object.fromEntries(EXTRA_APPS.map(key=>[key,(p,state)=>{
-    const data=Object.fromEntries(['notes','hotsearch','radar','highlights'].map(k=>[k,extraItems(state.prefs.extra,k,state.trail)]));
-    data.sleep={logs:extraItems(state.prefs.extra,'sleep',state.trail)};
-    return ExtraViews.prototype[key+'View'].call(p,{...state,people:state.people.filter(person=>!contactDeleted(person,state.prefs)),prefs:{...state.prefs,...data}});
+    const prefs = { ...state.prefs };
+    if (Object.values(ACTION_KINDS).includes(key)) {
+        const items = extraItems(prefs.extra, key, state.trail);
+        prefs[key] = key === 'sleep' ? { logs: items } : items;
+    }
+    return ExtraViews.prototype[key+'View'].call(p,{...state,people:state.people.filter(person=>!contactDeleted(person,state.prefs)),prefs});
 }]));
 module.exports={EXTRA_VIEWS,extraAction};

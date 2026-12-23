@@ -31,6 +31,13 @@ test('extension opt-in retains existing desktop, names, widgets and skin-aware d
   assert.equal(new Set(keys).size,keys.length);
  }
 });
+test('reading notes skips unrelated extension records', () => {
+    const extra = {
+        notes: { note: { text: '今晚见', anchor: options.anchor } },
+        get highlights() { assert.fail('notes must not scan highlights'); },
+    };
+    assert.deepEqual(extraItems(extra, 'notes', trail).map(row => row.text), ['今晚见']);
+});
 test('extension records follow branch, reject stale hidden IDs, keep tombstones and portable data',()=>{
  const saved=saveExtraList(null,'notes',[{id:'n1',author:'角色',text:'热牛奶在冰箱里'}],options);
  assert.equal(extraItems(saved,'notes',trail).length,1);
