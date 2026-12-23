@@ -362,7 +362,7 @@ function mountPhone(frame, host, context, getContext) {
         }) : Promise.resolve(null);
         const characterQuery = tab === 'characterPhone' ? ledger.query(scope, { limit: Infinity, accept: row => active(row, trail) && accepts(session, row) && ['message', 'call', 'phoneSnapshot', 'phoneReveal'].includes(row.kind) }) : Promise.resolve(null);
         const pendingQuery = tab === 'debug' ? ledger.query(scope, { origin: 'phone', limit: 45, accept: row => active(row, trail) && !trail.byEvent.has(row.id) && row.sync !== false }) : Promise.resolve(null);
-        const walletQuery = tab === 'wallet' ? eventIndex.load(scope).then(index => walletSummary(index.walletRows(accept), session.people)) : Promise.resolve(null);
+        const walletQuery = tab === 'wallet' ? eventIndex.load(scope).then(index => walletSummary(index.walletRows(accept), session.people, session.prefs?.walletStates)) : Promise.resolve(null);
         const treeQuery=tab==='treehole'?eventIndex.load(scope).then(async index=>{
             const ids=new Set(lifeItems(cleanLife(session.prefs.life),'diary',trail).filter(row=>row.mode==='anonymous').map(row=>row.id));
             const keys=index.related('target',ids,row=>row.thread==='treehole'&&['comment','like'].includes(row.kind)&&accept(row));
@@ -423,8 +423,11 @@ function mountPhone(frame, host, context, getContext) {
         phone.appearance(settings);
         phone.render(current);
         if(tab==='home'&&!batchAutoPromise)flushBatchAutoSave(scope).catch(fail);
-        if (thread && rows.length && (session.prefs.seen?.[thread.id] || 0) < rows[0].stamp) {
-            await savePrefs(session, { seen: { ...session.prefs.seen, [thread.id]: rows[0].stamp } });
+        if (thread && ((rows.length && (session.prefs.seen?.[thread.id] || 0) < rows[0].stamp) || session.prefs.unreadMarks?.[thread.id])) {
+            const seenPatch = { ...session.prefs.seen, ...(rows.length ? { [thread.id]: Math.max(session.prefs.seen?.[thread.id] || 0, rows[0].stamp) } : {}) };
+            const unreadMarks = { ...(session.prefs.unreadMarks || {}) };
+            delete unreadMarks[thread.id];
+            await savePrefs(session, { seen: seenPatch, unreadMarks });
         }
     }
 
@@ -727,7 +730,7 @@ function mountPhone(frame, host, context, getContext) {
         await requests.enqueue(() => generate({ session, actor, thread, mode: settings.auto === 'post' ? 'post' : 'initiative', hint: '仅判断是否确有必要另发一条新内容；不重发正文已有的消息。' }), { valid: session.valid });
     }
 
-    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'generateCharLock', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
+    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'generateCharLock', 'peekCaught', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
@@ -958,7 +961,7 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = storySession || (request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current);
+        const session = storySession || (request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage','peekCaught'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current);
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
         if (name === 'scanContacts' || name === 'importContacts') {
@@ -1462,10 +1465,25 @@ function mountPhone(frame, host, context, getContext) {
             if (session.valid() && current?.thread?.id === thread.id) phone.chatSearchResults(data.text, results.rows);
             return;
         }
-        if (name === 'muteChat' && thread) {
+        if (name === 'muteChat' && (data.threadId || thread)) {
+            const targetId = data.threadId || thread.id;
             const muted = new Set(session.prefs.muted || []);
-            if (data.enabled) muted.add(thread.id); else muted.delete(thread.id);
+            const enable = typeof data.enabled === 'boolean' ? data.enabled : !muted.has(targetId);
+            if (enable) muted.add(targetId); else muted.delete(targetId);
             await savePrefs(session, { muted: [...muted] });
+            queueCloud(session); return refresh();
+        }
+        if (name === 'markThreadRead' && data.threadId) {
+            const unreadMarks = { ...(session.prefs.unreadMarks || {}) };
+            const seen = { ...(session.prefs.seen || {}) };
+            if (data.unread) {
+                unreadMarks[data.threadId] = true;
+            } else {
+                delete unreadMarks[data.threadId];
+                const target = session.threads?.find(item => item.id === data.threadId);
+                seen[data.threadId] = Math.max(Date.now(), target?.latest?.stamp || 0, seen[data.threadId] || 0);
+            }
+            await savePrefs(session, { unreadMarks, seen });
             queueCloud(session); return refresh();
         }
         if (['clearChatDisplay', 'restoreChatDisplay'].includes(name) && thread) {
@@ -1564,9 +1582,10 @@ function mountPhone(frame, host, context, getContext) {
                 updated = { ...group, members: unique([...group.members, ...added]) };
             }
             await ledger.saveMeta(`${scope}:groups`, [...session.manualGroups.filter(item => item.id !== group.id), updated]);
-        } else if (name === 'pin' && thread) {
+        } else if (name === 'pin' && (data.threadId || thread)) {
+            const targetId = data.threadId || thread.id;
             const pins = new Set(session.prefs.pins || []);
-            if (pins.has(thread.id)) pins.delete(thread.id); else pins.add(thread.id);
+            if (pins.has(targetId)) pins.delete(targetId); else pins.add(targetId);
             await savePrefs(session, { pins: [...pins] });
         } else if (name === 'inspectOutbox') {
             const events = await pendingSyncEvents(ledger, scope, trail, 45, false);
@@ -1664,6 +1683,70 @@ function mountPhone(frame, host, context, getContext) {
             await savePrefs(session, { reactions });
             queueCloud(session);
             return refresh();
+        } else if (name === 'recallMessage') {
+            const row = await ledger.get(scope, data.id);
+            if (!row || !session.valid() || !active(row, trail) || !row.audience.includes(PLAYER)) throw new Error('这条记录不在当前剧情里');
+            if (trail.byEvent.has(row.id) || row.origin !== 'phone' || row.kind !== 'message') throw new Error('只能撤回还没进正文的手机消息');
+            const own = row.speakerId === PLAYER;
+            const actorPerson = !own ? session.people.find(item => item.id === row.speakerId) : null;
+            const actorLabel = !own ? (contactName(actorPerson, settings) || row.speaker || '对方') : '';
+            const recallText = own ? '你撤回了一条消息' : `“${actorLabel}”撤回了一条消息`;
+            const original = clip(row.payload?.caption || row.text, 2000);
+            await ledger.write([{
+                ...row,
+                text: recallText,
+                quote: '',
+                memory: '',
+                suggestedMemory: '',
+                ...(own ? { sync: false } : {}),
+                payload: { components: [{ type: 'sys', text: recallText, fields: { kind: 'recall', by: own ? 'player' : 'actor', source: own ? '' : actorLabel, original } }] },
+                revision: row.revision + 1,
+            }]);
+            queueCloud(session);
+            setNotice(own ? '已撤回消息，可点击“重新编辑”。' : `“${actorLabel}”撤回了一条消息。`);
+            return refresh();
+        } else if (name === 'settleMoney') {
+            if (!['已领取', '已收款', '已退还'].includes(data.nextState)) throw new Error('不支持的款项状态。');
+            const row = await ledger.get(scope, data.id);
+            if (!row || !session.valid() || !active(row, trail) || !row.audience.includes(PLAYER)) throw new Error('这条款项记录不在当前剧情里');
+            const idx = Number.isInteger(data.index) ? data.index : 0;
+            const part = row.payload?.components?.[idx];
+            if (!part || !['red', 'pay'].includes(part.type)) throw new Error('未找到对应的红包或转账。');
+            const walletStates = { ...(session.prefs?.walletStates || {}), [`${row.id}:${idx}`]: data.nextState };
+            await savePrefs(session, { walletStates });
+            if (row.origin === 'phone' && !trail.byEvent.has(row.id)) {
+                const nextPayload = structuredClone(row.payload);
+                nextPayload.components[idx].fields = { ...part.fields, state: data.nextState };
+                await ledger.write([{ ...row, payload: nextPayload, revision: row.revision + 1 }]);
+            }
+            if (row.speakerId !== PLAYER) {
+                const senderPerson = session.people.find(item => item.id === row.speakerId);
+                const senderName = contactName(senderPerson, settings) || row.speaker || '对方';
+                const receipt = part.type === 'red'
+                    ? `你领取了“${senderName}”的红包`
+                    : data.nextState === '已退还'
+                        ? `你已退还“${senderName}”的转账`
+                        : `你已收款${part.fields?.amount ? ` ¥${part.fields.amount}` : ''}`;
+                await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: row.participants, audience: row.audience, thread: row.thread, text: receipt, payload: { components: [{ type: 'sys', text: receipt }] } }]);
+            }
+            queueCloud(session);
+            return refresh();
+        } else if (name === 'peekCaught') {
+            const actor = session.people.find(item => item.id === data.actor && item.id !== PLAYER);
+            if (!actor) throw new Error('请选择有效角色。');
+            const targetThread = { id: threadKey([PLAYER, actor.id]), members: [PLAYER, actor.id], name: contactName(actor, settings) || actor.name };
+            const sysText = clip(data.traceText || `你翻看“${actor.name}”的手机时不小心留下了痕迹`, 160);
+            await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: targetThread.members, audience: targetThread.members, thread: targetThread.id, text: sysText, payload: { components: [{ type: 'sys', text: sysText }] } }]);
+            phone.navigate('chat', targetThread.id, false);
+            await refresh();
+            const snippet = clip(data.snippet, 120);
+            return generate({
+                session,
+                thread: targetThread,
+                actor,
+                mode: 'initiative',
+                hint: `玩家刚刚看了你的手机（页面：「${clip(data.sectionTitle, 40) || '私密记录'}」${snippet ? `，涉及内容：「${snippet}」` : ''}），留下了亮屏或误触痕迹被你发觉。请按你的人设与当前关系立即发微信消息反应（如质问“你刚才动我手机了？”、心虚、慌张、害羞或追问看到了多少），自然口语，不要替玩家发言。`,
+            });
         } else if (['send', 'reply', 'initiative', 'preview', 'call'].includes(name) && thread) {
             if (!thread.members.includes(PLAYER)) throw new Error('玩家不是该会话的参与者');
             const actor = chosen(session, thread, data.actor, data.text);

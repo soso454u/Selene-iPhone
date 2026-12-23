@@ -2,12 +2,21 @@ const { PLAYER, active, before, clip, digest, makeEvent, socialAliases, socialNi
 const { contactDeleted, characterConversation } = require('./conversations.cjs');
 const { chatTimeline, historicalTime } = require('./chat-time.cjs');
 
-const PHONE_SECTIONS = { messages: ['聊天记录', 'messages'], notes: ['备忘录', 'edit'], drafts: ['草稿箱', 'notes'], history: ['浏览记录', 'search'], cart: ['购物车', 'cart'] };
+const PHONE_SECTIONS = {
+    messages: ['聊天记录', 'messages'],
+    notes: ['备忘录', 'edit'],
+    drafts: ['草稿箱', 'notes'],
+    album: ['私密相册', 'photo'],
+    listening: ['听歌记录', 'music'],
+    history: ['浏览记录', 'search'],
+    cart: ['购物车', 'cart'],
+};
+const OPTIONAL_SECTIONS = new Set(['drafts', 'album', 'listening']);
 const PHONE_CONTENT_PROTOCOL = `本轮只准备指定角色手机里的私人生活记录，供玩家以作者视角查看，不实际发送消息，不推进正文或 RP 时间。
 一次请求返回所有选中栏目，不要求追加请求。按人物设定与有效剧情写简体中文内容，不捏造重大既往事实，不让其他角色自动知情。
 仅输出 JSON 对象，按本轮指定栏目返回：
-{"messages":[{"peer":"其他NPC的姓名","messages":[{"from":"owner","text":"手机主人发出的原话","time":"已知剧情时间或留空"},{"from":"peer","text":"对方的原话","time":""}]}],"notes":[{"title":"标题","content":"备忘内容","time":""}],"drafts":[{"target":"收件人或平台，如：给玩家未发出 / 朋友圈草稿","kind":"聊天草稿","content":"写了一半删掉或没勇气发出的内容","reason":"未发出的心理或缘由","time":""}],"history":[{"title":"浏览标题或搜索词","site":"网站或应用名","summary":"浏览内容摘要","time":""}],"cart":[{"name":"商品名","price":"模拟价格或留空","quantity":1,"reason":"规格或加入购物车的缘由","time":""}]}
-messages 是手机主人与其他 NPC 的已存聊天记录，from 仅用 owner / peer；不得生成 user 的发言，也不得把玩家作为新聊天的对方。drafts 是未真正发出的草稿或删改残稿（可以写给玩家但未发出，因为并没有真的发送）。同一联系人的不同会话及会话内消息按时间先后排列。已有正文与聊天原话保留，不重复改写；模拟记录不代表此刻新发消息，不应覆盖已发生事实。
+{"messages":[{"peer":"其他NPC的姓名","messages":[{"from":"owner","text":"手机主人发出的原话","time":"已知剧情时间或留空"},{"from":"peer","text":"对方的原话","time":""}]}],"notes":[{"title":"标题","content":"备忘内容","time":""}],"drafts":[{"target":"收件人或平台，如：给玩家未发出 / 朋友圈草稿","kind":"聊天草稿","content":"写了一半删掉或没勇气发出的内容","reason":"未发出的心理或缘由","time":""}],"album":[{"title":"照片或截屏简称","scene":"具体画面描写","note":"拍下或没舍得清空的心理备注","deleted":false,"daysLeft":27,"time":""}],"listening":[{"song":"歌名","artist":"歌手或曲风","plays":17,"mood":"单曲循环时的心境或深夜场景","time":""}],"history":[{"title":"浏览标题或搜索词","site":"网站或应用名","summary":"浏览内容摘要","time":""}],"cart":[{"name":"商品名","price":"模拟价格或留空","quantity":1,"reason":"规格或加入购物车的缘由","time":""}]}
+messages 是手机主人与其他 NPC 的已存聊天记录，from 仅用 owner / peer；不得生成 user 的发言，也不得把玩家作为新聊天的对方。drafts 是未真正发出的草稿或删改残稿（可以写给玩家但未发出，因为并没有真的发送）。album 中约 1/3 条目可设为 "deleted":true，表示留在「最近删除」里还没清空的截屏或偷拍记录（daysLeft 为 1–30 整数）。listening 是最近循环播放的听歌记录。同一联系人的不同会话及会话内消息按时间先后排列。已有正文与聊天原话保留，不重复改写；模拟记录不代表此刻新发消息，不应覆盖已发生事实。
 按本轮生成计划的数量准备：默认聊天 6 段会话，每段 4–10 句，备忘录、浏览记录和购物车各 10 条。会话可以是同一联系人在不同时期的聊天。上限为 12 段会话、每段 20 句、聊天共 120 句，其余每栏 30 条；没有合理记录时可少于目标或用空数组，未选栏目省略。
 历史范围不限于当前剧情：结合人物年龄、经历、关系和已知时间线，呈现最近几天、几个月前乃至几年前的普通生活痕迹，不把所有记录都写成当前事件的延伸。不得把刚认识的人写成多年好友，也不编造重大过往。已知年月日用明确日期，只有相对时间依据时可写“三天前”“半个月前”“几年前”；时间锚点是本轮 RP 日期，无法确定就留空，不借用现实日期。
 购物车不代表已购买或付款；浏览记录不提供虚构 URL，不访问真实网站。时间未知留空，不借用设备日期。只返回数据，不输出 HTML、脚本、分析或 Markdown。`;
@@ -38,8 +47,8 @@ function parsePhoneContents(raw, sections = 'all', { owner, playerNames = [] } =
         if ((value != null && typeof value !== 'string') || (value?.length || 0) > max || (required && !value?.trim())) throw new Error('角色手机条目缺少内容或超出长度，未保存。');
         return clip(value, max);
     };
-    const activeKeys = sections === 'all' && input.drafts === undefined
-        ? keys.filter(key => key !== 'drafts')
+    const activeKeys = sections === 'all'
+        ? keys.filter(key => !(OPTIONAL_SECTIONS.has(key) && input[key] === undefined))
         : keys;
     let messageCount = 0;
     return Object.fromEntries(activeKeys.map(key => {
@@ -60,6 +69,18 @@ function parsePhoneContents(raw, sections = 'all', { owner, playerNames = [] } =
             }
             if (key === 'notes') return { title: text(item, 'title', 100, true), content: text(item, 'content', 2000, true), time: text(item, 'time', 80) };
             if (key === 'drafts') return { target: text(item, 'target', 60), kind: text(item, 'kind', 24) || '未发草稿', content: text(item, 'content', 2000, true), reason: text(item, 'reason', 200), time: text(item, 'time', 80) };
+            if (key === 'album') {
+                const deleted = item.deleted === true;
+                const rawScene = item.scene ?? item.description ?? item.content;
+                if ((rawScene != null && typeof rawScene !== 'string') || (rawScene?.length || 0) > 1200 || !rawScene?.trim()) throw new Error('角色手机条目缺少内容或超出长度，未保存。');
+                const days = Number.isInteger(item.daysLeft) && item.daysLeft >= 1 && item.daysLeft <= 30 ? item.daysLeft : 27;
+                return { title: text(item, 'title', 80) || (deleted ? '最近删除照片' : '私人照片'), scene: clip(rawScene, 1200), note: text(item, 'note', 300), deleted, ...(deleted ? { daysLeft: days } : {}), time: text(item, 'time', 80) };
+            }
+            if (key === 'listening') {
+                const plays = item.plays == null ? 1 : item.plays;
+                if (!Number.isInteger(plays) || plays < 1 || plays > 9999) throw new Error('听歌播放次数无效，未保存。');
+                return { song: text(item, 'song', 120, true), artist: text(item, 'artist', 80), plays, mood: text(item, 'mood', 300), time: text(item, 'time', 80) };
+            }
             if (key === 'history') return { title: text(item, 'title', 200, true), site: text(item, 'site', 100), summary: text(item, 'summary', 1000), time: text(item, 'time', 80) };
             const quantity = item.quantity ?? 1;
             if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new Error('购物车商品数量无效，未保存。');
@@ -138,6 +159,8 @@ function compactPhoneDisclosure(entries) {
         if(section==='messages') return {from:short(item.from,32),participants:(item.participants||[]).map(name=>short(name,32)),text:short(item.text,100),time:short(item.time,24),...(item.group?{group:{id:item.group.id,name:short(item.group.name,24),members:item.group.members}}:{}),...(item.attachments?.length?{attachments:item.attachments.slice(0,2).map(part=>({type:part.type,text:short(part.text,32),fields:{}}))}:{})};
         if(section==='notes')return {title:short(item.title,40),content:short(item.content,100),time:short(item.time,24)};
         if(section==='drafts')return {target:short(item.target,32),kind:short(item.kind,20),content:short(item.content,100),reason:short(item.reason,48),time:short(item.time,24)};
+        if(section==='album')return {title:short(item.title,40),scene:short(item.scene,100),note:short(item.note,48),deleted:item.deleted===true,...(item.deleted?{daysLeft:item.daysLeft||27}:{}),time:short(item.time,24)};
+        if(section==='listening')return {song:short(item.song,40),artist:short(item.artist,32),plays:item.plays||1,mood:short(item.mood,64),time:short(item.time,24)};
         if(section==='history')return {title:short(item.title,40),site:short(item.site,24),summary:short(item.summary,64),time:short(item.time,24)};
         return {name:short(item.name,40),quantity:item.quantity,price:short(item.price,20),reason:short(item.reason,64),time:short(item.time,24)};
     })}));
@@ -153,8 +176,8 @@ function disclosureEvents(session, owner, entries, stamp = Date.now()) {
 }
 
 class CharacterPhone {
-    constructor(phone) { this.phone = phone; this.pending = new Set(); this.unlocked = new Set(); this.pinInput = ''; this.pinAttempts = 0; this.reset(); }
-    reset() { this.owner = ''; this.app = 'home'; this.thread = ''; this.scope = ''; this.draft = ''; this.sender = ''; this.pinInput = ''; this.pinAttempts = 0; }
+    constructor(phone) { this.phone = phone; this.pending = new Set(); this.unlocked = new Set(); this.pinInput = ''; this.pinAttempts = 0; this.peekMode = 'stealth'; this.peekSteps = 0; this.albumFilter = 'all'; this.reset(); }
+    reset() { this.owner = ''; this.app = 'home'; this.thread = ''; this.scope = ''; this.draft = ''; this.sender = ''; this.pinInput = ''; this.pinAttempts = 0; this.peekSteps = 0; this.albumFilter = 'all'; }
     back() {
         if (this.thread) { this.thread = ''; this.draft = ''; this.sender = ''; }
         else if (this.app !== 'home') this.app = 'home';
@@ -176,7 +199,7 @@ class CharacterPhone {
         const staged = this.app === 'home' ? records.filter(row => row.kind === 'phoneReveal' && row.speakerId === owner.id && active(row, state.trail) && row.sync !== false && !state.trail.byEvent.has(row.id)) : [];
         const choose = p.select(people.map(person => [person.id, person.name]), owner.id);
         choose.setAttribute('aria-label', '选择要查看的角色手机'); choose.title = owner.name;
-        choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };
+        choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; this.peekSteps = 0; this.albumFilter = 'all'; p.render(p.state); };
         const identity = el('div', 'character-phone-owner', p.avatar(owner), el('div', 'list-info', choose, el('small', '', '角色视角 · 私人资料')));
         const generate = p.button('', () => this.editor(owner, this.app === 'home' ? 'all' : this.app), 'character-phone-generate', '生成手机内容');
         const generating = this.pending.has(`${state.scope}:${owner.id}`);
@@ -189,24 +212,86 @@ class CharacterPhone {
         const lockBtn = p.iconButton('lock', `${owner.name} 手机密码锁`, () => this.lockEditor(state, owner, lock, lockKey), 'character-phone-lock');
         const top = el('div', 'character-phone-top', identity, el('div', 'character-phone-tools', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。', '草稿箱保留角色写了一半未发出的内容；点锁头可设置或让 AI 生成 4 位密码谜题。'), lockBtn, generate, sync));
         if (locked) return this.renderLockScreen(state, owner, lock, lockKey, top);
-        const changeApp = app => { this.app = app; this.thread = ''; this.draft = ''; this.sender = ''; p.render(p.state); };
+        const changeApp = app => {
+            this.app = app; this.thread = ''; this.draft = ''; this.sender = '';
+            if (this.peekMode === 'real' && app !== 'home') {
+                const sectionItems = app === 'messages' ? rows : (contents[app]?.items || []);
+                const snippet = app === 'messages' ? sectionItems[0]?.text : sectionItems[0]?.title || sectionItems[0]?.content || sectionItems[0]?.scene || sectionItems[0]?.song || sectionItems[0]?.name || '';
+                const highRisk = app === 'drafts' || app === 'album';
+                p.render(p.state);
+                this.recordPeek(state, owner, PHONE_SECTIONS[app]?.[0] || app, snippet, highRisk);
+                return;
+            }
+            p.render(p.state);
+        };
+        const peekBar = el('div', 'character-peek-bar',
+            p.button('👁️ 无痕偷看', () => { this.peekMode = 'stealth'; this.peekSteps = 0; p.render(p.state); }, `peek-mode-btn${this.peekMode === 'stealth' ? ' active' : ''}`, '上帝视角无痕浏览，不影响剧情'),
+            p.button('📱 真实拿手机', () => { this.peekMode = 'real'; this.peekSteps = 0; p.render(p.state); }, `peek-mode-btn${this.peekMode === 'real' ? ' active is-real' : ''}`, '沉浸式拿起角色手机翻看，有概率误触被抓包')
+        );
+        const peekStatus = this.peekMode === 'real'
+            ? el('div', 'character-peek-status',
+                el('span', '', this.peekSteps ? `已翻看 ${this.peekSteps} 处私密角落 · 小心被抓包` : '屏息翻看中 · 别误触亮屏'),
+                p.button('摊牌问TA', () => this.openPeekIncident(state, owner, { sectionTitle: this.title, snippet: '', manual: true }), 'link'))
+            : null;
         if (this.app === 'home') {
+            const deletedAlbumCount = (contents.album?.items || []).filter(item => item.deleted).length;
             const grid = el('div', 'character-phone-grid', ...Object.entries(PHONE_SECTIONS).map(([key, [title, icon]]) => {
                 const count = key === 'messages' ? rows.length : contents[key]?.items.length || 0;
-                const latest = key === 'messages' ? rows[0]?.text : key === 'notes' ? contents[key]?.items[0]?.title : key === 'drafts' ? contents[key]?.items[0]?.content : key === 'history' ? contents[key]?.items[0]?.title : contents[key]?.items[0]?.name;
+                const latest = key === 'messages' ? rows[0]?.text
+                    : key === 'notes' ? contents[key]?.items[0]?.title
+                    : key === 'drafts' ? contents[key]?.items[0]?.content
+                    : key === 'album' ? (contents[key]?.items[0]?.title || contents[key]?.items[0]?.scene)
+                    : key === 'listening' ? (contents[key]?.items[0] ? `♫ ${contents[key].items[0].song}` : '')
+                    : key === 'history' ? contents[key]?.items[0]?.title
+                    : contents[key]?.items[0]?.name;
+                const countLabel = key === 'album' && deletedAlbumCount ? `${count} 条 · 最近删除 ${deletedAlbumCount}` : `${count} 条记录`;
                 const button = p.button('', () => changeApp(key), 'character-phone-tile', `查看角色${title}`);
                 button.dataset.characterApp = key;
-                button.append(el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.homeAppIcon(icon)), el('span','character-tile-copy',el('strong','',title),el('small','',`${count} 条记录`)),p.icon('right'),el('span','character-tile-preview',latest || '暂无记录'));
+                button.append(el('span', `app-icon ${key === 'messages' ? 'app-messages' : `character-icon-${key}`}`, p.homeAppIcon(icon)), el('span','character-tile-copy',el('strong','',title),el('small','',countLabel)),p.icon('right'),el('span','character-tile-preview',latest || '暂无记录'));
                 return button;
             }));
             const time = p.clock.textContent === 'RP' ? '—:—' : p.clock.textContent;
-            return el('div', 'character-phone character-phone-home', top,
+            return el('div', 'character-phone character-phone-home', top, peekBar, peekStatus,
                 el('div','character-phone-widget',el('div','character-widget-copy',el('small','','私人空间'),el('strong','',`${rows.length+Object.values(contents).reduce((sum,section)=>sum+(section?.items?.length||0),0)} 条记录`)),el('div','character-widget-time',el('strong','',time),el('small','','手机时间'))),
                 el('div','character-phone-section-label',el('span','','手机资料'),el('small','','轻点查看')),grid);
         }
         let body;
         if (this.app === 'messages') body = this.messages(state, owner, rows);
-        else {
+        else if (this.app === 'album') {
+            const allEntries = (contents.album?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents.album.rpTime) }));
+            const deletedItems = allEntries.filter(item => item.deleted);
+            const normalItems = allEntries.filter(item => !item.deleted);
+            const visible = this.albumFilter === 'deleted' ? deletedItems : this.albumFilter === 'normal' ? normalItems : allEntries;
+            const filters = el('div', 'character-album-filters',
+                p.button(`全部 ${allEntries.length}`, () => { this.albumFilter = 'all'; p.render(p.state); }, this.albumFilter === 'all' ? 'active' : ''),
+                p.button(`相册 ${normalItems.length}`, () => { this.albumFilter = 'normal'; p.render(p.state); }, this.albumFilter === 'normal' ? 'active' : ''),
+                p.button(`最近删除 ${deletedItems.length}`, () => {
+                    this.albumFilter = 'deleted';
+                    p.render(p.state);
+                    this.recordPeek(state, owner, '最近删除相册', deletedItems[0]?.scene || '', true);
+                }, this.albumFilter === 'deleted' ? 'active is-danger' : ''));
+            body = el('div', 'character-phone-records character-records-album', filters,
+                ...visible.map(item => el('article', `character-photo-card${item.deleted ? ' is-deleted' : ''}`,
+                    el('div', 'photo-card-head',
+                        el('span', `photo-card-badge${item.deleted ? ' is-deleted' : ''}`, item.deleted ? `最近删除 · 剩 ${item.daysLeft || 27} 天` : '私密相册'),
+                        item.time ? el('small', '', item.time) : null),
+                    el('h3', '', item.title),
+                    el('p', 'photo-card-scene', item.scene),
+                    item.note ? el('small', 'photo-card-note', `备注：${item.note}`) : null,
+                    p.button('去工坊生图', () => p.imageEditor({ ownerId: owner.id, title: item.title, description: item.scene }), 'character-record-action link'))));
+            if (!visible.length) body.append(el('div', 'character-phone-empty', p.icon('photo'), el('h3', '', this.albumFilter === 'deleted' ? '最近删除是空的' : '暂无私密相册'), el('p', '', '点右上角生成，看看TA拍下或删掉又没清空的照片。')));
+        } else if (this.app === 'listening') {
+            const entries = (contents.listening?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents.listening.rpTime) }));
+            body = el('div', 'character-phone-records character-records-listening', ...entries.map(item =>
+                el('article', 'character-track-card',
+                    el('span', 'character-track-disc', p.icon('music')),
+                    el('div', 'character-track-info',
+                        el('div', 'character-track-head', el('strong', '', item.song), el('span', 'track-plays-badge', `循环 ${item.plays || 1} 次`)),
+                        el('small', 'character-track-artist', [item.artist || '未知歌手', item.time].filter(Boolean).join(' · ')),
+                        item.mood ? el('p', 'character-track-mood', item.mood) : null,
+                        p.button('收藏', () => this.collectWish(state, `一起听《${item.song}》`), 'character-record-action link')))));
+            if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon('music'), el('h3', '', '暂无听歌记录'), el('p', '', '点右上角生成，看看TA深夜单曲循环的歌单。')));
+        } else {
             const entries = (contents[this.app]?.items || []).map(item => ({ ...item, time: historicalTime(item.time, contents[this.app].rpTime) }));
             body = el('div', `character-phone-records character-records-${this.app}`, ...entries.map((item, index) => {
                 if (this.app === 'notes') return el('article', 'character-note', el('small', 'character-note-number', item.time || `备忘 ${String(index + 1).padStart(2, '0')}`), el('h3', '', item.title), el('p', '', item.content),p.button('收藏到共同清单',()=>this.collectWish(state,item.title),'character-record-action link'));
@@ -216,7 +301,56 @@ class CharacterPhone {
             }));
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
         }
-        return el('div', `character-phone character-phone-app character-app-${this.app}${this.app === 'messages' && this.thread ? ' character-phone-chat-app' : ''}`, top, body);
+        return el('div', `character-phone character-phone-app character-app-${this.app}${this.app === 'messages' && this.thread ? ' character-phone-chat-app' : ''}`, top, peekBar, peekStatus, body);
+    }
+    recordPeek(state, owner, sectionTitle, snippet = '', highRisk = false) {
+        if (this.peekMode !== 'real') return;
+        this.peekSteps++;
+        const triggered = (highRisk && this.peekSteps >= 1 && Math.random() < 0.45)
+            || (this.peekSteps >= 2 && Math.random() < 0.35)
+            || this.peekSteps >= 4;
+        if (triggered) {
+            this.peekSteps = 0;
+            this.openPeekIncident(state, owner, { sectionTitle, snippet });
+        }
+    }
+    openPeekIncident(state, owner, { sectionTitle = '手机资料', snippet = '', manual = false } = {}) {
+        const p = this.phone, el = p.el.bind(p);
+        const slips = {
+            album: '你点开「最近删除」里的照片时指尖抖了一下，屏幕亮度和刚才不一样了。',
+            messages: '翻看聊天列表时差点清掉了未读红点，手机忽然震了一下。',
+            drafts: '点进草稿箱时键盘自动弹了起来，光停在未发送的那句话上。',
+            listening: '不小心碰到了播放键，安静的房间里飘出一秒音乐前奏。',
+        };
+        const desc = manual
+            ? `你打算拿着 ${owner.name} 的手机，直接去问TA关于「${sectionTitle}」的事。`
+            : (slips[this.app] || '你刚翻完这一页，门外突然传来脚步声，屏幕还亮着没来得及熄灭。');
+        const records = state.characterPhoneRows || [];
+        const targetSection = this.app === 'home' ? 'notes' : this.app;
+        const lockKey = `${state.scope}:${owner.id}`;
+        p.dialog(`${owner.name}的手机 · ${manual ? '拿着手机去问TA' : '不小心留下痕迹！'}`, el('div', 'form',
+            el('p', 'peek-incident-desc', desc),
+            snippet ? el('p', 'recall-glimpse-box', `「${String(snippet).slice(0, 120)}」`) : null,
+            p.button(`⚡ 触发抓包：让${owner.name}发微信质问我`, () => {
+                p.closeDialog();
+                const traceText = manual
+                    ? `你拿着“${owner.name}”的手机直接去问TA「${sectionTitle}」里的内容`
+                    : `你偷看“${owner.name}”手机里的「${sectionTitle}」时不小心留下了痕迹`;
+                p.action('peekCaught', { actor: owner.id, sectionTitle, snippet, traceText });
+            }, 'primary'),
+            p.button('📝 记入待发篮（下轮正文体现）', async () => {
+                const entries = phoneDisclosure(records, owner, state.trail, state.people, state.settings, [targetSection]);
+                if (!entries[0]?.items?.length) { p.notice('当前栏目暂无可记入待发篮的记录。'); p.closeDialog(); return; }
+                await p.action('syncCharacterPhone', { actor: owner.id, sections: [targetSection], compact: true, scope: state.scope, tail: state.trail.tail });
+                p.closeDialog();
+            }, 'outline'),
+            p.button('🤫 赶紧锁屏放回原位', () => {
+                p.closeDialog();
+                this.peekSteps = 0;
+                if (state.prefs?.charLocks?.[owner.id]?.enabled) this.unlocked.delete(lockKey);
+                this.app = 'home';
+                p.render(p.state);
+            }, 'outline')));
     }
     renderLockScreen(state, owner, lock, lockKey, top) {
         const p = this.phone, el = p.el.bind(p);
@@ -471,6 +605,8 @@ class CharacterPhone {
                 if (section === 'messages') return `${item.time ? `${item.time} · ` : ''}${item.from} → ${item.participants.filter(name => name !== item.from).join('、')}\n${item.text}${item.quote ? `\n引用：${item.quote}` : ''}${item.attachments?.length ? `\n${item.attachments.map(part => part.text || part.type).join('\n')}` : ''}`;
                 if (section === 'notes') return `${item.title}${item.time ? ` · ${item.time}` : ''}\n${item.content}`;
                 if (section === 'drafts') return `[${item.kind || '未发草稿'}]${item.target ? ` 致：${item.target}` : ''}${item.time ? ` · ${item.time}` : ''}\n${item.content}${item.reason ? `\n未发送原因：${item.reason}` : ''}`;
+                if (section === 'album') return `${item.deleted ? `[最近删除·剩${item.daysLeft || 27}天] ` : ''}${item.title}${item.time ? ` · ${item.time}` : ''}\n${item.scene}${item.note ? `\n备注：${item.note}` : ''}`;
+                if (section === 'listening') return `《${item.song}》${item.artist ? ` — ${item.artist}` : ''} · 循环 ${item.plays || 1} 次${item.time ? ` · ${item.time}` : ''}${item.mood ? `\n${item.mood}` : ''}`;
                 if (section === 'history') return `${[item.title, item.site, item.time].filter(Boolean).join(' · ')}${item.summary ? `\n${item.summary}` : ''}`;
                 return `${item.name} × ${item.quantity}${item.price ? ` · ${item.price}` : ''}${item.reason ? `\n${item.reason}` : ''}`;
             }).join('\n\n')}`).join('\n\n────────\n\n');

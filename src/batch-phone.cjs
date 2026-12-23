@@ -14,7 +14,7 @@ const LABELS = {'diary:private':'角色私人日记','diary:anonymous':'角色�
 const clean = (v,n) => typeof v==='string' ? v.trim().slice(0,n) : '';
 function batchPlan(data, people) {
     const sections = unique(Array.isArray(data.sections)?data.sections:[]);
-    if (!sections.length || sections.length>18 || sections.some(k=>!Object.hasOwn(LABELS,k))) throw new Error('请选择有效更新栏目。');
+    if (!sections.length || sections.length>Object.keys(LABELS).length || sections.some(k=>!Object.hasOwn(LABELS,k))) throw new Error('请选择有效更新栏目。');
     const actors=people.filter(p=>p.id!==PLAYER);
     const actor=actors.find(p=>p.id===data.actor);
     if (sections.some(k=>SOCIAL.includes(k)||k.startsWith('private:')||k.startsWith('diary:')||['notes','hotsearch','radar'].includes(k)) && !actor) throw new Error('请选择有效角色，不能代替玩家发言。');
@@ -105,7 +105,7 @@ function parseBatch(raw,plan,sources,people,playerNames) {
         const peers=new Set(people.filter(p=>p.id!==PLAYER&&p.id!==plan.actor.id).map(p=>p.name));
         for(const [key,items] of Object.entries(contents)){
             if(items.length>2||key==='messages'&&items.some(i=>!peers.has(i.peer)||i.messages.length>4)) throw new Error('私人手机数量或聊天对象无效。');
-            for(const item of items){const id='private:'+digest(JSON.stringify([plan.actor.id,key,item]));if(result.some(r=>r.id===id))continue;result.push({id,section:'private:'+key,title:item.title||item.name||item.peer,description:key==='messages'?item.messages.map(m=>`${m.from==='owner'?plan.actor.name:item.peer}：${m.text}${m.time?' · '+m.time:''}`).join('\n'):[item.content,item.site,item.summary,item.price,item.quantity?`数量 ${item.quantity}`:'',item.reason,item.time].filter(Boolean).join(' · '),item});}
+            for(const item of items){const id='private:'+digest(JSON.stringify([plan.actor.id,key,item]));if(result.some(r=>r.id===id))continue;result.push({id,section:'private:'+key,title:item.title||item.name||item.song||item.target||item.peer||'记录',description:key==='messages'?item.messages.map(m=>`${m.from==='owner'?plan.actor.name:item.peer}：${m.text}${m.time?' · '+m.time:''}`).join('\n'):[item.content,item.scene,item.artist,item.plays>1?`循环 ${item.plays} 次`:'',item.mood,item.note,item.deleted?'最近删除':'',item.site,item.summary,item.price,item.quantity?`数量 ${item.quantity}`:'',item.reason,item.time].filter(Boolean).join(' · '),item});}
         }
     }
     return result;

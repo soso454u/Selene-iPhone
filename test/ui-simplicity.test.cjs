@@ -19,6 +19,7 @@ class Node {
     remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); this.parent = null; }
     replaceChildren(...children) { for (const child of [...this.children]) if (child instanceof Node) child.remove(); this.children = []; this.append(...children); }
     after(node) { const parent = this.parent; if (parent) { node.remove(); node.parent = parent; parent.children.splice(parent.children.indexOf(this)+1,0,node); } }
+    insertBefore(node, ref) { if (node instanceof Node) { node.remove(); node.parent = this; } const idx = ref ? this.children.indexOf(ref) : -1; if (idx >= 0) this.children.splice(idx, 0, node); else this.children.push(node); return node; }
     setAttribute() {}
     removeAttribute() {}
     addEventListener() {}
@@ -270,4 +271,92 @@ test('Control Center mergedApps toggle enters and exits immediately with synchro
     phone.settings = phoneSettings({ mergedApps: false, homeFolders: [{ id: 'f1', name: '社交', apps: ['weibo'], page: 0 }] });
     assert.doesNotThrow(() => phone.homeSettings('weibo'));
     assert.ok(body.classList.contains('home-settings-editor'));
+});
+
+test('Direction E & F data sanitization, muted/manual unread threads, live wallet states, and chat recall/read status rendering', () => {
+    const { portablePrefs } = require('../src/portable.cjs');
+    const { conversationThreads, indexedConversationThreads } = require('../src/conversations.cjs');
+    const { walletSummary, walletParts } = require('../src/wallet.cjs');
+    const { PLAYER, threadKey } = require('../src/domain.cjs');
+
+    // portablePrefs sanitizes unreadMarks and walletStates
+    const cleaned = portablePrefs({
+        unreadMarks: { t1: true, t2: false, t3: 'yes' },
+        walletStates: { 'm1:0': '已领取', 'm2:0': '已退还', 'm3:0': 'invalid' },
+    });
+    assert.deepEqual(cleaned.unreadMarks, { t1: true });
+    assert.deepEqual(cleaned.walletStates, { 'm1:0': '已领取', 'm2:0': '已退还' });
+
+    // phoneSettings sanitizes momentsCover, wechatBio, momentsRange
+    const s = phoneSettings({ momentsCover: 'preset:sakura', wechatBio: '今夜月色不错\n晚安', momentsRange: '3d' });
+    assert.equal(s.momentsCover, 'preset:sakura');
+    assert.equal(s.wechatBio, '今夜月色不错 晚安');
+    assert.equal(s.momentsRange, '3d');
+    const fallback = phoneSettings({ momentsCover: 'javascript:alert(1)', momentsRange: 'bad' });
+    assert.equal(fallback.momentsCover, '');
+    assert.equal(fallback.momentsRange, 'all');
+
+    // conversationThreads & indexedConversationThreads handle pinned, manual unread, and mutedUnread
+    const peer = { id: 'card:gu.png', name: '顾远' };
+    const tid = threadKey([PLAYER, peer.id]);
+    const msg = { id: 'r1', kind: 'message', thread: tid, speakerId: peer.id, speaker: '顾远', participants: [PLAYER, peer.id], audience: [PLAYER, peer.id], names: ['我', '顾远'], text: '晚上好', stamp: 100 };
+    const session = { context: { name1: '我' }, people: [{ id: PLAYER, name: '我' }, peer], groups: [], prefs: { pins: [tid], muted: [tid], seen: { [tid]: 50 }, unreadMarks: {} } };
+    const threads = conversationThreads(session, [msg], phoneSettings({}));
+    assert.equal(threads[0].pinned, true);
+    assert.equal(threads[0].muted, true);
+    assert.equal(threads[0].unread, 0);
+    assert.equal(threads[0].mutedUnread, true);
+    const idxThreads = indexedConversationThreads(
+        { ...session, prefs: { pins: [], muted: [], seen: { [tid]: 100 }, unreadMarks: { [tid]: true } } },
+        [{ first: msg, latest: msg, incoming: [100] }],
+        phoneSettings({})
+    );
+    assert.equal(idxThreads[0].unread, 1);
+    assert.equal(idxThreads[0].mutedUnread, false);
+
+    // walletSummary applies walletStates override without mutating original event rows
+    const moneyRow = { id: 'w1', kind: 'message', speakerId: peer.id, speaker: '顾远', participants: [PLAYER, peer.id], audience: [PLAYER, peer.id], thread: tid, payload: { components: [{ type: 'red', text: '恭喜发财', fields: { amount: '52.00', state: '待领取', to: '我' } }] } };
+    const projected = { ...moneyRow, wallet: walletParts(moneyRow) };
+    const before = walletSummary([projected], [{ id: PLAYER, name: '我' }, peer]);
+    assert.equal(before.income, 0);
+    assert.equal(before.pendingCount, 1);
+    const after = walletSummary([projected], [{ id: PLAYER, name: '我' }, peer], { 'w1:0': '已领取' });
+    assert.equal(after.income, 5200);
+    assert.equal(after.pendingCount, 0);
+    assert.equal(after.entries[0].state, '已领取');
+
+    // chatView renders recall 重新编辑 / 追问, read receipt 已送达/已读, and claimed money card
+    const phone = ui();
+    phone.content = node('main');
+    phone.actors = new Map();
+    phone.expandedVoices = new Set();
+    phone.newVoices = new Set();
+    phone.voiceSeenThrough = 0;
+    phone.bindMessagePress = () => {};
+    phone.bindVoiceTranscript = () => null;
+    phone.bindAvatarPat = () => {};
+    phone.splitTranslation = () => null;
+    phone.chatComposer = () => {};
+    const chatState = {
+        scope: 's1',
+        rpTime: '',
+        chat: [],
+        people: [{ id: PLAYER, name: '我' }, peer],
+        groups: [],
+        prefs: { seen: {}, reactions: {}, walletStates: { 'w1:0': '已领取' } },
+        trail: { byEvent: new Map() },
+        thread: { id: tid, name: '顾远', members: [PLAYER, peer.id] },
+        rows: [
+            { id: 'own1', kind: 'message', origin: 'phone', speakerId: PLAYER, speaker: '我', text: '在干嘛呢', stamp: 40, participants: [PLAYER, peer.id], audience: [PLAYER, peer.id] },
+            { id: 'w1', kind: 'message', origin: 'phone', speakerId: peer.id, speaker: '顾远', text: '红包', stamp: 30, participants: [PLAYER, peer.id], audience: [PLAYER, peer.id], payload: moneyRow.payload },
+            { id: 'rec2', kind: 'message', origin: 'phone', speakerId: peer.id, speaker: '顾远', text: '“顾远”撤回了一条消息', stamp: 20, participants: [PLAYER, peer.id], audience: [PLAYER, peer.id], payload: { components: [{ type: 'sys', text: '“顾远”撤回了一条消息', fields: { kind: 'recall', by: 'actor', original: '其实我想你了' } }] } },
+            { id: 'rec1', kind: 'message', origin: 'phone', speakerId: PLAYER, speaker: '我', text: '你撤回了一条消息', stamp: 10, participants: [PLAYER, peer.id], audience: [PLAYER, peer.id], payload: { components: [{ type: 'sys', text: '你撤回了一条消息', fields: { kind: 'recall', by: 'player', original: '晚点见' } }] } },
+        ],
+    };
+    const screen = phone.chatView(chatState);
+    assert.ok(screen.textContent.includes('重新编辑'));
+    assert.ok(screen.textContent.includes('偷看残影'));
+    assert.ok(screen.textContent.includes('追问'));
+    assert.ok(screen.textContent.includes('已送达'));
+    assert.ok(screen.querySelectorAll('.wechat-money-card').some(el => el.classList.contains('is-claimed')));
 });

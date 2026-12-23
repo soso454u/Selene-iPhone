@@ -34,6 +34,20 @@ const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
 const { wishCountdown, pendingLifeNotes, cleanLife, lifeItems, ORDER_CATEGORIES, ORDER_STATES } = require('./life-data.cjs');
 const { countdownSummary } = require('./countdown.cjs');
+const { walletStatus } = require('./wallet.cjs');
+const MOMENTS_COVER_PRESETS = {
+    '': ['跟随手机壁纸', ''],
+    'preset:twilight': ['暮色星河', 'linear-gradient(135deg, #2b3358 0%, #5c4d7d 52%, #c88b7a 100%)'],
+    'preset:sakura': ['绯樱薄雾', 'linear-gradient(135deg, #dca6b4 0%, #f1d4d4 55%, #c9b6e4 100%)'],
+    'preset:forest': ['松烟青墨', 'linear-gradient(135deg, #243b35 0%, #44685e 55%, #9ab3a6 100%)'],
+    'preset:noir': ['极夜留白', 'linear-gradient(135deg, #1c1f26 0%, #343b48 60%, #545e70 100%)'],
+};
+const MOMENTS_RANGE_LABELS = {
+    all: '全部可见',
+    '3d': '朋友仅展示最近三天的朋友圈',
+    '1m': '朋友仅展示最近一个月的朋友圈',
+    '6m': '朋友仅展示最近半年的朋友圈',
+};
 const REACTION_EMOJIS = ['❤️', '😂', '🥰', '👍', '❓', '😭'];
 const { SOCIAL: BATCH_SOCIAL, LABELS: BATCH_LABELS } = require('./batch-phone.cjs');
 const { newId: batchId } = require('./domain.cjs');
@@ -1117,16 +1131,74 @@ class Phone {
 
     wechatMeView(state) {
         const persona = state?.people?.find(person => person.id === PLAYER) || { id: PLAYER, name: state?.context?.name1 || '我', avatar: this.settings.userAvatar };
+        const bioLine = this.settings.wechatBio || (this.settings.patSuffixes?.[PLAYER] ? `拍一拍：${this.settings.patSuffixes[PLAYER]}` : '轻点设置头像、封面与个性签名');
         const meCard = this.el('section', 'wechat-me-card',
             this.button('', () => this.avatarEditor(persona), 'wechat-me-profile', '编辑头像与拍一拍', ),
             this.el('div', 'wechat-me-shortcuts',
+                this.button('封面与签名', () => this.momentsProfileEditor(), 'outline'),
                 this.button('拍一拍', () => this.patSuffixEditor(state, PLAYER), 'outline'),
                 this.button('待入正文', () => this.openOutbox(), 'outline')
             ));
-        meCard.firstElementChild.append(this.avatar(persona, 'large'), this.el('div', 'wechat-me-info', this.el('strong', '', persona.name), this.el('small', '', this.settings.patSuffixes?.[PLAYER] ? `拍一拍：${this.settings.patSuffixes[PLAYER]}` : '拍一拍：默认无后缀')), this.icon('right'));
+        meCard.firstElementChild.append(this.avatar(persona, 'large'), this.el('div', 'wechat-me-info', this.el('strong', '', persona.name), this.el('small', '', bioLine)), this.icon('right'));
         const walletNode = LIFE_VIEWS.wallet(this, state);
         walletNode.prepend(meCard);
         return this.el('div', 'wechat-tab-shell', walletNode, this.wechatTabBar(state, 'wallet'));
+    }
+
+    momentsProfileEditor() {
+        const currentCover = this.settings.momentsCover || '';
+        const isPreset = Object.hasOwn(MOMENTS_COVER_PRESETS, currentCover);
+        const bio = this.input('text', this.settings.wechatBio || '', '写一句个性签名，展示在“我”和朋友圈顶部');
+        bio.maxLength = 80; bio.setAttribute('aria-label', '个性签名');
+        const preset = this.select([
+            ...Object.entries(MOMENTS_COVER_PRESETS).map(([key, [labelText]]) => [key, labelText]),
+            ['custom', '自定义图片链接 / 上传'],
+        ], isPreset ? currentCover : 'custom');
+        preset.setAttribute('aria-label', '朋友圈封面样式');
+        const image = this.input('url', isPreset ? '' : safeUrl(currentCover), '粘贴封面图片链接');
+        image.setAttribute('aria-label', '朋友圈封面图片链接');
+        const file = this.input('file', '');
+        file.accept = 'image/png,image/jpeg,image/webp,image/gif';
+        file.setAttribute('aria-label', '上传朋友圈封面图片');
+        const range = this.select(Object.entries(MOMENTS_RANGE_LABELS), this.settings.momentsRange || 'all');
+        range.setAttribute('aria-label', '朋友圈可见范围展示');
+        const customBox = this.el('div', 'form', this.el('label', 'field', '图片链接', image), this.el('label', 'widget-upload', this.icon('photo'), '选择封面图片', file));
+        const syncCustom = () => { customBox.hidden = preset.value !== 'custom'; };
+        preset.onchange = syncCustom;
+        file.onchange = () => { if (file.files[0]) { image.value = ''; preset.value = 'custom'; syncCustom(); } };
+        syncCustom();
+        const error = this.el('p', 'editor-error');
+        const save = this.button('保存', async () => {
+            save.disabled = true;
+            try {
+                let momentsCover = preset.value === 'custom' ? currentCover : preset.value;
+                if (preset.value === 'custom') {
+                    if (file.files[0]) {
+                        momentsCover = (await uploadImage(this.host, file.files[0], { maxDimension: 960, targetBytes: 240 * 1024 })).data;
+                    } else if (image.value.trim()) {
+                        const validUrl = safeUrl(image.value.trim());
+                        if (!validUrl) { error.textContent = '请填写有效的 HTTP(S) 图片链接或上传本地图片。'; save.disabled = false; return; }
+                        momentsCover = validUrl;
+                    } else if (isPreset) {
+                        momentsCover = '';
+                    }
+                }
+                if (await this.action('settings', { wechatBio: bio.value.trim(), momentsCover, momentsRange: range.value })) {
+                    this.closeDialog();
+                }
+            } catch (failure) {
+                error.textContent = failure.message;
+            } finally {
+                save.disabled = false;
+            }
+        }, 'primary');
+        this.dialog('朋友圈封面与签名', this.el('div', 'form',
+            this.el('label', 'field', '个性签名', bio),
+            this.el('label', 'field', '封面样式', preset),
+            customBox,
+            this.el('label', 'field', '可见范围氛围', range),
+            error,
+            save));
     }
 
     patSuffixEditor(state, personId = PLAYER) {
@@ -1200,13 +1272,97 @@ class Phone {
         search.oninput = () => { this.search = search.value; this.action('refresh'); };
         const matchedRows = new Set(state.rows.map(row => row.thread));
         const threads = state.threads.filter(thread => !this.search || matchedRows.has(thread.id) || thread.name.toLowerCase().includes(this.search.toLowerCase()));
-        const list = this.el('div', 'list');
+        const list = this.el('div', 'list inbox-list');
+        this.activeInboxSwipe = null;
+        const shortTime = value => {
+            const text = String(value || '').trim();
+            const clock = text.match(/\d{1,2}:\d{2}/)?.[0];
+            if (clock) return clock;
+            const md = text.match(/(\d{1,2})月(\d{1,2})日/);
+            return md ? `${md[1]}/${md[2]}` : '';
+        };
         for (const thread of threads) {
-            const pinned = state.prefs.pins?.includes(thread.id);
-            const button = this.button('', () => this.navigate('chat', thread.id), 'list-row');
+            const pinned = !!thread.pinned || state.prefs.pins?.includes(thread.id);
+            const hasUnread = (thread.unread || 0) > 0 || !!thread.mutedUnread;
+            const group = state.groups?.find(item => item.id === thread.id);
             const peer = thread.members?.length === 2 && thread.members.includes(PLAYER) ? state.people.find(person => person.id !== PLAYER && thread.members.includes(person.id)) : null;
-            button.append(this.avatar(peer || thread), this.el('span', 'list-info', this.el('strong', '', `${pinned ? '⌖ ' : ''}${thread.name}`), this.el('small', '', `${thread.muted ? '免打扰 · ' : ''}${thread.latest?.text || thread.source || '群聊'}`)), thread.unread ? this.el('span', 'unread', String(thread.unread)) : this.icon('right'));
-            list.append(button);
+            const avatarWrap = this.el('span', 'inbox-avatar-wrap', this.avatar(peer || thread));
+            if (thread.mutedUnread) avatarWrap.append(this.el('span', 'inbox-mute-dot'));
+            const titleLine = this.el('strong', '', thread.name, pinned ? this.el('span', 'inbox-pin-tag', '置顶') : null);
+            const previewText = `${thread.muted && thread.mutedUnread ? '[新消息] ' : ''}${thread.latest?.text || thread.source || '群聊'}`;
+            const timeLabel = shortTime(thread.latest?.rpTime);
+            const statusNode = !thread.muted && thread.unread
+                ? this.el('span', 'unread', thread.unread > 99 ? '99+' : String(thread.unread))
+                : thread.muted ? this.el('span', 'inbox-mute-mark', '🔕') : null;
+            const meta = this.el('span', 'inbox-row-meta', timeLabel ? this.el('small', 'inbox-time', timeLabel) : null, statusNode);
+            let swipeAfter = 0;
+            const item = this.el('div', `inbox-swipe-item${pinned ? ' is-pinned' : ''}`);
+            const closeSwipe = () => {
+                item.classList.remove('is-open');
+                button.style.transform = '';
+                if (this.activeInboxSwipe === closeSwipe) this.activeInboxSwipe = null;
+            };
+            const button = this.button('', event => {
+                if (Date.now() < swipeAfter) { event.preventDefault(); return; }
+                if (item.classList.contains('is-open')) { closeSwipe(); return; }
+                this.activeInboxSwipe?.();
+                this.navigate('chat', thread.id);
+            }, `list-row inbox-swipe-row${pinned ? ' is-pinned' : ''}`);
+            button.append(avatarWrap, this.el('span', 'list-info', titleLine, this.el('small', '', previewText)), meta);
+            const openQuickMenu = () => this.dialog(thread.name, this.el('div', 'form',
+                this.button(pinned ? '取消置顶' : '置顶会话', () => { this.closeDialog(); this.action('pin', { threadId: thread.id }); }, 'outline'),
+                this.button(hasUnread ? '标为已读' : '标为未读', () => { this.closeDialog(); this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread }); }, 'outline'),
+                this.button(thread.muted ? '关闭消息免打扰' : '开启消息免打扰', () => { this.closeDialog(); this.action('muteChat', { threadId: thread.id, enabled: !thread.muted }); }, 'outline'),
+                (group || peer) ? this.button(group ? '删除群聊' : '删除联系人', () => this.removeConversation(state, group || peer, !!group), 'outline danger') : null));
+            button.addEventListener('contextmenu', event => { event.preventDefault(); openQuickMenu(); });
+            const actions = this.el('div', 'inbox-swipe-actions',
+                this.button(pinned ? '取消置顶' : '置顶', () => { closeSwipe(); this.action('pin', { threadId: thread.id }); }, 'swipe-btn pin'),
+                this.button(hasUnread ? '标为已读' : '标为未读', () => { closeSwipe(); this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread }); }, 'swipe-btn unread-toggle'),
+                this.button(thread.muted ? '取消静音' : '免打扰', () => { closeSwipe(); this.action('muteChat', { threadId: thread.id, enabled: !thread.muted }); }, 'swipe-btn mute'),
+                (group || peer) ? this.button('删除', () => { closeSwipe(); this.removeConversation(state, group || peer, !!group); }, 'swipe-btn delete') : null);
+            const maxShift = (group || peer) ? 236 : 184;
+            let drag = null;
+            button.addEventListener('pointerdown', event => {
+                if (event.button !== 0 || event.isPrimary === false) return;
+                drag = { id: event.pointerId, x: event.clientX, y: event.clientY, base: item.classList.contains('is-open') ? -maxShift : 0, moved: false };
+            });
+            button.addEventListener('pointermove', event => {
+                if (drag?.id !== event.pointerId) return;
+                const dx = (event.clientX - drag.x) / (this.displayScale || 1);
+                const dy = (event.clientY - drag.y) / (this.displayScale || 1);
+                if (!drag.moved) {
+                    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+                    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+                    if (this.activeInboxSwipe && this.activeInboxSwipe !== closeSwipe) this.activeInboxSwipe();
+                    drag.moved = true;
+                    item.classList.add('is-dragging');
+                    button.setPointerCapture?.(event.pointerId);
+                }
+                const nextShift = Math.max(-maxShift, Math.min(0, drag.base + dx));
+                button.style.transform = `translateX(${nextShift}px)`;
+                drag.lastShift = nextShift;
+                swipeAfter = Date.now() + 300;
+            });
+            const finishDrag = event => {
+                if (drag?.id !== event.pointerId) return;
+                const finished = drag; drag = null;
+                item.classList.remove('is-dragging');
+                if (button.hasPointerCapture?.(event.pointerId)) button.releasePointerCapture(event.pointerId);
+                if (!finished.moved) return;
+                swipeAfter = Date.now() + 300;
+                const open = (finished.lastShift ?? 0) < -48;
+                if (open) {
+                    this.activeInboxSwipe?.();
+                    item.classList.add('is-open');
+                    button.style.transform = `translateX(-${maxShift}px)`;
+                    this.activeInboxSwipe = closeSwipe;
+                } else {
+                    closeSwipe();
+                }
+            };
+            for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, finishDrag);
+            item.append(actions, button);
+            list.append(item);
         }
         if (!threads.length) list.append(this.el('p', 'empty', this.search ? '没有匹配的会话。' : '暂无联系人。'));
         const screen = this.el('div', 'screen inbox-screen', this.heading('消息', 'INBOX', this.iconButton('add', '添加联系人或发起聊天', () => this.inboxMenu(state))), this.el('label', 'search-box', this.icon('search'), search), list);
@@ -1411,6 +1567,11 @@ class Phone {
         this.voiceSeenThrough = Math.max(seenThrough, ordered.at(-1)?.stamp || 0);
         const priorQuotes = new Map();
         const peopleById = new Map([...state.people].reverse().map(person => [person.id, person]));
+        const typingActor = this.activeChatTypingActor?.(state);
+        const lastOwnIndex = ordered.findLastIndex(row => row.speakerId === PLAYER && !(row.payload?.components?.length === 1 && row.payload.components[0].type === 'sys'));
+        const lastOwnRow = lastOwnIndex >= 0 ? ordered[lastOwnIndex] : null;
+        const lastOwnId = lastOwnRow?.id || '';
+        const lastOwnRead = !!(lastOwnRow && (ordered.slice(lastOwnIndex + 1).some(row => row.speakerId !== PLAYER) || typingActor || state.trail?.byEvent?.has?.(lastOwnId) || lastOwnRow.origin === 'tavern'));
         for (const [index, row] of ordered.entries()) {
             const payload = row.payload;
             const reply = payload?.components?.find(part => part.type === 'reply');
@@ -1426,7 +1587,48 @@ class Phone {
                 });
             }
             if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
-                keyed(JSON.stringify(['system', row.id, row.text]), () => this.el('div', 'chat-system-message', row.text));
+                const sysPart = payload.components[0];
+                const isRecall = sysPart.fields?.kind === 'recall' || /撤回了一条消息/.test(row.text || '');
+                keyed(JSON.stringify(['system', row.id, row.text, sysPart.fields?.kind || '', sysPart.fields?.original || '']), () => {
+                    if (!isRecall) return this.el('div', 'chat-system-message', row.text);
+                    const line = this.el('div', 'chat-system-message chat-recall-line', this.el('span', '', row.text));
+                    if (sysPart.fields?.by === 'player' && sysPart.fields?.original) {
+                        line.append(this.button('重新编辑', () => {
+                            this.voiceMode = false;
+                            this.draft = sysPart.fields.original;
+                            this.render(this.state);
+                            this.content.querySelector('.composer-input')?.focus({ preventScroll: true });
+                        }, 'recall-action-link'));
+                    } else if (sysPart.fields?.by === 'actor' || (!String(row.text || '').startsWith('你') && /撤回了一条消息/.test(row.text || ''))) {
+                        if (sysPart.fields?.original) {
+                            line.append(this.button('偷看残影', () => {
+                                const hash = [...String(row.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+                                if (hash % 10 < 7) {
+                                    const orig = sysPart.fields.original;
+                                    const glimpse = orig.length <= 6 ? orig : orig.slice(0, Math.ceil(orig.length * 0.65)) + '…';
+                                    this.dialog('撤回前的残影', this.el('div', 'form',
+                                        this.el('p', 'recall-glimpse-box', `「${glimpse}」`),
+                                        this.small('趁撤回动画还没消失瞥见了一截。'),
+                                        this.button('追问TA', () => {
+                                            this.closeDialog();
+                                            this.quote = row.text;
+                                            this.draft = '我看到你撤回了，刚才发的什么？';
+                                            this.render(this.state);
+                                        }, 'primary')));
+                                } else {
+                                    this.notice('对方手速太快没看清，直接追问试试？');
+                                }
+                            }, 'recall-action-link'));
+                        }
+                        line.append(this.button('追问', () => {
+                            this.quote = row.text;
+                            this.draft = '我看到你刚才撤回消息了，发的什么？';
+                            this.render(this.state);
+                            this.content.querySelector('.composer-input')?.focus({ preventScroll: true });
+                        }, 'recall-action-link'));
+                    }
+                    return line;
+                });
                 continue;
             }
             const own = row.speakerId === PLAYER;
@@ -1439,8 +1641,10 @@ class Phone {
             // existing render path. Reuse unchanged ordinary message rows.
             const canReuse = !payload?.components?.some(part => ['voice', 'photo', 's-image', 'video', 's-video', 'sticker'].includes(part.type));
             const reaction = state.prefs?.reactions?.[row.id] || '';
+            const walletOverride = state.prefs?.walletStates?.[`${row.id}:0`] || '';
+            const readTag = own && thread.members.length === 2 && this.settings.naturalChat !== false && row.id === lastOwnId ? (lastOwnRead ? '已读' : '已送达') : '';
             const { editHistory, ...visibleRow } = row;
-            const messageKey = canReuse ? JSON.stringify([visibleRow, quoteAuthor, avatar, person.name, thread.members.length > 2, ordered[index + 1]?.speakerId === row.speakerId, reaction]) : '';
+            const messageKey = canReuse ? JSON.stringify([visibleRow, quoteAuthor, avatar, person.name, thread.members.length > 2, ordered[index + 1]?.speakerId === row.speakerId, reaction, walletOverride, readTag]) : '';
             const oldLine = messageKey && oldLines.get(messageKey);
             if (oldLine) { oldLine.querySelector('.bubble').messageRow = row; desired.push(oldLine); continue; }
             const bubble = this.button('', null, `bubble ${own ? 'own' : ''} ${ordered[index + 1]?.speakerId === row.speakerId ? 'continues' : ''}`);
@@ -1454,7 +1658,7 @@ class Phone {
             if (hasComponent && payload.caption) bubble.append(this.el('span', '', payload.caption));
             if (!hasComponent && row.kind === 'call') { bubble.classList.add('wechat-call-bubble'); bubble.append(this.messageComponent({type:'call',text:row.text})); }
             else if (!hasComponent) bubble.append(this.el('span', '', row.text));
-            else for (const [index, part] of payload.components.entries()) bubble.append(this.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId }));
+            else for (const [partIdx, part] of payload.components.entries()) bubble.append(this.messageComponent(part, { sourceId: row.id, index: partIdx, ownerId: row.speakerId, walletState: state.prefs?.walletStates?.[`${row.id}:${partIdx}`] }));
             if (hasComponent === 1 && isVisual(payload.components[0]) && !payload.caption) bubble.classList.add(bubble.querySelector('.im-photo') ? 'wechat-photo-bubble' : 'wechat-photo-description-bubble');
             bubble.setAttribute('aria-label', `${row.speaker}：${transcript ? '语音消息' : row.text}`);
             let message = bubble;
@@ -1480,13 +1684,13 @@ class Phone {
             }, 'bubble-reaction-chip', `已贴回应 ${reaction}`) : null;
             const avatarNode = this.avatar(person);
             this.bindAvatarPat(avatarNode, row.speakerId, person.name);
-            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, reactionChip, translation, transcript, quote);
+            const readStatusNode = readTag ? this.el('small', `bubble-read-status${lastOwnRead ? ' is-read' : ''}`, readTag) : null;
+            const content = this.el('div', 'bubble-content', !own && thread.members.length > 2 ? this.el('small', '', row.speaker) : null, message, reactionChip, translation, transcript, quote, readStatusNode);
             const line = this.el('div', `bubble-row ${own ? 'own' : ''}${justArrived?.has(row.id) ? ' bubble-entering' : ''}`, avatarNode, content);
             if (justArrived?.has(row.id)) justArrived.delete(row.id);
             if (messageKey) line.messageKey = messageKey;
             desired.push(line);
         }
-        const typingActor = this.activeChatTypingActor?.(state);
         if (typingActor) {
             keyed('typing-indicator:' + typingActor.id, () => this.el('div', 'bubble-row typing-bubble-row',
                 this.avatar(typingActor),
@@ -1759,11 +1963,92 @@ class Phone {
         if (part.type === 'loc') {
             this.fullPage('位置信息', this.el('div', 'wechat-page-body location-editor', this.locationMap(), this.el('div', 'location-info', this.el('h2', '', fields.place || '位置'), this.el('p', '', part.text)), more));
         } else {
-            const red = part.type === 'red';
-            this.fullPage(red ? '红包详情' : '转账详情', this.el('div', `wechat-page-body money-detail ${red ? 'red-detail' : ''}`, this.icon(red ? 'envelope' : 'transfer'),
-                this.el('h2', '', fields.state || '状态未知'), this.el('p', '', fields.to ? `${row.speaker} → ${fields.to}` : row.speaker),
-                fields.amount ? this.el('strong', 'money-total', `¥${fields.amount}`) : null, this.el('p', '', part.text), more));
+            const curState = state.prefs?.walletStates?.[`${row.id}:0`] || fields.state || '';
+            const statusKind = walletStatus(curState);
+            const incoming = row.speakerId !== PLAYER;
+            const sender = state.people.find(person => person.id === row.speakerId) || { name: row.speaker };
+            if (part.type === 'red') this.openRedpacketModal(state, row, part, curState, statusKind, sender, incoming, more);
+            else this.openTransferModal(state, row, part, curState, statusKind, sender, incoming, more);
         }
+    }
+
+    openRedpacketModal(state, row, part, curState, statusKind, sender, incoming, more) {
+        const fields = part.fields || {};
+        const settled = statusKind === 'settled' || statusKind === 'returned';
+        const amountText = fields.amount ? `¥${fields.amount}` : '心意满满';
+        if (settled) {
+            const card = this.el('div', 'redpacket-envelope is-opened',
+                this.el('div', 'redpacket-head', this.avatar(sender, 'large'), this.el('strong', '', `${sender.name}的红包`)),
+                this.el('p', 'redpacket-wish', part.text || '恭喜发财，大吉大利'),
+                this.el('div', 'redpacket-amount', amountText),
+                this.el('small', 'redpacket-status-note', curState || '已领取'),
+                this.el('div', 'redpacket-foot',
+                    this.button('查看零钱账单', () => { this.closeDialog(); this.navigate('wallet'); }, 'link'),
+                    more));
+            this.dialog('微信红包', card);
+            return;
+        }
+        const coin = this.button(incoming ? '開' : '拆', () => {
+            if (coin.disabled) return;
+            coin.disabled = true;
+            coin.classList.add('is-spinning');
+            this.host.setTimeout(async () => {
+                if (await this.action('settleMoney', { id: row.id, index: 0, nextState: '已领取' })) {
+                    this.openRedpacketModal(this.state || state, row, part, '已领取', 'settled', sender, incoming, more);
+                } else {
+                    coin.classList.remove('is-spinning');
+                    coin.disabled = false;
+                }
+            }, 360);
+        }, 'redpacket-open-coin', incoming ? '拆开红包' : '模拟对方拆开');
+        const card = this.el('div', 'redpacket-envelope',
+            this.el('div', 'redpacket-head', this.avatar(sender, 'large'), this.el('strong', '', `${sender.name}发出的红包`)),
+            this.el('p', 'redpacket-wish', part.text || '恭喜发财，大吉大利'),
+            coin,
+            this.el('small', 'redpacket-hint', incoming ? '点击「開」拆开并计入钱包' : '点击模拟对方拆开红包'),
+            more);
+        this.dialog('微信红包', card);
+    }
+
+    openTransferModal(state, row, part, curState, statusKind, sender, incoming, more) {
+        const fields = part.fields || {};
+        const settled = statusKind === 'settled' || statusKind === 'returned';
+        const headingText = statusKind === 'settled' ? '已收款' : statusKind === 'returned' ? '已退还' : incoming ? '待你确认收款' : '待对方确认收款';
+        const toName = fields.to || (incoming ? (state.context?.name1 || '我') : '对方');
+        const actionBox = !settled
+            ? (incoming
+                ? this.el('div', 'transfer-actions',
+                    this.button('确认收款', async () => {
+                        if (await this.action('settleMoney', { id: row.id, index: 0, nextState: '已收款' })) {
+                            this.closeDialog();
+                            this.notice('已确认收款并计入钱包。');
+                        }
+                    }, 'primary'),
+                    this.button('退还转账', async () => {
+                        if (await this.action('settleMoney', { id: row.id, index: 0, nextState: '已退还' })) {
+                            this.closeDialog();
+                            this.notice('已退还转账。');
+                        }
+                    }, 'outline'))
+                : this.el('div', 'transfer-actions',
+                    this.button('模拟对方已收款', async () => {
+                        if (await this.action('settleMoney', { id: row.id, index: 0, nextState: '已收款' })) {
+                            this.closeDialog();
+                            this.notice('已标记对方收款并同步账单。');
+                        }
+                    }, 'outline')))
+            : this.el('small', 'transfer-settled-tip', curState || headingText);
+        const card = this.el('div', `transfer-sheet${settled ? ' is-settled' : ''}`,
+            this.el('span', `transfer-status-icon${statusKind === 'settled' ? ' ok' : statusKind === 'returned' ? ' ret' : ''}`, this.icon(statusKind === 'settled' ? 'check' : 'transfer')),
+            this.el('h2', '', headingText),
+            this.el('strong', 'money-total', fields.amount ? `¥${fields.amount}` : '金额未注明'),
+            this.el('p', 'transfer-direction', `${row.speaker} → ${toName}`),
+            part.text ? this.el('small', 'transfer-note', part.text) : null,
+            actionBox,
+            this.el('div', 'transfer-foot',
+                this.button('查看钱包账单', () => { this.closeDialog(); this.navigate('wallet'); }, 'link'),
+                more));
+        this.dialog('微信转账', card);
     }
 
     stickerTray(actor) {
@@ -2031,9 +2316,12 @@ class Phone {
         }
         if (['red', 'pay'].includes(part.type)) {
             const red = part.type === 'red';
-            return this.el('span', `wechat-money-card ${red ? 'red' : 'pay'}`, this.el('span', 'money-card-main', this.icon(red ? 'envelope' : 'transfer'),
+            const curState = photoContext.walletState || fields.state || '';
+            const statusKind = walletStatus(curState);
+            const claimed = statusKind === 'settled' || statusKind === 'returned';
+            return this.el('span', `wechat-money-card ${red ? 'red' : 'pay'}${claimed ? ' is-claimed' : ''}`, this.el('span', 'money-card-main', this.icon(red ? 'envelope' : 'transfer'),
                 this.el('span', 'money-card-copy', this.el('strong', '', red ? part.text || '恭喜发财，大吉大利' : fields.amount ? `¥${fields.amount}` : '转账'),
-                    this.el('small', '', fields.state || (red ? '红包' : part.text || '转账')))),
+                    this.el('small', '', curState || (red ? '查看红包' : part.text || '微信转账')))),
                 this.el('span', 'money-card-footer', red ? '微信红包' : '微信转账'));
         }
         if (part.type === 'call') {
@@ -2180,7 +2468,8 @@ class Phone {
                 extraAction(this,state,'saveHighlights',{items:[{id:this.host.crypto.randomUUID(),sourceId:row.id,speaker:row.speaker,text:row.text,kind:transfer?'transfer':'chat',tag:'心动瞬间'},...items]});
             },!this.settings.extraApps],
             ['edit', '编辑', () => this.editDialog(row, 'edit'), !editable || !!row.payload?.components?.length],
-            ['trash', row.speakerId === PLAYER ? '撤回' : '删除', () => this.dialog('移除这条手机消息？', this.small('只移除还没进正文的手机消息。'), () => this.action('delete', { id: row.id })), !editable],
+            ['sync', '撤回', () => this.action('recallMessage', { id: row.id }), !editable || row.kind !== 'message'],
+            ['trash', '删除', () => this.dialog('移除这条手机消息？', this.small('只移除还没进正文的手机消息。'), () => this.action('delete', { id: row.id })), !editable],
             ['quote', '引用', () => { this.quote = row.text; this.render(this.state); }],
             ['sync', row.sync === false ? '同步正文' : '仅留手机', () => this.action('toggleSync', { id: row.id }), !editable],
             ['spark', '重新生成', () => this.action('retry', { id: row.id }), !retry],

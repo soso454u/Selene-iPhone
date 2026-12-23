@@ -8,8 +8,9 @@ const { cleanLife } = require('./life-data.cjs');
 const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','liveIsland','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
 const SETTINGS_KEYS = Object.keys(DEFAULTS).filter(key => !CONNECTION_KEYS.has(key));
 const IMAGE_KEYS = Object.keys(IMAGE_DEFAULTS).filter(key => !['provider', 'format', 'endpoint', 'upstreamEndpoint', 'modelsEndpoint', 'model', 'token', 'upstreamKey'].includes(key));
-const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions', 'charLocks'];
+const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions', 'charLocks', 'unreadMarks', 'walletStates'];
 const ALLOWED_REACTIONS = new Set(['❤️', '😂', '🥰', '👍', '❓', '😭']);
+const ALLOWED_WALLET_STATES = new Set(['已领取', '已收款', '已退还']);
 const safeKeys = value => Object.keys(value || {}).filter(key => !['__proto__', 'constructor', 'prototype'].includes(key));
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value || {}, key)).map(key => [key, value[key]]));
 
@@ -42,6 +43,18 @@ function portablePrefs(input) {
             : {};
     }
     if (Object.hasOwn(prefs, 'charLocks')) prefs.charLocks = cleanCharLocks(prefs.charLocks);
+    if (Object.hasOwn(prefs, 'unreadMarks')) {
+        const raw = prefs.unreadMarks;
+        prefs.unreadMarks = raw && typeof raw === 'object' && !Array.isArray(raw)
+            ? Object.fromEntries(safeKeys(raw).filter(key => raw[key] === true).slice(-200).map(key => [key, true]))
+            : {};
+    }
+    if (Object.hasOwn(prefs, 'walletStates')) {
+        const raw = prefs.walletStates;
+        prefs.walletStates = raw && typeof raw === 'object' && !Array.isArray(raw)
+            ? Object.fromEntries(safeKeys(raw).filter(key => ALLOWED_WALLET_STATES.has(raw[key])).slice(-500).map(key => [key, raw[key]]))
+            : {};
+    }
     return prefs;
 }
 

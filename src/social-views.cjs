@@ -475,9 +475,22 @@ const SOCIAL_VIEWS = {
         const people = new Map(state.people.map(person => [person.id, person]));
         const player = people.get(PLAYER) || { name: state.context.name1 || '玩家' };
         const profileAvatar = this.button('', () => this.socialNicknameEditor(this.state, PLAYER), 'moments-profile-avatar', '设置我的网名'); profileAvatar.append(this.avatar(player, 'large'));
-        const cover = this.el('div', 'moments-hero', this.el('div', 'moments-profile', this.el('div', '', this.el('strong', '', player.name), this.el('small', '', '朋友圈')), profileAvatar));
-        const image = wallpaperSource(this.settings);
-        if (image) { const photo = this.wallpaperPreview(image, 'moments-hero-image'); photo.alt = ''; photo.onerror = () => photo.remove(); cover.prepend(photo); }
+        const coverSetting = this.settings.momentsCover || '';
+        const coverGradients = {
+            'preset:twilight': 'linear-gradient(135deg, #2b3358 0%, #5c4d7d 52%, #c88b7a 100%)',
+            'preset:sakura': 'linear-gradient(135deg, #dca6b4 0%, #f1d4d4 55%, #c9b6e4 100%)',
+            'preset:forest': 'linear-gradient(135deg, #243b35 0%, #44685e 55%, #9ab3a6 100%)',
+            'preset:noir': 'linear-gradient(135deg, #1c1f26 0%, #343b48 60%, #545e70 100%)',
+        };
+        const coverEditBtn = this.iconButton ? this.iconButton('palette', '更换封面与个性签名', () => this.momentsProfileEditor?.(), 'moments-hero-edit') : null;
+        const cover = this.el('div', 'moments-hero', coverEditBtn, this.el('div', 'moments-profile', this.el('div', '', this.el('strong', '', player.name), this.el('small', '', '朋友圈')), profileAvatar));
+        if (coverGradients[coverSetting]) {
+            cover.style.background = coverGradients[coverSetting];
+        } else {
+            const image = coverSetting || wallpaperSource(this.settings);
+            if (image) { const photo = this.wallpaperPreview(image, 'moments-hero-image'); photo.alt = ''; photo.onerror = () => photo.remove(); cover.prepend(photo); }
+        }
+        const bioBar = this.button(this.settings.wechatBio || '轻点添加个性签名…', () => this.momentsProfileEditor?.(), `moments-bio-bar${this.settings.wechatBio ? '' : ' is-empty'}`, '编辑个性签名与封面');
         const list = this.el('div', 'moments-timeline');
         const posts = state.rows.filter(row => row.kind === 'post' && (tab === 'all' || (tab === 'mine' ? row.speakerId === PLAYER : this.socialIndex(state).reactions(row, 'collect').some(item => item.speakerId === PLAYER))));
         for (const post of posts) {
@@ -508,10 +521,14 @@ const SOCIAL_VIEWS = {
         if (!posts.length) list.append(this.el('div', 'moments-empty', this.el('span', '', this.icon('moments')), this.el('h2', '', tab === 'saved' ? '收藏值得回看的瞬间' : tab === 'mine' ? '写下你的第一条近况' : '生活的片刻，慢慢收集'), this.el('p', '', '发布近况，或看看角色的新动态'),
             this.el('div', '', this.button('发布动态', () => this.postEditor(state), 'moments-primary'), this.button('生成角色动态', () => this.postEditor(state, true), 'moments-secondary'))));
         if (state.next) list.append(this.button('更早的动态', () => this.action('more'), 'moments-load'));
+        const rangeLabels = { '3d': '朋友仅展示最近三天的朋友圈', '1m': '朋友仅展示最近一个月的朋友圈', '6m': '朋友仅展示最近半年的朋友圈' };
+        if (this.settings.momentsRange && rangeLabels[this.settings.momentsRange]) {
+            list.append(this.el('div', 'moments-range-divider', this.el('span', '', rangeLabels[this.settings.momentsRange])));
+        }
         const tabs = this.el('div', 'moments-segments', ...[['all', '动态'], ['mine', '我的'], ['saved', '收藏']].map(([key, name]) => this.button(name, () => { this.feedTabs.set('moments', key); this.render(this.state); }, tab === key ? 'selected' : '')));
         const search = this.input('search', '', '搜索朋友圈'); search.setAttribute('aria-label', '搜索朋友圈');
         search.oninput = () => { const query = search.value.trim().toLowerCase(); for (const item of list.children) if (item.dataset.search) item.hidden = !item.dataset.search.toLowerCase().includes(query); };
-        const screen = this.el('div', 'moments-screen', cover, this.el('div', 'moments-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('camera', '发布动态', () => this.postEditor(state))), this.el('label', 'moments-search', this.icon('search'), search), list);
+        const screen = this.el('div', 'moments-screen', cover, bioBar, this.el('div', 'moments-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('camera', '发布动态', () => this.postEditor(state))), this.el('label', 'moments-search', this.icon('search'), search), list);
         return this.wechatTabBar ? this.el('div', 'wechat-tab-shell', screen, this.wechatTabBar(state, 'moments')) : screen;
     },
 

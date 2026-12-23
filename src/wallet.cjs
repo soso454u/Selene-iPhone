@@ -23,7 +23,7 @@ const returned = new Set(['已退回', '已退还', '已退款', '已过期', '�
 function walletStatus(value) {
     return settled.has(value) ? 'settled' : pending.has(value) ? 'pending' : returned.has(value) ? 'returned' : 'unknown';
 }
-function walletSummary(rows, people = []) {
+function walletSummary(rows, people = [], walletStates = null) {
     // Identity matching is restricted to participants, and ambiguous aliases
     // must not turn another person's transaction into the player's income.
     const peopleById = new Map(people.map(person => [person.id, person]));
@@ -39,13 +39,14 @@ function walletSummary(rows, people = []) {
             const named = part.to ? peers.filter(id => id === part.to || peopleById.get(id)?.name === part.to || peopleById.get(id)?.aliases?.includes(part.to)) : [];
             const recipient = part.to ? named.length === 1 ? named[0] : null : peers.length === 1 ? peers[0] : null;
             if (!own && recipient !== PLAYER) continue;
-            const observed = walletStatus(part.state);
+            const effectiveState = walletStates?.[`${row.id}:${part.index}`] || part.state;
+            const observed = walletStatus(effectiveState);
             const status = !recipient || observed === 'settled' && (part.amount == null || part.amount <= 0) ? 'unknown' : observed;
             if (status === 'settled') { if (own) expense += part.amount; else income += part.amount; }
             else if (status === 'pending') pendingCount++;
             else if (status === 'unknown') unknownCount++;
             entries.push({ id: row.id + ':' + part.index, thread: row.thread, rpTime: row.rpTime || '', own, type: part.type, amount: part.amount, status,
-                state: part.state, note: part.note, peer: own ? (recipient ? peopleById.get(recipient)?.name || part.to || '对方' : part.to || '群聊 / 收款人未明确') : row.speaker || peopleById.get(row.speakerId)?.name || '对方' });
+                state: effectiveState, note: part.note, peer: own ? (recipient ? peopleById.get(recipient)?.name || part.to || '对方' : part.to || '群聊 / 收款人未明确') : row.speaker || peopleById.get(row.speakerId)?.name || '对方' });
         }
     }
     return { entries, income, expense, net: income - expense, pendingCount, unknownCount };

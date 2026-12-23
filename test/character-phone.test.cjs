@@ -219,3 +219,36 @@ test('drafts section validates cleanly while keeping legacy 4-section JSON compa
         'card:gu.png': { enabled: true, pin: '0520', clue1: '纪念日', clue2: '五月' },
     });
 });
+
+test('album (including recently deleted) and listening sections parse cleanly, keep legacy compatibility, and batchPlan allows all 20 sections', () => {
+    const { PHONE_SECTIONS, compactPhoneDisclosure } = require('../src/character-phone.cjs');
+    const { batchPlan, LABELS } = require('../src/batch-phone.cjs');
+    assert.ok(PHONE_SECTIONS.album && PHONE_SECTIONS.listening);
+    const legacy = parsePhoneContents(JSON.stringify({ messages: [], notes: [], history: [], cart: [] }));
+    assert.ok(!('album' in legacy) && !('listening' in legacy));
+    const parsed = parsePhoneContents(JSON.stringify({
+        album: [
+            { title: '深夜路灯', scene: '雨后便利店门口反光的湿漉漉路面', note: '想起你了', deleted: false },
+            { title: '聊天截图', scene: '截了一半又删掉的晚安对话框', note: '没舍得清空', deleted: true, daysLeft: 18 },
+        ],
+        listening: [
+            { song: 'Rainy Night', artist: 'Lo-Fi', plays: 23, mood: '凌晨两点戴着耳机发呆' },
+        ],
+    }), ['album', 'listening']);
+    assert.equal(parsed.album.length, 2);
+    assert.equal(parsed.album[0].deleted, false);
+    assert.equal(parsed.album[1].deleted, true);
+    assert.equal(parsed.album[1].daysLeft, 18);
+    assert.equal(parsed.listening[0].plays, 23);
+    assert.throws(() => parsePhoneContents(JSON.stringify({ listening: [{ song: 'bad', plays: 0 }] }), ['listening']), /次数/);
+    assert.throws(() => parsePhoneContents(JSON.stringify({ album: [{ title: 'empty' }] }), ['album']), /缺少内容/);
+    const compact = compactPhoneDisclosure([
+        { section: 'album', items: parsed.album },
+        { section: 'listening', items: parsed.listening },
+    ]);
+    assert.equal(compact[0].items[1].daysLeft, 18);
+    assert.equal(compact[1].items[0].song, 'Rainy Night');
+    const allSections = Object.keys(LABELS);
+    const plan = batchPlan({ actor: actor.id, sections: allSections }, [player, actor]);
+    assert.equal(plan.sections.length, allSections.length);
+});

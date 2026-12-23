@@ -30,14 +30,23 @@ function conversationThreads(session, rows, settings) {
     const { people, groups, prefs } = session;
     // An explicitly known contact is usable before their first message exists.
     const contacts = people.filter(person => person.id !== PLAYER && !contactDeleted(person, prefs)).map(person => ({ id: threadKey([PLAYER, person.id]), members: [PLAYER, person.id], name: contactName(person, settings), avatar: person.avatar, source: person.source || '手动联系人' }));
-    const threads = new Map([...contacts, ...groups].filter(thread => !prefs.deletedThreads?.[thread.id] && !privateThreadDeleted(thread.members, people, prefs) && thread.members.includes(PLAYER)).map(thread => [thread.id, { ...thread }]));
+    const threads = new Map([...contacts, ...groups].filter(thread => !prefs.deletedThreads?.[thread.id] && !privateThreadDeleted(thread.members, people, prefs) && thread.members.includes(PLAYER)).map(thread => [thread.id, { ...thread, muted: prefs.muted?.includes(thread.id) === true, pinned: prefs.pins?.includes(thread.id) === true, rawUnread: 0 }]));
     for (const row of rows) {
         if (!['message', 'call'].includes(row.kind) || !row.participants.includes(PLAYER) || !row.audience.includes(PLAYER) || conversationDeleted(row, prefs) || privateThreadDeleted(row.participants, people, prefs)) continue;
-        if (!threads.has(row.thread)) threads.set(row.thread, { id: row.thread, name: row.names.filter(name => name !== session.context.name1).join('、') || row.speaker, members: row.participants, source: '正文同步' });
+        if (!threads.has(row.thread)) threads.set(row.thread, { id: row.thread, name: row.names.filter(name => name !== session.context.name1).join('、') || row.speaker, members: row.participants, source: '正文同步', muted: prefs.muted?.includes(row.thread) === true, pinned: prefs.pins?.includes(row.thread) === true, rawUnread: 0 });
         const thread = threads.get(row.thread);
         thread.muted = prefs.muted?.includes(thread.id) === true;
         if (!thread.latest || row.stamp > thread.latest.stamp) thread.latest = row;
-        thread.unread = (thread.unread || 0) + Number(!thread.muted && row.speakerId !== PLAYER && !(prefs.seen?.[thread.id] >= row.stamp));
+        thread.rawUnread = (thread.rawUnread || 0) + Number(row.speakerId !== PLAYER && !(prefs.seen?.[thread.id] >= row.stamp));
+    }
+    for (const thread of threads.values()) {
+        const manualUnread = prefs.unreadMarks?.[thread.id] === true;
+        const raw = thread.rawUnread || 0;
+        delete thread.rawUnread;
+        thread.pinned = prefs.pins?.includes(thread.id) === true;
+        thread.muted = prefs.muted?.includes(thread.id) === true;
+        thread.unread = thread.muted ? 0 : Math.max(raw, manualUnread ? 1 : 0);
+        thread.mutedUnread = thread.muted && (raw > 0 || manualUnread);
     }
     return [...threads.values()].sort((left, right) => Number(!!prefs.pins?.includes(right.id)) - Number(!!prefs.pins?.includes(left.id)) || (right.latest?.stamp || 0) - (left.latest?.stamp || 0));
 }
@@ -61,6 +70,7 @@ function indexedConversationThreads(session, summaries, settings) {
     for (const { first, latest, incoming } of summaries) {
         if (!threads.has(first.thread)) threads.set(first.thread, { id: first.thread, name: first.names.filter(name => name !== session.context.name1).join('、') || first.speaker, members: first.participants, source: '正文同步' });
         const thread = threads.get(first.thread);
+        thread.pinned = prefs.pins?.includes(thread.id) === true;
         thread.muted = prefs.muted?.includes(thread.id) === true;
         thread.latest = latest;
         let lo = 0, hi = incoming.length;
@@ -70,7 +80,9 @@ function indexedConversationThreads(session, summaries, settings) {
             if (seen >= incoming[mid]) hi = mid;
             else lo = mid + 1;
         }
-        thread.unread = thread.muted ? 0 : lo;
+        const manualUnread = prefs.unreadMarks?.[thread.id] === true;
+        thread.unread = thread.muted ? 0 : Math.max(lo, manualUnread ? 1 : 0);
+        thread.mutedUnread = thread.muted && (lo > 0 || manualUnread);
     }
     return [...threads.values()].sort((left, right) => Number(!!prefs.pins?.includes(right.id)) - Number(!!prefs.pins?.includes(left.id)) || (right.latest?.stamp || 0) - (left.latest?.stamp || 0));
 }
