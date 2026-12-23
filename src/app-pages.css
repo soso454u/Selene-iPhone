@@ -60,7 +60,7 @@
 .douyin-follow .avatar { width:40px; height:40px; border:1.5px solid white; box-shadow:0 1px 5px #0004; }
 .douyin-follow-mark { display:grid; place-items:center; position:absolute; bottom:0; left:12px; width:20px; height:20px; background:#fe2c55; font:700 17px/1 system-ui; color:white; border-radius:50%; }
 .douyin-follow[aria-pressed=true] .douyin-follow-mark { background:white; color:#eb2554; font-size:13px; }
-.douyin-action-rail { width:46px; right:7px; bottom:clamp(14px,5%,36px); gap:9px; }
+.douyin-action-rail { width:46px; right:7px; bottom:clamp(34px,6%,46px); gap:9px; }
 .douyin-action-rail > .post-metric { min-width:44px; min-height:44px; font-weight:600; line-height:1.1; }
 .douyin-action-rail .post-metric[aria-label="点赞抖音动态"] svg { fill:currentColor; }
 @media (pointer:coarse) {

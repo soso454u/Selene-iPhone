@@ -4,6 +4,7 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 const RELEASES = [
     {version:'0.1.117',date:'2026-12-24',changes:[
         '会话左滑恢复微信风格的整行色块与白字，保留头像、会话名称和滑动手势修复。',
+        '抖音默认顶栏合并为一行，画面延伸至底部，保留返回横条、上滑手势和经典顶栏的额外按钮。',
     ]},
     {version:'0.1.116',date:'2026-12-24',changes:[
         '修复桌面搜索收起后仍占用半屏、图标缩小和搜索提示被截断的问题，统一桌面翻页手势。',

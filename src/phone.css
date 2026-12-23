@@ -1074,17 +1074,31 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .weibo-detail .discussion-body-text { line-height: 1.85; }
 .weibo-detail .social-reply-head > strong { color: var(--accent); }
 /* 抖音：独立竖屏内容与评论抽屉，不伪造视频播放。 */
-.phone[data-page=douyin] .content { overflow: hidden; }
-.douyin-screen { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--paper); }
-.douyin-feed-toolbar { display: flex; flex: none; align-items: center; gap: 5px; min-height: 43px; padding: 0 10px; }
-.douyin-feed-tabs { flex: 1; display: flex; gap: 19px; }
-.douyin-feed-tabs > button { position: relative; padding: 11px 0; color: #b9bdc5; font-size: 12px; }
+/* Keep the real back button and gesture handle over the feed. Classic mode keeps its extra controls. */
+.phone[data-page=douyin] > .content { overflow: hidden; isolation: isolate; }
+.phone[data-page=douyin] > .nav:has(> .nav-actions:empty) {
+    --app-chrome: transparent; position: relative; z-index: 2; width: 48px; height: 48px;
+    margin-bottom: -48px; padding: 0 6px; grid-template-columns: 36px; border: 0;
+}
+.phone[data-page=douyin] > .nav:has(> .nav-actions:empty) :is(.nav-title,.nav-actions) { display: none; }
+.phone[data-page=douyin] > .home-indicator {
+    --app-chrome: transparent; margin-top: -23px; z-index: 2; color: #fff; background: transparent; transition: none;
+}
+.douyin-screen { position: relative; height: 100%; overflow: hidden; background: #111218; }
+.douyin-feed-toolbar {
+    position: absolute; inset: 0 0 auto; z-index: 6; display: flex; align-items: center;
+    height: 48px; padding: 0 8px 0 76px; color: white;
+    background: linear-gradient(#111218, rgba(17,18,24,.54) 65%, transparent);
+}
+.douyin-feed-tabs { flex: 1; display: flex; justify-content: center; gap: clamp(4px, 2vw, 12px); }
+.douyin-feed-tabs > button { position: relative; min-width: 42px; height: 44px; padding: 0 4px; color: #ffffffba; font-size: 14px; font-weight: 500; text-shadow: 0 1px 4px #0009; }
 .douyin-feed-tabs > button.active { color: #fff; font-weight: 700; }
-.douyin-feed-tabs > button.active::after { content: ''; height: 2px; width: 12px; border-radius: 2px; background: #fff; position: absolute; bottom: 1px; left: calc(50% - 6px); }
-.douyin-feed-toolbar > .icon-button { width: 27px; height: 31px; color: #fff; }
-.douyin-feed-toolbar > .icon-button svg { width: 18px; height: 18px; }
-.douyin-reels { flex: 1; min-height: 0; overflow-y: auto; scroll-snap-type: y proximity; overscroll-behavior-y: contain; scrollbar-width: none; }
-.douyin-reel { position: relative; height: 100%; min-height: 360px; scroll-snap-align: start; isolation: isolate; overflow: hidden; background: linear-gradient(155deg,#34323e,#1b2430 60%,#13151b); }
+.douyin-feed-tabs > button.active::after { content: ''; height: 3px; width: 17px; border-radius: 3px; background: #fff; position: absolute; bottom: 4px; left: calc(50% - 8.5px); }
+.douyin-feed-toolbar > .icon-button { width: 34px; height: 40px; color: #fff; }
+.douyin-feed-toolbar > .icon-button svg { width: 19px; height: 19px; }
+.douyin-reels { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior-y: contain; scrollbar-width: none; }
+.douyin-reels::-webkit-scrollbar { display: none; }
+.douyin-reel { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; isolation: isolate; overflow: hidden; background: linear-gradient(155deg,#34323e,#1b2430 60%,#13151b); }
 .douyin-visual-track { display: flex; position: absolute; inset: 0; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .douyin-visual { flex: 0 0 100%; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; padding: 25px 73px 140px 22px; scroll-snap-align: start; color: #d9dce3; text-align: center; }
 .douyin-visual > img { position: absolute; width: 100%; height: 100%; object-fit: cover; inset: 0; }
@@ -1092,14 +1106,14 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .douyin-visual > svg { width: 44px; height: 44px; opacity: .35; }
 .douyin-visual > span { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.9; }
 .douyin-visual > small { color: #ffffff65; font-size: 10px; }
-.douyin-media-count { position: absolute; top: 68px; left: 12px; min-height:34px; padding: 5px 13px; border-radius: 99px; background: #0005; color: #fff; font-size: 10px; }
+.douyin-media-count { position: absolute; top: 54px; left: 12px; min-height:34px; padding: 5px 13px; border-radius: 99px; background: #0005; color: #fff; font-size: 10px; }
 .douyin-action-rail { position: absolute; z-index: 2; right: 10px; bottom: 24px; display: grid; justify-items: center; gap: 10px; max-height: calc(100% - 90px); overflow-y: auto; scrollbar-width: none; width: 40px; }
 .douyin-action-rail > .avatar { width: 36px; height: 36px; font-size: 15px; border: 1px solid #fffa; }
 .douyin-action-rail > .post-metric { display: grid; place-items: center; gap: 2px; padding: 0; color: #fff; font-size: 10px; text-shadow: 0 1px 4px #0008; }
 .douyin-action-rail > .post-metric > svg { width: 26px; height: 26px; stroke-width: 1.9; filter: drop-shadow(0 1px 3px #0005); }
 .douyin-action-rail > .post-metric.active { color: #ff3c67; }
 .douyin-action-rail > .icon-button { width: 28px; height: 22px; color: #fff; }
-.douyin-caption { position: absolute; display: block; left: 0; right: 0; bottom: 0; padding: 40px 66px 22px 15px; background: linear-gradient(transparent,#0009); color: #fff; text-align: left; }
+.douyin-caption { position: absolute; display: block; left: 0; right: 0; bottom: 0; padding: 20px 66px 34px 15px; background: linear-gradient(transparent,#0009); color: #fff; text-align: left; }
 .douyin-caption > strong { display: block; font-size: 15px; font-weight: 650; }
 .douyin-caption > small { display: block; margin-top: 4px; color: #d1d2d6; font-size: 10px; }
 .douyin-caption > p { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-top: 7px; font-size: 12px; line-height: 1.8; }
@@ -1107,7 +1121,7 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .douyin-empty { display: grid; justify-items: center; gap: 17px; padding: 70px 25px; color: #ccc; font-size: 13px; }
 .douyin-empty > svg { width: 45px; height: 45px; opacity: .5; }
 .douyin-empty > .outline { color: #fff; }
-.douyin-load { scroll-snap-align: end; display: block; width: 100%; padding: 20px; color: #ccc; font-size: 12px; }
+.douyin-load { scroll-snap-align: end; display: block; width: 100%; padding: 20px 20px 34px; color: #ccc; font-size: 12px; }
 .douyin-comments-dialog { inset: 22% 0 23px; height: calc(78% - 23px); border-radius: 20px 20px 0 0; --card: #fafafa; --paper: #f5f5f5; --ink: #252525; --muted: #8a8a8a; --line: #e9e9e9; --surface: #f0f0f0; --accent: #555; }
 .douyin-thread-preview { padding: 16px; background: var(--card); border-bottom: 1px solid var(--line); }
 .douyin-thread-preview > strong { font-size: 12px; }
@@ -3005,11 +3019,6 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
 .note-media-pill { position: absolute; right: 7px; top: 7px; z-index: 2; padding: 2px 6px; border-radius: 99px; background: rgba(18, 20, 28, 0.52); color: #fff; font-size: 10px; font-weight: 600; }
 .feed-redbook .note-title { line-height: 1.38; font-size: 13px; }
 
-.douyin-screen { position: relative; overflow: hidden; border-radius: 16px; background: #0c0d13; }
-.douyin-feed-toolbar { position: absolute; top: 8px; left: 10px; right: 10px; z-index: 6; background: rgba(14, 15, 22, 0.44); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 99px; padding: 4px 8px; border: 1px solid rgba(255,255,255,0.14); }
-.douyin-reels { flex: 1; height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; }
-.douyin-reels::-webkit-scrollbar { display: none; }
-.douyin-reel { min-height: 0; scroll-snap-stop: always; }
 .douyin-scrim { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: linear-gradient(180deg, rgba(8,9,14,0.34) 0%, rgba(8,9,14,0) 24%, rgba(8,9,14,0.06) 56%, rgba(8,9,14,0.82) 100%); }
 .douyin-reel .douyin-action-rail, .douyin-reel .douyin-caption, .douyin-reel .douyin-media-count { z-index: 4; }
 .douyin-audio-ticker { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.14); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 11px; color: rgba(255,255,255,0.9); max-width: 100%; overflow: hidden; }
