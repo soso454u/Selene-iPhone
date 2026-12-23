@@ -336,7 +336,7 @@ class Phone {
         this.view = view; this.thread = thread;
         if (view === 'music' || games.isGame(view)) { this.render(this.state); return; }
         if (view === 'lock') { this.content.replaceChildren(this.el('p', 'empty', '')); this.render(this.state); return; }
-        if ((view === 'home' || view === 'settings') && this.state) {
+        if (view === 'home' || view === 'settings') {
             this.render(this.state);
             if (notify) this.action('refresh');
             return;
@@ -510,6 +510,24 @@ class Phone {
         this.controlCenter.querySelector('.cc-sheet')?.focus({ preventScroll: true });
     }
 
+    setMergedDesktop(next = !this.settings?.mergedApps) {
+        const nextMerged = Boolean(next);
+        this.toggleControlCenter?.(false);
+        this.closeFolder?.();
+        this.homeEditing = false;
+        if (this.pop) this.closeDialog();
+        this.settings = { ...this.settings, mergedApps: nextMerged };
+        if (this.view !== 'home') this.navigate('home', null, false);
+        else this.render(this.state);
+        Promise.resolve(this.action?.('settingsAuto', { mergedApps: nextMerged })).then(() => {
+            if (this.settings?.mergedApps !== nextMerged) {
+                this.settings = { ...this.settings, mergedApps: nextMerged };
+                if (this.view === 'home') this.render(this.state);
+            }
+        });
+        this.notice?.(nextMerged ? '已进入精简桌面' : '已退出精简桌面');
+    }
+
     renderControlCenter() {
         const backdrop = this.el('div', 'control-center-backdrop');
         backdrop.addEventListener('click', event => { if (event.target === backdrop) this.toggleControlCenter(false); });
@@ -570,13 +588,7 @@ class Phone {
         const folderCount = (this.settings?.homeFolders || []).length;
         const bottomRow = this.el('div', 'cc-pills',
             this.button('', run(() => this.homeSettings()), 'cc-pill', '桌面文件夹整理'),
-            this.button('', () => {
-                this.action('settingsAuto', { mergedApps: !this.settings?.mergedApps });
-                this.settings = { ...this.settings, mergedApps: !this.settings?.mergedApps };
-                this.controlCenterOpen = false;
-                this.toggleControlCenter(true);
-                if (this.view === 'home') this.render(this.state);
-            }, `cc-pill${this.settings?.mergedApps ? ' is-accent' : ''}`, '精简聚合桌面')
+            this.button('', () => this.setMergedDesktop(!this.settings?.mergedApps), `cc-pill${this.settings?.mergedApps ? ' is-accent' : ''}`, '精简聚合桌面')
         );
         bottomRow.children[0].append(this.icon('folder'), this.el('span', '', folderCount ? `桌面整理 · ${folderCount}` : '桌面整理'));
         bottomRow.children[1].append(this.icon('home'), this.el('span', '', this.settings?.mergedApps ? '精简桌面 ✓' : '精简桌面'));
@@ -755,7 +767,7 @@ class Phone {
         const prevHeight = (chatScroll || this.content).scrollHeight;
         const viewKey = `${this.view}:${this.thread || ''}${this.view === 'settings' ? ':' + this.settingsSection : ''}`;
         const sameView = this.content.dataset.view === viewKey;
-        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
+        const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.extraApps === true, this.settings.realLink === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
         // Long press enters edit mode in place, without going through render().
         const board = this.content.firstElementChild;
         const reuseHome = this.homeConfig === homeConfig && this.view === 'home' && sameView && board?.classList.contains('springboard')

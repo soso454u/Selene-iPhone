@@ -1,6 +1,6 @@
 const { APPS } = require('./app-catalog.cjs');
 const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
-const { appEnabled } = require('./extra-data.cjs');
+const { MERGED_SUB_APPS, appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { MAX_HOME_PAGES, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { normalizeDate } = require('./countdown.cjs');
@@ -16,7 +16,9 @@ const AUTO_FOLDER_GROUPS = [
 
 const HOME_WIDGETS = {
     homeSettings(selected = 'messages') {
-        const app = this.select(Object.entries(APPS).filter(([key])=>appEnabled(this.settings,key)).map(([key, [name]]) => [key, name]), selected);
+        const visibleApp = key => appEnabled(this.settings, key) && !(this.settings.mergedApps && MERGED_SUB_APPS.includes(key));
+        const initialApp = APPS[selected] && visibleApp(selected) ? selected : 'messages';
+        const app = this.select(Object.entries(APPS).filter(([key]) => visibleApp(key)).map(([key, [name]]) => [key, key === 'messages' && this.settings.mergedApps ? '微信' : name]), initialApp);
         const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
         const layoutGroups = () => { const board = homeBoard(this.settings); return [...board.pages, board.dock]; };
         let groups = layoutGroups();
@@ -25,9 +27,10 @@ const HOME_WIDGETS = {
         const position = this.select([], '0');
         const size = this.select([['46', '小图标'], ['56', '默认大小'], ['62', '大图标']], String(this.settings.homeIconSize));
         const updatePositions = (index = 0) => {
-            const keys = groups[Number(location.value)].filter(key => key !== app.value);
+            const group = groups[Number(location.value)] || groups[0] || [];
+            const keys = group.filter(key => key !== app.value);
             position.replaceChildren(...Array.from({ length: keys.length + 1 }, (_, order) => { const option = this.el('option', '', `第 ${order + 1} 位`); option.value = String(order); return option; }));
-            position.value = String(Math.min(index, keys.length));
+            position.value = String(Math.max(0, Math.min(index, keys.length)));
         };
         location.onchange = () => updatePositions();
         const image = this.input('file', ''); image.accept = 'image/png,image/jpeg,image/webp,image/gif';
@@ -39,8 +42,11 @@ const HOME_WIDGETS = {
             name.value = this.settings.homeNames[app.value] || APPS[app.value][0];
             groups = layoutGroups();
             location.replaceChildren(...locations().map(([value, label]) => { const option = this.el('option', '', label); option.value = value; return option; }));
-            location.value = String(groups.findIndex(keys => keys.includes(app.value)));
-            updatePositions(groups[Number(location.value)].indexOf(app.value));
+            const foundGroup = groups.findIndex(keys => keys.includes(app.value));
+            const groupIndex = foundGroup >= 0 ? foundGroup : 0;
+            location.value = String(groupIndex);
+            const currentIdx = groups[groupIndex]?.indexOf(app.value) ?? -1;
+            updatePositions(currentIdx >= 0 ? currentIdx : (groups[groupIndex]?.length || 0));
             preview.replaceChildren(this.homeAppIcon(app.value));
             if (saved) { const img = this.el('img'); img.src = saved; img.alt = '当前图标'; preview.replaceChildren(img); }
         };
@@ -93,11 +99,7 @@ const HOME_WIDGETS = {
             this.el('h3', '', '桌面文件夹'),
             this.button('新建文件夹', () => this.folderEditor(), 'outline'),
             this.button('一键分类收纳桌面', () => this.autoOrganizeFolders(), 'outline'),
-            this.button(this.settings.mergedApps ? '恢复独立图标（关闭精简聚合桌面）' : '精简聚合桌面（合并微信/微博/调试图标）', async () => {
-                if (await this.action('settings', { mergedApps: !this.settings.mergedApps })) {
-                    this.homeSettings();
-                }
-            }, 'outline'),
+            this.button(this.settings.mergedApps ? '恢复独立图标（关闭精简聚合桌面）' : '精简聚合桌面（合并微信/微博/调试图标）', () => this.setMergedDesktop(!this.settings.mergedApps), 'outline'),
             (this.settings.homeFolders || []).length
                 ? this.button('解散全部文件夹（恢复平铺）', () => this.dissolveAllFolders(), 'outline danger')
                 : null,

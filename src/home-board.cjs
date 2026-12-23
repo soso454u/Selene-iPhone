@@ -78,12 +78,22 @@ function moveTile(board, key, destination, anchor) {
 
 function boardPatch(board, widgets, settings, folders = settings?.homeFolders || []) {
     const locations = new Map(board.pages.flatMap((page, index) => page.map(key => [key, index])));
-    const dockSet = new Set(board.dock);
+    const savedDock = [...board.dock];
+    if (settings?.mergedApps) {
+        const legacyDock = settings.homeLayout?.[2] || [];
+        for (let i = 0; i < legacyDock.length && savedDock.length < 4; i++) {
+            const key = legacyDock[i];
+            if (MERGED_SUB_APPS.includes(key) && appEnabled(settings, key) && !savedDock.includes(key)) {
+                savedDock.splice(Math.min(i, savedDock.length), 0, key);
+            }
+        }
+    }
+    const savedDockSet = new Set(savedDock);
     const nextFolders = (Array.isArray(folders) ? folders : [])
         .map(folder => ({
             id: folder.id,
             name: folder.name,
-            apps: (Array.isArray(folder.apps) ? folder.apps : []).filter(app => !dockSet.has(app)),
+            apps: (Array.isArray(folder.apps) ? folder.apps : []).filter(app => !savedDockSet.has(app)),
             page: Math.max(0, locations.get('folder:' + folder.id) ?? folder.page ?? 0),
         }))
         .filter(folder => folder.apps.length > 0);
@@ -93,7 +103,17 @@ function boardPatch(board, widgets, settings, folders = settings?.homeFolders ||
         while (apps.length <= folder.page && apps.length < MAX_HOME_PAGES) apps.push([]);
         const slot = apps[Math.min(folder.page, apps.length - 1)];
         for (const app of folder.apps) {
-            if (!dockSet.has(app) && !apps.some(group => group.includes(app))) slot.push(app);
+            if (!savedDockSet.has(app) && !apps.some(group => group.includes(app))) slot.push(app);
+        }
+    }
+    if (settings?.mergedApps) {
+        const legacyPages = (settings.homeLayout || []).filter((_, index) => index !== 2);
+        for (const key of MERGED_SUB_APPS) {
+            if (!appEnabled(settings, key) || savedDockSet.has(key) || apps.some(group => group.includes(key))) continue;
+            const origPage = legacyPages.findIndex(page => page.includes(key));
+            const targetPage = Math.min(origPage >= 0 ? origPage : 0, MAX_HOME_PAGES - 1);
+            while (apps.length <= targetPage) apps.push([]);
+            apps[targetPage].push(key);
         }
     }
     if (settings) {
@@ -101,7 +121,7 @@ function boardPatch(board, widgets, settings, folders = settings?.homeFolders ||
         if(hidden.length)apps.push(hidden);
     }
     const patch = {
-        homeLayout: [...apps.slice(0, 2), board.dock, ...apps.slice(2)],
+        homeLayout: [...apps.slice(0, 2), savedDock, ...apps.slice(2)],
         homeWidgets: widgets.map(item => ({ ...item, page: locations.get('widget:' + item.id) ?? item.page })),
         homeTileOrder: board.pages.flat(),
         homeClockPage: locations.get(SYSTEM_CLOCK) ?? 0,

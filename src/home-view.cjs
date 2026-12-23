@@ -1,5 +1,5 @@
 const { APPS } = require('./app-catalog.cjs');
-const { appEnabled } = require('./extra-data.cjs');
+const { MERGED_SUB_APPS, appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { SYSTEM_CLOCK, MAX_HOME_PAGES, isFolder, homeBoard } = require('./home-board.cjs');
 const games = require('../mini-games-pack/phone.cjs');
@@ -75,9 +75,10 @@ const HOME_VIEW = {
             return app;
         };
         const dockKeys = new Set(this.settings.homeLayout?.[2] || []);
+        const hiddenSub = this.settings.mergedApps ? new Set(MERGED_SUB_APPS) : null;
         const folderMap = new Map(
             (Array.isArray(this.settings.homeFolders) ? this.settings.homeFolders : [])
-                .map(folder => ({ ...folder, visibleApps: (folder.apps || []).filter(key => APPS[key] && appEnabled(this.settings, key) && !dockKeys.has(key)) }))
+                .map(folder => ({ ...folder, visibleApps: (folder.apps || []).filter(key => APPS[key] && appEnabled(this.settings, key) && !hiddenSub?.has(key) && !dockKeys.has(key)) }))
                 .filter(folder => folder.visibleApps.length > 0)
                 .map(folder => ['folder:' + folder.id, folder])
         );

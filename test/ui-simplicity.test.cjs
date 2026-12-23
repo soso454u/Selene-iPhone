@@ -20,6 +20,9 @@ class Node {
     replaceChildren(...children) { for (const child of [...this.children]) if (child instanceof Node) child.remove(); this.children = []; this.append(...children); }
     after(node) { const parent = this.parent; if (parent) { node.remove(); node.parent = parent; parent.children.splice(parent.children.indexOf(this)+1,0,node); } }
     setAttribute() {}
+    removeAttribute() {}
+    addEventListener() {}
+    focus() {}
     get firstElementChild() { return this.children.find(child => child instanceof Node); }
     get lastElementChild() { return [...this.children].reverse().find(child => child instanceof Node); }
     get textContent() { return this.children.map(child => child instanceof Node ? child.textContent : String(child)).join(''); }
@@ -187,4 +190,84 @@ test('homeSettings layout prevents clipped controls and unified tonal CSS remove
     assert.equal(pageBody.querySelectorAll('.home-icon-picker-row').length, 1);
     assert.equal(pageBody.querySelectorAll('.home-icon-preview').length, 1);
     assert.equal(pageBody.querySelectorAll('.widget-option-row').length, 4);
+});
+
+test('Control Center mergedApps toggle enters and exits immediately with synchronous saveSettings, boardPatch preserves Dock sub-apps, and homeSettings guards hidden apps', async () => {
+    const { homeBoard, boardPatch } = require('../src/home-board.cjs');
+    const phone = ui();
+    const notices = [];
+    let renderCount = 0;
+    const savedPatches = [];
+    Object.assign(phone, {
+        view: 'home',
+        state: null,
+        panel: node('section', 'phone'),
+        ccButton: node('button', 'cc-trigger'),
+        controlCenterOpen: true,
+        homeAppIcon: name => node('svg', name),
+        iconButton: (icon, title, run, classes = '') => Object.assign(node('button', classes, title), { run }),
+        notice: text => notices.push(text),
+        closeFolder() {},
+        closeDialog() { phone.pop = null; },
+        action(name, patch) {
+            if (name === 'settingsAuto') {
+                savedPatches.push(patch);
+                // Simulate main.cjs saveSettings() calling phone.appearance(next) synchronously.
+                phone.settings = phoneSettings({ ...phone.settings, ...patch });
+            }
+            return Promise.resolve(true);
+        },
+        render() { renderCount++; },
+    });
+
+    // Entering simplified desktop from false -> true
+    const ccEnter = phone.renderControlCenter();
+    const enterBtn = ccEnter.querySelectorAll('button').find(btn => btn.textContent.includes('精简桌面'));
+    assert.ok(enterBtn);
+    assert.equal(enterBtn.classList.contains('is-accent'), false);
+    enterBtn.run();
+    await Promise.resolve();
+    assert.equal(phone.settings.mergedApps, true);
+    assert.equal(phone.controlCenterOpen, false);
+    assert.equal(renderCount, 1);
+    assert.equal(savedPatches.at(-1).mergedApps, true);
+    assert.equal(notices.at(-1), '已进入精简桌面');
+
+    // Exiting simplified desktop from true -> false (previously trapped in infinite loop)
+    phone.controlCenterOpen = true;
+    const ccExit = phone.renderControlCenter();
+    const exitBtn = ccExit.querySelectorAll('button').find(btn => btn.textContent.includes('精简桌面 ✓'));
+    assert.ok(exitBtn);
+    assert.equal(exitBtn.classList.contains('is-accent'), true);
+    exitBtn.run();
+    await Promise.resolve();
+    assert.equal(phone.settings.mergedApps, false);
+    assert.equal(phone.controlCenterOpen, false);
+    assert.equal(renderCount, 2);
+    assert.equal(savedPatches.at(-1).mergedApps, false);
+    assert.equal(notices.at(-1), '已退出精简桌面');
+
+    // Rearranging icons while mergedApps is true must preserve contacts/moments in Dock & other sub-apps on pages
+    const initial = phoneSettings({ extraApps: true });
+    const merged = phoneSettings({ ...initial, mergedApps: true });
+    const mergedBoard = homeBoard(merged);
+    assert.ok(!mergedBoard.dock.includes('contacts'));
+    assert.ok(!mergedBoard.dock.includes('moments'));
+    const patch = boardPatch(mergedBoard, merged.homeWidgets, merged);
+    const restored = phoneSettings({ ...merged, ...patch, mergedApps: false });
+    const restoredBoard = homeBoard(restored);
+    assert.deepEqual(restoredBoard.dock, homeBoard(initial).dock);
+    for (const sub of ['wallet', 'hotsearch', 'debug']) {
+        assert.ok(restoredBoard.pages.flat().includes(sub), `should restore ${sub}`);
+    }
+
+    // homeSettings must not throw when selected app is hidden by mergedApps or placed inside a folder
+    let body = null;
+    phone.fullPage = (title, content) => { body = content; };
+    phone.settings = phoneSettings({ mergedApps: true });
+    assert.doesNotThrow(() => phone.homeSettings('contacts'));
+    assert.ok(body.classList.contains('home-settings-editor'));
+    phone.settings = phoneSettings({ mergedApps: false, homeFolders: [{ id: 'f1', name: '社交', apps: ['weibo'], page: 0 }] });
+    assert.doesNotThrow(() => phone.homeSettings('weibo'));
+    assert.ok(body.classList.contains('home-settings-editor'));
 });

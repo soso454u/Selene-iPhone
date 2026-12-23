@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.112',date:'2026-12-23',changes:[
+        '修复控制中心与主屏幕设置点击「精简桌面」无法即时进入、开启后点击无法退出的问题；切换时自动收起控制中心并即时刷新主屏幕。',
+        '精简桌面开启时同步隐藏桌面文件夹内的重复子图标，并在整理桌面或编辑应用排列时完整保留原底栏（Dock）与分页位置，关闭精简桌面即可原位恢复。',
+    ]},
     {version:'0.1.111',date:'2026-12-23',changes:[
         '统一全应用「一页一底色」视觉体系：消除设置详情页及各应用中间突兀的大白块，改为柔和同色阶表面与平铺细线分隔；打通状态栏、导航栏、内容区、底部导航栏与手势横条颜色同步（涵盖所有内置主题、浅色/深色模式、从桌面/锁屏打开全屏页及小游戏大厅）。',
         '修复设置 → 主屏幕 →「应用图标与排列」等全屏表单中下拉框与输入框被压缩、文字被挡住一半的问题，优化图标预览与应用选择排版，并补齐高光胶卷筛选胶囊样式。',
