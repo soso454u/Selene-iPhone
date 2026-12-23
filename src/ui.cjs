@@ -1598,16 +1598,15 @@ class Phone {
                 this.button(thread.muted ? '关闭消息免打扰' : '开启消息免打扰', () => { this.closeDialog(); this.action('muteChat', { threadId: thread.id, enabled: !thread.muted }); }, 'outline'),
                 (group || peer) ? this.button(group ? '删除群聊' : '删除联系人', () => this.removeConversation(state, group || peer, !!group), 'outline danger') : null));
             button.addEventListener('contextmenu', event => { event.preventDefault(); activeSwipe?.(); openQuickMenu(); });
-            const actionButton = (kind, icon, label, run) => {
-                const control = this.button('', () => { closeSwipe(); run(); }, 'swipe-btn ' + kind, label);
-                control.append(this.icon(icon), this.el('span', '', label));
-                return control;
-            };
+            const actionButton = (kind, label, run) => this.button(label, () => {
+                closeSwipe();
+                run();
+            }, 'swipe-btn ' + kind, label);
             const actions = this.el('div', 'inbox-swipe-actions',
-                actionButton('pin', 'pin', pinned ? '取消置顶' : '置顶', () => this.action('pin', { threadId: thread.id })),
-                actionButton('unread-toggle', hasUnread ? 'check' : 'unread', hasUnread ? '标为已读' : '标为未读', () => this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread })),
-                actionButton('mute', thread.muted ? 'notifications' : 'mute', thread.muted ? '取消静音' : '免打扰', () => this.action('muteChat', { threadId: thread.id, enabled: !thread.muted })),
-                (group || peer) ? actionButton('delete', 'trash', '删除', () => this.removeConversation(state, group || peer, !!group)) : null);
+                actionButton('pin', pinned ? '取消置顶' : '置顶', () => this.action('pin', { threadId: thread.id })),
+                actionButton('unread-toggle', hasUnread ? '标为已读' : '标为未读', () => this.action('markThreadRead', { threadId: thread.id, unread: !hasUnread })),
+                actionButton('mute', thread.muted ? '取消静音' : '免打扰', () => this.action('muteChat', { threadId: thread.id, enabled: !thread.muted })),
+                (group || peer) ? actionButton('delete', '删除', () => this.removeConversation(state, group || peer, !!group)) : null);
             actions.inert = true;
             let drag = null;
             item.addEventListener('pointerdown', event => {

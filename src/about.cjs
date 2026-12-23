@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.117',date:'2026-12-24',changes:[
+        '会话左滑恢复微信风格的整行色块与白字，保留头像、会话名称和滑动手势修复。',
+    ]},
     {version:'0.1.116',date:'2026-12-24',changes:[
         '修复桌面搜索收起后仍占用半屏、图标缩小和搜索提示被截断的问题，统一桌面翻页手势。',
         '区分状态栏拖窗、轻点与下拉，改善通知中心、控制中心、快捷回复和边缘返回的手势。',

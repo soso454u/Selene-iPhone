@@ -2804,26 +2804,25 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
 .inbox-swipe-item { --reveal: 0px; touch-action: pan-y; position: relative; flex: none; min-width: 0; overflow: clip; border-bottom: 1px solid var(--tonal-line, var(--line)); }
 .inbox-swipe-item:last-child { border-bottom: 0; }
 .inbox-swipe-actions {
-    position: absolute; inset: 0 auto 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 53px;
+    position: absolute; inset: 0 auto 0 100%; display: flex; width: max-content;
     transform: translate3d(calc(-1 * var(--reveal)),0,0); transition: transform .2s cubic-bezier(.2,.75,.25,1);
 }
 .inbox-swipe-actions .swipe-btn {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    padding: 0; color: var(--ink); font-size: 11px; font-weight: 500; white-space: nowrap;
+    display: grid; place-items: center; min-width: 52px; padding: 0 9px; border-radius: 0;
+    color: #fff; font-size: 12px; font-weight: 550; white-space: nowrap; user-select: none;
 }
-.inbox-swipe-actions .swipe-btn svg { width: 31px; height: 31px; padding: 7px; border-radius: 50%; background: var(--action-color); color: white; stroke-width: 2; }
-.inbox-swipe-actions .swipe-btn:active svg { transform: scale(.92); }
-.inbox-swipe-actions .pin { --action-color: #3975cd; }
-.inbox-swipe-actions .unread-toggle { --action-color: #158663; }
-.inbox-swipe-actions .mute { --action-color: #697489; }
-.inbox-swipe-actions .delete { --action-color: #d34348; }
+.inbox-swipe-actions .swipe-btn:active { filter: brightness(.9); }
+.inbox-swipe-actions .pin { background: #4a78c2; }
+.inbox-swipe-actions .unread-toggle { background: #269567; }
+.inbox-swipe-actions .mute { background: #788195; }
+.inbox-swipe-actions .delete { background: #df4848; }
 .inbox-swipe-row {
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     clip-path: inset(0 var(--reveal) 0 0); transition: clip-path .2s cubic-bezier(.2,.75,.25,1);
 }
 .inbox-swipe-row img { pointer-events: none; }
 .inbox-swipe-item.is-open .inbox-swipe-row { padding-right: calc(var(--actions-width) + 6px); }
-.inbox-swipe-item.is-open .inbox-row-meta { display: none; }
+.inbox-swipe-item.is-open :is(.inbox-row-meta,.inbox-pin-tag) { display: none; }
 .inbox-swipe-item.is-dragging :is(.inbox-swipe-row,.inbox-swipe-actions) { transition: none; }
 .inbox-swipe-item.is-pinned { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .inbox-swipe-item:is(.is-open,.is-dragging) .inbox-swipe-row { background: transparent; }
