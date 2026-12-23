@@ -236,7 +236,7 @@ h1, h2, h3, p { margin: 0; }
 .avatar.large { width: 50px; height: 50px; font-size: 22px; }
 .empty { color: var(--muted); padding: 27px 12px; text-align: center; font-size: 12px; }
 .chat-screen { display: flex; flex-direction: column; min-height: 100%; background: var(--chat); }
-.phone[data-page=chat] { --paper: var(--chat); --accent: #007aff; }
+.phone[data-page=chat] { --accent: #007aff; }
 .phone[data-page=chat] .nav-title { display: none; }
 .phone[data-page=chat] .nav { grid-template-columns: 1fr 0 1fr; }
 .chat-id .avatar.large { width: 44px; height: 44px; font-size: 22px; background: #827991; }

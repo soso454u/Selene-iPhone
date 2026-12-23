@@ -2,6 +2,9 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.114',date:'2026-12-23',changes:[
+        '修复默认主题下聊天页背景透明、透出酒馆内容的问题，保留自定义聊天背景。',
+    ]},
     {version:'0.1.113',date:'2026-12-23',changes:[
         '微信与聊天深度真机感（方向 E）：消息列表支持左滑「置顶 / 标为已读未读 / 免打扰 / 删除」，置顶微底色固定最上方，免打扰新消息显示小红点；消息支持「撤回」留下痕迹（玩家可「重新编辑」，角色可「偷看残影」或「追问」），私聊新增轻量「已送达 / 已读」微状态。',
         '可交互红包与转账：点击红包弹出红金信封「開」字旋转拆包动画，点击转账支持「确认收款 / 退还转账 / 模拟对方收款」，状态实时同步「我 → 钱包」账单与余额。',
