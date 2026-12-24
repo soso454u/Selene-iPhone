@@ -11,7 +11,8 @@ async function run(browser, standalone) {
     page.on('console', msg => { if (msg.type()==='error') { console.log(msg.text().slice(0,300)); errors.push(msg.text()); } });
     page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
     await page.route('**/*', route => {
-        const path = decodeURIComponent(new URL(route.request().url()).pathname);
+        const path = decodeURIComponent(new URL(route.request().url()).pathname)
+            .replace(/^\/gh\/soso454u\/Selene-iPhone@v[\d.]+\/dist\/games\/visual\//,'/dist/games/visual/');
         if(path==='/') {
             let html = readFileSync(join(root, 'test/browser.html'), 'utf8').replace("this.id === 'tavern-pocket-host'", 'true');
             html=html.replace('dynamic: false', 'dynamic: false, musicIsland:false');
@@ -20,7 +21,7 @@ async function run(browser, standalone) {
             return route.fulfill({contentType:'text/html',body:html});
         }
         if(path.startsWith('/dist/games/')) requests.push(path);
-        if(path.startsWith('/dist/') && existsSync(join(root,path))) return route.fulfill({path:join(root,path)});
+        if(path.startsWith('/dist/') && existsSync(join(root,path))) return route.fulfill({path:join(root,path),headers:{'Access-Control-Allow-Origin':'*'}});
         if(['/scripts/personas.js','/scripts/world-info.js','/scripts/extensions/regex/engine.js'].includes(path)) return route.fulfill({contentType:'text/javascript',body:'export {}'});
         errors.push(path);
         return route.abort();
@@ -47,6 +48,14 @@ async function run(browser, standalone) {
         assert(Math.abs((await page.locator('.launcher').boundingBox()).x-32)<1);
         await tap('.launcher'); await wait('.home-pages');
         assert.deepEqual(requests,[]);
+        if (process.env.ROULETTE_ONLY) {
+            await page.locator('[data-app=arcade]').first().evaluate(el=>el.click());
+            await wait('.mg-l-card');
+            assert(!requests.some(p=>p.includes('/visual/')));
+            await require('./roulette.cjs')({page,standalone,tap,wait,shot,read});
+            assert.deepEqual(errors,[]);
+            return;
+        }
         const panel = page.locator('.phone');
         const status = page.locator('.status');
         const bar = await status.boundingBox(), initial = await panel.boundingBox();
@@ -82,7 +91,6 @@ async function run(browser, standalone) {
         assert(!requests.some(r=>r.includes('subway-runner') || r.includes('moon-keys') || r.includes('demon-roulette')));
         await shot('lobby');
         await require('./roulette.cjs')({page,standalone,tap,wait,shot,read});
-        if (process.env.ROULETTE_ONLY) { assert.deepEqual(errors,[]); return; }
         const actions = [['#srStartBtn'],['#dtStartBtn','#dtPauseBtn'],['#bsStartBtn','#bsDashBtn','#bsPauseBtn'],['#rdGoBtn','#rdPauseBtn'],['#ttStartBtn','#ttPauseBtn'],['#ddUpBed','#ddPauseBtn'],
             ['#pcHelpOk','.pc-front.ready','#pcSpeedBtn','#pcRestartBtn'],['#m3Canvas','#m3ShuffleBtn'],['#jgCanvas','ArrowDown','#jgReset'],
             ['ArrowLeft','ArrowRight','#m2ResetBtn'],['#suCanvas','Space','#suReset'],['.tm-tile:not(.blocked)','#tmUndoBtn','#tmReset'],
@@ -266,6 +274,11 @@ async function run(browser, standalone) {
         await tap('.nav [aria-label="返回大厅"]'); await wait('.mg-l-card');
         await home(); await app('farm'); await wait('#hmStage'); await tap('[data-close-modal]'); await tap('[data-modal-signin]'); await shot('farm');
         const farm = await read('homestead_v2');
+        assert.equal(await page.locator('.hm-world').count(),0);
+        await tap('#hmView'); await wait('.hm-world');
+        await tap('#hmView');
+        assert.equal(await page.locator('.hm-world').count(),0);
+        assert.deepEqual((await read('homestead_v2')).plots,farm.plots);
         const background = await page.locator('#hmStage').evaluate(el=>getComputedStyle(el).backgroundImage);
         assert.match(background,standalone ? /data:image\/jpeg/ : /farm-watercolor\.jpeg/);
         await tap('.hm-sbtn[data-open=kitchen]'); await wait('.ki-order'); await shot('kitchen');

@@ -1,0 +1,1 @@
+[Selene 3D Engine v0.2.2](https://github.com/soso454u/Selene-3D-Engine/tree/1d904a2ef2b321a5dc9fa0bc2ccc832de66a7288) 同作者本地快照。JS 取自 src，水彩 WebP 取自 examples/art/ready，仅保留两档实际使用的资源。Three.js 由小手机构建时从已有 vendor/three-0.160.1.min.js 封装，保留其许可。无需 npm 引擎包或图片处理工具。

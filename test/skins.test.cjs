@@ -6,8 +6,8 @@ const { homeBoard, boardPatch, moveTile, SYSTEM_CLOCK } = require('../src/home-b
 const { portableSettings } = require('../src/portable.cjs');
 const { styleValues } = require('../src/card-style.cjs');
 
-test('skins are opt-in, normalized, and travel with existing portable and card style settings', () => {
-    assert.equal(phoneSettings().skin, 'default');
+test('lunar is the initial skin, explicit skins are normalized, and travel with existing portable and card style settings', () => {
+    assert.equal(phoneSettings().skin, 'lunar');
     assert.equal(normalizeSkin('__proto__'), 'default');
     assert.equal(normalizeSkin('constructor'), 'default');
     for (const skin of Object.keys(SKINS)) {

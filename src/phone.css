@@ -2090,7 +2090,7 @@ pre { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 215px; overflo
 .player-tabs button { min-height:35px; }
 
 /* Directory navigation keeps unrelated settings out of the current page. */
-.settings-directory { gap:12px; padding-bottom:20px; }
+.settings-directory { grid-template-columns:minmax(0,1fr); gap:12px; padding-bottom:20px; }
 .settings-directory .settings-profile { padding:12px; border-radius:var(--skin-radius,15px); background:var(--tonal-card); border-color:var(--tonal-line); }
 .settings-directory .settings-search { margin:0; }
 .settings-category { display:grid; gap:4px; min-width:0; }
@@ -3247,9 +3247,9 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
 .batch-editor .batch-check.is-checked { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-color: var(--accent); color: var(--accent); font-weight: 650; }
 
 /* Settings human-friendly layout, iOS colored icons & advanced drawer */
-.settings-status-strip { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--tonal-line, var(--line)); font-size: 12px; color: var(--muted); }
+.settings-status-strip { min-width:0; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--tonal-line, var(--line)); font-size: 12px; color: var(--muted); }
 .settings-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #34c759; flex: none; }
-.settings-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-status-text { min-width:0; overflow-wrap:anywhere; white-space:normal; line-height:1.45; }
 .phone[data-skin=default] .settings-icon { border-radius: 8px; color: #fff; background: #8e8e93; }
 .phone[data-skin=default] .settings-icon[data-tone=blue] { background: #007aff; }
 .phone[data-skin=default] .settings-icon[data-tone=green] { background: #34c759; }
@@ -3282,12 +3282,33 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
 .status[data-signal="2"] .status-cluster svg:first-child { opacity: .72; }
 .transient-recall-bubble { opacity: .92; border: 1px dashed rgba(120, 120, 128, .38); }
 
-/* Realistic Camera App */
+.phone[data-page=arcade]:has(> .content > .selene-roulette) > :is(.status,.nav) {
+    --app-chrome:#0b1213; background:#0b1213; color:#f0ddbc; border:0;
+}
+.phone[data-page=arcade]:has(.selene-roulette) .nav .icon-button { color:#f0ddbc; }
+.phone[data-page=arcade]:has(.selene-roulette) > .home-indicator { --app-chrome:#f6eddb; color:#2a1a1e; }
+
+/* Keep the phone's existing controls on the same surface as the viewfinder. */
+.phone[data-page=imagegen]:has(> .content > .cam-screen) {
+    --app-chrome:#0d0f14; background:#0d0f14;
+}
+.phone[data-page=imagegen]:has(> .content > .cam-screen) > :is(.status,.nav,.home-indicator) {
+    color:#f5f7fa; background:#0d0f14; border:0;
+}
+.phone[data-page=imagegen]:has(.cam-screen) .nav .icon-button { color:#f5f7fa; }
+.phone[data-page=imagegen] > .nav:has(> .nav-actions:empty) {
+    --app-chrome:transparent; z-index:2; width:46px; height:44px; margin-bottom:-44px;
+    padding:0 5px; grid-template-columns:36px; border:0;
+}
+.phone[data-page=imagegen] > .nav:has(> .nav-actions:empty) .nav-title { display:none; }
+.phone[data-page=imagegen]:has(> .nav > .nav-actions:empty) .cam-mode-bar { margin-left:40px; }
+.phone[data-page=imagegen]:has(.cam-screen) .nav > .icon-button:hover { background:#ffffff24; }
+
 .cam-screen {
     display: flex; flex-direction: column; gap: 8px;
     padding: 8px 10px 14px; min-height: 100%;
     background: #0d0f14; color: #f5f7fa;
-    border-radius: 16px;
+    border-radius: 0;
 }
 .cam-studio-wrap .cam-mode-bar { color: inherit; background: rgba(120,120,128,.12); }
 .cam-studio-wrap .cam-mode-btn { color: var(--muted, #666); }
@@ -3379,12 +3400,12 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
     color: rgba(255,255,255,.82); font-size: 12px; cursor: pointer;
 }
 .cam-target-chip.is-active { background: #ffd60a; color: #111; border-color: #ffd60a; font-weight: 600; }
-.cam-note-input {
+.phone .cam-screen input.cam-note-input {
     width: 100%; height: 34px; padding: 0 12px; border-radius: 10px;
     border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.09);
     color: #fff; font-size: 12.5px; box-sizing: border-box;
 }
-.cam-note-input::placeholder { color: rgba(255,255,255,.45); }
+.phone .cam-screen input.cam-note-input::placeholder { color:rgba(255,255,255,.67); }
 .cam-filter-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 .cam-filter-chip {
     flex: none; display: inline-flex; align-items: center; gap: 5px;
@@ -3573,66 +3594,65 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
 .br-footer-actions > button { flex: 1; min-width: 96px; }
 
 /* Character Phone: 6 Personalized Vibes Handset Frame */
-.cp-handset-frame {
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame:not(.is-in-app)) {
     --cp-bg: linear-gradient(160deg, #1b2029, #0f1218);
     --cp-ink: #f3f5f8;
     --cp-muted: rgba(243,245,248,.66);
     --cp-card: rgba(255,255,255,.11);
     --cp-border: rgba(255,255,255,.14);
     --cp-accent: #8ab4f8;
-    border-radius: 20px; padding: 8px 10px 12px;
-    background: var(--cp-bg); color: var(--cp-ink);
-    border: 1px solid var(--cp-border);
-    display: flex; flex-direction: column; gap: 8px;
+    --app-chrome:transparent;
+    background:var(--cp-bg);
+    color:var(--cp-ink);
 }
-.cp-handset-frame[data-vibe="warm"] {
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame[data-vibe="warm"]:not(.is-in-app)) {
     --cp-bg: linear-gradient(160deg, #fdf3e7, #f5e2cf);
     --cp-ink: #3c2f24; --cp-muted: rgba(60,47,36,.64);
     --cp-card: rgba(255,255,255,.76); --cp-border: rgba(145,104,68,.18); --cp-accent: #d97736;
 }
-.cp-handset-frame[data-vibe="vivid"] {
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame[data-vibe="vivid"]:not(.is-in-app)) {
     --cp-bg: linear-gradient(150deg, #ffe2ee, #e0f2ff 55%, #f5e6ff);
     --cp-ink: #27223a; --cp-muted: rgba(39,34,58,.65);
     --cp-card: rgba(255,255,255,.78); --cp-border: rgba(144,100,190,.18); --cp-accent: #e1306c;
 }
-.cp-handset-frame[data-vibe="cyber"] {
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame[data-vibe="cyber"]:not(.is-in-app)) {
     --cp-bg: linear-gradient(155deg, #0d1326, #1d1138 60%, #091d2b);
     --cp-ink: #e9f8ff; --cp-muted: rgba(233,248,255,.65);
     --cp-card: rgba(0,255,224,.09); --cp-border: rgba(0,255,224,.24); --cp-accent: #00e5c8;
 }
-.cp-handset-frame[data-vibe="ink"] {
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame[data-vibe="ink"]:not(.is-in-app)) {
     --cp-bg: linear-gradient(160deg, #eceee9, #dce2db);
     --cp-ink: #26312a; --cp-muted: rgba(38,49,42,.62);
     --cp-card: rgba(255,255,255,.68); --cp-border: rgba(52,74,60,.18); --cp-accent: #3d634d;
 }
-.cp-handset-frame[data-vibe="sunset"] {
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame[data-vibe="sunset"]:not(.is-in-app)) {
     --cp-bg: linear-gradient(155deg, #f7d9c4, #e7a99e 58%, #9e7ba4);
     --cp-ink: #2e1d26; --cp-muted: rgba(46,29,38,.7);
     --cp-card: rgba(255,250,245,.66); --cp-border: rgba(110,55,75,.2); --cp-accent: #c2416a;
 }
-.cp-handset-frame.is-in-app { background: var(--surface, #fff); color: var(--ink, #111); border-color: var(--line, rgba(120,120,128,.16)); }
-.cp-handset-frame .character-phone-top, .cp-handset-frame .character-peek-bar { color: inherit; }
-.cp-handset-status {
-    display: flex; align-items: center; justify-content: space-between;
-    font-size: 11px; padding: 0 4px 2px; opacity: .88;
+.phone[data-page=characterPhone]:has(> .content > .cp-handset-frame:not(.is-in-app)) > :is(.status,.nav,.home-indicator) {
+    color:var(--cp-ink); background:transparent; border:0;
 }
-.cp-handset-status.is-low .cp-battery-pill { background: #ef4444; color: #fff; }
-.cp-status-right { display: inline-flex; align-items: center; gap: 5px; }
-.cp-status-right svg { width: 13px; height: 13px; }
-.cp-battery-pill { padding: 1px 6px; border-radius: 999px; background: rgba(120,120,128,.2); font-weight: 600; font-size: 10.5px; }
-.cp-wallpaper-widget {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 13px 14px; border-radius: 18px;
-    background: var(--cp-card); border: 1px solid var(--cp-border);
-    backdrop-filter: blur(12px);
-}
-.cp-wall-kicker { display: block; font-size: 10.5px; color: var(--cp-muted); margin-bottom: 2px; }
+.phone[data-page=characterPhone] > .nav .icon-button { color:var(--cp-ink,var(--accent)); }
+.cp-handset-frame { display:flex; flex-direction:column; min-height:100%; }
+.cp-handset-frame:has(.character-phone-chat-app) { height:100%; }
+.cp-handset-frame .character-phone-top { padding:4px 0; border:0; border-radius:0; box-shadow:none; background:transparent; }
+.cp-handset-frame .character-phone-chat-app .character-phone-top { padding-inline:12px; }
+.cp-handset-frame .character-phone-util { gap:2px; }
+.cp-handset-frame .character-phone-util button { width:37px; height:38px; border:0; background:transparent; color:inherit; }
+.cp-handset-frame .character-phone-owner select { color:inherit; }
+.cp-handset-frame .character-phone-owner small.is-low { color:#c13d46; font-weight:600; }
+.cp-handset-frame .character-phone-owner small { color:var(--cp-muted,var(--muted)); }
+.cp-handset-frame .character-peek-bar { border:0; border-radius:12px; }
+.cp-handset-frame .character-phone-home { flex:1; padding:6px 18px 10px; color:var(--cp-ink); gap:14px; }
+.character-phone-home .peek-mode-btn:not(.active) { color:var(--cp-muted); }
+.character-phone-home .character-phone-actions button { background:var(--cp-card); color:var(--cp-ink); border:0; }
+.character-phone-home .character-phone-actions .has-pending { box-shadow:inset 0 0 0 2px var(--cp-accent); }
+.character-phone-home .character-peek-status { color:var(--cp-ink); background:var(--cp-card); border:0; }
+.cp-wallpaper-widget { padding:6px 4px; overflow-wrap:anywhere; }
 .cp-wall-title { display: block; font-size: 15px; line-height: 1.3; }
 .cp-wall-sub { display: block; font-size: 11.5px; color: var(--cp-muted); margin-top: 2px; }
-.cp-wall-clock { text-align: right; flex: none; }
-.cp-wall-clock strong { display: block; font-size: 22px; font-weight: 700; line-height: 1.1; }
-.cp-wall-clock small { font-size: 11px; color: var(--cp-muted); }
-.cp-app-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 6px; padding: 4px 2px; }
+.cp-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; padding: 4px 2px; }
 .cp-app-tile {
     border: 0; background: transparent; color: inherit; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 2px;
@@ -3649,17 +3669,16 @@ button.cal-day { display: grid; justify-items: center; align-content: center; ga
 .cp-app-label { font-size: 11px; line-height: 1.2; text-align: center; opacity: .9; }
 .cp-trace-strip {
     display: flex; align-items: center; gap: 7px;
-    padding: 7px 11px; border-radius: 11px;
-    background: var(--cp-card); border: 1px solid var(--cp-border);
+    padding:4px; margin-top:auto;
     font-size: 11.5px; color: var(--cp-muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.cp-trace-strip > span:last-child { overflow:hidden; text-overflow:ellipsis; }
 .cp-trace-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cp-accent); flex: none; }
 .cp-dock {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
     padding: 8px 10px; border-radius: 20px;
-    background: var(--cp-card); border: 1px solid var(--cp-border);
-    backdrop-filter: blur(14px);
+    background: var(--cp-card);
 }
 .cp-theme-grid { display: grid; grid-template-columns: 1fr; gap: 7px; }
 .cp-theme-option {

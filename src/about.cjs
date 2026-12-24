@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.119',date:'2026-12-24',changes:[
+        '萌宠农场默认保留 2D。点「3D」进入水彩田园，拖动草地旋转、双指缩放，种植、收获和扩建沿用原存档。点「2D」恢复原背景。',
+        '恶魔轮盘换成绿绒牌桌与编号皮椅，支持俯视、复位和点座号选人。道具动画跟随已确认的行动。',
+        '两个场景共用按需加载的 Three.js，切换应用时释放，无法使用 WebGL 时保留二维玩法。',
+        '新用户默认使用月白。相机取景延伸至屏幕上下边缘，角色手机合并状态信息并补充底栏名称，设置页长模型名和同步信息自动换行。',
+    ]},
     {version:'0.1.118',date:'2026-12-24',changes:[
         '真机手感与外观去 AI 味：默认主题切换为清爽中性灰蓝配色，精简状态栏与单层导航栏；新增应用图标缩放进出过渡、底部横条左右横滑切换最近应用、上滑悬停多任务卡片、桌面下拉全局搜索与小游戏收纳开关。',
         '高频页面整理：微信补充右上角 ＋ 快捷菜单与语境化「让 TA 回复」轻提示，发动态与更新手机改为轻量卡片式编辑，设置页重组为日常语言分组并折叠高级参数（搜索可自动穿透展开）。',

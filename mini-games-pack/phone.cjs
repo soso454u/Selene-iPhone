@@ -122,6 +122,7 @@ function mount(phone, view, detail) {
     const desktop = view === 'home';
     const game = view === 'arcade' ? detail : null;
     const node = phone.el('div', desktop ? 'selene-buddy' : 'selene-games');
+    if (game === 'demon-roulette') node.classList.add('selene-roulette');
     node.style.cssText = desktop ? 'position:absolute;inset:0 0 80px;pointer-events:none;z-index:8' : 'height:100%;overflow:hidden;outline:none';
     // Keep a stable page in the phone during tavern renders. Only Moon Keys
     // can lift its existing shadow host out of the scaled phone panel.
@@ -182,6 +183,7 @@ function mount(phone, view, detail) {
         }
         runtime = environment(phone, shadow, node);
         const root = runtime.env.window;
+        if (view === 'farm' || game === 'demon-roulette') root.loadVisual = load.visual;
         for (const install of chunks) install(runtime.env);
         container.replaceChildren();
         if (game === 'demon-roulette') root.rouletteChar = phone.rouletteChar;

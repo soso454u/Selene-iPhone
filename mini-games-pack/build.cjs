@@ -32,7 +32,6 @@ return module.exports; })({exports:{}});`;
     }
     const scripts = names => names.map(name => {
         if (name === 'roulette-core') return library('RouletteCore','../demon-roulette/core.cjs');
-        if (name === 'three') return library('THREE','vendor/three-0.160.1.min.js',read('vendor/three.LICENSE'));
         return read(name + '.js');
     }).join('\n;\n');
     function chunk(key, names, styles = [], extra = '') {
@@ -56,7 +55,7 @@ return module.exports; })({exports:{}});`;
     chunk('controls', ['shared/pixel-kit','shared/swipe'], ['casual-games','pixel-games']);
     for (const id of gameIds) {
         if (id === 'demon-roulette') {
-            chunk(id, ['roulette-core','three','shared/roulette-minds','shared/roulette-players','shared/roulette-table','shared/roulette-online','shared/roulette-online-table','shared/roulette-seats','shared/roulette-scene','games/demon-roulette'], [id]);
+            chunk(id, ['roulette-core','shared/roulette-minds','shared/roulette-players','shared/roulette-table','shared/roulette-online','shared/roulette-online-table','shared/roulette-seats','shared/roulette-scene','games/demon-roulette'], [id]);
             continue;
         }
         const deps = id === 'moon-keys' ? ['shared/moon-songs','shared/moon-chart','shared/moon-touch','shared/moon-art','shared/moon-stage','shared/moon-roll'] : id === 'subway-runner' ? ['shared/runner-art'] : id === 'jigsaw' ? ['shared/scenery'] : [];
@@ -72,10 +71,27 @@ return module.exports; })({exports:{}});`;
         data[file] = `data:image/${mime};base64,${content.toString('base64')}`;
     }
     const outputs = Array.from(files, ([name, code]) => ({ path: join(dir, name+'.js'), content: `const asset=file=>new URL('./assets/'+file,import.meta.url).href;\nexport default ${code}\n` }));
+    // Only these two games can request a scene. Both resolve to the same ESM
+    // instance, including in the pasted script where import.meta.url is absent.
+    const visual = 'visual', engine = 'selene-0.2.2';
+    const three = library('THREE','vendor/three-0.160.1.min.js',read('vendor/three.LICENSE'));
+    const modules3D = [...readdirSync(join(__dirname,visual)).filter(f=>f.endsWith('.js')),
+        ...readdirSync(join(__dirname,visual,engine)).filter(f=>f.endsWith('.js')).map(f=>engine+'/'+f)];
+    for (const file of modules3D) outputs.push({path:join(dir,visual,file),content:read(visual+'/'+file)});
+    outputs.push({path:join(dir,visual,'three-0.160.1.js'),content:`const window={};\n${three}\nexport default window.THREE;\n`});
+    assets.push({path:join(dir,visual,'salon.jpg'),content:readFileSync(join(__dirname,visual,'salon.jpg'))});
+    const art = join(visual,engine,'ready');
+    mkdirSync(join(dir,art),{recursive:true});
+    for (const file of readdirSync(join(__dirname,art)).filter(f=>f.endsWith('.webp'))) {
+        assets.push({path:join(dir,art,file),content:readFileSync(join(__dirname,art,file))});
+    }
     const hash = createHash('sha256').update(JSON.stringify(outputs.map(o=>o.content))).update(JSON.stringify(data)).digest('hex').slice(0,12);
     const modules = ['apps','phone'].map(id => `"../mini-games-pack/${id}.cjs":function(module,exports,require){\n${read(id+'.cjs')}\n}`);
     const factory = body => `"./game-loader.cjs":function(module){${body}}`;
-    const online = factory(`module.exports=async name=>(await import('./games/'+name+'.js?v=${hash}')).default;`);
-    const embedded = factory(`const images=${JSON.stringify(data)},asset=file=>images[file];\nconst modules={${Array.from(files, ([k,v])=>`'${k}':${v}`).join(',\n')}};module.exports=async name=>modules[name];`);
+    const online = factory(`module.exports=async name=>(await import('./games/'+name+'.js?v=${hash}')).default;
+module.exports.visual=name=>import('./games/visual/'+name+'.js?v=${hash}');`);
+    const remote = 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v'+require('../package.json').version+'/dist/games/';
+    const embedded = factory(`const images=${JSON.stringify(data)},asset=file=>images[file];\nconst modules={${Array.from(files, ([k,v])=>`'${k}':${v}`).join(',\n')}};module.exports=async name=>modules[name];
+module.exports.visual=name=>import('${remote}visual/'+name+'.js?v=${hash}');`);
     return { outputs: [...outputs, ...assets], modules, online, embedded };
 };

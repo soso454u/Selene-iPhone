@@ -867,7 +867,8 @@
     let rafId = 0;
     let lastFrameTs = 0;
     let heroReturnTimer = null;
-    let readyCount = 0;
+    let landscape = null, pendingView = null, fieldDirty = true;
+    const fingers = new Map();
 
     container.innerHTML = `
       <div class="hm-stage hm-painted" id="hmStage">
@@ -877,6 +878,7 @@
           <div class="hm-rainbow"></div>
           <div class="hm-cloud c1"></div><div class="hm-cloud c2"></div><div class="hm-cloud c3"></div>
         </div>
+        <button type="button" class="hm-view" id="hmView" aria-label="切换三维农场" aria-pressed="false">3D</button>
         <div class="hm-scene" id="hmScene">
           <div class="hm-house" id="hmHouse"><i class="hm-house-glow"></i><img src="./assets/pet-cottage.svg" alt="" draggable="false" /></div>
           <button type="button" class="hm-barn" id="hmBarn" aria-label="仓库">
@@ -971,6 +973,8 @@
 
     const $ = (sel) => container.querySelector(sel);
     const stageEl = $('#hmStage');
+    const viewBtn = $('#hmView');
+    viewBtn.hidden = !root.loadVisual;
     const fieldCv = $('#hmFieldCv');
     const fxCv = $('#hmFxCv');
     const fctx = fieldCv.getContext('2d');
@@ -1108,7 +1112,7 @@
     function computeLayout() {
       const W = stageEl.clientWidth || 360;
       const H = stageEl.clientHeight || 640;
-      const dpr = Math.min(2.5, Math.max(1, root.devicePixelRatio || 1));
+      const dpr = Math.min(landscape ? 1.5 : 2.5, Math.sqrt(1500000/(W*H)), Math.max(1, root.devicePixelRatio || 1));
       const dockH = dockEl.offsetHeight || 108;
       const dockTop = H - dockH - 8;
       const hudB = 114;
@@ -1149,7 +1153,8 @@
         return { x: L.ox + (row - col) * sx, y: L.oy + (row + col + 1) * sy, z: row + col };
       });
       drawOrder = home.plots.map((_, i) => i).sort((a, b) => centers[a].z - centers[b].z || centers[a].x - centers[b].x);
-      buildBed();
+      if (landscape) landscape.resize();
+      else buildBed();
 
       const T = gridPt(0, 0);
       place(houseEl, W * .27, L.oy + 14 * K, 106 * K);
@@ -1170,6 +1175,7 @@
       stageEl.style.setProperty('--hm-sky', `${Math.round(T.y - 40 * K)}px`);
       renderDecos();
       initAmbient();
+      invalidate();
     }
 
     function decoAnchor(id) {
@@ -1350,11 +1356,10 @@
       const { dpr, sx, sy, K } = L;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, L.W, L.H);
-      if (bed) c.drawImage(bed.cv, bed.x, bed.y, bed.w, bed.h);
+      if (!landscape && bed) c.drawImage(bed.cv, bed.x, bed.y, bed.w, bed.h);
       const now = Date.now();
       const nextIdx = nextUnlockIdx();
       const swayAmp = curWeather.id === 'breeze' ? 0.075 : curWeather.id === 'rain' ? 0.05 : 0.03;
-      let ready = 0;
       const overlays = [];
       for (let k = 0; k < drawOrder.length; k++) {
         const idx = drawOrder[k];
@@ -1363,10 +1368,12 @@
         if (!p.unlocked) {
           const isNext = idx === nextIdx;
           if (!isNext && L.painted) continue;
-          const ts = tileSprite(isNext ? 'next' : 'grass', 0, false);
-          c.globalAlpha = isNext ? .82 : .47;
-          c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
-          c.globalAlpha = 1;
+          if (!landscape) {
+            const ts = tileSprite(isNext ? 'next' : 'grass', 0, false);
+            c.globalAlpha = isNext ? .82 : .47;
+            c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
+            c.globalAlpha = 1;
+          }
           if (isNext) {
             const reqLv = PLOT_UNLOCK_REQ_LVS[idx] || 1;
             const ok = home.level >= reqLv;
@@ -1375,9 +1382,10 @@
           continue;
         }
         const st = plotState(p, now);
-        const ts = tileSprite('soil', p.soilTier || 0, !!(p.cropId && p.watered));
-        c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
-
+        if (!landscape) {
+          const ts = tileSprite('soil', p.soilTier || 0, !!(p.cropId && p.watered));
+          c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
+        }
         if (toolMode === 'upgrade') {
           const tier = p.soilTier || 0;
           const nx = SOIL_TIERS[tier + 1];
@@ -1385,7 +1393,7 @@
         }
         if (!st) {
           if (toolMode === 'plant') {
-            const a = 0.35 + Math.sin(t * 3 + idx) * 0.18;
+            const a = landscape ? .82 : 0.35 + Math.sin(t * 3 + idx) * 0.18;
             c.save();
             c.globalAlpha = a;
             c.setLineDash([3, 3]);
@@ -1402,7 +1410,6 @@
           }
           continue;
         }
-        if (st.ready) ready++;
         if (p.weed) {
           const ws = weedSprite();
           c.drawImage(ws, ct.x - 30 * K, ct.y - 15 * K, 60 * K, 30 * K);
@@ -1417,8 +1424,9 @@
           c.restore();
         }
         const gold = st.ready && p.goldRolled && p.gold;
-        const spr = cropSprite(st.crop, st.stage, gold);
-        const sc = K * CROP_SCALE;
+        const painted = st.ready && !gold && landscape?.maps[st.crop.id]?.image;
+        const spr = painted || cropSprite(st.crop, st.stage, gold);
+        const sc = landscape ? Math.min(1.5,sx/29) : K * CROP_SCALE;
         const sw = CROP_LW * sc;
         const sh = CROP_LH * sc;
         const sway = Math.sin(t * 1.7 + idx * 0.9) * swayAmp * (st.stage >= 2 ? 1 : 0.4);
@@ -1426,7 +1434,10 @@
         c.save();
         c.translate(ct.x, ct.y + sy * 0.12 - bob);
         c.transform(1, 0, sway, 1, 0, 0);
-        c.drawImage(spr, -CROP_BX * sc, -CROP_BY * sc, sw, sh);
+        if (painted) {
+          const h = Math.min(1.42*sx,2*sy), w = h*spr.width/spr.height;
+          c.drawImage(spr,-w/2,-h,w,h);
+        } else c.drawImage(spr, -CROP_BX * sc, -CROP_BY * sc, sw, sh);
         c.restore();
         if (p.bug) {
           const bx = ct.x + Math.sin(t * 1.3 + idx) * 7 * K;
@@ -1458,7 +1469,7 @@
         if (issue) {
           overlays.push(() => {
             const bx = ct.x + sx * 0.42;
-            const by = ct.y - sy * 2.1 - Math.abs(Math.sin(t * 3 + idx)) * 2.5 * K;
+            const by = ct.y - sy * (landscape ? 1.32 : 2.1) - Math.abs(Math.sin(t * 3 + idx)) * 2.5 * K;
             const r = 8.5 * K;
             c.fillStyle = 'rgba(40,24,8,0.2)';
             c.beginPath(); c.arc(bx + 0.8, by + 1.2, r, 0, Math.PI * 2); c.fill();
@@ -1478,9 +1489,8 @@
           });
         }
       }
-      if (frontFence) c.drawImage(frontFence.cv, frontFence.x, frontFence.y, frontFence.w, frontFence.h);
+      if (!landscape && frontFence) c.drawImage(frontFence.cv, frontFence.x, frontFence.y, frontFence.w, frontFence.h);
       overlays.forEach((fn) => fn());
-      readyCount = ready;
     }
 
     /* ---------- 氛围特效（天气 / 夜晚 / 粒子） ---------- */
@@ -1500,6 +1510,7 @@
     }
 
     function spawnParticles(x, y, n, opt) {
+      invalidate();
       for (let i = 0; i < n; i++) {
         if (fx.parts.length > 160) fx.parts.shift();
         const a = (opt.spread != null ? -Math.PI / 2 + (Math.random() - 0.5) * opt.spread : Math.random() * Math.PI * 2);
@@ -1643,20 +1654,99 @@
       }
     }
 
+    // Keep the existing canvas as a projected layer for crops, labels and taps.
+    // Neither the world nor the camera owns a copy of the farm save.
+    function stopView(failed = false) {
+      pendingView?.abort();
+      pendingView = landscape = ptr = null;
+      stageEl.classList.remove('hm-orbit');
+      kennelEl.hidden = false;
+      kennelEl.style.height = '';
+      fingers.clear();
+      viewBtn.textContent = '3D';
+      viewBtn.setAttribute('aria-pressed', 'false');
+      if (destroyed) return;
+      layout();
+      if (failed) showToast('三维场景不可用，已恢复 2D 农场');
+    }
+
+    viewBtn.onclick = async () => {
+      if (pendingView) return stopView();
+      const job = pendingView = new AbortController();
+      const canvas = document.createElement('canvas');
+      canvas.className = 'hm-world';
+      const failed = () => { if (pendingView === job) stopView(true); };
+      viewBtn.textContent = '取消';
+      try {
+        const { farm } = await root.loadVisual('farm');
+        if (job.signal.aborted) return;
+        const world = await farm(canvas, job.signal, failed, PLOT_LAYOUT, invalidate);
+        if (job.signal.aborted) return;
+        landscape = world;
+        stageEl.classList.add('hm-orbit');
+        job.signal.addEventListener('abort', () => canvas.remove(), { once:true });
+        stageEl.insertBefore(canvas, viewBtn);
+        ptr = null;
+        viewBtn.textContent = '2D';
+        viewBtn.setAttribute('aria-pressed','true');
+        layout();
+        showToast('拖动草地旋转 · 双指缩放 · 划过田地连种');
+      } catch { failed(); }
+    };
+
+    function drawWorld(ts) {
+      const now = Date.now(), next = nextUnlockIdx();
+      landscape.update(home.plots.map((p, i) => {
+        if (!p.unlocked) return i === next ? {next:true} : null;
+        const st = plotState(p, now);
+        const art = st?.ready && !p.gold && ['carrot','cabbage'].includes(p.cropId) ? p.cropId : null;
+        return {tier:p.soilTier || 0, wet:!!(p.cropId && p.watered), art};
+      }), phase.id === 'night' ? .95 : curWeather.id === 'rain' ? 1.2 : 1.83);
+      const projection = landscape.render(L.W,L.H,L.dockTop,ts);
+      if (!projection) return;
+      centers = projection.centers;
+      drawOrder.sort((a,b) => centers[b].z - centers[a].z);
+      L.sx = projection.unit * .81;
+      L.sy = projection.sy;
+      const {kennel,pet,unit} = projection;
+      const size = Math.max(36,unit*1.32);
+      place(kennelEl,kennel.x,kennel.y+size*.5,size);
+      kennelEl.style.height = size+'px';
+      kennelEl.hidden = kennel.y < 112 || kennel.y > L.dockTop;
+      const visible = pet.y > 158 && pet.y < L.dockTop-10 && pet.x > 24 && pet.x < L.W-24;
+      place(petEl,visible ? pet.x : L.W*.76,visible ? pet.y : L.dockTop-18,clamp(unit*1.1,36,58));
+      const {x,y} = projection.barn;
+      const safe = y > 150 && y < L.dockTop - 8 && x > 42 && x < L.W-42;
+      place(barnEl,safe ? x : L.W-52,safe ? y : 158,82);
+    }
+
+    function invalidate() {
+      fieldDirty = true;
+      if (!destroyed && !rafId && !document.hidden) rafId = root.requestAnimationFrame(frame);
+    }
     function frame(ts) {
-      rafId = root.requestAnimationFrame(frame);
-      if (destroyed || document.hidden || !L) return;
-      if (ts - lastFrameTs < 32) return;
-      const dt = Math.min(0.1, lastFrameTs ? (ts - lastFrameTs) / 1000 : 0.016);
+      rafId = 0;
+      if (destroyed || document.hidden || !L || !stageEl.clientWidth || !stageEl.clientHeight) return;
+      if (ts - lastFrameTs < 31 && lastFrameTs) { rafId = root.requestAnimationFrame(frame); return; }
+      const dt = Math.min(.1, lastFrameTs ? (ts - lastFrameTs) / 1000 : .016);
       lastFrameTs = ts;
-      const t = ts / 1000;
-      if (activeDrawer || modalOpen) {
-        if (!frame.pausedOnce) { drawField(t); frame.pausedOnce = true; }
-        return;
+      if (fieldDirty || fx.parts.length) {
+        const updateWorld = fieldDirty && landscape;
+        fieldDirty = false;
+        if (updateWorld) {
+          try { drawWorld(ts); } catch { stopView(true); return; }
+        }
+        drawField(ts/1000);
       }
-      frame.pausedOnce = false;
-      drawField(t);
-      drawFx(t, dt);
+      if (activeDrawer || modalOpen) return;
+      drawFx(ts/1000, dt);
+      if (fx.parts.length || curWeather.id === 'rain') rafId = root.requestAnimationFrame(frame);
+    }
+    function visibility() {
+      ptr = null;
+      fingers.clear();
+      if (document.hidden) { root.cancelAnimationFrame(rafId); rafId = 0; }
+      else invalidate();
     }
 
     /* ---------- 浮动反馈（飘字 / 飞入仓库） ---------- */
@@ -1720,7 +1810,8 @@
     function heroAct(idx, emote) {
       if (!L) return;
       const ct = centers[idx];
-      moveHero(ct.x - L.sx * 0.35, ct.y + L.sy * 1.15 + 8 * L.K);
+      const offset = landscape ? (ct.x < L.W/2 ? 1 : -1)*L.sx*1.1 : -L.sx*.35;
+      moveHero(ct.x + offset, ct.y + L.sy * 1.15 + 8 * L.K);
       heroEmote.textContent = emote || '';
       toggleCls(heroEl, 'acting', !!emote);
       if (heroReturnTimer) { clearTimeout(heroReturnTimer); timers.delete(heroReturnTimer); }
@@ -1810,6 +1901,7 @@
     }
 
     function updateToolButtons() {
+      invalidate();
       toggleCls(fertNBtn, 'active', toolMode === 'fertNormal');
       toggleCls(fertGBtn, 'active', toolMode === 'fertGold');
       toggleCls(upBtn, 'active', toolMode === 'upgrade');
@@ -2045,7 +2137,7 @@
         home.coins -= cost;
         p.unlocked = true;
         p.soilTier = 0;
-        buildBed();
+        if (!landscape) buildBed();
         const ct = centers[idx];
         spawnParticles(ct.x, ct.y, 18, { col: ['#c9a06a', '#a87444', '#e9d3a8'], speed: 90, spread: 3, g: 120, life: 0.8, size: 3 });
         floatText(ct.x, ct.y - 20 * L.K, '🎉 新农田', 'gold');
@@ -2152,6 +2244,7 @@
       if (swipe) return;
       infoPlot = idx;
       infoUntil = now + 2600;
+      invalidate();
       showToast(`✨ 长势喜人！可用 🧪化肥 / ⚡金肥 催熟`, { quiet: true });
     }
 
@@ -2365,12 +2458,16 @@
       setText('hmBagCnt', totalBag());
       let ready = 0;
       let care = 0;
+      let signature = [home.level, curWeather.id, phase.id, now < infoUntil ? formatSec(infoUntil-now) : ''].join('|');
       home.plots.forEach((p) => {
+        signature += p.unlocked ? ':' + p.soilTier : '-';
         if (!p.unlocked || !p.cropId) return;
         const st = plotState(p, now);
+        signature += [p.cropId,st.stage,Math.floor(st.pct*48),+p.watered,+p.bug,+p.weed,+p.gold].join(',');
         if (st.ready) ready++;
         if (p.bug || p.weed || (!st.ready && !p.watered)) care++;
       });
+      if (textCache.field !== signature) { textCache.field = signature; invalidate(); }
       setText('hmReadyCnt', ready);
       setText('hmCareCnt', care);
       toggleCls(harvestBtn, 'hot', ready > 0);
@@ -2412,6 +2509,7 @@
 
     function closeDrawer() {
       activeDrawer = null;
+      invalidate();
       drawerBackdrop.classList.remove('open');
       syncHud();
     }
@@ -2959,6 +3057,7 @@
     function applyCustomBg() {
       try {
         const custom = localStorage.getItem(BG_CUSTOM_KEY);
+        if (custom && pendingView) stopView();
         stageEl.style.backgroundImage = custom ? `url("${custom}")` : '';
         // The bundled watercolor and user images share the existing painted field layout.
         if (L) layout();
@@ -2973,7 +3072,7 @@
     }
     function nextModal() {
       const m = modalQueue.shift();
-      if (!m) { modalOpen = false; modalWrap.classList.remove('open'); return; }
+      if (!m) { modalOpen = false; invalidate(); modalWrap.classList.remove('open'); return; }
       modalOpen = true;
       modalEl.innerHTML = m.html;
       modalWrap.classList.add('open');
@@ -3069,6 +3168,12 @@
     }
     function hitPlot(x, y, tileOnly) {
       if (!L) return -1;
+      if (landscape) {
+        const hit = landscape.hit(x,y,L.W,L.H);
+        if (hit >= 0 || tileOnly) return hit;
+        return drawOrder.slice().reverse().find(i => home.plots[i].cropId && Math.abs(centers[i].x-x)<L.sx*.57 &&
+          y < centers[i].y && y > centers[i].y-L.sy*2) ?? -1;
+      }
       for (let k = drawOrder.length - 1; k >= 0; k--) {
         const idx = drawOrder[k];
         const c = centers[idx];
@@ -3085,23 +3190,57 @@
       return -1;
     }
     function onPtrDown(e) {
-      if (activeDrawer || modalOpen || !L || ptr || e.button !== 0) return;
+      if (activeDrawer || modalOpen || !L || e.button !== 0) return;
+      if (ptr && !landscape) return;
       const pt = localPt(e);
+      try { fieldCv.setPointerCapture(e.pointerId); } catch {}
+      if (landscape) {
+        fingers.set(e.pointerId,pt);
+        if (fingers.size > 1) { ptr = null; return; }
+      }
       const idx = hitPlot(pt.x, pt.y, false);
       ptr = { id: e.pointerId, visited: new Set(), swiping: false, x0: pt.x, y0: pt.y };
-      try { fieldCv.setPointerCapture(e.pointerId); } catch {}
+      if (landscape) { ptr.start = idx; return; }
       if (idx >= 0) { ptr.visited.add(idx); onPlotTap(idx, false); }
     }
+    function pinch() {
+      const [a,b] = fingers.values();
+      return Math.hypot(a.x-b.x,a.y-b.y);
+    }
     function onPtrMove(e) {
+      const old = fingers.get(e.pointerId);
+      if (landscape && old) {
+        const distance = fingers.size === 2 && pinch();
+        fingers.set(e.pointerId,localPt(e));
+        if (distance && pinch()) { landscape.zoom(distance/pinch()); invalidate(); return; }
+      }
       if (!ptr || e.pointerId !== ptr.id || activeDrawer || modalOpen) return;
       const pt = localPt(e);
       if (!ptr.swiping && Math.hypot(pt.x - ptr.x0, pt.y - ptr.y0) > 10) ptr.swiping = true;
       if (!ptr.swiping) return;
+      if (landscape) {
+        if (ptr.start < 0) { landscape.rotate(pt.x-old.x,pt.y-old.y); invalidate(); return; }
+        if (!ptr.visited.size) { ptr.visited.add(ptr.start); onPlotTap(ptr.start,false); }
+      }
       const idx = hitPlot(pt.x, pt.y, true);
       if (idx >= 0 && !ptr.visited.has(idx)) { ptr.visited.add(idx); onPlotTap(idx, true); }
     }
     fieldCv.addEventListener('lostpointercapture', onPtrUp);
-    function onPtrUp(e) { if (ptr && e.pointerId === ptr.id) ptr = null; }
+    function onPtrUp(e) {
+      fingers.delete(e.pointerId);
+      if (ptr?.id !== e.pointerId) return;
+      const tap = landscape && !ptr.swiping && e.type === 'pointerup' && !activeDrawer && !modalOpen;
+      const idx = ptr.start;
+      ptr = null;
+      if (tap && idx >= 0) onPlotTap(idx,false);
+    }
+    function onWheel(e) {
+      if (!landscape || modalOpen || activeDrawer) return;
+      e.preventDefault();
+      landscape.zoom(Math.exp(e.deltaY*.001));
+      invalidate();
+    }
+    fieldCv.addEventListener('wheel',onWheel,{passive:false});
     fieldCv.addEventListener('pointerdown', onPtrDown);
     fieldCv.addEventListener('pointermove', onPtrMove);
     fieldCv.addEventListener('pointerup', onPtrUp);
@@ -3205,7 +3344,7 @@
     renderSeedBar();
     persist();
     const tickTimer = setInterval(tick, 1000);
-    rafId = root.requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', visibility);
     if (!home.tutorialSeen) {
       home.tutorialSeen = true;
       saveHome(home);
@@ -3216,6 +3355,10 @@
     return {
       destroy() {
         destroyed = true;
+        if (pendingView) stopView();
+        document.removeEventListener('visibilitychange', visibility);
+        fieldCv.removeEventListener('wheel',onWheel);
+        fieldCv.removeEventListener('lostpointercapture',onPtrUp);
         clearInterval(tickTimer);
         if (rafId) root.cancelAnimationFrame(rafId);
         if (roTimer) cancelAnimationFrame(roTimer);

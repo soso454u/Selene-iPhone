@@ -10,14 +10,15 @@
     container.classList.add('dr-host');
     container.innerHTML=`<section class="dr">
       <header></header>
-      <div class="dr-stage"><canvas aria-label="星盘，拖动旋转，双指或滚轮缩放"></canvas>
-        <div class="dr-stamp"></div>${button('reset','⟲ 复位','dr-reset')}
+      <div class="dr-stage"><canvas aria-label="牌桌，拖动旋转，双指或滚轮缩放"></canvas>
+        <div class="dr-stamp"></div>${button('overhead','俯视','dr-overhead')}${button('reset','⟲ 复位','dr-reset')}
       </div>
       <div class="dr-panel"></div>
       <div class="dr-sheet" hidden></div>
     </section>`;
     const el=container.querySelector('.dr'), find=s=>el.querySelector(s);
     const panel=find('.dr-panel'), sheet=find('.dr-sheet'), stamp=find('.dr-stamp');
+    let shownEvent=null;
     const scene=root.rouletteScene(find('.dr-stage'),select);
     let bridge=root.rouletteChar?.(), setup=roster(bridge), game, target, serial=0;
     let timer,timeout,request,deferred,remark,dead=false,overlay='',item='',notice='';
@@ -44,6 +45,7 @@
       stamp.innerHTML='<b>恶魔轮盘</b><small>✧　E C L I P S E　✧</small>';
       panel.innerHTML=modeTabs()+(mode==='local'?setup.menu():onlineMenu());
       const preview=mode==='local'?setup.seats():online.primaryState?.players||[];
+      shownEvent=null;
       scene.update({seats:preview.map((_,i)=>({color:colors[i]})),hot:false,pulse:0});
     }
     function modeTabs() {
@@ -201,7 +203,7 @@
       const role=game.local.has(p.id)?'本地接管':roles[p.kind];
       const flag=active?'行动':selected?'目标':p.skipTurns?'锁定':'';
       const status=p.alive?'♥'.repeat(p.health)+'♡'.repeat(p.maxHealth-p.health)+(p.skipTurns?' ⊘':''):'出局';
-      return button('seat'+i,`${portrait(game.seats[i])}<span>${esc(p.name)}</span><b>${status}</b>
+      return button('seat'+i,`${portrait(game.seats[i])}<span><i class="dr-num">${i+1}</i>${esc(p.name)}</span><b>${status}</b>
         <small>${p.left?'已退出':onlineGame&&!p.connected?'离线 · '+roles[p.kind]:flag||role}</small>`,'dr-seat'+(selected?' active':'')+(active?' turn':''),!p.alive);
     }
     function feedback() {
@@ -259,6 +261,7 @@
         (you.currentShell?`<span class="dr-check">仅你可见 · ${you.currentShell==='live'?'蚀印':'空印'}</span>`:'');
       panel.innerHTML=(onlineGame&&online.connected?'<div class="dr-service-info">'+esc(online.info)+'</div>':'')+(onlineGame&&!online.connected?'<div class="dr-online-status">'+esc(online.detail)+'</div>':'')+`<div class="dr-seats ${players.length>=3?'compact':''}" style="--cols:${Math.min(3,players.length)}">${players.map(seat).join('')}</div>
         ${feedback()}${controls()}`;
+      panel.querySelectorAll('.dr-seat').forEach((el,i)=>el.style.setProperty('--seat-color',colors[i]));
       if (reveal) {
         const last=game.last;
         const fx=document.createElement('div');
@@ -267,9 +270,13 @@
         stamp.append(fx);
         find('.dr-feed').classList.add('reveal');
       }
-      scene.update({hot:s.sawedOff, pulse:reveal?1:0,seats:players.map((p,i)=>({
-        color:p.alive?colors[i]:'#364051',selected:human() && p.id===target,turn:p.id===(actor?.id || winnerSeatId),
-        hit:reveal && p.id===game.last.to,
+      const event=game.last;
+      const changed=event!==shownEvent;
+      shownEvent=event;
+      scene.update({hot:s.sawedOff, icon:items[event?.item]?.[2],
+        ...(changed ? {pulse:event?1:0} : {}),seats:players.map((p,i)=>({
+        alive:p.alive,color:p.alive?colors[i]:'#364051',selected:human() && p.id===target,turn:p.id===(actor?.id || winnerSeatId),
+        hit:p.id===event?.to,
       }))});
       if(game.handoff)show('pass');
     }
@@ -435,7 +442,7 @@
           <p>随下一次行动说出，桌上所有人可见。模型席可在后续决策中读到，不会另发请求。</p>${button('ready','确认','primary')}`;
       } else if (which==='help') {
         html=`<p>每人 3 点生命，最后存活者获胜。只知道剩余印数。蚀印扣 1 点，空印无损。对自己揭出空印可再行动，否则交给下一席。用尽后星盘自动刷新。</p>
-          <p>拖动星盘旋转，双指缩放。点席位或晶石选对手。点道具查看效果，使用后仍可行动。主位计入战绩，换桌不保留未结束的对局。</p>
+          <p>拖动牌桌旋转，双指缩放。用「俯视」查看全桌，点「复位」回到初始视角。点席位或桌上的座号选对手。点道具查看效果，使用后仍可行动。主位计入战绩，换桌不保留未结束的对局。</p>
           <p>本地对局支持同机换手、Char 和 NPC。在线房间支持 2–6 台设备全部真人，Char / NPC 均为可选；本机添加的 AI 席仍由本机 Selene 决策。模型席每局最多 18 次请求，超限后由本地策略续行。</p>
           ${Object.keys(items).map(k=>`<p><b>${items[k][0]}</b>　${items[k][1]}</p>`).join('')}`;
       } else if (which==='log') {
@@ -514,6 +521,7 @@
         if (prior==='resume') game.retry();
         schedule(); return;
       }
+      if (id==='overhead') return scene.overhead();
       if (id==='reset') return scene.reset();
       if (id==='ready' && overlay==='say') {
         const line=sheet.querySelector('input').value.trim();
@@ -552,7 +560,7 @@
     id: 'demon-roulette',
     name: '恶魔轮盘',
     badge: '3D',
-    desc: '星盘对决 · 本地 / 在线联机',
+    desc: '牌桌对决 · 本地 / 在线联机',
     gradient: 'linear-gradient(145deg,#34757d,#141932)',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="8"/><path d="m12 4 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
     formatStat: rec => Number(rec?.games) ? (Number(rec.wins)||0)+' 胜 / '+Number(rec.games)+' 局' : '本地 AI · Char · 在线房间',

@@ -40,6 +40,7 @@ const { RoomService } = require('../../demon-roulette/service.cjs');
             install({ window, document, performance, localStorage, Image, CustomEvent, ResizeObserver, FileReader,
                 requestAnimationFrame: requestAnimationFrame.bind(window), cancelAnimationFrame: cancelAnimationFrame.bind(window),
                 setTimeout: setTimeout.bind(window), clearTimeout: clearTimeout.bind(window), setInterval: setInterval.bind(window), clearInterval: clearInterval.bind(window), addStyle: style });
+            window.loadVisual = id => import('/dist/games/visual/'+id+'.js');
             window.rouletteChar = () => ({ cards: [{name:'星客'+name,key:'private-key-'+name}], valid: () => true, avatar: '', cancel() {}, async choose(actor,turn) {
                 window.modelCalls++;
                 window.modelInput={actor,turn};

@@ -257,7 +257,7 @@
   <script src="./shared/moon-stage.js"></script>
   <script src="./shared/moon-roll.js"></script>
   <script src="./games/moon-keys.js"></script>
-  <script src="./vendor/three-0.160.1.min.js"></script>
+  <script>if (location.protocol !== 'file:') window.loadVisual = name => import('../dist/games/visual/' + name + '.js');</script>
   <script>window.module = {exports:{}};</script>
   <script src="../demon-roulette/core.cjs"></script>
   <script>window.RouletteCore = module.exports; delete window.module;</script>

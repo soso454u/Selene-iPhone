@@ -1,7 +1,7 @@
 /* 草场与土地共用一个坐标系。画布外的装饰不截获指针。 */
 #faBody, .mg-body:has(> .hm-stage) { padding:0; container-type:size }
 .farm-app-root .farm-app-topbar .mg-nav-btn { color:#386747; min-height:40px }
-.hm-stage { --paper:#fff9e8; --pine:#306242; --line:#ddcfae; position:relative; isolation:isolate; overflow:hidden; color:#453620; font-size:12px; background:#9ace64 url('../assets/farm-watercolor.jpeg') center top / 100% 100% no-repeat }
+.hm-stage { --paper:#fff9e8; --pine:#306242; --line:#ddcfae; position:relative; isolation:isolate; overflow:hidden; overflow:clip; color:#453620; font-size:12px; background:#9ace64 url('../assets/farm-watercolor.jpeg') center top / 100% 100% no-repeat }
 .hm-stage.hm-painted { background-size:100% var(--hm-landscape); background-position:center top }
 .hm-stage.hm-painted :is(.hm-house,.hm-barn img) { display:none }
 .hm-stage.hm-painted .hm-barn { height:42px }
@@ -153,3 +153,11 @@
 /* 田间奇遇 */
 #hmVisit { position:absolute; left:50%; top:113px; z-index:38; transform:translateX(-50%); border:2px solid #fff1be; border-radius:20px; min-height:40px; padding:0 16px; color:#fff9dd; background:#71412e; font-weight:bold; white-space:nowrap; box-shadow:0 3px 0 #512f2455; animation:hm-arrive .38s ease-out }
 @keyframes hm-arrive { from { opacity:0; margin-top:-7px } }
+
+.hm-stage .hm-world { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.hm-stage .hm-view { position:absolute; z-index:6; top:120px; left:10px; min-width:40px; height:32px; border:1px solid #fff8d4; border-radius:16px; background:#285839ed; color:#fff8dc; box-shadow:0 2px 5px #33411a42; font-size:12px }
+.hm-stage .hm-view[aria-pressed=true] { color:#345332; background:#fff9e8ee }
+.hm-stage.hm-orbit .hm-kennel-img { display:none }
+.hm-orbit .hm-pet img { filter:drop-shadow(0 2px 2px #432d1b48) }
+.hm-orbit .hm-pet::before { content:""; position:absolute; inset:72% 0 0; background:radial-gradient(ellipse,#382a1894,transparent 70%) }
+.hm-orbit .hm-pet-lv { bottom:-8px; border:0; border-radius:12px; font-size:9px; padding:1px 6px; background:#fff4d8e6; color:#655238; box-shadow:0 1px 4px #412e1533 }

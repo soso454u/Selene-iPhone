@@ -1,6 +1,6 @@
 const asset=file=>new URL('./assets/'+file,import.meta.url).href;
 export default function({window,document,performance,localStorage,Image,CustomEvent,ResizeObserver,FileReader,requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,setInterval,clearInterval,addStyle}){
-addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获指针。 */\n#faBody, .mg-body:has(> .hm-stage) { padding:0; container-type:size }\n.farm-app-root .farm-app-topbar .mg-nav-btn { color:#386747; min-height:40px }\n.hm-stage { --paper:#fff9e8; --pine:#306242; --line:#ddcfae; position:relative; isolation:isolate; overflow:hidden; color:#453620; font-size:12px; background:#9ace64 url('../assets/farm-watercolor.jpeg') center top / 100% 100% no-repeat }\n.hm-stage.hm-painted { background-size:100% var(--hm-landscape); background-position:center top }\n.hm-stage.hm-painted :is(.hm-house,.hm-barn img) { display:none }\n.hm-stage.hm-painted .hm-barn { height:42px }\n.hm-stage.hm-painted .hm-barn-sign { bottom:9px; background:#624736d9 }\n.hm-stage.hm-painted .hm-kennel { filter:saturate(.7); opacity:.89 }\n.hm-stage button { appearance:none; font:inherit; font-weight:700; color:inherit; padding:0; border:0; background:none; cursor:pointer; touch-action:manipulation }\n.hm-stage button:active:not(:disabled) { scale:.96 }\n.hm-stage button:disabled { opacity:.6; cursor:default }\n.hm-stage i,.hm-stage em { font-style:normal }\n.hm-stage img { display:block; width:100%; pointer-events:none }\n.hm-scene,.hm-actors,.hm-field-cv,.hm-tint,.hm-fx-cv,.hm-stage .hm-fx-layer { position:absolute; inset:0; pointer-events:none; z-index:auto }\n.hm-field-cv { pointer-events:auto; touch-action:none }\n.hm-house,.hm-barn,.hm-deco,.hm-actors button,.hm-hero-emote,.hm-bubble { position:absolute }\n.hm-actors button,.hm-barn { pointer-events:auto }\n.hm-scene .hm-barn { z-index:1 }\n.hm-actors { z-index:2; transform:none; display:block }\n.hm-hero { transition:left .43s,top .43s }\n.hm-hero.no-anim { transition:none }\n.hm-hero.flip img { transform:scaleX(-1) }\n.hm-actors .hm-hero.acting { pointer-events:none }\n.hm-hero-emote,.hm-bubble { display:none; top:-14px; right:0; background:var(--paper); padding:3px 6px; border-radius:8px; white-space:nowrap; font-size:10px }\n.hm-hero.acting .hm-hero-emote,.hm-bubble.show { display:block }\n.hm-pet-lv,.hm-barn-sign { position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); background:#66442a; color:var(--paper); padding:2px 6px; border:1px solid #f5d9a7; border-radius:4px; font-size:10px; white-space:nowrap }\n.hm-board-plank { display:block; background:#9d623a; color:white; border:2px solid #66391f; border-radius:4px; padding:1px 3px; font-size:11px }\n.hm-board-notes { display:flex; justify-content:center; gap:3px }\n.hm-board-notes i { padding:1px; background:#fff1c5; transform:rotate(5deg) }\n.hm-board-notes .ok { background:#beef76 }\n.hm-board-legs { display:block; width:64%; height:12px; margin:auto; border-inline:5px solid #643c27 }\n.hm-tint { z-index:3; mix-blend-mode:multiply }\n.ph-dusk .hm-tint { background:#ffca9e66 }\n.ph-night .hm-tint { background:#6161a46b }\n.ph-night .hm-house-glow { position:absolute; inset:32% 22% 12%; box-shadow:0 0 40px 15px #ffe97199; border-radius:50% }\n.hm-stage .hm-fx-layer,.hm-fx-cv { z-index:4 }\n.hm-float,.hm-fly { position:absolute; font-size:19px }\n.hm-float { font-size:13px; font-weight:900; color:white; text-shadow:0 1px 3px #30260f,0 0 5px #30260f; white-space:nowrap; animation:hmRise 1.28s forwards }\n.hm-bump { animation:hmPop .32s }\n@keyframes hmPop { 50% { scale:1.12 } }\n@keyframes hmRise { from { transform:translate(-50%,-8px) } to { transform:translate(-50%,-55px); opacity:0 } }\n/* 农场手册与工具匣 */\n.hm-hud,.hm-side,.hm-dock { position:absolute; z-index:5; display:flex }\n.hm-hud { top:9px; left:9px; right:9px; justify-content:space-between; align-items:start; pointer-events:none }\n.hm-hud>* { pointer-events:auto }\n.hm-hud .hm-player,.hm-res,.hm-hud .hm-weather,.hm-side .hm-sbtn { background:var(--paper); border:1px solid #fff; box-shadow:0 2px 0 #614a3445; border-radius:9px; display:flex; align-items:center; gap:4px }\n.hm-hud .hm-player { position:relative; padding:4px 8px 5px 4px; text-align:left }\n.hm-player-av { width:36px; background:#dfebcb; border-radius:6px }\n.hm-player-lv,.hm-tool em { position:absolute; left:0; bottom:-3px; font:bold 10px/16px monospace; min-width:16px; background:var(--pine); color:white; border-radius:8px }\n.hm-player-lv { text-align:center }\n.hm-xp,.hm-stat-bar,.hm-task-bar { display:block; position:relative; overflow:hidden; background:#dedbc1; border-radius:3px; height:6px }\n.hm-xp { width:72px; height:13px; margin-top:3px; background:#48543e }\n.hm-xp i,.hm-stat-bar i,.hm-task-bar i { display:block; height:100%; background:#62a658 }\n.hm-xp em { position:absolute; inset:0; color:#fff; font: bold 10px/13px monospace; text-align:center }\n.hm-res-row { display:flex; gap:4px; justify-content:end }\n.hm-res,.hm-hud .hm-weather { padding:2px 7px; border-radius:5px; font-size:11px }\n.hm-hud .hm-weather { margin:4px 0 0 auto; background:#204e56d9; color:white; border:none; min-height:24px }\n.hm-ic { width:16px; height:16px }\n.hm-side { top:72px; flex-direction:column; gap:7px }\n.hm-side.left { left:6px }\n.hm-side.right { right:6px }\n.hm-side .hm-sbtn,.hm-tools .hm-tool { position:relative; flex-direction:column; justify-content:center; width:42px; height:43px; gap:2px; color:var(--pine); font-size:11px }\n.hm-sbtn i,.hm-tool i { display:grid; place-items:center }\n.hm-dot.show { position:absolute; top:-3px; right:-2px; width:10px; height:10px; background:#ed6748; border:2px solid white; border-radius:50% }\n.hm-dock { bottom:0; left:0; right:0; flex-direction:column; background:var(--paper); border-top:3px solid #956643; padding:5px 7px max(6px,env(safe-area-inset-bottom)); gap:4px }\n.hm-seed-wrap { position:relative }\n.hm-seed-bar .hm-seed { flex:0 0 113px; padding:4px 1px; position:relative; background:#efe7ce; border:2px solid transparent; border-radius:6px }\n.hm-seed-bar .hm-seed.active { background:#e1efc5; border-color:#558547; color:#315536 }\n.hm-seed.locked { opacity:.65 }\n.hm-seed-name { white-space:nowrap }\n.hm-seed small { display:block;white-space:nowrap; font-size:10px; margin-top:3px }\n.hm-seed-tag { position:absolute; top:-4px; right:-4px; font-size:9px; background:#b44829; color:white; padding:1px 3px; border-radius:4px }\n.hm-tools { display:flex; gap:4px }\n.hm-tools .hm-tool { flex:1; display:flex; background:#e6ebcf; border-radius:6px }\n.hm-tool em { left:auto; bottom:auto; top:-3px; right:-1px; background:#795333 }\n.hm-tool em.blue { background:#35758b }\n.hm-tools .hm-tool:is(.active,.hot) { background:#3a7750; color:white }\n.hm-mode-hint.show { display:flex; position:absolute; inset:0; align-items:center; gap:6px; background:#fff4d2; padding:4px }\n.hm-stage .hm-toast { top:119px; pointer-events:none; z-index:40; width:max-content; max-width:78%; white-space:normal; text-align:center; padding:8px 12px; border-radius:6px }\n/* 手册内页，长列表只滚动内容区 */\n.hm-stage .hm-drawer-backdrop,.hm-modal-wrap { position:absolute; inset:0; z-index:15; visibility:hidden; background:#23362b70; backdrop-filter:none }\n.hm-drawer-backdrop.open,.hm-modal-wrap.open { visibility:visible }\n.hm-modal-wrap { z-index:20; display:grid; place-items:center; padding:15px; grid-template-rows:minmax(0,1fr) }\n.hm-modal,.hm-stage .hm-drawer-sheet { background:var(--paper); border:1px solid #ccb893; border-radius:14px; box-shadow:0 6px 18px #283a302d }\n.hm-stage .hm-drawer-sheet { border-radius:14px 14px 0 0; max-height:84% }\n.hm-stage .hm-drawer-head { background:#efe6cc; border-radius:14px 14px 0 0; padding:5px 11px }\n.hm-stage .hm-drawer-close,.hm-stage .hm-icon-btn { width:36px; height:36px; font-size:18px }\n.hm-drawer-body,.hm-modal { overscroll-behavior:contain; line-height:1.5; scrollbar-width:thin }\n.hm-modal { text-align:center; overflow-y:auto; width:min(100%,360px); max-height:100%; padding:16px }\n.hm-modal-title,.hm-lvup-title { color:var(--pine); font-size:18px; font-weight:900 }\n.hm-modal-sub,.hm-empty,.hm-lvup-tip { padding:12px 0; color:#715a38 }\n.hm-lvup-num { font-size:32px; font-weight:900; color:#af6731 }\n.hm-profile-big { width:92px; margin:auto }\n.hm-steps { text-align:left; padding:0; margin:10px auto; list-style:none }\n.hm-steps li { display:flex; gap:8px; padding:7px 0; border-bottom:1px dashed var(--line) }\n.hm-steps li i { font-size:17px }\n.hm-steps b { margin-right:6px; color:var(--pine) }\n.hm-steps em,.hm-trend.up,.hm-oitem.ok { color:#217843 }\n.hm-stage .hm-btn,.hm-stage .hm-link-btn { color:white; background:var(--pine); padding:7px 10px; border-radius:6px; flex:none; min-height:36px }\n.hm-stage .hm-link-btn,.hm-stage .hm-btn.soft { color:var(--pine); background:#e2e9d0 }\n.hm-stage .hm-link-btn { margin-top:8px }\n.hm-stage .hm-btn.gold { background:#f5c863; color:#5e380e }\n.hm-stage .hm-btn.gem { background:#386485 }\n.hm-stage .hm-btn:is(.wide,.big) { width:100%; margin-top:7px; min-height:42px; font-size:14px }\n.hm-group-title { margin:14px 0 3px; font-weight:800; color:var(--pine) }\n.hm-sec-head,.hm-order-head,.hm-order-foot,.hm-item,.hm-friend,.hm-task,.hm-help-card,.hm-chest,.hm-stat { display:flex; gap:7px; align-items:center; justify-content:space-between; padding:8px 0 }\n.hm-item,.hm-friend,.hm-task,.hm-help-card,.hm-order,.hm-chest { border-bottom:1px dashed var(--line) }\n.hm-item-info,.hm-pet-meta,.hm-stat-bar { flex:1; min-width:0 }\n.hm-item-info small,.hm-help-card small,.hm-chest small { display:block; color:#79694c; font-size:11px }\n.hm-item-ic { font-size:22px }\n.hm-friend-btns,.hm-order-items,.hm-chips,.hm-signin { display:flex; gap:5px; flex-wrap:wrap }\n.hm-friend-btns { max-width:44%; justify-content:end }\n.hm-stage .hm-friend-av { width:35px }\n.hm-order-head strong { margin-right:auto }\n.hm-order-head { padding:0 }\n.hm-order-items,.hm-chips,.hm-signin { justify-content:center; margin:7px auto }\n.hm-oitem,.hm-chip,.hm-otag,.hm-sday,.hm-unlock-card { display:inline-flex; align-items:center; padding:4px 7px; gap:4px; background:#eee8d3; border-radius:5px; font-size:11px }\n.hm-oitem b { font-size:22px }\n.hm-oitem.ok,.hm-sday.done { background:#e2efc6 }\n.hm-sday { flex-direction:column; flex:1 0 21%; padding:6px 2px; position:relative; justify-content:center }\n.hm-sday i,.hm-cx-medal { position:absolute; right:2px; top:0; color:var(--pine) }\n.hm-sday.today,.hm-otag,.hm-cx.master { background:#ffdf92 }\n.hm-grid3,.hm-grid4,.hm-codex { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding:6px 0 }\n.hm-grid3 { grid-template-columns:repeat(3,minmax(0,1fr)) }\n.hm-stage .hm-tile-btn,.hm-cx { position:relative; display:grid; text-align:center; background:#f1e9d1; padding:7px 2px; border-radius:5px; align-content:center }\n.hm-tile-btn i,.hm-cx i { font-size:23px }\n.hm-tile-btn.active,.hm-cx.got { background:#e1edc4 }\n.hm-cx.locked { opacity:.6 }\n.hm-stage .hm-pet-hero { display:flex; align-items:center; gap:8px; background:#eee8d3; padding:8px; border-radius:8px }\n.hm-pet-art { width:25%; border-radius:6px; overflow:hidden }\n.hm-pet-art svg { display:block; width:100% }\n.hm-stat { padding:1px 0; font-size:10px }\n.hm-stat-bar.mood i { background:#d78478 }\n.hm-stat-bar.bond i { background:#a387c6 }\n.hm-task-bar { margin:4px 0 }\n@container (max-height:600px) {\n  .hm-side { top:65px; gap:3px }\n  .hm-side .hm-sbtn { width:36px; height:37px; font-size:10px }\n  .hm-tools .hm-tool { height:39px }\n}\n\n/* 两组功能排在天气栏下，给建筑、田地保留一整块可触摸区域。 */\n.hm-stage .hm-side { top:68px; width:calc(50% - 9px); flex-direction:row; gap:2px; border-radius:10px; background:#fffaeaea; box-shadow:0 2px 0 #614a342d }\n.hm-side .hm-sbtn { flex:1; width:auto; min-width:0; height:44px; border:0; background:none; box-shadow:none; font-size:10px }\n.hm-side .hm-sbtn i svg { width:17px; height:17px }\n.hm-side .hm-dot { right:2px; top:2px }\n@container (max-height:540px) { .hm-side .hm-sbtn { height:38px } }\n\n.hm-style-switch { display:flex; gap:4px; margin:7px 0 11px }\n.hm-stage .hm-style-switch button { background:#eee7cd; flex:1; padding:10px 0; border-radius:7px }\n.hm-stage .hm-style-switch [aria-pressed=true] { background:#3d7751; color:white }\n/* 田间奇遇 */\n#hmVisit { position:absolute; left:50%; top:113px; z-index:38; transform:translateX(-50%); border:2px solid #fff1be; border-radius:20px; min-height:40px; padding:0 16px; color:#fff9dd; background:#71412e; font-weight:bold; white-space:nowrap; box-shadow:0 3px 0 #512f2455; animation:hm-arrive .38s ease-out }\n@keyframes hm-arrive { from { opacity:0; margin-top:-7px } }\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
+addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获指针。 */\n#faBody, .mg-body:has(> .hm-stage) { padding:0; container-type:size }\n.farm-app-root .farm-app-topbar .mg-nav-btn { color:#386747; min-height:40px }\n.hm-stage { --paper:#fff9e8; --pine:#306242; --line:#ddcfae; position:relative; isolation:isolate; overflow:hidden; overflow:clip; color:#453620; font-size:12px; background:#9ace64 url('../assets/farm-watercolor.jpeg') center top / 100% 100% no-repeat }\n.hm-stage.hm-painted { background-size:100% var(--hm-landscape); background-position:center top }\n.hm-stage.hm-painted :is(.hm-house,.hm-barn img) { display:none }\n.hm-stage.hm-painted .hm-barn { height:42px }\n.hm-stage.hm-painted .hm-barn-sign { bottom:9px; background:#624736d9 }\n.hm-stage.hm-painted .hm-kennel { filter:saturate(.7); opacity:.89 }\n.hm-stage button { appearance:none; font:inherit; font-weight:700; color:inherit; padding:0; border:0; background:none; cursor:pointer; touch-action:manipulation }\n.hm-stage button:active:not(:disabled) { scale:.96 }\n.hm-stage button:disabled { opacity:.6; cursor:default }\n.hm-stage i,.hm-stage em { font-style:normal }\n.hm-stage img { display:block; width:100%; pointer-events:none }\n.hm-scene,.hm-actors,.hm-field-cv,.hm-tint,.hm-fx-cv,.hm-stage .hm-fx-layer { position:absolute; inset:0; pointer-events:none; z-index:auto }\n.hm-field-cv { pointer-events:auto; touch-action:none }\n.hm-house,.hm-barn,.hm-deco,.hm-actors button,.hm-hero-emote,.hm-bubble { position:absolute }\n.hm-actors button,.hm-barn { pointer-events:auto }\n.hm-scene .hm-barn { z-index:1 }\n.hm-actors { z-index:2; transform:none; display:block }\n.hm-hero { transition:left .43s,top .43s }\n.hm-hero.no-anim { transition:none }\n.hm-hero.flip img { transform:scaleX(-1) }\n.hm-actors .hm-hero.acting { pointer-events:none }\n.hm-hero-emote,.hm-bubble { display:none; top:-14px; right:0; background:var(--paper); padding:3px 6px; border-radius:8px; white-space:nowrap; font-size:10px }\n.hm-hero.acting .hm-hero-emote,.hm-bubble.show { display:block }\n.hm-pet-lv,.hm-barn-sign { position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); background:#66442a; color:var(--paper); padding:2px 6px; border:1px solid #f5d9a7; border-radius:4px; font-size:10px; white-space:nowrap }\n.hm-board-plank { display:block; background:#9d623a; color:white; border:2px solid #66391f; border-radius:4px; padding:1px 3px; font-size:11px }\n.hm-board-notes { display:flex; justify-content:center; gap:3px }\n.hm-board-notes i { padding:1px; background:#fff1c5; transform:rotate(5deg) }\n.hm-board-notes .ok { background:#beef76 }\n.hm-board-legs { display:block; width:64%; height:12px; margin:auto; border-inline:5px solid #643c27 }\n.hm-tint { z-index:3; mix-blend-mode:multiply }\n.ph-dusk .hm-tint { background:#ffca9e66 }\n.ph-night .hm-tint { background:#6161a46b }\n.ph-night .hm-house-glow { position:absolute; inset:32% 22% 12%; box-shadow:0 0 40px 15px #ffe97199; border-radius:50% }\n.hm-stage .hm-fx-layer,.hm-fx-cv { z-index:4 }\n.hm-float,.hm-fly { position:absolute; font-size:19px }\n.hm-float { font-size:13px; font-weight:900; color:white; text-shadow:0 1px 3px #30260f,0 0 5px #30260f; white-space:nowrap; animation:hmRise 1.28s forwards }\n.hm-bump { animation:hmPop .32s }\n@keyframes hmPop { 50% { scale:1.12 } }\n@keyframes hmRise { from { transform:translate(-50%,-8px) } to { transform:translate(-50%,-55px); opacity:0 } }\n/* 农场手册与工具匣 */\n.hm-hud,.hm-side,.hm-dock { position:absolute; z-index:5; display:flex }\n.hm-hud { top:9px; left:9px; right:9px; justify-content:space-between; align-items:start; pointer-events:none }\n.hm-hud>* { pointer-events:auto }\n.hm-hud .hm-player,.hm-res,.hm-hud .hm-weather,.hm-side .hm-sbtn { background:var(--paper); border:1px solid #fff; box-shadow:0 2px 0 #614a3445; border-radius:9px; display:flex; align-items:center; gap:4px }\n.hm-hud .hm-player { position:relative; padding:4px 8px 5px 4px; text-align:left }\n.hm-player-av { width:36px; background:#dfebcb; border-radius:6px }\n.hm-player-lv,.hm-tool em { position:absolute; left:0; bottom:-3px; font:bold 10px/16px monospace; min-width:16px; background:var(--pine); color:white; border-radius:8px }\n.hm-player-lv { text-align:center }\n.hm-xp,.hm-stat-bar,.hm-task-bar { display:block; position:relative; overflow:hidden; background:#dedbc1; border-radius:3px; height:6px }\n.hm-xp { width:72px; height:13px; margin-top:3px; background:#48543e }\n.hm-xp i,.hm-stat-bar i,.hm-task-bar i { display:block; height:100%; background:#62a658 }\n.hm-xp em { position:absolute; inset:0; color:#fff; font: bold 10px/13px monospace; text-align:center }\n.hm-res-row { display:flex; gap:4px; justify-content:end }\n.hm-res,.hm-hud .hm-weather { padding:2px 7px; border-radius:5px; font-size:11px }\n.hm-hud .hm-weather { margin:4px 0 0 auto; background:#204e56d9; color:white; border:none; min-height:24px }\n.hm-ic { width:16px; height:16px }\n.hm-side { top:72px; flex-direction:column; gap:7px }\n.hm-side.left { left:6px }\n.hm-side.right { right:6px }\n.hm-side .hm-sbtn,.hm-tools .hm-tool { position:relative; flex-direction:column; justify-content:center; width:42px; height:43px; gap:2px; color:var(--pine); font-size:11px }\n.hm-sbtn i,.hm-tool i { display:grid; place-items:center }\n.hm-dot.show { position:absolute; top:-3px; right:-2px; width:10px; height:10px; background:#ed6748; border:2px solid white; border-radius:50% }\n.hm-dock { bottom:0; left:0; right:0; flex-direction:column; background:var(--paper); border-top:3px solid #956643; padding:5px 7px max(6px,env(safe-area-inset-bottom)); gap:4px }\n.hm-seed-wrap { position:relative }\n.hm-seed-bar .hm-seed { flex:0 0 113px; padding:4px 1px; position:relative; background:#efe7ce; border:2px solid transparent; border-radius:6px }\n.hm-seed-bar .hm-seed.active { background:#e1efc5; border-color:#558547; color:#315536 }\n.hm-seed.locked { opacity:.65 }\n.hm-seed-name { white-space:nowrap }\n.hm-seed small { display:block;white-space:nowrap; font-size:10px; margin-top:3px }\n.hm-seed-tag { position:absolute; top:-4px; right:-4px; font-size:9px; background:#b44829; color:white; padding:1px 3px; border-radius:4px }\n.hm-tools { display:flex; gap:4px }\n.hm-tools .hm-tool { flex:1; display:flex; background:#e6ebcf; border-radius:6px }\n.hm-tool em { left:auto; bottom:auto; top:-3px; right:-1px; background:#795333 }\n.hm-tool em.blue { background:#35758b }\n.hm-tools .hm-tool:is(.active,.hot) { background:#3a7750; color:white }\n.hm-mode-hint.show { display:flex; position:absolute; inset:0; align-items:center; gap:6px; background:#fff4d2; padding:4px }\n.hm-stage .hm-toast { top:119px; pointer-events:none; z-index:40; width:max-content; max-width:78%; white-space:normal; text-align:center; padding:8px 12px; border-radius:6px }\n/* 手册内页，长列表只滚动内容区 */\n.hm-stage .hm-drawer-backdrop,.hm-modal-wrap { position:absolute; inset:0; z-index:15; visibility:hidden; background:#23362b70; backdrop-filter:none }\n.hm-drawer-backdrop.open,.hm-modal-wrap.open { visibility:visible }\n.hm-modal-wrap { z-index:20; display:grid; place-items:center; padding:15px; grid-template-rows:minmax(0,1fr) }\n.hm-modal,.hm-stage .hm-drawer-sheet { background:var(--paper); border:1px solid #ccb893; border-radius:14px; box-shadow:0 6px 18px #283a302d }\n.hm-stage .hm-drawer-sheet { border-radius:14px 14px 0 0; max-height:84% }\n.hm-stage .hm-drawer-head { background:#efe6cc; border-radius:14px 14px 0 0; padding:5px 11px }\n.hm-stage .hm-drawer-close,.hm-stage .hm-icon-btn { width:36px; height:36px; font-size:18px }\n.hm-drawer-body,.hm-modal { overscroll-behavior:contain; line-height:1.5; scrollbar-width:thin }\n.hm-modal { text-align:center; overflow-y:auto; width:min(100%,360px); max-height:100%; padding:16px }\n.hm-modal-title,.hm-lvup-title { color:var(--pine); font-size:18px; font-weight:900 }\n.hm-modal-sub,.hm-empty,.hm-lvup-tip { padding:12px 0; color:#715a38 }\n.hm-lvup-num { font-size:32px; font-weight:900; color:#af6731 }\n.hm-profile-big { width:92px; margin:auto }\n.hm-steps { text-align:left; padding:0; margin:10px auto; list-style:none }\n.hm-steps li { display:flex; gap:8px; padding:7px 0; border-bottom:1px dashed var(--line) }\n.hm-steps li i { font-size:17px }\n.hm-steps b { margin-right:6px; color:var(--pine) }\n.hm-steps em,.hm-trend.up,.hm-oitem.ok { color:#217843 }\n.hm-stage .hm-btn,.hm-stage .hm-link-btn { color:white; background:var(--pine); padding:7px 10px; border-radius:6px; flex:none; min-height:36px }\n.hm-stage .hm-link-btn,.hm-stage .hm-btn.soft { color:var(--pine); background:#e2e9d0 }\n.hm-stage .hm-link-btn { margin-top:8px }\n.hm-stage .hm-btn.gold { background:#f5c863; color:#5e380e }\n.hm-stage .hm-btn.gem { background:#386485 }\n.hm-stage .hm-btn:is(.wide,.big) { width:100%; margin-top:7px; min-height:42px; font-size:14px }\n.hm-group-title { margin:14px 0 3px; font-weight:800; color:var(--pine) }\n.hm-sec-head,.hm-order-head,.hm-order-foot,.hm-item,.hm-friend,.hm-task,.hm-help-card,.hm-chest,.hm-stat { display:flex; gap:7px; align-items:center; justify-content:space-between; padding:8px 0 }\n.hm-item,.hm-friend,.hm-task,.hm-help-card,.hm-order,.hm-chest { border-bottom:1px dashed var(--line) }\n.hm-item-info,.hm-pet-meta,.hm-stat-bar { flex:1; min-width:0 }\n.hm-item-info small,.hm-help-card small,.hm-chest small { display:block; color:#79694c; font-size:11px }\n.hm-item-ic { font-size:22px }\n.hm-friend-btns,.hm-order-items,.hm-chips,.hm-signin { display:flex; gap:5px; flex-wrap:wrap }\n.hm-friend-btns { max-width:44%; justify-content:end }\n.hm-stage .hm-friend-av { width:35px }\n.hm-order-head strong { margin-right:auto }\n.hm-order-head { padding:0 }\n.hm-order-items,.hm-chips,.hm-signin { justify-content:center; margin:7px auto }\n.hm-oitem,.hm-chip,.hm-otag,.hm-sday,.hm-unlock-card { display:inline-flex; align-items:center; padding:4px 7px; gap:4px; background:#eee8d3; border-radius:5px; font-size:11px }\n.hm-oitem b { font-size:22px }\n.hm-oitem.ok,.hm-sday.done { background:#e2efc6 }\n.hm-sday { flex-direction:column; flex:1 0 21%; padding:6px 2px; position:relative; justify-content:center }\n.hm-sday i,.hm-cx-medal { position:absolute; right:2px; top:0; color:var(--pine) }\n.hm-sday.today,.hm-otag,.hm-cx.master { background:#ffdf92 }\n.hm-grid3,.hm-grid4,.hm-codex { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding:6px 0 }\n.hm-grid3 { grid-template-columns:repeat(3,minmax(0,1fr)) }\n.hm-stage .hm-tile-btn,.hm-cx { position:relative; display:grid; text-align:center; background:#f1e9d1; padding:7px 2px; border-radius:5px; align-content:center }\n.hm-tile-btn i,.hm-cx i { font-size:23px }\n.hm-tile-btn.active,.hm-cx.got { background:#e1edc4 }\n.hm-cx.locked { opacity:.6 }\n.hm-stage .hm-pet-hero { display:flex; align-items:center; gap:8px; background:#eee8d3; padding:8px; border-radius:8px }\n.hm-pet-art { width:25%; border-radius:6px; overflow:hidden }\n.hm-pet-art svg { display:block; width:100% }\n.hm-stat { padding:1px 0; font-size:10px }\n.hm-stat-bar.mood i { background:#d78478 }\n.hm-stat-bar.bond i { background:#a387c6 }\n.hm-task-bar { margin:4px 0 }\n@container (max-height:600px) {\n  .hm-side { top:65px; gap:3px }\n  .hm-side .hm-sbtn { width:36px; height:37px; font-size:10px }\n  .hm-tools .hm-tool { height:39px }\n}\n\n/* 两组功能排在天气栏下，给建筑、田地保留一整块可触摸区域。 */\n.hm-stage .hm-side { top:68px; width:calc(50% - 9px); flex-direction:row; gap:2px; border-radius:10px; background:#fffaeaea; box-shadow:0 2px 0 #614a342d }\n.hm-side .hm-sbtn { flex:1; width:auto; min-width:0; height:44px; border:0; background:none; box-shadow:none; font-size:10px }\n.hm-side .hm-sbtn i svg { width:17px; height:17px }\n.hm-side .hm-dot { right:2px; top:2px }\n@container (max-height:540px) { .hm-side .hm-sbtn { height:38px } }\n\n.hm-style-switch { display:flex; gap:4px; margin:7px 0 11px }\n.hm-stage .hm-style-switch button { background:#eee7cd; flex:1; padding:10px 0; border-radius:7px }\n.hm-stage .hm-style-switch [aria-pressed=true] { background:#3d7751; color:white }\n/* 田间奇遇 */\n#hmVisit { position:absolute; left:50%; top:113px; z-index:38; transform:translateX(-50%); border:2px solid #fff1be; border-radius:20px; min-height:40px; padding:0 16px; color:#fff9dd; background:#71412e; font-weight:bold; white-space:nowrap; box-shadow:0 3px 0 #512f2455; animation:hm-arrive .38s ease-out }\n@keyframes hm-arrive { from { opacity:0; margin-top:-7px } }\n\n.hm-stage .hm-world { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }\n.hm-stage .hm-view { position:absolute; z-index:6; top:120px; left:10px; min-width:40px; height:32px; border:1px solid #fff8d4; border-radius:16px; background:#285839ed; color:#fff8dc; box-shadow:0 2px 5px #33411a42; font-size:12px }\n.hm-stage .hm-view[aria-pressed=true] { color:#345332; background:#fff9e8ee }\n.hm-stage.hm-orbit .hm-kennel-img { display:none }\n.hm-orbit .hm-pet img { filter:drop-shadow(0 2px 2px #432d1b48) }\n.hm-orbit .hm-pet::before { content:\"\"; position:absolute; inset:72% 0 0; background:radial-gradient(ellipse,#382a1894,transparent 70%) }\n.hm-orbit .hm-pet-lv { bottom:-8px; border:0; border-radius:12px; font-size:9px; padding:1px 6px; background:#fff4d8e6; color:#655238; box-shadow:0 1px 4px #412e1533 }\n".replace(/\.\.?\/assets\/([\w.-]+)/g,(_,file)=>asset(file)));
 // 农场小厨房与田间奇遇，共用原农场的仓库、行情和奖励结算。
 (function(root) {
   'use strict';
@@ -932,7 +932,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     let rafId = 0;
     let lastFrameTs = 0;
     let heroReturnTimer = null;
-    let readyCount = 0;
+    let landscape = null, pendingView = null, fieldDirty = true;
+    const fingers = new Map();
 
     container.innerHTML = `
       <div class="hm-stage hm-painted" id="hmStage">
@@ -942,6 +943,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
           <div class="hm-rainbow"></div>
           <div class="hm-cloud c1"></div><div class="hm-cloud c2"></div><div class="hm-cloud c3"></div>
         </div>
+        <button type="button" class="hm-view" id="hmView" aria-label="切换三维农场" aria-pressed="false">3D</button>
         <div class="hm-scene" id="hmScene">
           <div class="hm-house" id="hmHouse"><i class="hm-house-glow"></i><img src="${asset('pet-cottage.svg')}" alt="" draggable="false" /></div>
           <button type="button" class="hm-barn" id="hmBarn" aria-label="仓库">
@@ -1036,6 +1038,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
 
     const $ = (sel) => container.querySelector(sel);
     const stageEl = $('#hmStage');
+    const viewBtn = $('#hmView');
+    viewBtn.hidden = !root.loadVisual;
     const fieldCv = $('#hmFieldCv');
     const fxCv = $('#hmFxCv');
     const fctx = fieldCv.getContext('2d');
@@ -1173,7 +1177,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     function computeLayout() {
       const W = stageEl.clientWidth || 360;
       const H = stageEl.clientHeight || 640;
-      const dpr = Math.min(2.5, Math.max(1, root.devicePixelRatio || 1));
+      const dpr = Math.min(landscape ? 1.5 : 2.5, Math.sqrt(1500000/(W*H)), Math.max(1, root.devicePixelRatio || 1));
       const dockH = dockEl.offsetHeight || 108;
       const dockTop = H - dockH - 8;
       const hudB = 114;
@@ -1214,7 +1218,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         return { x: L.ox + (row - col) * sx, y: L.oy + (row + col + 1) * sy, z: row + col };
       });
       drawOrder = home.plots.map((_, i) => i).sort((a, b) => centers[a].z - centers[b].z || centers[a].x - centers[b].x);
-      buildBed();
+      if (landscape) landscape.resize();
+      else buildBed();
 
       const T = gridPt(0, 0);
       place(houseEl, W * .27, L.oy + 14 * K, 106 * K);
@@ -1235,6 +1240,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       stageEl.style.setProperty('--hm-sky', `${Math.round(T.y - 40 * K)}px`);
       renderDecos();
       initAmbient();
+      invalidate();
     }
 
     function decoAnchor(id) {
@@ -1415,11 +1421,10 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       const { dpr, sx, sy, K } = L;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, L.W, L.H);
-      if (bed) c.drawImage(bed.cv, bed.x, bed.y, bed.w, bed.h);
+      if (!landscape && bed) c.drawImage(bed.cv, bed.x, bed.y, bed.w, bed.h);
       const now = Date.now();
       const nextIdx = nextUnlockIdx();
       const swayAmp = curWeather.id === 'breeze' ? 0.075 : curWeather.id === 'rain' ? 0.05 : 0.03;
-      let ready = 0;
       const overlays = [];
       for (let k = 0; k < drawOrder.length; k++) {
         const idx = drawOrder[k];
@@ -1428,10 +1433,12 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         if (!p.unlocked) {
           const isNext = idx === nextIdx;
           if (!isNext && L.painted) continue;
-          const ts = tileSprite(isNext ? 'next' : 'grass', 0, false);
-          c.globalAlpha = isNext ? .82 : .47;
-          c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
-          c.globalAlpha = 1;
+          if (!landscape) {
+            const ts = tileSprite(isNext ? 'next' : 'grass', 0, false);
+            c.globalAlpha = isNext ? .82 : .47;
+            c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
+            c.globalAlpha = 1;
+          }
           if (isNext) {
             const reqLv = PLOT_UNLOCK_REQ_LVS[idx] || 1;
             const ok = home.level >= reqLv;
@@ -1440,9 +1447,10 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
           continue;
         }
         const st = plotState(p, now);
-        const ts = tileSprite('soil', p.soilTier || 0, !!(p.cropId && p.watered));
-        c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
-
+        if (!landscape) {
+          const ts = tileSprite('soil', p.soilTier || 0, !!(p.cropId && p.watered));
+          c.drawImage(ts.cv, ct.x - ts.ax, ct.y - ts.ay, ts.w, ts.h);
+        }
         if (toolMode === 'upgrade') {
           const tier = p.soilTier || 0;
           const nx = SOIL_TIERS[tier + 1];
@@ -1450,7 +1458,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         }
         if (!st) {
           if (toolMode === 'plant') {
-            const a = 0.35 + Math.sin(t * 3 + idx) * 0.18;
+            const a = landscape ? .82 : 0.35 + Math.sin(t * 3 + idx) * 0.18;
             c.save();
             c.globalAlpha = a;
             c.setLineDash([3, 3]);
@@ -1467,7 +1475,6 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
           }
           continue;
         }
-        if (st.ready) ready++;
         if (p.weed) {
           const ws = weedSprite();
           c.drawImage(ws, ct.x - 30 * K, ct.y - 15 * K, 60 * K, 30 * K);
@@ -1482,8 +1489,9 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
           c.restore();
         }
         const gold = st.ready && p.goldRolled && p.gold;
-        const spr = cropSprite(st.crop, st.stage, gold);
-        const sc = K * CROP_SCALE;
+        const painted = st.ready && !gold && landscape?.maps[st.crop.id]?.image;
+        const spr = painted || cropSprite(st.crop, st.stage, gold);
+        const sc = landscape ? Math.min(1.5,sx/29) : K * CROP_SCALE;
         const sw = CROP_LW * sc;
         const sh = CROP_LH * sc;
         const sway = Math.sin(t * 1.7 + idx * 0.9) * swayAmp * (st.stage >= 2 ? 1 : 0.4);
@@ -1491,7 +1499,10 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         c.save();
         c.translate(ct.x, ct.y + sy * 0.12 - bob);
         c.transform(1, 0, sway, 1, 0, 0);
-        c.drawImage(spr, -CROP_BX * sc, -CROP_BY * sc, sw, sh);
+        if (painted) {
+          const h = Math.min(1.42*sx,2*sy), w = h*spr.width/spr.height;
+          c.drawImage(spr,-w/2,-h,w,h);
+        } else c.drawImage(spr, -CROP_BX * sc, -CROP_BY * sc, sw, sh);
         c.restore();
         if (p.bug) {
           const bx = ct.x + Math.sin(t * 1.3 + idx) * 7 * K;
@@ -1523,7 +1534,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         if (issue) {
           overlays.push(() => {
             const bx = ct.x + sx * 0.42;
-            const by = ct.y - sy * 2.1 - Math.abs(Math.sin(t * 3 + idx)) * 2.5 * K;
+            const by = ct.y - sy * (landscape ? 1.32 : 2.1) - Math.abs(Math.sin(t * 3 + idx)) * 2.5 * K;
             const r = 8.5 * K;
             c.fillStyle = 'rgba(40,24,8,0.2)';
             c.beginPath(); c.arc(bx + 0.8, by + 1.2, r, 0, Math.PI * 2); c.fill();
@@ -1543,9 +1554,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
           });
         }
       }
-      if (frontFence) c.drawImage(frontFence.cv, frontFence.x, frontFence.y, frontFence.w, frontFence.h);
+      if (!landscape && frontFence) c.drawImage(frontFence.cv, frontFence.x, frontFence.y, frontFence.w, frontFence.h);
       overlays.forEach((fn) => fn());
-      readyCount = ready;
     }
 
     /* ---------- 氛围特效（天气 / 夜晚 / 粒子） ---------- */
@@ -1565,6 +1575,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     }
 
     function spawnParticles(x, y, n, opt) {
+      invalidate();
       for (let i = 0; i < n; i++) {
         if (fx.parts.length > 160) fx.parts.shift();
         const a = (opt.spread != null ? -Math.PI / 2 + (Math.random() - 0.5) * opt.spread : Math.random() * Math.PI * 2);
@@ -1708,20 +1719,99 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       }
     }
 
+    // Keep the existing canvas as a projected layer for crops, labels and taps.
+    // Neither the world nor the camera owns a copy of the farm save.
+    function stopView(failed = false) {
+      pendingView?.abort();
+      pendingView = landscape = ptr = null;
+      stageEl.classList.remove('hm-orbit');
+      kennelEl.hidden = false;
+      kennelEl.style.height = '';
+      fingers.clear();
+      viewBtn.textContent = '3D';
+      viewBtn.setAttribute('aria-pressed', 'false');
+      if (destroyed) return;
+      layout();
+      if (failed) showToast('三维场景不可用，已恢复 2D 农场');
+    }
+
+    viewBtn.onclick = async () => {
+      if (pendingView) return stopView();
+      const job = pendingView = new AbortController();
+      const canvas = document.createElement('canvas');
+      canvas.className = 'hm-world';
+      const failed = () => { if (pendingView === job) stopView(true); };
+      viewBtn.textContent = '取消';
+      try {
+        const { farm } = await root.loadVisual('farm');
+        if (job.signal.aborted) return;
+        const world = await farm(canvas, job.signal, failed, PLOT_LAYOUT, invalidate);
+        if (job.signal.aborted) return;
+        landscape = world;
+        stageEl.classList.add('hm-orbit');
+        job.signal.addEventListener('abort', () => canvas.remove(), { once:true });
+        stageEl.insertBefore(canvas, viewBtn);
+        ptr = null;
+        viewBtn.textContent = '2D';
+        viewBtn.setAttribute('aria-pressed','true');
+        layout();
+        showToast('拖动草地旋转 · 双指缩放 · 划过田地连种');
+      } catch { failed(); }
+    };
+
+    function drawWorld(ts) {
+      const now = Date.now(), next = nextUnlockIdx();
+      landscape.update(home.plots.map((p, i) => {
+        if (!p.unlocked) return i === next ? {next:true} : null;
+        const st = plotState(p, now);
+        const art = st?.ready && !p.gold && ['carrot','cabbage'].includes(p.cropId) ? p.cropId : null;
+        return {tier:p.soilTier || 0, wet:!!(p.cropId && p.watered), art};
+      }), phase.id === 'night' ? .95 : curWeather.id === 'rain' ? 1.2 : 1.83);
+      const projection = landscape.render(L.W,L.H,L.dockTop,ts);
+      if (!projection) return;
+      centers = projection.centers;
+      drawOrder.sort((a,b) => centers[b].z - centers[a].z);
+      L.sx = projection.unit * .81;
+      L.sy = projection.sy;
+      const {kennel,pet,unit} = projection;
+      const size = Math.max(36,unit*1.32);
+      place(kennelEl,kennel.x,kennel.y+size*.5,size);
+      kennelEl.style.height = size+'px';
+      kennelEl.hidden = kennel.y < 112 || kennel.y > L.dockTop;
+      const visible = pet.y > 158 && pet.y < L.dockTop-10 && pet.x > 24 && pet.x < L.W-24;
+      place(petEl,visible ? pet.x : L.W*.76,visible ? pet.y : L.dockTop-18,clamp(unit*1.1,36,58));
+      const {x,y} = projection.barn;
+      const safe = y > 150 && y < L.dockTop - 8 && x > 42 && x < L.W-42;
+      place(barnEl,safe ? x : L.W-52,safe ? y : 158,82);
+    }
+
+    function invalidate() {
+      fieldDirty = true;
+      if (!destroyed && !rafId && !document.hidden) rafId = root.requestAnimationFrame(frame);
+    }
     function frame(ts) {
-      rafId = root.requestAnimationFrame(frame);
-      if (destroyed || document.hidden || !L) return;
-      if (ts - lastFrameTs < 32) return;
-      const dt = Math.min(0.1, lastFrameTs ? (ts - lastFrameTs) / 1000 : 0.016);
+      rafId = 0;
+      if (destroyed || document.hidden || !L || !stageEl.clientWidth || !stageEl.clientHeight) return;
+      if (ts - lastFrameTs < 31 && lastFrameTs) { rafId = root.requestAnimationFrame(frame); return; }
+      const dt = Math.min(.1, lastFrameTs ? (ts - lastFrameTs) / 1000 : .016);
       lastFrameTs = ts;
-      const t = ts / 1000;
-      if (activeDrawer || modalOpen) {
-        if (!frame.pausedOnce) { drawField(t); frame.pausedOnce = true; }
-        return;
+      if (fieldDirty || fx.parts.length) {
+        const updateWorld = fieldDirty && landscape;
+        fieldDirty = false;
+        if (updateWorld) {
+          try { drawWorld(ts); } catch { stopView(true); return; }
+        }
+        drawField(ts/1000);
       }
-      frame.pausedOnce = false;
-      drawField(t);
-      drawFx(t, dt);
+      if (activeDrawer || modalOpen) return;
+      drawFx(ts/1000, dt);
+      if (fx.parts.length || curWeather.id === 'rain') rafId = root.requestAnimationFrame(frame);
+    }
+    function visibility() {
+      ptr = null;
+      fingers.clear();
+      if (document.hidden) { root.cancelAnimationFrame(rafId); rafId = 0; }
+      else invalidate();
     }
 
     /* ---------- 浮动反馈（飘字 / 飞入仓库） ---------- */
@@ -1785,7 +1875,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     function heroAct(idx, emote) {
       if (!L) return;
       const ct = centers[idx];
-      moveHero(ct.x - L.sx * 0.35, ct.y + L.sy * 1.15 + 8 * L.K);
+      const offset = landscape ? (ct.x < L.W/2 ? 1 : -1)*L.sx*1.1 : -L.sx*.35;
+      moveHero(ct.x + offset, ct.y + L.sy * 1.15 + 8 * L.K);
       heroEmote.textContent = emote || '';
       toggleCls(heroEl, 'acting', !!emote);
       if (heroReturnTimer) { clearTimeout(heroReturnTimer); timers.delete(heroReturnTimer); }
@@ -1875,6 +1966,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     }
 
     function updateToolButtons() {
+      invalidate();
       toggleCls(fertNBtn, 'active', toolMode === 'fertNormal');
       toggleCls(fertGBtn, 'active', toolMode === 'fertGold');
       toggleCls(upBtn, 'active', toolMode === 'upgrade');
@@ -2110,7 +2202,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         home.coins -= cost;
         p.unlocked = true;
         p.soilTier = 0;
-        buildBed();
+        if (!landscape) buildBed();
         const ct = centers[idx];
         spawnParticles(ct.x, ct.y, 18, { col: ['#c9a06a', '#a87444', '#e9d3a8'], speed: 90, spread: 3, g: 120, life: 0.8, size: 3 });
         floatText(ct.x, ct.y - 20 * L.K, '🎉 新农田', 'gold');
@@ -2217,6 +2309,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       if (swipe) return;
       infoPlot = idx;
       infoUntil = now + 2600;
+      invalidate();
       showToast(`✨ 长势喜人！可用 🧪化肥 / ⚡金肥 催熟`, { quiet: true });
     }
 
@@ -2430,12 +2523,16 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       setText('hmBagCnt', totalBag());
       let ready = 0;
       let care = 0;
+      let signature = [home.level, curWeather.id, phase.id, now < infoUntil ? formatSec(infoUntil-now) : ''].join('|');
       home.plots.forEach((p) => {
+        signature += p.unlocked ? ':' + p.soilTier : '-';
         if (!p.unlocked || !p.cropId) return;
         const st = plotState(p, now);
+        signature += [p.cropId,st.stage,Math.floor(st.pct*48),+p.watered,+p.bug,+p.weed,+p.gold].join(',');
         if (st.ready) ready++;
         if (p.bug || p.weed || (!st.ready && !p.watered)) care++;
       });
+      if (textCache.field !== signature) { textCache.field = signature; invalidate(); }
       setText('hmReadyCnt', ready);
       setText('hmCareCnt', care);
       toggleCls(harvestBtn, 'hot', ready > 0);
@@ -2477,6 +2574,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
 
     function closeDrawer() {
       activeDrawer = null;
+      invalidate();
       drawerBackdrop.classList.remove('open');
       syncHud();
     }
@@ -3024,6 +3122,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     function applyCustomBg() {
       try {
         const custom = localStorage.getItem(BG_CUSTOM_KEY);
+        if (custom && pendingView) stopView();
         stageEl.style.backgroundImage = custom ? `url("${custom}")` : '';
         // The bundled watercolor and user images share the existing painted field layout.
         if (L) layout();
@@ -3038,7 +3137,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     }
     function nextModal() {
       const m = modalQueue.shift();
-      if (!m) { modalOpen = false; modalWrap.classList.remove('open'); return; }
+      if (!m) { modalOpen = false; invalidate(); modalWrap.classList.remove('open'); return; }
       modalOpen = true;
       modalEl.innerHTML = m.html;
       modalWrap.classList.add('open');
@@ -3134,6 +3233,12 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     }
     function hitPlot(x, y, tileOnly) {
       if (!L) return -1;
+      if (landscape) {
+        const hit = landscape.hit(x,y,L.W,L.H);
+        if (hit >= 0 || tileOnly) return hit;
+        return drawOrder.slice().reverse().find(i => home.plots[i].cropId && Math.abs(centers[i].x-x)<L.sx*.57 &&
+          y < centers[i].y && y > centers[i].y-L.sy*2) ?? -1;
+      }
       for (let k = drawOrder.length - 1; k >= 0; k--) {
         const idx = drawOrder[k];
         const c = centers[idx];
@@ -3150,23 +3255,57 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       return -1;
     }
     function onPtrDown(e) {
-      if (activeDrawer || modalOpen || !L || ptr || e.button !== 0) return;
+      if (activeDrawer || modalOpen || !L || e.button !== 0) return;
+      if (ptr && !landscape) return;
       const pt = localPt(e);
+      try { fieldCv.setPointerCapture(e.pointerId); } catch {}
+      if (landscape) {
+        fingers.set(e.pointerId,pt);
+        if (fingers.size > 1) { ptr = null; return; }
+      }
       const idx = hitPlot(pt.x, pt.y, false);
       ptr = { id: e.pointerId, visited: new Set(), swiping: false, x0: pt.x, y0: pt.y };
-      try { fieldCv.setPointerCapture(e.pointerId); } catch {}
+      if (landscape) { ptr.start = idx; return; }
       if (idx >= 0) { ptr.visited.add(idx); onPlotTap(idx, false); }
     }
+    function pinch() {
+      const [a,b] = fingers.values();
+      return Math.hypot(a.x-b.x,a.y-b.y);
+    }
     function onPtrMove(e) {
+      const old = fingers.get(e.pointerId);
+      if (landscape && old) {
+        const distance = fingers.size === 2 && pinch();
+        fingers.set(e.pointerId,localPt(e));
+        if (distance && pinch()) { landscape.zoom(distance/pinch()); invalidate(); return; }
+      }
       if (!ptr || e.pointerId !== ptr.id || activeDrawer || modalOpen) return;
       const pt = localPt(e);
       if (!ptr.swiping && Math.hypot(pt.x - ptr.x0, pt.y - ptr.y0) > 10) ptr.swiping = true;
       if (!ptr.swiping) return;
+      if (landscape) {
+        if (ptr.start < 0) { landscape.rotate(pt.x-old.x,pt.y-old.y); invalidate(); return; }
+        if (!ptr.visited.size) { ptr.visited.add(ptr.start); onPlotTap(ptr.start,false); }
+      }
       const idx = hitPlot(pt.x, pt.y, true);
       if (idx >= 0 && !ptr.visited.has(idx)) { ptr.visited.add(idx); onPlotTap(idx, true); }
     }
     fieldCv.addEventListener('lostpointercapture', onPtrUp);
-    function onPtrUp(e) { if (ptr && e.pointerId === ptr.id) ptr = null; }
+    function onPtrUp(e) {
+      fingers.delete(e.pointerId);
+      if (ptr?.id !== e.pointerId) return;
+      const tap = landscape && !ptr.swiping && e.type === 'pointerup' && !activeDrawer && !modalOpen;
+      const idx = ptr.start;
+      ptr = null;
+      if (tap && idx >= 0) onPlotTap(idx,false);
+    }
+    function onWheel(e) {
+      if (!landscape || modalOpen || activeDrawer) return;
+      e.preventDefault();
+      landscape.zoom(Math.exp(e.deltaY*.001));
+      invalidate();
+    }
+    fieldCv.addEventListener('wheel',onWheel,{passive:false});
     fieldCv.addEventListener('pointerdown', onPtrDown);
     fieldCv.addEventListener('pointermove', onPtrMove);
     fieldCv.addEventListener('pointerup', onPtrUp);
@@ -3270,7 +3409,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     renderSeedBar();
     persist();
     const tickTimer = setInterval(tick, 1000);
-    rafId = root.requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', visibility);
     if (!home.tutorialSeen) {
       home.tutorialSeen = true;
       saveHome(home);
@@ -3281,6 +3420,10 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     return {
       destroy() {
         destroyed = true;
+        if (pendingView) stopView();
+        document.removeEventListener('visibilitychange', visibility);
+        fieldCv.removeEventListener('wheel',onWheel);
+        fieldCv.removeEventListener('lostpointercapture',onPtrUp);
         clearInterval(tickTimer);
         if (rafId) root.cancelAnimationFrame(rafId);
         if (roTimer) cancelAnimationFrame(roTimer);

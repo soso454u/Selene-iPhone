@@ -23,6 +23,7 @@ module.exports = async function roulette({page,standalone,tap,wait,shot,read}) {
         window.restoreFixture=()=>{window.fetch=original;HTMLCanvasElement.prototype.getContext=get;};
     },standalone);
     await launch();
+    if (!standalone) await wait('.dr-stage canvas[data-renderer=three]');
     const canvas=page.locator('.dr-stage canvas');
     assert.equal(await canvas.getAttribute('data-renderer'),standalone?'canvas':'three');
     await shot('roulette-'+standalone);
@@ -34,11 +35,11 @@ module.exports = async function roulette({page,standalone,tap,wait,shot,read}) {
     assert.equal(await page.locator('.dr-seat').count(),6);
     assert.match(await page.locator('[data-dr=other]').innerText(),/雾蓝/);
     await shot('roulette-six-'+standalone);
-    // Select the near-right crystal from the reset camera, not the HTML seat.
+    // Select the near-right chair from the reset camera, not the HTML seat.
     const area=await canvas.boundingBox();
-    const radius=standalone?Math.min(area.width*.43,area.height*.53)*.72:area.height*.375;
+    const radius=standalone?Math.min(area.width*.43,area.height*.53)*.72:area.height*.592;
     const x=area.x+area.width/2+radius*Math.sin(Math.PI/3);
-    const y=area.y+area.height*(standalone?.59:.65)+(standalone?radius*.5*Math.sin(.53):0);
+    const y=area.y+area.height*(standalone?.59:.525)+(standalone?radius*.5*Math.sin(.53):0);
     await page.touchscreen.tap(x,y);
     await wait('[data-dr=seat1].active');
     await action('help'); await wait('.dr-sheet h3'); await action('close');

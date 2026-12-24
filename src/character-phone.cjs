@@ -242,9 +242,6 @@ class CharacterPhone {
         const choose = p.select(people.map(person => [person.id, person.name]), owner.id);
         choose.setAttribute('aria-label', '选择要查看的角色手机'); choose.title = owner.name;
         choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; this.peekSteps = 0; this.albumFilter = 'all'; p.render(p.state); };
-        const identity = el('div', 'character-phone-owner',
-            el('span', `cp-avatar-ring${this.peekMode === 'real' ? ' is-live' : ''}`, p.avatar(owner)),
-            el('div', 'list-info', choose, el('small', '', `${owner.name} 的私人设备`)));
         const generate = p.button('', () => this.editor(owner, this.app === 'home' ? 'all' : this.app), 'character-phone-generate', '生成手机内容');
         const generating = this.pending.has(`${state.scope}:${owner.id}`);
         generate.append(p.icon('spark'), el('span', '', generating ? '生成中…' : '生成资料')); generate.disabled = generating;
@@ -258,15 +255,9 @@ class CharacterPhone {
         const manualVibe = state?.prefs?.charThemes?.[owner.id] || 'auto';
         const vibeBtn = p.iconButton('palette', `切换 ${owner.name} 手机主题`, () => this.themePicker(state, owner, vibe, manualVibe), 'character-phone-vibe-btn');
         const battery = characterBatteryPercent(owner, state);
-        const handsetTime = p.clock.textContent === 'RP' ? '—:—' : p.clock.textContent;
-        const handsetStatus = el('div', `cp-handset-status${battery <= 20 ? ' is-low' : ''}`,
-            el('span', 'cp-status-time', handsetTime),
-            el('span', 'cp-status-name', `${owner.name} · ${CHARACTER_VIBES[vibe]?.label || '默认'}`),
-            el('span', 'cp-status-right',
-                p.icon('wifi'),
-                el('span', 'cp-battery-pill', `${battery}%`)
-            )
-        );
+        const identity = el('div', 'character-phone-owner',
+            el('span', `cp-avatar-ring${this.peekMode === 'real' ? ' is-live' : ''}`, p.avatar(owner)),
+            el('div', 'list-info', choose, el('small', battery <= 20 ? 'is-low' : '', `${CHARACTER_VIBES[vibe]?.label || '默认'} · 电量 ${battery}%`)));
         const topHead = el('div', 'character-phone-top-row',
             identity,
             el('div', 'character-phone-util', p.helpButton?.('角色手机', '这是作者视角查看的角色私人记录，不会自动加入正文；需要剧情查阅时点「同步剧情」。', '草稿箱保留角色写了一半未发出的内容；点调色盘可切换 TA 的手机桌面风格；点锁头可设置或让 AI 生成 4 位密码谜题。'), vibeBtn, lockBtn)
@@ -274,7 +265,7 @@ class CharacterPhone {
         const top = el('div', 'character-phone-top', topHead, el('div', 'character-phone-actions', generate, sync));
         if (locked) {
             const lockedView = this.renderLockScreen(state, owner, lock, lockKey, top);
-            const wrapped = el('div', 'cp-handset-frame', handsetStatus, lockedView);
+            const wrapped = el('div', 'cp-handset-frame', lockedView);
             wrapped.dataset.vibe = vibe;
             return wrapped;
         }
@@ -316,7 +307,7 @@ class CharacterPhone {
                     p.homeAppIcon(icon),
                     badgeText ? el('i', `cp-badge${key === 'album' && deletedAlbumCount ? ' is-alert' : ''}`, badgeText) : null
                 );
-                button.append(iconBox, ...(compact ? [] : [el('span', 'cp-app-label', title)]));
+                button.append(iconBox, el('span', 'cp-app-label', title));
                 return button;
             };
             const grid = el('div', 'cp-app-grid', ...gridKeys.map(key => makeTile(key, false)));
@@ -329,21 +320,16 @@ class CharacterPhone {
                     ? `草稿 · ${contents.drafts.items[0].content.slice(0, 36)}`
                     : contents.notes?.items?.[0]?.title
                         ? `备忘 · ${contents.notes.items[0].title.slice(0, 36)}`
-                        : '点右上角「生成资料」探索 TA 的私密日常';
+                        : '点「生成资料」查看 TA 的日常';
             const wallpaperWidget = el('section', `cp-wallpaper-widget${this.peekMode === 'real' ? ' is-real-peek' : ''}`,
                 el('div', 'cp-wall-main',
-                    el('span', 'cp-wall-kicker', this.peekMode === 'real' ? '正在翻看 · 留心痕迹' : `${owner.name} 的锁屏卡片`),
                     el('strong', 'cp-wall-title', song ? `♫ ${song.song}` : draftCount ? `${draftCount} 条未发草稿` : `${totalRecords} 条私密记录`),
                     el('small', 'cp-wall-sub', song ? `${song.artist || '单曲循环'}${song.plays ? ` · 循环 ${song.plays} 次` : ''}` : `已收录 ${filledApps} / ${Object.keys(PHONE_SECTIONS).length} 个应用`)
-                ),
-                el('div', 'cp-wall-clock',
-                    el('strong', '', handsetTime),
-                    el('small', '', lock?.enabled ? '已上锁' : `${battery}%`)
                 )
             );
             const traceStrip = el('div', 'cp-trace-strip', el('span', 'cp-trace-dot'), el('span', '', latestTrace));
             const inner = el('div', 'character-phone character-phone-home', top, peekBar, peekStatus, wallpaperWidget, grid, traceStrip, dock);
-            const wrapped = el('div', 'cp-handset-frame', handsetStatus, inner);
+            const wrapped = el('div', 'cp-handset-frame', inner);
             wrapped.dataset.vibe = vibe;
             return wrapped;
         }
@@ -394,7 +380,7 @@ class CharacterPhone {
             if (!entries.length) body.append(el('div', 'character-phone-empty', p.icon(PHONE_SECTIONS[this.app][1]), el('h3', '', `暂无${PHONE_SECTIONS[this.app][0]}`), el('p', '', '点右上角生成，或一次准备多个栏目。')));
         }
         const inner = el('div', `character-phone character-phone-app character-app-${this.app}${this.app === 'messages' && this.thread ? ' character-phone-chat-app' : ''}`, top, peekBar, peekStatus, body);
-        const wrapped = el('div', 'cp-handset-frame is-in-app', handsetStatus, inner);
+        const wrapped = el('div', 'cp-handset-frame is-in-app', inner);
         wrapped.dataset.vibe = vibe;
         return wrapped;
     }
