@@ -1339,7 +1339,10 @@ return module.exports; })({exports:{}});
     const c = canvas.getContext('2d');
     let points = [];
     return {
-      resize(w,h) { canvas.width=w; canvas.height=h; },
+      resize(w,h) {
+        if (canvas.width!==w) canvas.width=w;
+        if (canvas.height!==h) canvas.height=h;
+      },
       hit(x,y) { return points.findIndex(([u,v]) => Math.hypot(u-x*canvas.width,v-y*canvas.height)<canvas.height*.11); },
       draw({angle,tilt,zoom,seats,pulse}) {
         const w=canvas.width,h=canvas.height,r=Math.min(w*.43,h*.53)*zoom,sy=Math.sin(tilt);
@@ -1376,7 +1379,8 @@ return module.exports; })({exports:{}});
     const reduced = root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fingers = new Map();
     let frame=0,last=0,until=0,dead=false,width=0,height=0;
-    let distance=0,drag=false;
+    let distance=0,drag=false, generation=0, failed=false, mounted=false;
+    const seatFields=['alive','color','selected','turn','hit'];
     const span = () => {
       const [a,b] = fingers.values(); return Math.hypot(a.x-b.x,a.y-b.y);
     };
@@ -1386,7 +1390,7 @@ return module.exports; })({exports:{}});
     function tick(now) {
       frame=0;
       if (dead || document.hidden || !width || !height) return;
-      if (last && now-last < (mobile?31:15)) return queue();
+      if (last && now-last < 1000/(engine.fps || (mobile?30:60))-1) return queue();
       last=now;
       state.pulse=clamp((until-now)/820,0,1);
       try { engine.draw(state,now); }
@@ -1394,41 +1398,64 @@ return module.exports; })({exports:{}});
       if (state.pulse) queue();
     }
     function update(patch) {
-      if (patch.pulse && !reduced && !document.hidden) until=performance.now()+820;
-      if (patch.pulse===0) until=0;
+      if (dead) return;
+      const seats=patch.seats;
+      let changed=seats && (seats.length!==state.seats.length ||
+        seats.some((seat,i)=>seatFields.some(key=>seat[key]!==state.seats[i][key])));
+      for (const key of ['angle','tilt','zoom','hot','icon']) {
+        if (key in patch && state[key]!==patch[key]) changed=true;
+      }
+      if (patch.pulse && !reduced && !document.hidden) { until=performance.now()+820; changed=true; }
+      else if ('pulse' in patch && (until || state.pulse)) { until=0; changed=true; }
       Object.assign(state,patch);
-      queue();
+      if (changed) queue();
     }
     function resize() {
-      if (dead) return;
-      width=stage.clientWidth; height=stage.clientHeight;
-      if (!width || !height) return;
-      const scale=engine===backup?Math.min(root.devicePixelRatio||1,mobile?1.35:1.65,800/width):1;
-      engine.resize(Math.round(width*scale),Math.round(height*scale));
+      if (dead || document.hidden) return;
+      const w=stage.clientWidth, h=stage.clientHeight;
+      if (!w || !h) { width=height=0; return; }
+      const scale=engine===backup?Math.min(root.devicePixelRatio||1,mobile?1.35:1.65,800/w):1;
+      const x=Math.round(w*scale), y=Math.round(h*scale);
+      if (width===x && height===y) return;
+      width=x; height=y;
+      engine.resize(width,height);
       queue();
     }
     function swap(next,view) {
       fingers.clear();
       canvas.replaceWith(next);
       canvas=next; engine=view;
+      width=height=0;
       resize();
     }
-    function restore() {
-      if (dead || engine===backup) return;
+    function release() {
+      generation++;
+      if (engine===backup) return;
       engine.destroy();
-      Object.assign(state,{angle:0,tilt:.53,zoom:1});
       swap(flat,backup);
     }
-    // Keep the dial usable while a module is in flight. A failed GL canvas
-    // cannot be reused for a 2D context, so retain the original one.
-    if (root.loadVisual) root.loadVisual('roulette').then(({roulette})=>{
+    function restore() {
       if (dead) return;
-      const next=flat.cloneNode(false);
-      const view=roulette(next,azimuth,restore);
-      next.dataset.renderer='three';
-      Object.assign(state,{angle:-.26,tilt:.34,zoom:1});
-      swap(next,view);
-    }).catch(restore);
+      failed=true;
+      Object.assign(state,{angle:0,tilt:.53,zoom:1});
+      release();
+      queue();
+    }
+    // Only retire the view. The match, socket and latest seat state stay live.
+    async function mount() {
+      if (!root.loadVisual || dead || failed || document.hidden || engine!==backup) return;
+      const id=++generation;
+      try {
+        const {roulette}=await root.loadVisual('roulette');
+        if (dead || document.hidden || id!==generation) return;
+        const next=flat.cloneNode(false);
+        const view=roulette(next,azimuth,()=>{ if (id===generation) restore(); });
+        next.dataset.renderer='three';
+        if (!mounted) Object.assign(state,{angle:-.26,tilt:.34,zoom:1});
+        mounted=true;
+        swap(next,view);
+      } catch { if (id===generation) restore(); }
+    }
     const observer = typeof ResizeObserver==='function' ? new ResizeObserver(resize) : null;
     if (observer) observer.observe(stage);
     else root.addEventListener('resize',resize);
@@ -1459,11 +1486,14 @@ return module.exports; })({exports:{}});
     for (const [name,fn] of Object.entries(input)) stage.addEventListener(name,fn,{passive:false});
     function visibility() {
       fingers.clear();
-      if (document.hidden) {cancelAnimationFrame(frame); frame=until=0;}
-      else resize();
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame=last=until=state.pulse=0;
+        release();
+      } else { resize(); queue(); mount(); }
     }
     document.addEventListener('visibilitychange',visibility);
-    resize();
+    resize(); mount();
     return {
       update, overhead:()=>update({angle:0,tilt:1.14,zoom:1.05}), reset:()=>update(engine===backup?{angle:0,tilt:.53,zoom:1}:{angle:-.26,tilt:.34,zoom:1}),
       destroy() {

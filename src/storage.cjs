@@ -215,6 +215,29 @@ class Ledger {
         const transaction = database.transaction(withRevision ? ['events', 'meta'] : 'events');
         const marker = withRevision ? resultOf(transaction.objectStore('meta').get(`${scope}:event-revision`)) : null;
         const index = transaction.objectStore('events').index(indexName);
+        // The event index needs every row, but only its compact projection.
+        // Keep each batch and its revision in this same readonly transaction.
+        if (withRevision && limit === Infinity && !cursor && indexName === 'time' && index.getAll) {
+            const page = new Promise((resolve, reject) => {
+                const rows = [];
+                const read = bounds => {
+                    const request = index.getAll(bounds, 128);
+                    request.onerror = () => reject(request.error);
+                    request.onsuccess = () => {
+                        try {
+                            const batch = request.result;
+                            for (const row of batch) if (accept(row)) rows.push(project(row));
+                            if (batch.length < 128) return resolve({ rows: newest ? rows.reverse() : rows, next: null });
+                            const last = batch.at(-1);
+                            read(this.host.IDBKeyRange.bound([scope, last.stamp, last.id], upper, true));
+                        } catch (error) { reject(error); }
+                    };
+                };
+                read(range);
+            });
+            const [result, record] = await Promise.all([page, marker]);
+            return { ...result, revision: record?.value };
+        }
         const request = index.openCursor(range, newest ? 'prev' : 'next');
         const page = new Promise((resolve, reject) => {
             const rows = [];

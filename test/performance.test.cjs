@@ -339,3 +339,25 @@ test('chat refresh keeps the real input and rows, skips composition rewrites, up
     assert.equal(scroller.querySelector('.bubble').messageRow, edited);
     const other = render({ ...state, scope: 'different' }); assert.notEqual(other, root); assert.notEqual(other.chatComposer.input, input);
 });
+
+test('character phone projects plain messages, reads rich records and includes peer snapshots only for messages', () => {
+    const { ScopeIndex, projectEvent } = require('../src/event-index.cjs');
+    const base = { scope:'s', kind:'message', speakerId:'peer', participants:['owner','peer'], audience:['owner','peer'], thread:'chat', stamp:1 };
+    const rows = [
+        { ...base, id:'text', text:'hello', quote:'quoted', rpTime:'11:00', floor:2 },
+        { ...base, id:'media', payload:{ components:[{ type:'photo' }] } },
+        { ...base, id:'hidden', audience:['peer'] },
+        { ...base, id:'elsewhere', participants:['peer','other'] },
+        { ...base, id:'removed', deleted:true },
+        { ...base, id:'peer-chat', kind:'phoneSnapshot', payload:{ section:'messages' } },
+        { ...base, id:'peer-private', kind:'phoneSnapshot', payload:{ section:'notes' } },
+        { ...base, id:'notes', kind:'phoneSnapshot', speakerId:'owner', payload:{ section:'notes' } },
+        { ...base, id:'sync', kind:'phoneReveal', speakerId:'owner' },
+    ];
+    const index = new ScopeIndex('s', 'r1', rows.map(projectEvent));
+    const { plain, ids } = index.characterRows('owner', row => !row.deleted);
+    assert.deepEqual(plain.map(row => [row.id, row.text, row.quote, row.rpTime, row.floor]), [['text','hello','quoted','11:00',2]]);
+    assert.deepEqual(ids, ['media','peer-chat','notes','sync']);
+    index.upsert(projectEvent({ ...rows[0], payload:{ components:[{type:'link'}] } }));
+    assert.equal(index.characterRows('owner', row => !row.deleted).plain.length, 0);
+});

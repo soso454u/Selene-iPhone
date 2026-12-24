@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.120',date:'2026-12-24',changes:[
+        '酒馆启动时分批读取手机记录，减少长聊天的重复检查和正文图片加载。',
+        '角色手机按当前角色读取记录，聊天先显示最近 40 条，点「查看更早消息」向上翻阅，保留当前阅读位置。',
+        '萌宠农场仍默认打开 2D。进入 3D 后先显示田地，再补齐建筑和植被。作物贴图加载失败会重试一次，仍不可用时保留手绘作物。',
+        '农场和恶魔轮盘减少重复绘制，最小化时释放三维资源，恢复时沿用之前的视角。轮盘优化了桌面光照和座位点选。',
+    ]},
     {version:'0.1.119',date:'2026-12-24',changes:[
         '萌宠农场默认保留 2D。点「3D」进入水彩田园，拖动草地旋转、双指缩放，种植、收获和扩建沿用原存档。点「2D」恢复原背景。',
         '恶魔轮盘换成绿绒牌桌与编号皮椅，支持俯视、复位和点座号选人。道具动画跟随已确认的行动。',

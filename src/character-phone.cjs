@@ -110,8 +110,8 @@ function characterMessages(rows, owner, trail, people, settings = {}) {
     const aliases = socialAliases(settings);
     const snapshots = new Map(), sources = new Map();
     for (const row of rows) {
-        if (!sources.has(row.id)) sources.set(row.id, row);
         if (row.kind !== 'phoneSnapshot' || row.payload?.section !== 'messages') continue;
+        if (!sources.has(row.id)) sources.set(row.id, row);
         if (!snapshots.has(row.speakerId)) snapshots.set(row.speakerId, []);
         snapshots.get(row.speakerId).push(row);
     }
@@ -133,10 +133,13 @@ function characterMessages(rows, owner, trail, people, settings = {}) {
             }
         }
     }
-    const signature = row => JSON.stringify([row.thread, row.speakerId, row.text, row.rpTime || '']);
-    const originals = new Set(existing.map(signature));
-    // Repeated real sends are real messages. Only avoid a generated copy of one.
-    return [...existing, ...generated.filter(row => !originals.has(signature(row)))].sort((a, b) => b.stamp - a.stamp || b.id.localeCompare(a.id));
+    if (generated.length) {
+        const signature = row => JSON.stringify([row.thread, row.speakerId, row.text, row.rpTime || '']);
+        const originals = new Set(existing.map(signature));
+        // Repeated real sends are real messages. Only avoid a generated copy of one.
+        for (const row of generated) if (!originals.has(signature(row))) existing.push(row);
+    }
+    return existing.sort((a, b) => b.stamp - a.stamp || b.id.localeCompare(a.id));
 }
 
 function phoneDisclosure(rows, owner, trail, people, settings, sections, thread = '') {
@@ -228,20 +231,34 @@ class CharacterPhone {
     }
     get title() { return this.thread ? this.chatName || '聊天记录' : this.app === 'home' ? '角色手机' : PHONE_SECTIONS[this.app]?.[0] || '角色手机'; }
     home() { this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; this.phone.render(this.phone.state); }
+    ownerFor(state, people = state.people.filter(person => person.id !== PLAYER)) {
+        return (this.scope === state.scope && people.find(person => person.id === this.owner)) ||
+            people.find(person => person.current) || people[0];
+    }
     render(state) {
         const p = this.phone, el = p.el.bind(p);
         if (this.scope !== state.scope) { this.reset(); this.scope = state.scope; }
         const people = state.people.filter(person => person.id !== PLAYER);
-        if (!people.some(person => person.id === this.owner)) this.owner = people.find(person => person.current)?.id || people[0]?.id || '';
-        const owner = people.find(person => person.id === this.owner);
+        const owner = this.ownerFor(state, people);
         if (!owner) return el('p', 'empty', '当前聊天还没有可查看的角色。');
+        this.owner = owner.id;
+        if (state.characterPhoneOwner && state.characterPhoneOwner !== owner.id) return el('p', 'empty', '正在读取角色手机…');
         const records = state.characterPhoneRows || [];
-        const rows = this.app === 'home' || this.app === 'messages' ? characterMessages(records, owner.id, state.trail, state.people, state.settings) : [];
-        const contents = this.app === 'messages' ? {} : phoneContents(records, owner.id, state.trail, this.app === 'home' ? Object.keys(PHONE_SECTIONS).filter(key => key !== 'messages') : [this.app]);
+        // Retain derived data only while this particular page snapshot is alive.
+        this.views ??= new WeakMap();
+        let view = this.views.get(state);
+        if (!view || view.owner !== owner.id) {
+            view = { owner:owner.id };
+            this.views.set(state, view);
+        }
+        const rows = this.app === 'home' || this.app === 'messages'
+            ? view.messages ??= characterMessages(records, owner.id, state.trail, state.people, state.settings) : [];
+        const contents = this.app === 'messages' ? {} :
+            view.contents ??= phoneContents(records, owner.id, state.trail, Object.keys(PHONE_SECTIONS).filter(key => key !== 'messages'));
         const staged = this.app === 'home' ? records.filter(row => row.kind === 'phoneReveal' && row.speakerId === owner.id && active(row, state.trail) && row.sync !== false && !state.trail.byEvent.has(row.id)) : [];
         const choose = p.select(people.map(person => [person.id, person.name]), owner.id);
         choose.setAttribute('aria-label', '选择要查看的角色手机'); choose.title = owner.name;
-        choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; this.peekSteps = 0; this.albumFilter = 'all'; p.render(p.state); };
+        choose.onchange = () => { this.owner = choose.value; this.app = 'home'; this.thread = ''; this.draft = ''; this.sender = ''; this.peekSteps = 0; this.albumFilter = 'all'; p.render(p.state); p.action('refresh'); };
         const generate = p.button('', () => this.editor(owner, this.app === 'home' ? 'all' : this.app), 'character-phone-generate', '生成手机内容');
         const generating = this.pending.has(`${state.scope}:${owner.id}`);
         generate.append(p.icon('spark'), el('span', '', generating ? '生成中…' : '生成资料')); generate.disabled = generating;
@@ -529,7 +546,9 @@ class CharacterPhone {
         if (this.thread && !groups.has(this.thread)) { this.thread = ''; this.draft = ''; this.sender = ''; }
         if (this.thread) {
             const messages = groups.get(this.thread); this.chatName = info(messages, this.thread).name;
-            const bubbles = el('div', 'character-phone-bubbles bubbles', ...chatTimeline([...messages].reverse(), state.rpTime, state.chat).flatMap(({ row, text, raw }) => {
+            const people = new Map(state.people.map(person=>[person.id,person]));
+            const bubbles = el('div', 'character-phone-bubbles bubbles');
+            const renderMessage = ({ row, text, raw }) => {
                 const components = row.payload?.components?.length ? row.payload.components : row.kind==='call' ? [{type:'call',text:row.text}] : [];
                 const parts = components.map((part, index) => p.messageComponent(part, { sourceId: row.id, index, ownerId: row.speakerId, viewer: owner.id, readOnly: true }));
                 const caption = parts.length ? row.payload?.caption : row.text;
@@ -537,12 +556,27 @@ class CharacterPhone {
                 const timestamp = text ? el('small', 'character-chat-time', text) : null;
                 if (timestamp) timestamp.title = raw;
                 const own=row.speakerId===owner.id;
-                const person=state.people.find(person=>person.id===row.speakerId)||{name:row.speaker};
+                const person=people.get(row.speakerId)||{name:row.speaker};
                 const bubble=el('div',`bubble character-chat-bubble${own?' own':''}${media?' character-media-bubble '+(components[0].type==='sticker'?'wechat-sticker-bubble':'wechat-photo-bubble'):''}`,caption?el('p','',caption):null,...parts);
                 const quote=row.quote?el('span','bubble-quote',row.quote):null;
                 const content=el('div','bubble-content',group&&!own?el('small','character-message-meta',row.speaker):null,bubble,p.splitTranslation(bubble, row.payload),quote);
                 return [timestamp,el('div',`bubble-row${own?' own':''}`,p.avatar(person),content)];
-            }));
+            };
+            let shown = 0;
+            const more = p.button('查看更早消息', () => {
+                const bottom = bubbles.scrollHeight - bubbles.scrollTop;
+                prepend();
+                bubbles.scrollTop = bubbles.scrollHeight - bottom;
+            }, 'link');
+            function prepend() {
+                const batch = messages.slice(shown, shown + 40).reverse();
+                shown += batch.length;
+                more.remove();
+                const nodes = chatTimeline(batch, state.rpTime, state.chat).flatMap(renderMessage).filter(Boolean);
+                if (shown < messages.length) nodes.unshift(more);
+                bubbles.prepend(...nodes);
+            }
+            prepend();
             if (!messages.length) bubbles.append(el('p', 'empty', group ? `群聊已创建，${group.members.length} 位成员。` : `开始${owner.name}与${peer.name}的聊天。`));
             return el('div', 'character-phone-conversation wechat-chat character-wechat', el('div', 'character-chat-heading', el('strong', '', this.chatName), el('small', '', `${owner.name}的聊天记录`)), bubbles,
                 (peer || group) && !contactDeleted(owner, state.prefs) ? this.composer(state, owner, peer, group)

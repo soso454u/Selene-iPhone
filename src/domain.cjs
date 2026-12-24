@@ -96,21 +96,29 @@ const lineageCache = new WeakMap();
 
 function lineage(chat) {
     const previous = lineageCache.get(chat);
-    const entries = [];
-    let first = previous ? Math.min(previous.entries.length, chat.length) : 0;
-    for (const [floor, row] of chat.entries()) {
+    // Validate mutable host rows on every check, but allocate only from the
+    // first change. An edit or swipe in the middle must still invalidate the tail.
+    let entries, first = chat.length;
+    for (let floor = 0; floor < chat.length; floor++) {
+        const row = chat[floor];
         const eligible = !!(row?.is_user && dialogue(row));
-        const fields = [row?.is_user, row?.is_system, row?.name, row?.send_date, row?.swipe_id ?? 0, row?.mes];
         let cached = row && rowDigests.get(row);
-        if (!cached || eligible !== cached.eligible || !fields.every((field, index) => field === cached.fields[index])) {
+        const old = cached?.fields;
+        if (!old || eligible !== cached.eligible || old[0] !== row.is_user || old[1] !== row.is_system ||
+            old[2] !== row.name || old[3] !== row.send_date || old[4] !== (row.swipe_id ?? 0) || old[5] !== row.mes) {
+            const fields = [row?.is_user, row?.is_system, row?.name, row?.send_date, row?.swipe_id ?? 0, row?.mes];
             const body = JSON.stringify([...fields.slice(0, -1), stripHandoff(row?.mes).trimEnd()]);
             cached = { fields, eligible, key: digest(body), blocks: eligible ? handoffs(row.mes) : [] };
             if (row) rowDigests.set(row, cached);
         }
-        entries.push(cached);
-        if (previous?.entries[floor] !== cached) first = Math.min(first, floor);
+        if (!entries && previous?.entries[floor] !== cached) {
+            first = floor;
+            entries = previous ? previous.entries.slice(0, first) : [];
+        }
+        if (entries) entries.push(cached);
     }
-    if (previous && first === chat.length && previous.entries.length === chat.length) return previous.trail;
+    if (!entries && previous?.entries.length === chat.length) return previous.trail;
+    entries ??= previous ? previous.entries.slice(0, first) : [];
     const hashes = previous ? previous.trail.hashes.slice(0, first + 1) : ['root'];
     // Rebuild handoff lookup on branch edits/truncation (a later duplicate may
     // have shadowed an earlier entry); on append copy the unchanged prefix.
@@ -329,6 +337,7 @@ function phoneEventMapper(people, settings) {
         mappings.set('screen:' + digest(alias), person.id);
         for (const old of people.filter(item => item.name === alias && item.id !== person.id)) mappings.set(old.id, person.id);
     }
+    if (!mappings.size) return row => row;
     const id = value => mappings.get(value) || value;
     return row => {
         if (!['message', 'call'].includes(row.kind) || row.origin !== 'phone' || row.participants?.length !== 2) return row;

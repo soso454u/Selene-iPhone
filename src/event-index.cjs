@@ -9,6 +9,8 @@ function projectEvent(row) {
     const wallet = walletParts(row);
     const calls=(Array.isArray(row.payload?.components)?row.payload.components:[]).filter(part=>part.type==='call').map(part=>({state:String(part.fields?.state||part.fields?.status||'').slice(0,30),type:String(part.fields?.type||'').slice(0,20),sec:String(part.fields?.sec||'').slice(0,10)}));
     return { id, scope, stamp, thread, kind, origin, parser, deleted, anchor, echoOf, participants, audience, names, speakerId, speaker, text: isMessage(row) || row.thread==='treehole'&&kind==='comment' ? text : undefined, reference, target, revision,
+        ...(isMessage(row) ? { floor:row.floor, rpTime:row.rpTime, quote:row.quote, hasPayload:!!row.payload } : {}),
+        ...(kind==='phoneSnapshot' ? { section:row.payload?.section } : {}),
         ...(kind==='post' && origin==='tavern' ? {floor:row.floor,text} : {}),
         ...(row.payload?.reactionActive===false ? {payload:{reactionActive:false}} : {}),
         ...((kind==='call'||calls.length) ? {calls,rpTime:row.rpTime}:{}),
@@ -61,6 +63,21 @@ class ScopeIndex {
             if (author !== row.speakerId) add(this.follows, author, row);
         }
         add(this.echoes, row.echoOf, row);
+    }
+    characterRows(owner, accept) {
+        const plain = [], ids = [];
+        for (const row of this.rows.values()) {
+            if (isMessage(row)) {
+                if (!row.participants?.includes(owner) || !row.audience?.includes(owner)) continue;
+            } else if (row.kind === 'phoneSnapshot') {
+                // A peer's generated conversation can also appear on this phone.
+                if (row.speakerId !== owner && row.section !== 'messages') continue;
+            } else if (row.kind !== 'phoneReveal' || row.speakerId !== owner) continue;
+            if (!accept(row)) continue;
+            if (isMessage(row) && !row.hasPayload) plain.push(row);
+            else ids.push(row.id);
+        }
+        return { plain, ids };
     }
     callRows(accept) { return [...this.calls.values()].filter(accept).sort(compareRows); }
     walletRows(accept) { return [...this.moneyRows.values()].filter(accept).sort(compareRows); }

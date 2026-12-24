@@ -18,10 +18,11 @@ const sizes = {
     oak:tree,willow:tree,apple:tree,grass:small,flowers:small,lily:small,carrot:small,cabbage:small,
     turf:ground,path:ground,soil:ground,water:ground,shrub:ground,roof:building,plaster:building,wood:building,stone:building
 };
-function art(ctx,name) {
+function art(ctx,name,retry=false) {
     const tier = ctx.profile.textureSize <= 512 ? 0 : 1;
     const size = sizes[name][tier];
     const url = new URL('./selene-0.2.2/ready/'+name+'-'+size+'.webp',import.meta.url);
+    if (retry) url.searchParams.set('retry','1');
     return ctx.scope.asset(url.href,async()=>{
         const image = new Image();
         image.crossOrigin='anonymous';
@@ -60,18 +61,23 @@ function meadow(ctx,maps) {
         scene.add(createTerrainChunk(ctx,{origin:[x,z],cells:[cells,cells],step:20/cells,
             tileSize:8,heightAt,paintAt:pathAt,tintAt},terrain));
     }
+    return sun;
+}
+
+function planting(ctx,maps) {
+    const {scene,profile}=ctx;
     let seed=612;
     const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const plants={grass:[],flowers:[],shrub:[]};
-    for (let i=0;i<640*profile.vegetationDensity;i++) {
-        const x=24*random()-12,z=24*random()-12;
+    for (let i=0;i<(profile.mobile?460:640)*profile.vegetationDensity;i++) {
+        const x=22*random()-11,z=20*random()-10;
         if ((Math.abs(x)<5 && z>-7 && z<3.3) || pathAt(x,z)>.23) continue;
         const r=random(),kind=r<.63?'grass':r<.9?'flowers':'shrub';
         plants[kind].push({position:[x,heightAt(x,z)-.03,z],angle:random()*Math.PI,
-            height:kind==='shrub'?.65+random()*.65:.25+random()*.55});
+            height:kind==='shrub'?.55+random()*.62:.16+random()**2*.57});
     }
     for (const [cx,cz] of [[-3,-3.6],[1,-3.48],[3.9,3.95],[1.78,4.04],[-2.7,4],[-4.1,5.4]]) {
-        for (let i=0;i<14;i++) {
+        for (let i=0;i<(profile.mobile?10:14);i++) {
             const x=cx+(random()-.5)*1.25,z=cz+(random()-.5)*.68;
             plants[i%4?'grass':'flowers'].push({position:[x,heightAt(x,z),z],angle:random()*Math.PI,height:.21+random()*.46});
         }
@@ -82,6 +88,10 @@ function meadow(ctx,maps) {
         batch.material.color.setHex(name==='flowers'?0xfaedc5:0xb9d98e);
         scene.add(batch);
     }
+}
+
+function grove(ctx,maps) {
+    const {THREE:T,scope,scene}=ctx;
     const sprites=new Map();
     function stand(name,x,z,h,base=heightAt(x,z)) {
         const map=maps[name];
@@ -92,7 +102,10 @@ function meadow(ctx,maps) {
         obj.scale.set(h*map.image.width/map.image.height,h,1);
         scene.add(obj);
     }
-    for (let i=0;i<13;i++) stand(i%3?'oak':'apple',i*2.35-14,-9-random()*3,3+random()*3);
+    for (let i=0;i<11;i++) {
+        const x=i*2.47-12+.56*Math.cos(i*5);
+        stand(i%3?'oak':'apple',x,-10.4+1.5*Math.sin(i*4),4.6+1.34*Math.cos(i*2.2));
+    }
     for (const [x,z,h,name] of [[-3.8,-3.65,3.95,'apple'],[4.92,-4,4.1,'willow'],[-4.85,4.6,2.15,'oak'],[-7,-2,5,'oak'],[5,-6.4,4.3,'willow'],
         [7,-2,4,'apple'],[8,3.2,4,'oak'],[-8,4,4,'willow'],[6,7,2.6,'apple'],[-6,8,3,'oak']]) {
         stand(name,x,z,h);
@@ -106,6 +119,10 @@ function meadow(ctx,maps) {
     }
     for (let i=0;i<4;i++) stand('lily',3+1.2*Math.cos(i*2),-5.62+.76*Math.sin(i*2),.38,.03);
 
+}
+
+function cottage(ctx,maps) {
+    const {THREE:T,scope,scene}=ctx;
     const house=new T.Group();
     house.position.set(-.96,0,-5.03);
     house.scale.setScalar(.82);
@@ -161,24 +178,47 @@ function meadow(ctx,maps) {
         eave.position.set(sign*.38,1.04,0); eave.rotation.z=-sign*.63;
         eave.scale.set(1.05,.115,1.46); porch.add(eave);
     }
-    return sun;
 }
 
-export async function farm(canvas,signal,lost,cells,invalidate) {
+export async function farm(canvas,signal,lost,cells,invalidate,pose) {
+    if (signal.aborted) return;
     const ctx=surface(canvas,lost);
     const {THREE:T,scope,scene}=ctx;
     signal.addEventListener('abort',()=>scope.dispose(),{once:true});
     try {
         const maps={};
-        const names='turf path soil water grass flowers shrub oak willow apple lily roof wood plaster stone'.split(' ');
-        await Promise.all(names.map(async name=>{maps[name]=await art(ctx,name);}));
+        const load=names=>Promise.all(names.split(' ').map(async name=>{maps[name]=await art(ctx,name);}));
+        await load('turf path soil');
         if (scope.closed) return;
         const sun=meadow(ctx,maps);
-        const orbit=new OrbitCamera(T,{angle:-.26,elevation:.78});
+        const orbit=new OrbitCamera(T,pose || {angle:-.26,elevation:.78});
+        if (pose) orbit.zoom=pose.zoom;
         const camera=orbit.camera,point=new T.Vector3();
         const plots=cells.map(({col,row})=>({x:(2.5-col)*step,z:(row-1.5)*step}));
-        const soils=new Map(), pending=new Set();
+        const soils=new Map(), attempted=new Set();
         let dirty=true, framing=true, extent='', weather='';
+        // Start optional batches only after the playable terrain has been drawn.
+        let started=false;
+        async function decorate() {
+            for (const [names,build] of [['wood roof plaster stone',cottage],['oak willow apple water lily',grove],['grass flowers shrub',planting]]) {
+                if (scope.closed) return;
+                try { await load(names); } catch { continue; }
+                if (scope.closed) return;
+                build(ctx,maps);
+                dirty=true;
+                invalidate('world');
+            }
+        }
+        async function cropArt(name) {
+            attempted.add(name);
+            for (let attempt=0;attempt<2 && !scope.closed;attempt++) {
+                try {
+                    const map=await art(ctx,name,attempt>0);
+                    if (!scope.closed) {maps[name]=map;invalidate();}
+                    return;
+                } catch { /* Keep the painted sprite if both attempts fail. */ }
+            }
+        }
         function update(rows,light) {
             let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity;
             rows.forEach((row,i)=>{
@@ -189,11 +229,12 @@ export async function farm(canvas,signal,lost,cells,invalidate) {
                 const material=soil(row);
                 if (!bed.mesh) {
                     const shape=createOrganicPatch(T,{radius:[.77,.75],segments:36,rings:6,seed:i*1.7,
-                        heightAt:(dx,dz)=>.01+(.145+.023*Math.cos(dx*21))*(1-smoothstep(.48,.79,Math.hypot(dx,dz))),uvScale:2.8});
+                        heightAt:(dx,dz)=>.01+(.13+.019*Math.cos(dx*20+dz*1.7+i))*(1-smoothstep(.39,.8,Math.hypot(dx,dz))),uvScale:2.8});
                     const colors=[1,1,1];
                     for (let ring=1;ring<=6;ring++) for (let j=0;j<36;j++) {
-                        const tone=1-.54*smoothstep(4,6,ring);
-                        colors.push(tone,tone,tone);
+                        const edge=smoothstep(3,6,ring);
+                        const tone=.96+.08*Math.cos(j*.53+i+ring*.4)-.42*edge;
+                        colors.push(tone,tone+.08*edge,tone);
                     }
                     shape.setAttribute('color',new T.Float32BufferAttribute(colors,3));
                     bed.mesh=new T.Mesh(scope.own(shape),material);
@@ -202,12 +243,7 @@ export async function farm(canvas,signal,lost,cells,invalidate) {
                 }
                 if (bed.mesh.material!==material) {bed.mesh.material=material;dirty=true;}
                 const crop=row.art;
-                if (crop && !pending.has(crop)) {
-                    pending.add(crop);
-                    art(ctx,crop).then(map=>{
-                        if (!scope.closed) {maps[crop]=map;invalidate();}
-                    }).catch(()=>{}); // Existing painted sprites remain available.
-                }
+                if (crop && !attempted.has(crop)) cropArt(crop);
             });
             const bounds=[left,right,back,front].join(',');
             if (bounds!==extent) {
@@ -232,7 +268,8 @@ export async function farm(canvas,signal,lost,cells,invalidate) {
             return {x:(1+point.x)*w/2,y:(1-point.y)*h/2,z:point.z};
         }
         return {
-            update, maps,
+            update, maps, fps:ctx.profile.animationFPS,
+            pose:()=>({angle:orbit.angle,elevation:orbit.elevation,zoom:orbit.zoom}),
             rotate(dx,dy) {
                 orbit.angle-=dx*.008;
                 orbit.elevation=T.MathUtils.clamp(orbit.elevation+dy*.005,.62,1.22);
@@ -255,6 +292,7 @@ export async function farm(canvas,signal,lost,cells,invalidate) {
                     dirty=true;framing=false;
                 }
                 if (dirty) {ctx.draw(camera,w,h,time);dirty=false;}
+                if (!started) { started=true; decorate().catch(lost); }
                 return projection;
             },
             hit(x,y,w,h) {

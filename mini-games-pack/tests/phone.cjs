@@ -48,6 +48,11 @@ async function run(browser, standalone) {
         assert(Math.abs((await page.locator('.launcher').boundingBox()).x-32)<1);
         await tap('.launcher'); await wait('.home-pages');
         assert.deepEqual(requests,[]);
+        if (process.env.SCENES_ONLY) {
+            await require('./visual-lifecycle.cjs')({page,tap,wait,home,requests});
+            assert.deepEqual(errors,[]);
+            return;
+        }
         if (process.env.ROULETTE_ONLY) {
             await page.locator('[data-app=arcade]').first().evaluate(el=>el.click());
             await wait('.mg-l-card');
@@ -371,6 +376,6 @@ async function run(browser, standalone) {
     finally { await page.close(); }
 }
 (async()=>{
-    const browser=await chromium.launch({channel:'chrome'});
-    try { await run(browser,false); await run(browser,true); } finally { await browser.close(); }
+    const browser=await chromium.launch({channel:'chrome',args:process.env.SCENES_ONLY?['--enable-unsafe-swiftshader']:[]});
+    try { await run(browser,false); if (!process.env.SCENES_ONLY) await run(browser,true); } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

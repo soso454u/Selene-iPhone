@@ -64,8 +64,11 @@ async function run(browser, dark) {
     const overlay = page.locator('.message-context-dismiss');
     const source = originals.first();
     const touch = await page.context().newCDPSession(page);
+    // Translation toggles can move the oldest bubble outside the scrollport.
+    await page.waitForTimeout(300); // Let the preceding double-tap reaction settle.
+    await source.evaluate(el => { el.closest('.bubbles').scrollTop = 0; });
     const box = await source.boundingBox();
-    await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:box.x+5,y:box.y+5}]});
+    await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
     await menu.waitFor();
     const opened = await menu.elementHandle();
     await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});

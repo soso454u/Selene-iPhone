@@ -932,7 +932,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     let rafId = 0;
     let lastFrameTs = 0;
     let heroReturnTimer = null;
-    let landscape = null, pendingView = null, fieldDirty = true;
+    let landscape = null, pendingView = null, wants3D = false, pose = null;
+    let fieldDirty = true, fxDirty = true, worldDirty = false, plotsDirty = true;
     const fingers = new Map();
 
     container.innerHTML = `
@@ -1189,7 +1190,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       const fieldH = (GRID_COLS + GRID_ROWS) * sy;
       const oy = painted ? dockTop - fieldH - 44*K : hudB + 92*K + Math.max(0, free - 9.6*sx)*.46;
       const ox = W / 2 + ((GRID_COLS - GRID_ROWS) / 2) * sx;
-      return { W, H, dpr, sx, sy, K, ox, oy, dockTop, fieldH, painted };
+      return { W, H, dpr, fxDpr: Math.min(dpr, 1.25), sx, sy, K, ox, oy, dockTop, fieldH, painted };
     }
 
     function gridPt(col, row) { return { x: L.ox + (row - col) * L.sx, y: L.oy + (row + col) * L.sy }; }
@@ -1202,23 +1203,27 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     }
 
     let heroHome = { x: 0, y: 0 };
-    function layout() {
-      if (destroyed) return;
-      L = computeLayout();
+    function layout(force = false) {
+      if (destroyed || (L && document.hidden)) return;
+      const next = computeLayout();
+      if (!force && L && ['W','H','dockTop','dpr','painted'].every(key => L[key] === next[key])) return;
+      if (!L || L.dpr !== next.dpr || L.K !== next.K) spriteCache = new Map();
+      L = next;
       const { W, H, dpr, sx, sy, K } = L;
       [fieldCv, fxCv].forEach((cv) => {
-        cv.width = Math.round(W * dpr);
-        cv.height = Math.round(H * dpr);
+        const scale = cv === fxCv ? L.fxDpr : dpr;
+        const width = Math.round(W * scale), height = Math.round(H * scale);
+        if (cv.width !== width) cv.width = width;
+        if (cv.height !== height) cv.height = height;
         cv.style.width = `${W}px`;
         cv.style.height = `${H}px`;
       });
-      spriteCache = new Map();
       centers = home.plots.map((_, idx) => {
         const { col, row } = plotCell(idx);
         return { x: L.ox + (row - col) * sx, y: L.oy + (row + col + 1) * sy, z: row + col };
       });
       drawOrder = home.plots.map((_, i) => i).sort((a, b) => centers[a].z - centers[b].z || centers[a].x - centers[b].x);
-      if (landscape) landscape.resize();
+      if (landscape) { bed = frontFence = null; landscape.resize(); worldDirty = true; }
       else buildBed();
 
       const T = gridPt(0, 0);
@@ -1562,6 +1567,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
 
     const fx = { drops: [], splashes: [], flies: [], butterflies: [], petals: [], stars: [], motes: [], parts: [] };
     function initAmbient() {
+      fxDirty = true;
       const { W, H, K } = L;
       const skyH = Math.max(80, L.oy - 30 * K);
       fx.drops = Array.from({ length: 70 }, () => ({ x: Math.random() * W * 1.2, y: Math.random() * H, v: 420 + Math.random() * 240, l: 8 + Math.random() * 9 }));
@@ -1575,7 +1581,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     }
 
     function spawnParticles(x, y, n, opt) {
-      invalidate();
+      fxDirty = true;
+      queueFrame();
       for (let i = 0; i < n; i++) {
         if (fx.parts.length > 160) fx.parts.shift();
         const a = (opt.spread != null ? -Math.PI / 2 + (Math.random() - 0.5) * opt.spread : Math.random() * Math.PI * 2);
@@ -1607,7 +1614,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
     function drawFx(t, dt) {
       if (!L) return;
       const c = xctx;
-      const { dpr, W, H, K } = L;
+      const { fxDpr:dpr, W, H, K } = L;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
       const night = phase.id === 'night';
@@ -1721,7 +1728,9 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
 
     // Keep the existing canvas as a projected layer for crops, labels and taps.
     // Neither the world nor the camera owns a copy of the farm save.
-    function stopView(failed = false) {
+    function stopView(failed = false, suspend = false) {
+      if (suspend) pose = landscape?.pose() || pose;
+      else { wants3D = false; pose = null; }
       pendingView?.abort();
       pendingView = landscape = ptr = null;
       stageEl.classList.remove('hm-orbit');
@@ -1730,13 +1739,18 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       fingers.clear();
       viewBtn.textContent = '3D';
       viewBtn.setAttribute('aria-pressed', 'false');
-      if (destroyed) return;
-      layout();
+      if (destroyed || suspend) return;
+      layout(true);
       if (failed) showToast('三维场景不可用，已恢复 2D 农场');
     }
 
-    viewBtn.onclick = async () => {
-      if (pendingView) return stopView();
+    viewBtn.onclick = () => {
+      if (wants3D) return stopView();
+      wants3D = true;
+      startView();
+    };
+    async function startView(resume = false) {
+      if (destroyed || pendingView || document.hidden) return;
       const job = pendingView = new AbortController();
       const canvas = document.createElement('canvas');
       canvas.className = 'hm-world';
@@ -1744,8 +1758,8 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       viewBtn.textContent = '取消';
       try {
         const { farm } = await root.loadVisual('farm');
-        if (job.signal.aborted) return;
-        const world = await farm(canvas, job.signal, failed, PLOT_LAYOUT, invalidate);
+        if (job.signal.aborted || document.hidden) return;
+        const world = await farm(canvas, job.signal, failed, PLOT_LAYOUT, invalidate, pose);
         if (job.signal.aborted) return;
         landscape = world;
         stageEl.classList.add('hm-orbit');
@@ -1754,12 +1768,13 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         ptr = null;
         viewBtn.textContent = '2D';
         viewBtn.setAttribute('aria-pressed','true');
-        layout();
-        showToast('拖动草地旋转 · 双指缩放 · 划过田地连种');
+        plotsDirty = true;
+        layout(true);
+        if (!resume) showToast('拖动草地旋转 · 双指缩放 · 划过田地连种');
       } catch { failed(); }
     };
 
-    function drawWorld(ts) {
+    function syncPlots() {
       const now = Date.now(), next = nextUnlockIdx();
       landscape.update(home.plots.map((p, i) => {
         if (!p.unlocked) return i === next ? {next:true} : null;
@@ -1767,8 +1782,12 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         const art = st?.ready && !p.gold && ['carrot','cabbage'].includes(p.cropId) ? p.cropId : null;
         return {tier:p.soilTier || 0, wet:!!(p.cropId && p.watered), art};
       }), phase.id === 'night' ? .95 : curWeather.id === 'rain' ? 1.2 : 1.83);
+    }
+    function drawWorld(ts) {
+      if (plotsDirty) { syncPlots(); plotsDirty = false; }
       const projection = landscape.render(L.W,L.H,L.dockTop,ts);
       if (!projection) return;
+      fieldDirty = true;
       centers = projection.centers;
       drawOrder.sort((a,b) => centers[b].z - centers[a].z);
       L.sx = projection.unit * .81;
@@ -1785,33 +1804,42 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       place(barnEl,safe ? x : L.W-52,safe ? y : 158,82);
     }
 
-    function invalidate() {
-      fieldDirty = true;
+    function invalidate(layer) {
+      if (layer === 'world') worldDirty = true;
+      else fieldDirty = true;
+      queueFrame();
+    }
+    function queueFrame() {
       if (!destroyed && !rafId && !document.hidden) rafId = root.requestAnimationFrame(frame);
     }
     function frame(ts) {
       rafId = 0;
       if (destroyed || document.hidden || !L || !stageEl.clientWidth || !stageEl.clientHeight) return;
-      if (ts - lastFrameTs < 31 && lastFrameTs) { rafId = root.requestAnimationFrame(frame); return; }
+      if (ts - lastFrameTs < 1000/(landscape?.fps || 30) - 1 && lastFrameTs) { rafId = root.requestAnimationFrame(frame); return; }
       const dt = Math.min(.1, lastFrameTs ? (ts - lastFrameTs) / 1000 : .016);
       lastFrameTs = ts;
-      if (fieldDirty || fx.parts.length) {
-        const updateWorld = fieldDirty && landscape;
-        fieldDirty = false;
-        if (updateWorld) {
-          try { drawWorld(ts); } catch { stopView(true); return; }
-        }
-        drawField(ts/1000);
+      if (landscape && (worldDirty || plotsDirty)) {
+        worldDirty = false;
+        try { drawWorld(ts); } catch { stopView(true); return; }
       }
+      if (fieldDirty) { fieldDirty = false; drawField(ts/1000); }
       if (activeDrawer || modalOpen) return;
-      drawFx(ts/1000, dt);
-      if (fx.parts.length || curWeather.id === 'rain') rafId = root.requestAnimationFrame(frame);
+      if (fxDirty || fx.parts.length || curWeather.id === 'rain') {
+        fxDirty = false;
+        drawFx(ts/1000, dt);
+        if (fx.parts.length || curWeather.id === 'rain') queueFrame();
+      }
     }
     function visibility() {
       ptr = null;
       fingers.clear();
-      if (document.hidden) { root.cancelAnimationFrame(rafId); rafId = 0; }
-      else invalidate();
+      if (document.hidden) {
+        root.cancelAnimationFrame(rafId);
+        root.cancelAnimationFrame(roTimer);
+        rafId = roTimer = lastFrameTs = 0;
+        if (pendingView) stopView(false, true);
+      } else if (wants3D) startView(true);
+      else { layout(); invalidate(); }
     }
 
     /* ---------- 浮动反馈（飘字 / 飞入仓库） ---------- */
@@ -2532,7 +2560,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
         if (st.ready) ready++;
         if (p.bug || p.weed || (!st.ready && !p.watered)) care++;
       });
-      if (textCache.field !== signature) { textCache.field = signature; invalidate(); }
+      if (textCache.field !== signature) { textCache.field = signature; plotsDirty = true; invalidate(); }
       setText('hmReadyCnt', ready);
       setText('hmCareCnt', care);
       toggleCls(harvestBtn, 'hot', ready > 0);
@@ -3277,14 +3305,14 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       if (landscape && old) {
         const distance = fingers.size === 2 && pinch();
         fingers.set(e.pointerId,localPt(e));
-        if (distance && pinch()) { landscape.zoom(distance/pinch()); invalidate(); return; }
+        if (distance && pinch()) { landscape.zoom(distance/pinch()); invalidate('world'); return; }
       }
       if (!ptr || e.pointerId !== ptr.id || activeDrawer || modalOpen) return;
       const pt = localPt(e);
       if (!ptr.swiping && Math.hypot(pt.x - ptr.x0, pt.y - ptr.y0) > 10) ptr.swiping = true;
       if (!ptr.swiping) return;
       if (landscape) {
-        if (ptr.start < 0) { landscape.rotate(pt.x-old.x,pt.y-old.y); invalidate(); return; }
+        if (ptr.start < 0) { landscape.rotate(pt.x-old.x,pt.y-old.y); invalidate('world'); return; }
         if (!ptr.visited.size) { ptr.visited.add(ptr.start); onPlotTap(ptr.start,false); }
       }
       const idx = hitPlot(pt.x, pt.y, true);
@@ -3303,7 +3331,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       if (!landscape || modalOpen || activeDrawer) return;
       e.preventDefault();
       landscape.zoom(Math.exp(e.deltaY*.001));
-      invalidate();
+      invalidate('world');
     }
     fieldCv.addEventListener('wheel',onWheel,{passive:false});
     fieldCv.addEventListener('pointerdown', onPtrDown);
@@ -3366,8 +3394,9 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
       tickN++;
       const now = Date.now();
       if (!document.hidden && !activeDrawer && !modalOpen && !ptr) activities.visit(now);
-      const prevW = curWeather.id;
+      const prevW = curWeather.id, prevPhase = phase.id;
       applyAtmosphere();
+      if (phase.id !== prevPhase) fxDirty = true;
       if (prevW !== curWeather.id) {
         showToast(`${curWeather.icon} 天气变为「${curWeather.name}」：${curWeather.desc}`);
         initAmbient();
@@ -3388,6 +3417,7 @@ addStyle("/* 草场与土地共用一个坐标系。画布外的装饰不截获�
 
     let roTimer = 0;
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      if (document.hidden) return;
       if (roTimer) cancelAnimationFrame(roTimer);
       roTimer = requestAnimationFrame(() => { roTimer = 0; layout(); });
     }) : null;

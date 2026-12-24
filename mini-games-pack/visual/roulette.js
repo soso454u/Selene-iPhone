@@ -26,8 +26,8 @@ function table(ctx, canvas, azimuth) {
       key.position.set(x,y,z); world.add(key);
     }
     world.add(new T.HemisphereLight(0xb6e5e4,0x704736,1.08));
-    lamp(0xffd399,-5,6,2,1.8);
-    lamp(0x50ede0,3,4,-6,3.05);
+    lamp(0xffd399,-4,7,2,1.68);
+    lamp(0x66e8e0,3,3,-6,2.85);
     lamp(0xff9242,5,.6,3,.85);
     canvas.style.backgroundImage='url("'+new URL('./salon.jpg',import.meta.url).href+'")';
 
@@ -54,11 +54,11 @@ function table(ctx, canvas, azimuth) {
     contact(world,0,-1.49,0,11,6.8);
 
     function disc(r,h,y,mat) {
-      const obj=mesh(new T.CylinderGeometry(r,r,h,72),mat,0,y,0);
+      const obj=mesh(new T.CylinderGeometry(r,r,h,ctx.profile.mobile?56:72),mat,0,y,0);
       obj.scale.z=.64;
     }
     function rim(r,w,y,mat) {
-      const obj=mesh(new T.TorusGeometry(r,w,8,88),mat,0,y,0);
+      const obj=mesh(new T.TorusGeometry(r,w,ctx.profile.mobile?5:8,ctx.profile.mobile?64:88),mat,0,y,0);
       obj.rotation.x=Math.PI/2; obj.scale.y=.64; return obj;
     }
     disc(1.94,.14,-1.38,wood);rim(1.92,.038,-1.32,brass);
@@ -68,8 +68,11 @@ function table(ctx, canvas, azimuth) {
     const felt=paint(ctx.profile.textureSize,(c,n)=>{
       c.scale(n/512,n/512);
       const g=c.createRadialGradient(224,175,22,260,248,272);
-      g.addColorStop(0,'#13a66b');g.addColorStop(.57,'#08744e');g.addColorStop(1,'#002e29');
+      g.addColorStop(0,'#1b9967');g.addColorStop(.55,'#096648');g.addColorStop(1,'#00221f');
       c.fillStyle=g;c.fillRect(0,0,512,512);
+      // Fine nap baked once into the existing felt, independent of game RNG.
+      c.fillStyle='#e7ffdf16';
+      for (let i=0;i<2200;i++) c.fillRect((i*197)%512,(i*i*17+i*41)%509,1.8,.8);
       c.translate(256,256);
       c.strokeStyle='#d5d39a88';
       for(const r of [106,111,217,221,244]) {
@@ -80,7 +83,7 @@ function table(ctx, canvas, azimuth) {
         c.rotate(tau/24); c.fillText(['♠','♦','♣','♥'][i%4],0,-225);
       }
     });
-    const cloth=mesh(new T.CircleGeometry(2.8,80),new T.MeshPhongMaterial({map:felt,specular:0x063329,shininess:9}),0,.03,0);
+    const cloth=mesh(new T.CircleGeometry(2.8,80),new T.MeshPhongMaterial({map:felt,specular:0x062219,shininess:6}),0,.03,0);
     cloth.rotation.x=-Math.PI/2; cloth.scale.y=.64;
     const inlay=rim(1.21,.015,.045,flat(0xd9b577));
 
@@ -93,7 +96,7 @@ function table(ctx, canvas, azimuth) {
     });
     const edges=own(new T.MeshPhongMaterial({map:chipMap,shininess:12}));
     const faces=metal(0xffebcd,0x987257,16);
-    const chips=own(new T.InstancedMesh(own(new T.CylinderGeometry(.176,.176,.067,24)),[edges,faces,faces],
+    const chips=own(new T.InstancedMesh(own(new T.CylinderGeometry(.176,.176,.067,ctx.profile.mobile?16:24)),[edges,faces,faces],
       stacks.reduce((sum,s)=>sum+s[2],0)));
     const chip=new T.Object3D();
     const rack=new T.Group(); world.add(rack); rack.add(chips);
@@ -158,13 +161,14 @@ function table(ctx, canvas, azimuth) {
       }
       return impressions.get(path);
     }
-    let width,height,lastAngle,lastTilt;
+    let width,height,lastAngle,lastTilt,lastZoom;
     return {
-      resize(w,h) {width=w; height=h; cam.aspect=w/h; cam.updateProjectionMatrix();},
+      fps:ctx.profile.animationFPS,
+      resize(w,h) {lastZoom=undefined; width=w; height=h; cam.aspect=w/h; cam.updateProjectionMatrix();},
       hit(x,y) {
         ray.setFromCamera({x:x*2-1,y:1-y*2},cam);
         // Prefer the nearest visible seat number, also on a small touch screen.
-        let index=-1, distance=18;
+        let index=-1, distance=Math.max(20,Math.min(28,height*.10));
         pins.forEach(({pin,sign},i)=>{
           if (!pin.visible) return;
           sign.getWorldPosition(center).project(cam);
@@ -176,12 +180,13 @@ function table(ctx, canvas, azimuth) {
         return hit ? pins.findIndex(p=>p.pin.getObjectById(hit.object.id)) : -1;
       },
       draw({angle,tilt,zoom,seats,pulse,hot,icon},now) {
-        const r = Math.max(9.5+tilt*3.2,15.6/cam.aspect)/zoom;
-        cam.position.set(r*Math.sin(angle)*Math.cos(tilt),.58+r*Math.sin(tilt),r*Math.cos(angle)*Math.cos(tilt));
-        cam.lookAt(0,.58,0);
-        if (angle!==lastAngle || tilt!==lastTilt) {
+        const moved=angle!==lastAngle || tilt!==lastTilt || zoom!==lastZoom;
+        if (moved) {
+          const r = Math.max(9.5+tilt*3.2,15.6/cam.aspect)/zoom;
+          cam.position.set(r*Math.sin(angle)*Math.cos(tilt),.58+r*Math.sin(tilt),r*Math.cos(angle)*Math.cos(tilt));
+          cam.lookAt(0,.58,0);
           canvas.style.backgroundPosition=(50+Math.sin(angle)*34)+'% '+(36+tilt*38)+'%';
-          lastAngle=angle; lastTilt=tilt;
+          lastAngle=angle; lastTilt=tilt; lastZoom=zoom;
         }
         medal.visible=!!icon && pulse>0;
         if (medal.visible) {
@@ -204,9 +209,9 @@ function table(ctx, canvas, azimuth) {
           const a = azimuth(i,seats.length);
           pin.position.set(Math.sin(a)*3.44,0,Math.cos(a)*2.36);
           pin.rotation.y=a;
-          sign.position.y=(p.turn?.83:.56)-(p.hit?.28*pulse:0);
+          sign.position.y=(p.turn?.83:p.selected?.72:.56)-(p.hit?.28*pulse:0);
           sign.quaternion.copy(pin.quaternion).invert().multiply(cam.quaternion);
-          sign.scale.setScalar((p.turn?1.16:p.selected?1.12:1)*(1-.22*Math.cos(a-angle)));
+          sign.scale.setScalar((p.turn?1.16:p.selected?1.12:1)*(1-.22*Math.cos(a-angle))/Math.sqrt(zoom));
           sign.material.color.set(p.alive===false?0x5b5756:0xffffff);
           outline.material.color.set(p.turn?0xffcd59:p.selected?0xff5460:p.color);
         });
