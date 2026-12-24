@@ -92,14 +92,18 @@ function stageLife(p,state,kind,id){
 }
 function queueEntry(p,state){
     const items=pendingLifeNotes(state.life||cleanLife(state.prefs?.life),state.trail,state.prefs?.extra);
+    if(!items.length)return null;
     const button=p.button('',()=>{
         if (p.openOutbox) { p.openOutbox(); return; }
-        lifeDialog(p,state,'已选入正文的内容',p.el('div','form',p.small('下次你在酒馆发消息时会一起带上。一次最多 3 条、合计约 600 字，多的留到下一次。如果设置里暂停或关掉了正文同步，会先留着不发。'),...items.map(item=>p.el('div','life-card',p.el('p','',item.summary),p.small('谁会知道：'+item.audience.join('、')),saveButton(p,'不带这条了',()=>queueAction(p,state,{operation:'cancel',id:item.id})))),items.length?saveButton(p,'全部不带了',()=>queueAction(p,state,{operation:'clear'})):p.small('现在没有选中的内容。在约定、订单、冰箱贴等记录上点「选入正文」，就会出现在这里。')));
-    },'life-summary-entry',items.length?`已选入正文 ${items.length} 条，点开查看`:'还没有选入正文的内容');
-    button.append(p.icon('sync'),...(items.length?[p.el('span','','已选入正文'),p.el('strong','',String(items.length))]:[p.el('span','','还没选入正文')]));
+        lifeDialog(p,state,'故事待同步',p.el('div','form',...items.map(item=>p.el('div','life-card',p.el('p','',item.summary),p.small('知情：'+item.audience.join('、')),saveButton(p,'移除',()=>queueAction(p,state,{operation:'cancel',id:item.id})))),saveButton(p,'全部移除',()=>queueAction(p,state,{operation:'clear'}))));
+    },'life-summary-entry',`故事待同步 ${items.length} 条，点开查看`);
+    button.append(p.icon('sync'),p.el('span','','故事待同步'),p.el('strong','',String(items.length)));
     return button;
 }
-const stageButton=(p,state,kind,id)=>p.button('选入正文',()=>stageLife(p,state,kind,id),'link');
+const stageButton=(p,state,kind,id)=>{
+    const queued=pendingLifeNotes(state.life||cleanLife(state.prefs?.life),state.trail,state.prefs?.extra).some(item=>item.kind===kind&&item.refId===id);
+    return p.button(queued?'已就绪 ✓':'带入故事',()=>stageLife(p,state,kind,id),queued?'link is-staged':'link');
+};
 function wishlistEditor(p,state,item,day='') {
     const title = textInput(p,item?.title,'例如：一起去海边看日落',120);
     const note = textArea(p,item?.note,'记录约定或愿望的细节',200);
@@ -124,7 +128,7 @@ function wishlistRow(p,state,item) {
 function wishlistView(p,state) {
     const items=lifeItems(state.life,'wishlist',state.trail),done=items.filter(item=>item.done).length;
     const progress=p.el('progress','life-progress');progress.max=Math.max(1,items.length);progress.value=done;progress.setAttribute('aria-label','共同清单完成度');
-    const hero=p.el('section','life-hero life-wish-hero',p.el('div','life-hero-top',p.el('span','life-kicker','OUR LITTLE PROMISES'),p.el('span','life-hero-mark',p.icon('heart'))),
+    const hero=p.el('section','life-hero life-wish-hero',p.el('div','life-hero-top',p.el('span','life-kicker','我们的约定'),p.el('span','life-hero-mark',p.icon('heart'))),
         p.el('div','life-wish-progress-text',p.el('strong','life-hero-value',`${done} / ${items.length}`),p.el('span','','已经一起完成')),progress,p.small(items.length?`还有 ${items.length-done} 件想一起做的事`:'把平凡的小事，慢慢变成共同回忆。'));
     const pending=items.filter(item=>!item.done),finished=items.filter(item=>item.done);
     return p.el('div','screen life-screen life-wishlist',p.heading('共同清单','',p.el('div','actions',p.helpButton?.('共同清单','手动记录跟着当前聊天保存。从剧情提取的记录，对应的那楼被改掉或换掉后会先隐藏。','在记录上点「选入正文」，可在下次发消息时带给模型。设好完整日期的约定可添加关联桌面倒计时。'),p.iconButton('add','新增约定',()=>wishlistEditor(p,state)))),hero,p.el('div','life-inline-actions',linkEntry(p,state,'wishlist'),queueEntry(p,state)),
@@ -142,7 +146,6 @@ function orderEditor(p,state,item,category='takeout',day='') {
     const date=p.input('date',item?.targetDate||day);date.min='0001-01-01';date.max='9999-12-31';
     cat.onchange=()=>status.replaceChildren(...ORDER_STATES[cat.value].map(value=>{const option=p.el('option','',value);option.value=value;return option;}));
     lifeDialog(p,state,item?'编辑生活卡片':'新增生活卡片',p.el('div','form',field(p,'分类',cat),field(p,'标题',title),field(p,'详情（选填）',detail),field(p,'状态',status),field(p,'哪天送到或使用（选填）',date),field(p,'金额 · ¥（选填）',amount),item?.link?evidence(p,item):null,
-        p.small('仅剧情记录，不会下单、扣款或跟踪真实物流。'),
         saveButton(p,'保存卡片',()=>save(p,state,'orders',item?'edit':'add',{id:item?.id,item:{category:cat.value,title:title.value,detail:detail.value,status:status.value,amount:amount.value,targetDate:date.value}}))));
 }
 function orderProgress(p,item) {
@@ -151,12 +154,144 @@ function orderProgress(p,item) {
     if (index<0) return null;
     return p.el('div','life-order-progress',...steps.map((label,i)=>p.el('span',`life-order-step${i<=index?' reached':''}${i===index?' current':''}`,p.el('i',''),p.el('small','',label))));
 }
+const TAKEOUT_MENU = [
+    { cat: 'drink', label: '热饮奶茶', items: [
+        { name: '热桂花乌龙拿铁', price: '22.00', tag: '暖胃推荐' },
+        { name: '黑糖姜茶（少甜）', price: '18.00', tag: '驱寒' },
+        { name: '芋泥波波热奶茶', price: '24.00', tag: '治愈甜饮' },
+        { name: '冰美式（特浓）', price: '19.00', tag: '提神' },
+    ] },
+    { cat: 'supper', label: '夜宵热食', items: [
+        { name: '鲜虾馄饨面', price: '32.00', tag: '热汤' },
+        { name: '皮蛋瘦肉粥 + 油条', price: '26.00', tag: '好消化' },
+        { name: '烤串小份拼盘', price: '45.00', tag: '深夜放纵' },
+        { name: '日式豚骨拉面', price: '38.00', tag: '热腾腾' },
+    ] },
+    { cat: 'care', label: '关怀急送', items: [
+        { name: '感冒灵 + 退热贴', price: '34.00', tag: '应急' },
+        { name: '暖宝宝贴一盒', price: '16.00', tag: '保暖' },
+        { name: '电解质水 × 2', price: '14.00', tag: '补水' },
+        { name: '润喉糖 + 维 C', price: '21.00', tag: '护嗓' },
+    ] },
+    { cat: 'sweet', label: '甜点鲜花', items: [
+        { name: '草莓奶油小蛋糕', price: '36.00', tag: '开心加倍' },
+        { name: '焦糖海盐可颂', price: '18.00', tag: '酥脆' },
+        { name: '香槟玫瑰小束', price: '68.00', tag: '仪式感' },
+        { name: '马卡龙 4 枚礼盒', price: '48.00', tag: '精致' },
+    ] },
+];
+const TAKEOUT_NOTE_CHIPS = ['趁热吃，别顾着忙', '加倍温暖，快点好起来', '不许熬夜啦', '放门口就好，不用下楼', '偷偷犒劳你'];
+
+function openTakeoutShop(p, state) {
+    const list = contacts(state);
+    if (!list.length) {
+        p.notice('先添加一位角色联系人，再给 TA 点外卖投喂。', true);
+        return;
+    }
+    let activeCat = TAKEOUT_MENU[0].cat;
+    let selectedItems = [];
+    const recipient = p.select(list.map(person => [person.id, person.name]), list.find(person => person.current)?.id || list[0].id);
+    const customName = textInput(p, '', '或者写想点的东西（如：学校南门栗子）', 60);
+    const customPrice = textInput(p, '', '金额（选填）', 16);
+    customPrice.inputMode = 'decimal';
+    const note = textArea(p, '', '外卖小票备注（TA 会看到哦）', 120);
+    const body = p.el('div', 'form tk-shop');
+    const summaryBar = p.el('div', 'tk-summary');
+    const menuArea = p.el('div', 'tk-menu-area');
+    const catBar = p.el('div', 'tk-cat-bar');
+    const submit = p.button('立即下单投喂', async () => {
+        const picked = [...selectedItems];
+        const manual = customName.value.trim();
+        if (manual) {
+            const pNum = Number.parseFloat(customPrice.value);
+            picked.push({ name: manual, price: Number.isFinite(pNum) && pNum >= 0 ? pNum.toFixed(2) : '' });
+        }
+        if (!picked.length) {
+            p.notice('先选至少一样投喂好物，或填一个自定义名称。', true);
+            return;
+        }
+        const totalNum = picked.reduce((sum, item) => sum + (Number.parseFloat(item.price) || 0), 0);
+        const title = picked.length === 1 ? picked[0].name : `${picked[0].name} 等 ${picked.length} 件`;
+        const target = list.find(person => person.id === recipient.value) || list[0];
+        submit.disabled = true;
+        try {
+            const ok = await p.action('orderTakeout', {
+                actor: target.id,
+                actorName: target.name,
+                title,
+                items: picked.map(i => i.name),
+                note: note.value.trim(),
+                amount: totalNum > 0 ? totalNum.toFixed(2) : '',
+            });
+            if (ok) p.closeDialog();
+        } finally { submit.disabled = false; }
+    }, 'primary');
+
+    const syncSummary = () => {
+        const total = selectedItems.reduce((sum, item) => sum + (Number.parseFloat(item.price) || 0), 0);
+        summaryBar.replaceChildren(
+            p.el('span', 'tk-summary-count', selectedItems.length ? `已选 ${selectedItems.length} 件` : '点选上方商品或输入自定义'),
+            p.el('strong', 'tk-summary-price', total > 0 ? `¥${total.toFixed(2)}` : '¥—')
+        );
+        submit.textContent = selectedItems.length && total > 0 ? `立即下单投喂 · ¥${total.toFixed(2)}` : '立即下单投喂';
+    };
+
+    const drawMenu = () => {
+        catBar.replaceChildren(...TAKEOUT_MENU.map(group =>
+            p.button(group.label, () => { activeCat = group.cat; drawMenu(); }, `tk-cat-btn${activeCat === group.cat ? ' is-active' : ''}`)
+        ));
+        const current = TAKEOUT_MENU.find(group => group.cat === activeCat) || TAKEOUT_MENU[0];
+        menuArea.replaceChildren(...current.items.map(item => {
+            const active = selectedItems.some(sel => sel.name === item.name);
+            const card = p.button('', () => {
+                const idx = selectedItems.findIndex(sel => sel.name === item.name);
+                if (idx >= 0) selectedItems.splice(idx, 1);
+                else selectedItems.push(item);
+                drawMenu();
+                syncSummary();
+            }, `tk-item-card${active ? ' is-selected' : ''}`);
+            card.append(
+                p.el('span', 'tk-item-main',
+                    p.el('strong', '', item.name),
+                    p.el('small', 'tk-item-tag', item.tag)
+                ),
+                p.el('span', 'tk-item-right',
+                    p.el('strong', '', `¥${item.price}`),
+                    p.el('span', 'tk-item-check', active ? '✓' : '+')
+                )
+            );
+            return card;
+        }));
+    };
+
+    const noteChips = p.el('div', 'tk-note-chips', ...TAKEOUT_NOTE_CHIPS.map(text =>
+        p.button(text, () => { note.value = text; }, 'tk-note-chip')
+    ));
+    drawMenu();
+    syncSummary();
+    body.append(
+        field(p, '投喂给谁', recipient),
+        catBar,
+        menuArea,
+        p.el('div', 'tk-custom-row', customName, customPrice),
+        field(p, '外卖小票备注', note),
+        noteChips,
+        summaryBar,
+        submit,
+        p.small('下单后灵动岛会实时推进配送状态，送达时 TA 会在微信里真实回应你。')
+    );
+    lifeDialog(p, state, '闪购投喂台', body);
+}
+
 function orderRow(p,state,item) {
+    const canDeliverNow = item.category === 'takeout' && ['制作中', '配送中'].includes(item.status);
     return p.el('article',`life-receipt life-receipt-${item.category}`,
         p.el('div','life-receipt-head',p.el('span','life-receipt-icon',p.icon(categoryIcon[item.category])),p.el('div','life-receipt-title',p.el('small','',ORDER_CATEGORIES[item.category]),p.el('strong','life-item-title',item.title)),p.el('span',`life-pill${item.status==='已取消'?' cancelled':''}`,item.status)),
         item.detail?p.el('p','life-order-detail',item.detail):null,item.targetDate?p.small('日期：'+item.targetDate):null,orderProgress(p,item),
         p.el('div','life-receipt-total',p.el('div','',p.el('small','life-kicker','记录金额'),p.el('strong','',item.amount==null?'未明确':moneyText(item.amount))),p.el('small','small',item.rpTime||'剧情记录')),
-        p.el('div','life-receipt-footer',evidence(p,item),p.el('div','life-row-actions',stageButton(p,state,'orders',item.id),p.button('编辑',()=>orderEditor(p,state,item),'link'),p.button('移除',()=>removeItem(p,state,'orders',item),'link danger'))));
+        p.el('div','life-receipt-footer',evidence(p,item),p.el('div','life-row-actions',
+            canDeliverNow ? p.button('立即送达',()=>p.action('deliverTakeoutNow',{scope:state.scope,tail:state.trail.tail,id:item.id}),'link tk-deliver-now') : null,
+            stageButton(p,state,'orders',item.id),p.button('编辑',()=>orderEditor(p,state,item),'link'),p.button('移除',()=>removeItem(p,state,'orders',item),'link danger'))));
 }
 function ordersView(p,state) {
     const tab=p.feedTabs.get('orders')||'all',items=lifeItems(state.life,'orders',state.trail);
@@ -165,8 +300,18 @@ function ordersView(p,state) {
         const btn=p.button('',()=>{p.feedTabs.set('orders',key);p.render(p.state);},tab===key?'selected':'');
         btn.append(p.icon(categoryIcon[key]||'cart'),p.el('span','',label),p.el('small','',String(key==='all'?items.length:items.filter(item=>item.category===key).length)));btn.setAttribute('aria-pressed',String(tab===key));return btn;
     }));
-    return p.el('div','screen life-screen life-orders',p.heading('生活订单','',p.el('div','actions',p.helpButton?.('生活订单','只做剧情记录，不会真的下单、查快递或扣款。订单金额独立记录，不自动计入钱包。','需要让正文知道时，点记录上的「选入正文」。'),p.iconButton('add','新增生活卡片',()=>orderEditor(p,state,null,tab==='all'?'takeout':tab)))),tabs,p.el('div','life-inline-actions',linkEntry(p,state,'orders'),queueEntry(p,state)),
-        groupTitle(p,tab==='all'?'生活票夹':ORDER_CATEGORIES[tab],`${filtered.length} 条记录`),filtered.length?p.el('div','life-order-list',...filtered.map(item=>orderRow(p,state,item))):empty(p,'orders','票夹暂时空着','记录剧情里的外卖、包裹和出行观演。'));
+    const shopBanner = p.el('section', 'tk-hero-card',
+        p.el('div', 'tk-hero-copy',
+            p.el('strong', '', '闪购投喂台'),
+            p.small('给正在忙碌、熬夜或生病的 TA 点杯热饮，或者看看 TA 有没有偷偷投喂你。')
+        ),
+        p.el('div', 'tk-hero-actions',
+            p.button('给 TA 点单投喂', () => openTakeoutShop(p, state), 'primary tk-hero-btn'),
+            p.button('看看 TA 有没有投喂我', () => p.action('surpriseTakeout', { scope: state.scope }), 'outline tk-hero-btn')
+        )
+    );
+    return p.el('div','screen life-screen life-orders',p.heading('生活订单','',p.el('div','actions',p.helpButton?.('生活订单','只做剧情记录，不会真的下单、查快递或扣款。订单金额独立记录，不自动计入钱包。','点「给 TA 点单投喂」可模拟外卖配送并在送达时触发角色微信回复；也可点记录上的「选入正文」。'),p.iconButton('add','新增生活卡片',()=>orderEditor(p,state,null,tab==='all'?'takeout':tab)))),shopBanner,tabs,p.el('div','life-inline-actions',linkEntry(p,state,'orders'),queueEntry(p,state)),
+        groupTitle(p,tab==='all'?'生活票夹':ORDER_CATEGORIES[tab],`${filtered.length} 条记录`),filtered.length?p.el('div','life-order-list',...filtered.map(item=>orderRow(p,state,item))):empty(p,'orders','票夹暂时空着','点上方「给 TA 点单投喂」，或手动记录外卖、包裹和票根。'));
 }
 
 function weatherEditor(p,state) {
@@ -229,7 +374,7 @@ function walletView(p,state) {
     const previous=p.button('上一页',()=>setPage(p.walletPage-1),'outline');previous.disabled=p.walletPage===0;
     const next=p.button('下一页',()=>setPage(p.walletPage+1),'outline');next.disabled=p.walletPage>=pages-1;
     return p.el('div','screen life-screen life-wallet',p.heading('钱包','',p.helpButton?.('钱包','只统计当前剧情里你收发的红包和转账。待领取、退回或金额/收款人不明的记录不计入净额。','点击任意账单可回到对应聊天记录。')),
-        p.el('section','life-hero life-wallet-hero',p.el('div','life-hero-top',p.el('span','life-kicker','SELENE · 剧情钱包'),p.el('span','life-hero-mark',p.icon('wallet'))),
+        p.el('section','life-hero life-wallet-hero',p.el('div','life-hero-top',p.el('span','life-kicker','零钱账单'),p.el('div','actions',p.helpButton?.('钱包','只统计当前剧情里你收发的红包和转账。待领取、退回或金额/收款人不明的记录不计入净额。','点击任意账单可回到对应聊天记录。'),p.el('span','life-hero-mark',p.icon('wallet')))),
             p.el('small','life-kicker','已确认收支 · 人民币'),p.el('strong','life-hero-value',`${wallet.net>=0?'+':'−'}${moneyText(Math.abs(wallet.net))}`),
             p.el('div','life-wallet-stats',p.el('div','',p.el('small','','收入'),p.el('strong','',moneyText(wallet.income))),p.el('div','',p.el('small','','支出'),p.el('strong','',moneyText(wallet.expense))))),
         p.el('div','life-wallet-summary',p.el('div','',p.el('strong','',String(wallet.entries.length)),p.el('small','','全部账单')),p.el('div','',p.el('strong','',String(wallet.pendingCount)),p.el('small','','待处理')),p.el('div','',p.el('strong','',String(wallet.unknownCount)),p.el('small','','待核实'))),
@@ -271,7 +416,7 @@ function callEditor(p,state,direction){
     const summary=textArea(p,'','用一句话写下聊了什么（最多100字）',100);
     const seconds=p.input('number','');seconds.min='0';seconds.max='86400';seconds.placeholder='选填';
     const sync=()=>{summary.disabled=status.value!=='已接听';seconds.disabled=summary.disabled;};status.onchange=sync;
-    lifeDialog(p,state,direction==='incoming'?'模拟剧情来电':'记录剧情拨出',p.el('div','form life-call-form',p.el('div','life-call-symbol',p.icon('phoneCalls')),field(p,'联系人',peer),field(p,'接听结果',status),field(p,'聊了什么',summary),field(p,'通话秒数',seconds),p.small('只在故事里记一笔，不会真的拨号或录音。已接听的可以写一句聊了什么，会按你的正文同步设置带进正文。'),saveButton(p,'确认通话记录',()=>p.action('lifeCall',scoped(state,{peer:peer.value,direction,status:status.value,text:summary.value,seconds:seconds.disabled?'':seconds.value})))));
+    lifeDialog(p,state,direction==='incoming'?'模拟剧情来电':'记录剧情拨出',p.el('div','form life-call-form',p.el('div','life-call-symbol',p.icon('phoneCalls')),field(p,'联系人',peer),field(p,'接听结果',status),field(p,'聊了什么',summary),field(p,'通话秒数',seconds),saveButton(p,'确认通话记录',()=>p.action('lifeCall',scoped(state,{peer:peer.value,direction,status:status.value,text:summary.value,seconds:seconds.disabled?'':seconds.value})))));
 }
 function simulateCall(p,state,direction){
     const peers=contacts(state);
@@ -279,7 +424,7 @@ function simulateCall(p,state,direction){
     if(!peers.length){lifeDialog(p,state,'剧情通话',p.small('请先添加联系人。'));return;}
     const peer=p.select(peers.map(person=>[person.id,person.name]),peers[0].id);
     const summary=textArea(p,'','选填：打算聊什么，最多100字',100);
-    lifeDialog(p,state,direction==='incoming'?'模拟剧情来电':'模拟剧情拨出',p.el('div','form',field(p,'联系人',peer),field(p,'打算聊什么',summary),p.small('将打开全屏模拟通话，可随时收起为灵动岛小窗；挂断后自动保存通话记录。不拨打真实电话。'),p.button('开始模拟',()=>{if(p.callIsland.start(state,peers.find(person=>person.id===peer.value),direction,summary.value,{fullscreen:true}))p.closeDialog();},'primary')));
+    lifeDialog(p,state,direction==='incoming'?'模拟剧情来电':'模拟剧情拨出',p.el('div','form',field(p,'联系人',peer),field(p,'打算聊什么',summary),p.button('开始通话',()=>{if(p.callIsland.start(state,peers.find(person=>person.id===peer.value),direction,summary.value,{fullscreen:true}))p.closeDialog();},'primary')));
 }
 function callsView(p,state){
     const rows=state.calls||[];

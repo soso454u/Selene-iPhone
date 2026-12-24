@@ -295,7 +295,11 @@ function parseReply(text, mode, count = 1) {
     if (!result || !Array.isArray(result.messages) || result.messages.length > 6 || result.messages.some(message => typeof message !== 'string' || message.trim().length > 2000)) throw new Error('手机回复格式不合法；未写入剧情');
     const messages = result.messages.map(message => clip(message)).filter(Boolean);
     const payload = result.payload && typeof result.payload === 'object' ? result.payload : Array.isArray(result.components) ? { components: result.components.slice(0, 12) } : undefined;
-    return { messages: mode === 'post' ? messages.slice(0, 1) : messages, payload: mode === 'post' ? socialPayload(result.comments != null && payload?.comments == null ? { ...payload, comments: result.comments } : payload) : payload, memory: typeof result.memory === 'string' ? clip(result.memory, 300) : '' };
+    const micro = mode !== 'post' ? {
+        ...(result.hesitant === true ? { hesitant: true } : {}),
+        ...(typeof result.recalled === 'string' && result.recalled.trim() ? { recalled: clip(result.recalled.trim(), 300) } : {}),
+    } : {};
+    return { messages: mode === 'post' ? messages.slice(0, 1) : messages, payload: mode === 'post' ? socialPayload(result.comments != null && payload?.comments == null ? { ...payload, comments: result.comments } : payload) : payload, memory: typeof result.memory === 'string' ? clip(result.memory, 300) : '', ...micro };
 }
 
 // A model-generated player reply is discarded locally; it must not discard its

@@ -37,6 +37,7 @@ const { EventIndex, compareRows } = require('./event-index.cjs');
 const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, pendingLifeNotes, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
+const { BROWSER_PROTOCOL, parseBrowserResult, cleanBrowserQuery } = require('./browser-app.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
 const { SOCIAL: BATCH_SOCIAL, batchPlan, batchStorySources, batchMessages, parseBatch } = require('./batch-phone.cjs');
 
@@ -212,6 +213,11 @@ function mountPhone(frame, host, context, getContext) {
     let clearing = false;
     let dataRevision = 0;
     let wallpaperRevision = 0;
+    const deliveryTimers = new Map();
+    const clearDeliveryTimers = () => {
+        for (const id of deliveryTimers.values()) host.clearTimeout(id);
+        deliveryTimers.clear();
+    };
     const downloads = new Set();
     function invalidateReadCaches() {
         eventIndex.clear();
@@ -632,6 +638,21 @@ function mountPhone(frame, host, context, getContext) {
                 return [{ kind: mode === 'post' ? 'post' : 'message', speakerId: actor.id, participants: mode === 'post' ? [actor.id] : thread.members, audience: thread.members, thread: thread.id, rpTime: mode === 'post' ? payload?.postedAt || '' : session.rpTime, text, payload: postPayload, extra: { id, bubbleGroup, ...sync, suggestedMemory: xAccountKey ? '' : memory } },
                     ...commentInputs(session, { id, thread: thread.id, speakerId: actor.id, speaker: actor.name, audience: thread.members, payload: postPayload }, replies, { bubbleGroup, ...sync })];
             });
+            const recalledText = mode !== 'post' && result.recalled ? clip(result.recalled, 300) : '';
+            const recallSysId = recalledText ? newId() : '';
+            if (recalledText) {
+                inputs.push({
+                    kind: 'message',
+                    speakerId: actor.id,
+                    participants: thread.members,
+                    audience: thread.members,
+                    thread: thread.id,
+                    rpTime: session.rpTime,
+                    text: `“${actor.name}”撤回了一条消息`,
+                    payload: { components: [{ type: 'sys', text: `“${actor.name}”撤回了一条消息`, fields: { kind: 'recall', by: 'actor', original: recalledText } }] },
+                    extra: { id: recallSysId, bubbleGroup },
+                });
+            }
             const accountUpdate = accountHandle && accountHandle !== storedHandle ? [{ key: xAccountKey, value: accountHandle }] : [];
             const savedRows = await insert(session, inputs, originals.map(row => ({ ...row, deleted: true, revision: row.revision + 1 })), accountUpdate);
             if (mode === 'post' && phone.view === thread.id && session.valid()) phone.resetSocialFilter(thread.id);
@@ -641,8 +662,12 @@ function mountPhone(frame, host, context, getContext) {
                 catch { setNotice('回复已保存，本地阶段整理未完成。', true); return; }
             }
             const viewingThisChat = isLiveChat && phone.visible && phone.view === 'chat' && phone.thread === thread.id;
-            if (viewingThisChat && settings.naturalChat !== false && savedRows.length > 1) {
-                phone.stageIncomingBubbles?.(session.scope, thread.id, actor, savedRows);
+            if (viewingThisChat && settings.naturalChat !== false && (savedRows.length > 1 || result.hesitant || recalledText)) {
+                phone.stageIncomingBubbles?.(session.scope, thread.id, actor, savedRows, (result.hesitant || recalledText) ? {
+                    hesitant: Boolean(result.hesitant),
+                    transientRecallId: recallSysId,
+                    transientRecallText: recalledText,
+                } : null);
             }
             if (mode !== 'post' && !viewingThisChat && settings.notifyBanner && session.valid() && outputs[0]?.text) phone.showIncomingBanner({ title: actor.name, text: outputs[0].text, view: 'chat', thread: thread.id, scope: session.scope, avatar: actor });
             if (mode === 'post') setNotice(`已发布 ${outputs.length} 条动态${outputs.length < count ? '，其余未生成可发布内容' : ''}`);
@@ -732,7 +757,7 @@ function mountPhone(frame, host, context, getContext) {
         await requests.enqueue(() => generate({ session, actor, thread, mode: settings.auto === 'post' ? 'post' : 'initiative', hint: '仅判断是否确有必要另发一条新内容；不重发正文已有的消息。' }), { valid: session.valid });
     }
 
-    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'generateCharLock', 'peekCaught', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
+    const queuedActions = new Set(['reply', 'initiative', 'preview', 'postActor', 'generateComments', 'lifeSuggest', 'batchPhoneSuggest', 'generateCharacterPhone', 'generateCharLock', 'peekCaught', 'replyCharacterMessage', 'initiateCharacterMessage', 'draftImagePrompt', 'generateAttachmentImage', 'cameraShoot', 'surpriseTakeout', 'browserSearch', 'generateImage', 'generateStoryImage', 'retry', 'models', 'test', 'imageModels']);
     function action(name, data = {}) {
         if (!queuedActions.has(name)) {
             localActions++;
@@ -963,7 +988,7 @@ function mountPhone(frame, host, context, getContext) {
             } finally { running = ''; phone.activity(''); await refresh(); }
             return;
         }
-        const session = storySession || (request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage','peekCaught'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current);
+        const session = storySession || (request ? await requestSession(request, !['lifeSuggest','batchPhoneSuggest','generateStoryImage','peekCaught','cameraShoot','browserSearch','surpriseTakeout'].includes(name)) : ['syncCharacterPhone', 'cancelCharacterPhoneSync','batchPhoneSave','batchPhoneDrafts','batchPhoneResume'].includes(name) ? await loadSession() : current);
         if (!session?.valid()) throw new Error('请打开一个有效酒馆聊天，再从手机操作');
         const { scope, trail, thread } = session;
         if (name === 'scanContacts' || name === 'importContacts') {
@@ -1340,6 +1365,87 @@ function mountPhone(frame, host, context, getContext) {
                 return draft;
             } finally { if (generation === job) generation = null; running = ''; phone.activity(''); }
         }
+        if (name === 'cameraShoot') {
+            if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
+            const lens = ['portrait', 'selfie', 'scenery'].includes(data.lens) ? data.lens : 'portrait';
+            const aspect = ['portrait', 'square', 'landscape'].includes(data.aspect) ? data.aspect : 'portrait';
+            const note = clip(data.note, 120);
+            const filterPrompt = clip(data.filterPrompt, 200);
+            const actor = lens === 'portrait' ? session.people.find(p => p.id === data.actor && p.id !== PLAYER) : null;
+            const ownerId = actor?.id || PLAYER;
+            const sceneHint = [
+                session.weather?.location ? `地点：${session.weather.location}` : '',
+                session.weather?.condition ? `天气：${session.weather.condition}` : '',
+                session.rpTime ? `时间：${session.rpTime}` : '',
+                lens === 'portrait' ? `镜头：以第一视角抓拍${actor?.name || '对方'}` : lens === 'selfie' ? '镜头：前置摄像头自然自拍' : '镜头：随手拍眼前的环境风景',
+                note ? `画面要求：${note}` : '画面要求：结合当前剧情自然取景',
+            ].filter(Boolean).join('；');
+            let description = note || (lens === 'portrait' ? `${actor?.name || '对方'}此刻的抓拍` : lens === 'selfie' ? '前置随手自拍' : (session.weather?.location || '眼前的风景'));
+            let englishPrompt = '';
+            const job = { kind: 'images', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); images.cancel(); } };
+            generation = job;
+            try {
+                // Step 1: fast text draft for camera framing (gracefully falls back if unavailable)
+                try {
+                    running = '正在取景构图…'; phone.activity(running);
+                    const conn = generationConnection(settings, credentials);
+                    const draftPrompt = [
+                        { role: 'system', content: '你是手机相机的取景助手。根据当前剧情简短输出 JSON：{"description":"20-45字中文画面说明","prompt":"one concise standalone English image prompt without quality buzzwords or camera brand names"}。只输出 JSON 对象。' },
+                        { role: 'user', content: `${sceneHint}\n近期剧情：\n${(session.chat || []).slice(-3).map(m => `${m.name}: ${clip(m.mes, 280)}`).join('\n')}` },
+                    ];
+                    const raw = await transport.execute(conn.settings, session.context, draftPrompt, { token: conn.token });
+                    if (session.valid() && !job.cancelled) {
+                        const parsed = replyJson(raw);
+                        if (typeof parsed?.description === 'string' && parsed.description.trim()) description = clip(parsed.description.trim(), 200);
+                        if (typeof parsed?.prompt === 'string' && parsed.prompt.trim()) englishPrompt = clip(parsed.prompt.trim(), 1200);
+                    }
+                } catch {}
+                if (!session.valid() || job.cancelled) throw new Error('聊天已变化或任务已取消，未拍照。');
+                if (!englishPrompt) {
+                    const baseEn = lens === 'portrait' ? 'candid snapshot portrait taken on a smartphone, natural posture, authentic lighting'
+                        : lens === 'selfie' ? 'casual front-camera smartphone selfie, authentic expression, natural indoor or daylight lighting'
+                        : 'candid first-person smartphone photo of the surrounding scenery and objects, natural atmosphere';
+                    englishPrompt = [baseEn, note, session.weather?.condition].filter(Boolean).join(', ');
+                }
+                const finalPrompt = [englishPrompt, filterPrompt].filter(Boolean).join(', ');
+                running = '正在按下快门并冲洗照片…'; phone.activity(running);
+                const result = await images.generate({
+                    singleFrame: true,
+                    aspect,
+                    description,
+                    characters: pictureCharacters({ description, prompt: finalPrompt }, session.people, actor?.name || session.context.name1),
+                    prompt: clip(finalPrompt, 6000),
+                    taskId: newId(),
+                });
+                if (!session.valid() || job.cancelled) throw new Error('聊天已变化或任务已取消，未保存照片。');
+                const saved = await photos.save(scope, {
+                    ...result,
+                    ownerId,
+                    description,
+                    aspect,
+                    prompt: finalPrompt,
+                    generated: true,
+                    inAlbum: true,
+                    title: data.filterLabel ? `随手拍 · ${data.filterLabel}` : '随手拍',
+                });
+                const resolved = (await photos.resolve([saved]))[0] || saved;
+                await refresh();
+                setNotice('照片已拍好，存入相册');
+                return resolved;
+            } finally {
+                if (generation === job) generation = null;
+                running = ''; phone.activity('');
+            }
+        }
+        if (name === 'cameraShareMoments') {
+            const url = safeUrl(data.url) || (typeof data.url === 'string' && /^blob:|^data:image\//.test(data.url) ? data.url : '');
+            const text = clip(data.text || '随手拍了一张。', 500);
+            const mediaItem = { type: 's-image', text: clip(data.description || '随手拍', 200), fields: { src: url, photoId: data.photoId || '', aspect: data.aspect || 'portrait', prompt: clip(data.prompt || '', 1200) } };
+            const audience = unique([PLAYER, ...session.people.map(person => person.id)]);
+            await insert(session, [{ kind: 'post', speakerId: PLAYER, participants: [PLAYER], audience, thread: 'moments', text, payload: { visibility: 'all', media: [mediaItem] }, extra: { sync: false } }]);
+            setNotice('已发到朋友圈');
+            return refresh();
+        }
         if (name === 'generateAttachmentImage') {
             if (generation || transport.job || images.job) throw new Error('请先等待或取消当前请求。');
             const description = clip(data.description || data.prompt, 2000);
@@ -1374,6 +1480,7 @@ function mountPhone(frame, host, context, getContext) {
                 return fresh?.scope === scope && fresh.chat === session.chat && lineage(fresh.chat).tail === trail.tail;
             } };
             try {
+                clearDeliveryTimers();
                 await cloud.clear(clearSession);
                 if (!clearSession.valid()) throw new Error('聊天已切换，未清空本机数据。');
                 await ledger.clearScope(scope, trail);
@@ -1732,6 +1839,246 @@ function mountPhone(frame, host, context, getContext) {
             }
             queueCloud(session);
             return refresh();
+        } else if (name === 'setCharTheme') {
+            const actorId = String(data.actor || '').trim();
+            const theme = ['auto', 'noir', 'warm', 'vivid', 'cyber', 'ink', 'sunset'].includes(data.theme) ? data.theme : 'auto';
+            if (!actorId) throw new Error('请选择角色。');
+            const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
+            const charThemes = { ...(prefs.charThemes || {}) };
+            if (theme === 'auto') delete charThemes[actorId];
+            else charThemes[actorId] = theme;
+            await savePrefs(session, { charThemes });
+            setNotice('已更新角色手机桌面风格');
+            return refresh();
+        } else if (name === 'browserDelete') {
+            const targetId = String(data.id || '').trim();
+            const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
+            const browserPages = (Array.isArray(prefs.browserPages) ? prefs.browserPages : []).filter(item => item.id !== targetId);
+            await savePrefs(session, { browserPages });
+            return refresh();
+        } else if (name === 'browserStageStory') {
+            const pages = Array.isArray(session.prefs?.browserPages) ? session.prefs.browserPages : [];
+            const page = pages.find(item => (data.id && item.id === data.id) || (data.query && item.query === data.query));
+            if (!page) throw new Error('未找到该搜索页面。');
+            const items = [];
+            if (page.encyclopedia?.summary) {
+                items.push({
+                    title: clip(page.encyclopedia.title || page.query, 80),
+                    site: '公开百科',
+                    summary: clip(page.encyclopedia.summary, 240),
+                    time: page.rpTime || '',
+                });
+            }
+            if (page.forum?.title || page.forum?.body) {
+                items.push({
+                    title: clip(page.forum.title || page.query, 80),
+                    site: clip(page.forum.board || '讨论帖', 40),
+                    summary: clip(page.forum.body || page.forum.replies?.[0]?.text || '', 240),
+                    time: page.rpTime || '',
+                });
+            }
+            for (const entry of (page.results || []).slice(0, Math.max(0, 4 - items.length))) {
+                items.push({
+                    title: clip(entry.title, 80),
+                    site: clip(entry.site || '公开资讯', 40),
+                    summary: clip(entry.snippet || entry.content || '', 240),
+                    time: entry.time || page.rpTime || '',
+                });
+            }
+            await insert(session, [{
+                kind: 'phoneReveal',
+                speakerId: PLAYER,
+                participants: [PLAYER],
+                audience: [PLAYER],
+                thread: 'browser',
+                text: `浏览器搜索「${page.query}」（供本轮剧情查阅）`,
+                payload: { phoneDisclosure: { ownerId: PLAYER, ownerName: session.context?.name1 || '玩家', section: 'history', items } },
+                extra: { id: `reveal:browser:${digest(JSON.stringify([page.id, before(trail)]))}`, sync: true },
+            }]);
+            setNotice('已加入待入正文，下次在酒馆发消息时一起带上');
+            queueCloud(session);
+            return refresh();
+        } else if (name === 'browserSearch') {
+            const query = cleanBrowserQuery(data.query);
+            if (!query) throw new Error('请输入要搜索的关键词。');
+            const conn = generationConnection(settings, credentials);
+            const publicRoster = session.people.filter(p => p.id !== PLAYER).slice(0, 8).map(p => `${p.name}${p.source ? `（${p.source}）` : ''}`).join('、');
+            const storyExcerpt = (session.chat || []).slice(-4).map(m => `${m.name}: ${clip(m.mes, 320)}`).join('\n');
+            const messages = [
+                { role: 'system', content: BROWSER_PROTOCOL },
+                { role: 'user', content: `搜索关键词：「${query}」\n当前 RP 时间：${session.rpTime || '未知'}\n已知地点/天气：${[session.weather?.location, session.weather?.condition].filter(Boolean).join(' ') || '未知'}\n公开人物参考：${publicRoster || '无'}\n近期剧情（仅用于提取公开设定与传闻，严禁泄露私聊或内心秘密）：\n${storyExcerpt || '无'}` },
+            ];
+            const job = { kind: 'browser', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } };
+            generation = job;
+            try {
+                running = `正在搜索「${query}」…`; phone.activity(running);
+                const raw = await transport.execute(conn.settings, session.context, messages, { token: conn.token });
+                if (!session.valid() || job.cancelled) throw new Error('聊天已变化或请求已取消。');
+                const page = parseBrowserResult(raw, query, session.rpTime || '');
+                const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
+                const prev = Array.isArray(prefs.browserPages) ? prefs.browserPages : [];
+                const browserPages = [page, ...prev.filter(item => item.query !== query)].slice(0, 25);
+                await savePrefs(session, { browserPages });
+                await refresh();
+                return page;
+            } finally {
+                if (generation === job) generation = null;
+                running = ''; phone.activity('');
+            }
+        } else if (name === 'orderTakeout') {
+            const actor = session.people.find(item => item.id === data.actor && item.id !== PLAYER);
+            if (!actor) throw new Error('请选择有效的投喂对象。');
+            const title = clip(data.title, 80);
+            if (!title) throw new Error('请先选择投喂商品。');
+            const noteText = clip(data.note, 120);
+            const detail = [Array.isArray(data.items) && data.items.length > 1 ? data.items.join('、') : '', `给 ${actor.name}`, noteText ? `备注：${noteText}` : ''].filter(Boolean).join(' · ');
+            const targetThread = { id: threadKey([PLAYER, actor.id]), members: [PLAYER, actor.id], name: contactName(actor, settings) || actor.name };
+            const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
+            const orderId = newId();
+            const nextLife = mutateLife(prefs.life, {
+                kind: 'orders',
+                operation: 'add',
+                item: { category: 'takeout', title, detail, status: '制作中', amount: data.amount || '' },
+            }, { id: orderId, stamp: Date.now(), rpTime: session.rpTime || '', trail });
+            await savePrefs(session, { life: nextLife });
+            const sysText = `你给“${actor.name}”点了外卖：${title}${noteText ? `（备注：${noteText}）` : ''}`;
+            await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: targetThread.members, audience: targetThread.members, thread: targetThread.id, text: sysText, payload: { components: [{ type: 'sys', text: sysText }] } }]);
+            setNotice(`已下单给 ${actor.name}，灵动岛正在跟踪配送`);
+            const updateOrderStatus = async (targetOrderId, nextStatus, triggerReply = false) => {
+                const fresh = getState();
+                if (disposed || !fresh || fresh.scope !== scope || lineage(fresh.chat).tail !== trail.tail) return;
+                const latestPrefs = await ledger.readMeta(`${scope}:prefs`) || {};
+                const targetOrder = latestPrefs.life?.orders?.[targetOrderId];
+                if (!targetOrder || targetOrder.deleted || ['已送达', '已取消'].includes(targetOrder.status)) return;
+                const updatedLife = mutateLife(latestPrefs.life, {
+                    kind: 'orders',
+                    operation: 'edit',
+                    id: targetOrderId,
+                    item: { category: targetOrder.category, title: targetOrder.title, detail: targetOrder.detail, status: nextStatus, amount: targetOrder.amount == null ? '' : (targetOrder.amount / 100).toFixed(2), targetDate: targetOrder.targetDate || '' },
+                }, { trail });
+                await savePrefs(fresh, { life: updatedLife });
+                if (triggerReply) {
+                    const arriveText = `外卖「${title}」已送达 ${actor.name} 手上`;
+                    await insert(fresh, [{ kind: 'message', speakerId: PLAYER, participants: targetThread.members, audience: targetThread.members, thread: targetThread.id, text: arriveText, payload: { components: [{ type: 'sys', text: arriveText }] } }]);
+                    await refresh();
+                    if (!generation && !transport.job) {
+                        const liveSession = await loadSession();
+                        if (liveSession?.valid()) {
+                            generate({
+                                session: liveSession,
+                                thread: targetThread,
+                                actor,
+                                mode: 'initiative',
+                                hint: `玩家刚刚给你点的外卖「${title}」已经送达${noteText ? `，外卖小票上还写着备注：「${noteText}」` : ''}。请按你的人设与当前关系自然地发微信消息回应（惊喜、傲娇、感谢、吐槽或关心都可以），口语短句，不要替玩家发言。`,
+                            }).catch(fail);
+                        }
+                    }
+                    return;
+                }
+                await refresh();
+            };
+            const old = deliveryTimers.get(orderId);
+            if (old) host.clearTimeout(old);
+            const t1 = host.setTimeout(() => {
+                deliveryTimers.delete(orderId);
+                updateOrderStatus(orderId, '配送中', false).catch(() => {});
+                const t2 = host.setTimeout(() => {
+                    deliveryTimers.delete(orderId);
+                    updateOrderStatus(orderId, '已送达', true).catch(() => {});
+                }, 9000);
+                deliveryTimers.set(orderId, t2);
+            }, 7000);
+            deliveryTimers.set(orderId, t1);
+            await refresh();
+            return nextLife.orders[orderId];
+        } else if (name === 'deliverTakeoutNow') {
+            const orderId = String(data.id || '').trim();
+            const timerId = deliveryTimers.get(orderId);
+            if (timerId != null) { host.clearTimeout(timerId); deliveryTimers.delete(orderId); }
+            const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
+            const targetOrder = prefs.life?.orders?.[orderId];
+            if (!targetOrder || targetOrder.deleted) throw new Error('未找到该外卖订单。');
+            const nextLife = mutateLife(prefs.life, {
+                kind: 'orders',
+                operation: 'edit',
+                id: orderId,
+                item: { category: targetOrder.category, title: targetOrder.title, detail: targetOrder.detail, status: '已送达', amount: targetOrder.amount == null ? '' : (targetOrder.amount / 100).toFixed(2), targetDate: targetOrder.targetDate || '' },
+            }, { trail });
+            await savePrefs(session, { life: nextLife });
+            const matchedActor = session.people.find(p => p.id !== PLAYER && targetOrder.detail?.includes(`给 ${p.name}`)) || session.people.find(p => p.id !== PLAYER && p.current) || session.people.find(p => p.id !== PLAYER);
+            if (matchedActor) {
+                const targetThread = { id: threadKey([PLAYER, matchedActor.id]), members: [PLAYER, matchedActor.id], name: contactName(matchedActor, settings) || matchedActor.name };
+                const arriveText = `外卖「${targetOrder.title}」已送达 ${matchedActor.name} 手上`;
+                await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: targetThread.members, audience: targetThread.members, thread: targetThread.id, text: arriveText, payload: { components: [{ type: 'sys', text: arriveText }] } }]);
+                await refresh();
+                if (!generation && !transport.job) {
+                    const liveSession = await loadSession();
+                    if (liveSession?.valid()) {
+                        generate({
+                            session: liveSession,
+                            thread: targetThread,
+                            actor: matchedActor,
+                            mode: 'initiative',
+                            hint: `玩家刚刚给你点的外卖「${targetOrder.title}」已送达${targetOrder.detail ? `（${targetOrder.detail}）` : ''}。请按你的人设与关系发微信回应，不要替玩家发言。`,
+                        }).catch(fail);
+                    }
+                }
+                return;
+            }
+            setNotice('已标记送达');
+            return refresh();
+        } else if (name === 'surpriseTakeout') {
+            const actor = session.people.find(item => item.id !== PLAYER && item.current) || session.people.find(item => item.id !== PLAYER);
+            if (!actor) throw new Error('当前聊天还没有角色可以投喂你。');
+            const conn = generationConnection(settings, credentials);
+            const messages = [
+                { role: 'system', content: '你扮演角色悄悄给玩家点了一单外卖投喂。严格只输出 JSON：{"item":"商品名（如：热可可 + 烤红薯）","price":"金额数字字符串如28.00","note":"留在外卖小票上的一句简短嘴硬/温柔备注","message":"角色在微信发给玩家的一句自然提醒"}。' },
+                { role: 'user', content: `角色：${actor.name}\n当前时间：${session.rpTime || '未知'}\n天气：${[session.weather?.location, session.weather?.condition].filter(Boolean).join(' ') || '未知'}\n近期剧情：\n${(session.chat || []).slice(-3).map(m => `${m.name}: ${clip(m.mes, 280)}`).join('\n')}` },
+            ];
+            const job = { kind: 'takeout', cancelled: false, cancel() { this.cancelled = true; transport.cancel(); } };
+            generation = job;
+            try {
+                running = `正在看 ${actor.name} 有没有悄悄点外卖…`; phone.activity(running);
+                const raw = await transport.execute(conn.settings, session.context, messages, { token: conn.token });
+                if (!session.valid() || job.cancelled) throw new Error('聊天已变化或已取消。');
+                const parsed = replyJson(raw);
+                const title = clip(parsed?.item || '热饮投喂', 80);
+                const note = clip(parsed?.note || '', 120);
+                const msg = clip(parsed?.message || `给你点了${title}，记得拿。`, 300);
+                const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
+                const orderId = newId();
+                const nextLife = mutateLife(prefs.life, {
+                    kind: 'orders',
+                    operation: 'add',
+                    item: { category: 'takeout', title, detail: `${actor.name} 投喂 · 备注：${note || '趁热吃'}`, status: '配送中', amount: String(parsed?.price || '') },
+                }, { id: orderId, stamp: Date.now(), rpTime: session.rpTime || '', trail });
+                await savePrefs(session, { life: nextLife });
+                const targetThread = { id: threadKey([PLAYER, actor.id]), members: [PLAYER, actor.id], name: contactName(actor, settings) || actor.name };
+                await insert(session, [{ kind: 'message', speakerId: actor.id, participants: targetThread.members, audience: targetThread.members, thread: targetThread.id, text: msg }]);
+                const t = host.setTimeout(async () => {
+                    deliveryTimers.delete(orderId);
+                    const fresh = getState();
+                    if (disposed || !fresh || fresh.scope !== scope || lineage(fresh.chat).tail !== trail.tail) return;
+                    const lp = await ledger.readMeta(`${scope}:prefs`) || {};
+                    const ord = lp.life?.orders?.[orderId];
+                    if (!ord || ord.deleted || ord.status === '已送达') return;
+                    const updatedLife = mutateLife(lp.life, {
+                        kind: 'orders',
+                        operation: 'edit',
+                        id: orderId,
+                        item: { category: ord.category, title: ord.title, detail: ord.detail, status: '已送达', amount: ord.amount == null ? '' : (ord.amount / 100).toFixed(2), targetDate: ord.targetDate || '' },
+                    }, { trail });
+                    await savePrefs(fresh, { life: updatedLife });
+                    refresh().catch(() => {});
+                }, 10000);
+                deliveryTimers.set(orderId, t);
+                setNotice(`${actor.name} 偷偷给你点了「${title}」！`);
+                await refresh();
+                return nextLife.orders[orderId];
+            } finally {
+                if (generation === job) generation = null;
+                running = ''; phone.activity('');
+            }
         } else if (name === 'peekCaught') {
             const actor = session.people.find(item => item.id === data.actor && item.id !== PLAYER);
             if (!actor) throw new Error('请选择有效角色。');
@@ -1764,18 +2111,24 @@ function mountPhone(frame, host, context, getContext) {
             await insert(session, [{ kind: 'message', speakerId: PLAYER, participants: targetThread.members, thread: targetThread.id, text: cleanText }]);
             setNotice('已快捷回复');
             return refresh();
-        } else if (['send', 'reply', 'initiative', 'preview', 'call'].includes(name) && thread) {
-            if (!thread.members.includes(PLAYER)) throw new Error('玩家不是该会话的参与者');
-            const actor = chosen(session, thread, data.actor, data.text);
+        } else if (['send', 'reply', 'initiative', 'preview', 'call'].includes(name) && (thread || (name === 'send' && (data.thread || data.actor)))) {
+            let targetThread = name === 'send' && data.thread ? session.threads?.find(item => item.id === data.thread) : null;
+            if (!targetThread && name === 'send' && data.actor) {
+                const peer = session.people.find(item => item.id === data.actor && item.id !== PLAYER);
+                if (peer) targetThread = { id: threadKey([PLAYER, peer.id]), members: [PLAYER, peer.id] };
+            }
+            targetThread ||= thread;
+            if (!targetThread || !targetThread.members.includes(PLAYER)) throw new Error('玩家不是该会话的参与者');
+            const actor = chosen(session, targetThread, data.actor, data.text);
             if (name === 'send' || name === 'call') {
                 if (!clip(data.text)) throw new Error(name === 'call' ? '请说明实际发生的通话内容' : '请先输入一条消息');
                 const id = newId(); const payload = data.payload ? structuredClone(data.payload) : undefined;
                 const attachments = await photos.prepareAttachments(scope, id, payload?.components);
-                await insert(session, [{ kind: name === 'send' ? 'message' : 'call', speakerId: PLAYER, participants: thread.members, thread: thread.id, text: data.text, quote: data.quote, payload, extra: { id } }], [], attachments);
+                await insert(session, [{ kind: name === 'send' ? 'message' : 'call', speakerId: PLAYER, participants: targetThread.members, thread: targetThread.id, text: data.text, quote: data.quote, payload, extra: { id } }], [], attachments);
                 phone.clearDraft();
                 return refresh();
             }
-            return generate({ session, thread, actor, mode: name === 'initiative' ? 'initiative' : 'reply', preview: name === 'preview', recall: data.recall });
+            return generate({ session, thread: targetThread, actor, mode: name === 'initiative' ? 'initiative' : 'reply', preview: name === 'preview', recall: data.recall });
         } else if (['edit', 'delete', 'remember', 'retry', 'toggleSync'].includes(name)) {
             const row = await ledger.get(scope, data.id);
             if (!row || !session.valid() || !active(row, trail) || !row.audience.includes(PLAYER)) throw new Error('这条记录不在当前剧情里');
@@ -1844,7 +2197,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => (name==='generateImage' && data?.quick) || ['inspectOutbox', 'scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => (name==='generateImage' && data?.quick) || ['inspectOutbox', 'scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'cameraShoot', 'browserSearch', 'surpriseTakeout', 'orderTakeout', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     // Resolve cards by stable avatar key. The game gets display data and an
     // isolated decision endpoint, never the host context or other cards' text.
     phone.rouletteChar = () => {
@@ -1963,6 +2316,7 @@ function mountPhone(frame, host, context, getContext) {
         host.clearTimeout(timer);
         host.clearTimeout(cloudTimer);
         host.clearTimeout(photoTrimTimer);
+        clearDeliveryTimers();
         host.removeEventListener('focus', invalidateReadCaches);
         host.document.removeEventListener('visibilitychange', visibilityChanged);
         eventIndex.clear();

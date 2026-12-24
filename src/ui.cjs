@@ -22,6 +22,8 @@ const { STICKERS, PLATFORMS, safeUrl, stickerSource, stickerUrl, uniqueStickerNa
 const { PAGES, WALLPAPERS, BACKGROUNDS, backgroundStyle } = require('./backgrounds.cjs');
 const { MusicIsland } = require('./music-island.cjs');
 const { MusicApp } = require('./music-app.cjs');
+const { CAMERA_VIEW } = require('./camera-app.cjs');
+const { BROWSER_VIEW } = require('./browser-app.cjs');
 const { CharacterPhone } = require('./character-phone.cjs');
 const { wallpaperSource } = require('./wallpapers.cjs');
 const { chatTimeline } = require('./chat-time.cjs');
@@ -74,13 +76,19 @@ class Phone {
         this.clock = this.button('', () => this.toggleNotificationCenter(), 'clock nc-trigger', '下拉或轻触打开通知中心');
         this.clock.setAttribute('aria-expanded', 'false');
         this.camera = this.el('div', 'camera');
+        this.recentApps = [];
+        this.appOrigins = new Map();
         this.zoomButton = this.iconButton('expandWindow', '放大窗口', () => this.setWindowZoom(!this.windowZoom), 'window-zoom');
         this.zoomButton.setAttribute('aria-pressed', 'false');
-        this.ccButton = this.iconButton('controlCenter', '控制中心', () => this.toggleControlCenter(), 'cc-trigger');
+        this.ccButton = this.button('', () => this.toggleControlCenter(), 'cc-trigger status-cluster', '控制中心');
         this.ccButton.setAttribute('aria-expanded', 'false');
-        this.signals = this.el('span', 'signals', this.icon('wifi'), this.icon('battery'), this.zoomButton, this.ccButton);
+        this.ccButton.append(this.icon('cellular'), this.icon('wifi'), this.icon('battery'));
+        this.signals = this.el('span', 'signals', this.zoomButton, this.ccButton);
         this.statusBar.append(this.clock, this.camera, this.signals);
         this.panel.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && this.appSwitcherOpen && !event.defaultPrevented) {
+                event.preventDefault(); event.stopPropagation(); this.toggleAppSwitcher(false); return;
+            }
             if (event.key === 'Escape' && this.notificationCenterOpen && !event.defaultPrevented) {
                 event.preventDefault(); event.stopPropagation(); this.toggleNotificationCenter(false); return;
             }
@@ -103,6 +111,7 @@ class Phone {
         this.busy.setAttribute('role', 'status');
         const notices = this.el('div', 'phone-notices', this.el('div', 'notice-stack', this.banner, this.busy));
         this.content = this.el('main', 'content');
+        this.content.addEventListener('scroll', () => this.syncNavScroll?.(), { passive: true });
         this.home = this.button('', () => this.view === 'characterPhone' && this.characterPhone.app !== 'home' ? this.characterPhone.home() : this.navigate('home'), 'home-indicator', '返回主屏幕');
         this.panel.append(this.statusBar, this.nav, notices, this.content, this.home);
         this.toastBanner=this.el('div','ios-toast-banner');this.toastBanner.hidden=true;
@@ -262,7 +271,12 @@ class Phone {
         if (activity.kind === 'focus') {
             actions.append(this.button('打开同频', () => { closeCard(); this.navigate('inSync'); }, 'outline'));
         } else if (activity.kind === 'order') {
-            if (activity.nextStatus) {
+            if (activity.item?.category === 'takeout' && ['制作中', '配送中'].includes(activity.item.status)) {
+                actions.append(this.button('⚡ 立即送达', () => {
+                    closeCard();
+                    this.action('deliverTakeoutNow', { scope: state.scope, tail: state.trail.tail, id: activity.item.id });
+                }, 'primary'));
+            } else if (activity.nextStatus) {
                 actions.append(this.button(`标为「${activity.nextStatus}」`, () => {
                     closeCard();
                     const o = activity.item;
@@ -288,8 +302,117 @@ class Phone {
         );
     }
 
+    recordAppOrigin(key, node) {
+        if (!key || !node?.getBoundingClientRect || !this.panel?.getBoundingClientRect) return;
+        const p = this.panel.getBoundingClientRect();
+        const r = node.getBoundingClientRect();
+        if (!p.width || !p.height) return;
+        const x = Math.max(8, Math.min(92, ((r.left + r.width / 2 - p.left) / p.width) * 100));
+        const y = Math.max(12, Math.min(94, ((r.top + r.height / 2 - p.top) / p.height) * 100));
+        this.appOrigins ||= new Map();
+        this.appOrigins.set(key, `${x.toFixed(1)}% ${y.toFixed(1)}%`);
+    }
+
+    recordRecentApp(view, thread = null) {
+        if (!view || ['home', 'lock'].includes(view)) return;
+        const entry = { view, thread: view === 'chat' || games.isGame(view) ? thread : null, app: view === 'chat' ? 'messages' : view };
+        this.recentApps ||= [];
+        const idx = this.recentApps.findIndex(item => item.view === entry.view && item.thread === entry.thread);
+        if (idx >= 0) this.recentApps.splice(idx, 1);
+        this.recentApps.unshift(entry);
+        if (this.recentApps.length > 8) this.recentApps.length = 8;
+    }
+
+    switchRecentApp(step) {
+        const list = (this.recentApps || []).filter(item => APPS[item.app] && appEnabled(this.settings, item.app));
+        if (!list.length) return;
+        if (this.view === 'home' || this.view === 'lock') {
+            const first = list[0];
+            this.navigate(first.view, first.thread);
+            return;
+        }
+        const curIdx = list.findIndex(item => item.view === this.view && (item.thread || null) === (this.thread || null));
+        if (list.length < 2) return;
+        const nextIdx = curIdx < 0 ? 0 : (curIdx + step + list.length) % list.length;
+        const next = list[nextIdx];
+        this.navigate(next.view, next.thread);
+    }
+
+    toggleAppSwitcher(force) {
+        const next = typeof force === 'boolean' ? force : !this.appSwitcherOpen;
+        if (next === !!this.appSwitcherOpen && (!next || this.appSwitcher?.isConnected)) return;
+        this.appSwitcherOpen = next;
+        if (!next) {
+            this.appSwitcher?.remove();
+            this.appSwitcher = null;
+            return;
+        }
+        this.toggleControlCenter?.(false);
+        this.toggleNotificationCenter?.(false);
+        this.closeFolder?.();
+        const close = () => this.toggleAppSwitcher(false);
+        const list = (this.recentApps || []).filter(item => APPS[item.app] && appEnabled(this.settings, item.app));
+        const backdrop = this.el('div', 'app-switcher-backdrop');
+        backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
+        const strip = this.el('div', 'app-switcher-strip');
+        for (const item of list) {
+            const [defaultName, color, desc] = APPS[item.app];
+            const name = item.view === 'chat' ? (this.state?.threads?.find(t => t.id === item.thread)?.name || '会话') : (this.settings.homeNames?.[item.app] || (item.app === 'messages' && this.settings.mergedApps ? '微信' : defaultName));
+            const openBtn = this.button('', () => { close(); this.navigate(item.view, item.thread); }, 'app-switcher-card', `切换到${name}`);
+            openBtn.append(
+                this.el('div', 'app-switcher-card-head',
+                    this.el('span', `app-icon ${color} app-${item.app}`, this.homeAppIcon(item.app)),
+                    this.el('strong', '', name)),
+                this.el('div', 'app-switcher-card-body',
+                    this.el('small', '', item.view === 'chat' ? '继续刚才的对话' : (desc || '轻点返回')))
+            );
+            const removeBtn = this.button('×', event => {
+                event.stopPropagation();
+                this.recentApps = (this.recentApps || []).filter(entry => !(entry.view === item.view && entry.thread === item.thread));
+                if (!this.recentApps.length) close();
+                else { this.appSwitcherOpen = false; this.toggleAppSwitcher(true); }
+            }, 'app-switcher-close', `移除${name}`);
+            const wrap = this.el('div', 'app-switcher-item', openBtn, removeBtn);
+            strip.append(wrap);
+        }
+        if (!list.length) strip.append(this.el('p', 'app-switcher-empty', '最近没有打开过应用'));
+        const footer = this.el('div', 'app-switcher-footer',
+            this.button('回到桌面', () => { close(); this.navigate('home'); }, 'outline'),
+            list.length ? this.button('全部清除', () => { this.recentApps = []; close(); }, 'outline') : null);
+        backdrop.append(this.el('div', 'app-switcher-header', this.el('strong', '', '最近使用'), this.button('完成', close, 'app-switcher-done')), strip, footer);
+        this.appSwitcher = backdrop;
+        this.panel?.append(backdrop);
+    }
+
+    syncNavScroll() {
+        if (!this.nav?.classList) return;
+        const inner = this.content?.firstElementChild?.classList?.contains?.('wechat-tab-shell')
+            ? this.content.firstElementChild.firstElementChild
+            : this.content;
+        const scrolled = (inner?.scrollTop || this.content?.scrollTop || 0) > 24;
+        this.nav.classList.toggle('is-scrolled', scrolled);
+    }
+
+    playAppTransition(prevView, nextView) {
+        if (!this.content?.classList || this.host?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        this.host.clearTimeout(this.appAnimTimer);
+        this.content.classList.remove('is-app-opening', 'is-home-returning');
+        if (prevView === 'home' && !['home', 'lock'].includes(nextView)) {
+            const origin = this.appOrigins?.get(nextView === 'chat' ? 'messages' : nextView) || '50% 50%';
+            this.content.style.setProperty('--app-origin', origin);
+            void this.content.offsetWidth;
+            this.content.classList.add('is-app-opening');
+            this.appAnimTimer = this.host.setTimeout(() => this.content?.classList?.remove('is-app-opening'), 250);
+        } else if (!['home', 'lock'].includes(prevView) && nextView === 'home') {
+            void this.content.offsetWidth;
+            this.content.classList.add('is-home-returning');
+            this.appAnimTimer = this.host.setTimeout(() => this.content?.classList?.remove('is-home-returning'), 210);
+        }
+    }
+
     minimize() {
         if (this.windowZoom) this.setWindowZoom(false);
+        this.toggleAppSwitcher?.(false);
         this.toggleControlCenter?.(false);
         this.toggleNotificationCenter?.(false);
         this.closeFolder?.();
@@ -315,7 +438,9 @@ class Phone {
     }
 
     navigate(view, thread = null, notify = true) {
+        const prevView = this.view;
         this.releaseGames();
+        this.toggleAppSwitcher?.(false);
         this.toggleControlCenter?.(false);
         this.toggleNotificationCenter?.(false);
         this.closeFolder?.();
@@ -336,9 +461,11 @@ class Phone {
         }
         this.chatMenu = null;
         this.view = view; this.thread = thread;
+        this.recordRecentApp?.(view, this.gameDetail || thread);
+        this.playAppTransition?.(prevView, view);
         if (view === 'music' || games.isGame(view)) { this.render(this.state); return; }
         if (view === 'lock') { this.content.replaceChildren(this.el('p', 'empty', '')); this.render(this.state); return; }
-        if (view === 'home' || view === 'settings') {
+        if (view === 'home' || view === 'settings' || this.state) {
             this.render(this.state);
             if (notify) this.action('refresh');
             return;
@@ -349,6 +476,7 @@ class Phone {
 
     reset() {
         this.releaseGames();
+        this.toggleAppSwitcher?.(false);
         this.toggleControlCenter?.(false);
         this.toggleNotificationCenter?.(false);
         this.closeFolder?.();
@@ -458,12 +586,36 @@ class Phone {
     activeChatTypingActor(state = this.state) {
         if (this.view !== 'chat' || !state?.thread) return null;
         if (this.chatTyping?.scope === state.scope && this.chatTyping?.thread === state.thread.id) return this.chatTyping.actor;
-        if (this.stagedReveal?.scope === state.scope && this.stagedReveal?.thread === state.thread.id && this.stagedReveal.hiddenIds?.size) return this.stagedReveal.actor;
+        if (this.stagedReveal?.scope === state.scope && this.stagedReveal?.thread === state.thread.id && !this.stagedReveal.paused && (this.stagedReveal.hiddenIds?.size || this.stagedReveal.hesitantPending || this.stagedReveal.transientId)) return this.stagedReveal.actor;
         return null;
+    }
+
+    computeAmbientStatus(state = this.state) {
+        const rp = String(state?.rpTime ?? this.rpTime ?? '');
+        const match = rp.match(/(\d{1,2}):\d{2}/);
+        const hour = match ? Number(match[1]) : (this.settings?.clockMode === 'device' ? new Date().getHours() : -1);
+        let battery = 'normal';
+        let level = 82;
+        if (hour >= 0 && hour < 5) { battery = 'critical'; level = 9; }
+        else if (hour === 23) { battery = 'low'; level = 18; }
+        else if (hour >= 21) { battery = 'normal'; level = 36; }
+        const envText = [
+            state?.weather?.location,
+            state?.weather?.condition,
+            state?.weather?.tip,
+            ...(state?.rows || []).slice(0, 3).map(row => row?.text || ''),
+        ].filter(Boolean).join(' ');
+        let signal = 4;
+        if (/地下室|电梯|隧道|深山|荒岛|断网|地铁|无服务|信号差/.test(envText)) signal = 1;
+        else if (/暴雨|台风|雷阵|暴雪|雷暴/.test(envText)) signal = 2;
+        return { battery, level, signal };
     }
 
     clearStagedBubbles() {
         if (this.stagedReveal?.timer != null) this.host?.clearTimeout?.(this.stagedReveal.timer);
+        if (this.stagedReveal?.timers?.length) {
+            for (const id of this.stagedReveal.timers) this.host?.clearTimeout?.(id);
+        }
         this.stagedReveal = null;
     }
 
@@ -475,50 +627,140 @@ class Phone {
         }
     }
 
-    stageIncomingBubbles(scope, threadId, actor, rows) {
+    stageIncomingBubbles(scope, threadId, actor, rows, options = null) {
         this.clearStagedBubbles();
         const ordered = [...(rows || [])].filter(row => row?.kind === 'message' && row.id).sort((a, b) => (a.stamp || 0) - (b.stamp || 0));
-        if (ordered.length < 2) return;
-        const first = ordered[0];
-        const rest = ordered.slice(1);
+        const hasHesitant = Boolean(options?.hesitant);
+        const transientRecallId = options?.transientRecallId || '';
+        const transientRecallText = options?.transientRecallText || '';
+        if (ordered.length < 2 && !hasHesitant && !transientRecallId) return;
+
+        if (!hasHesitant && !transientRecallId) {
+            const first = ordered[0];
+            const rest = ordered.slice(1);
+            const reveal = {
+                scope,
+                thread: threadId,
+                actor: { id: actor?.id, name: actor?.name || '对方', avatar: actor?.avatar },
+                hiddenIds: new Set(rest.map(row => row.id)),
+                queue: rest,
+                justArrived: new Set([first.id]),
+                timer: null,
+                timers: [],
+            };
+            this.stagedReveal = reveal;
+            const scheduleNext = () => {
+                if (this.stagedReveal !== reveal || !reveal.queue.length) {
+                    if (this.stagedReveal === reveal) {
+                        this.stagedReveal = null;
+                        if (this.visible && this.view === 'chat' && this.state?.scope === scope && this.thread === threadId) this.render(this.state);
+                    }
+                    return;
+                }
+                const next = reveal.queue[0];
+                const len = [...String(next.text || '')].length;
+                const delay = Math.min(1150, Math.max(420, 380 + len * 28));
+                reveal.timer = this.host?.setTimeout?.(() => {
+                    if (this.stagedReveal !== reveal) return;
+                    const item = reveal.queue.shift();
+                    reveal.hiddenIds.delete(item.id);
+                    reveal.justArrived.add(item.id);
+                    if (!reveal.queue.length) {
+                        this.stagedReveal = null;
+                    }
+                    if (this.visible && this.view === 'chat' && this.state?.scope === scope && this.thread === threadId) {
+                        this.render(this.state);
+                        const bubbles = this.content?.querySelector?.('.bubbles');
+                        if (bubbles) bubbles.scrollTop = bubbles.scrollHeight;
+                    }
+                    if (this.stagedReveal === reveal) scheduleNext();
+                }, delay);
+            };
+            scheduleNext();
+            return;
+        }
+
+        // Hesitant micro-action & optional transient instant-recall mode
+        const queue = hasHesitant ? [...ordered] : ordered.slice(1);
         const reveal = {
             scope,
             thread: threadId,
             actor: { id: actor?.id, name: actor?.name || '对方', avatar: actor?.avatar },
-            hiddenIds: new Set(rest.map(row => row.id)),
-            queue: rest,
-            justArrived: new Set([first.id]),
+            hiddenIds: new Set(queue.map(row => row.id)),
+            queue,
+            justArrived: new Set(hasHesitant || !ordered.length ? [] : [ordered[0].id]),
+            hesitantPending: hasHesitant,
+            paused: false,
+            transientId: transientRecallId,
+            transientText: transientRecallText,
+            transientPhase: transientRecallId ? 'showing' : '',
             timer: null,
+            timers: [],
         };
         this.stagedReveal = reveal;
-        const scheduleNext = () => {
-            if (this.stagedReveal !== reveal || !reveal.queue.length) {
-                if (this.stagedReveal === reveal) {
-                    this.stagedReveal = null;
-                    if (this.visible && this.view === 'chat' && this.state?.scope === scope && this.thread === threadId) this.render(this.state);
+        const rerenderIfHere = () => {
+            if (this.visible && this.view === 'chat' && this.state?.scope === scope && this.thread === threadId) {
+                this.render(this.state);
+                const bubbles = this.content?.querySelector?.('.bubbles');
+                if (bubbles) bubbles.scrollTop = bubbles.scrollHeight;
+            }
+        };
+        const after = (fn, ms) => {
+            const id = this.host?.setTimeout?.(() => {
+                if (this.stagedReveal !== reveal) return;
+                fn();
+            }, ms);
+            if (id != null) reveal.timers.push(id);
+            reveal.timer = id;
+        };
+        const finishIfDone = () => {
+            if (this.stagedReveal === reveal && !reveal.queue.length && !reveal.hesitantPending && !reveal.transientId) {
+                this.stagedReveal = null;
+                rerenderIfHere();
+            }
+        };
+        const runQueue = () => {
+            if (this.stagedReveal !== reveal) return;
+            if (!reveal.queue.length) {
+                reveal.hesitantPending = false;
+                if (reveal.transientId) {
+                    after(() => {
+                        reveal.transientId = '';
+                        reveal.transientText = '';
+                        reveal.transientPhase = '';
+                        finishIfDone();
+                    }, 1550);
+                    return;
                 }
+                finishIfDone();
                 return;
             }
             const next = reveal.queue[0];
             const len = [...String(next.text || '')].length;
             const delay = Math.min(1150, Math.max(420, 380 + len * 28));
-            reveal.timer = this.host?.setTimeout?.(() => {
-                if (this.stagedReveal !== reveal) return;
+            after(() => {
                 const item = reveal.queue.shift();
                 reveal.hiddenIds.delete(item.id);
                 reveal.justArrived.add(item.id);
-                if (!reveal.queue.length) {
-                    this.stagedReveal = null;
-                }
-                if (this.visible && this.view === 'chat' && this.state?.scope === scope && this.thread === threadId) {
-                    this.render(this.state);
-                    const bubbles = this.content?.querySelector?.('.bubbles');
-                    if (bubbles) bubbles.scrollTop = bubbles.scrollHeight;
-                }
-                if (this.stagedReveal === reveal) scheduleNext();
+                rerenderIfHere();
+                runQueue();
             }, delay);
         };
-        scheduleNext();
+        if (hasHesitant) {
+            rerenderIfHere();
+            after(() => {
+                reveal.paused = true;
+                rerenderIfHere();
+                after(() => {
+                    reveal.paused = false;
+                    reveal.hesitantPending = false;
+                    rerenderIfHere();
+                    runQueue();
+                }, 1250);
+            }, 950);
+        } else {
+            runQueue();
+        }
     }
 
     activity(message, queued = this.queuedRequests || 0) {
@@ -694,6 +936,41 @@ class Phone {
         this.notice?.(nextHub ? '已开启手帐空间聚合' : '已还原独立生活应用');
     }
 
+    setCompactGames(next = !this.settings?.compactGames) {
+        const nextCompact = Boolean(next);
+        this.toggleControlCenter?.(false);
+        this.closeFolder?.();
+        this.homeEditing = false;
+        this.settings = { ...this.settings, compactGames: nextCompact };
+        if (this.pop?.querySelector?.('.home-settings-editor')) this.homeSettings();
+        if (this.view !== 'home') this.navigate('home', null, false);
+        else this.render(this.state);
+        Promise.resolve(this.action?.('settingsAuto', { compactGames: nextCompact })).then(() => {
+            if (this.settings?.compactGames !== nextCompact) {
+                this.settings = { ...this.settings, compactGames: nextCompact };
+                if (this.view === 'home') this.render(this.state);
+            }
+        });
+        this.notice?.(nextCompact ? '已将子游戏收进「摸鱼游戏厅」' : '已展开全部游戏图标');
+    }
+
+    async setMinimalPhoneMode(enable = true) {
+        const next = Boolean(enable);
+        this.toggleControlCenter?.(false);
+        this.closeFolder?.();
+        this.homeEditing = false;
+        const patch = { mergedApps: next, compactGames: next, lifeHub: next };
+        const saved = await this.action?.('settingsAuto', patch);
+        if (!saved && this.settings) return;
+        if (this.settings?.mergedApps !== next || this.settings?.compactGames !== next || this.settings?.lifeHub !== next) {
+            this.settings = { ...this.settings, ...patch };
+        }
+        if (this.pop?.querySelector?.('.home-settings-editor')) this.homeSettings();
+        if (this.view !== 'home') this.navigate('home', null, false);
+        else this.render(this.state);
+        this.notice?.(next ? '已切换为真机极简桌面' : '已还原全部独立图标');
+    }
+
     renderControlCenter() {
         const backdrop = this.el('div', 'control-center-backdrop');
         backdrop.addEventListener('click', event => { if (event.target === backdrop) this.toggleControlCenter(false); });
@@ -752,12 +1029,14 @@ class Phone {
         const syncPill = this.button('', run(() => this.openOutbox()), `cc-pill cc-pill-wide${pendingNotes.length ? ' is-accent' : ''}`, '待带入正文');
         syncPill.append(this.icon('sync'), this.el('span', '', pendingNotes.length ? `待入正文 · ${pendingNotes.length} 条摘要` : `待入正文待发篮 · ${this.settings?.sync === 'off' ? '已关闭' : this.settings?.sync === 'pause' ? '已暂停' : this.settings?.sync === 'manual' ? '手动' : '自动'}`));
         const folderCount = (this.settings?.homeFolders || []).length;
-        const declutterRow = this.el('div', 'cc-pills',
+        const declutterRow = this.el('div', 'cc-pills cc-pills-3',
             this.button('', () => this.setMergedDesktop(!this.settings?.mergedApps), `cc-pill${this.settings?.mergedApps ? ' is-accent' : ''}`, '精简聚合桌面'),
-            this.button('', () => this.setLifeHubDesktop(!this.settings?.lifeHub), `cc-pill${this.settings?.lifeHub ? ' is-accent' : ''}`, '手帐空间生活聚合')
+            this.button('', () => this.setLifeHubDesktop(!this.settings?.lifeHub), `cc-pill${this.settings?.lifeHub ? ' is-accent' : ''}`, '手帐空间生活聚合'),
+            this.button('', () => this.setCompactGames(!this.settings?.compactGames), `cc-pill${this.settings?.compactGames ? ' is-accent' : ''}`, '游戏厅子图标收纳')
         );
         declutterRow.children[0].append(this.icon('home'), this.el('span', '', this.settings?.mergedApps ? '精简桌面 ✓' : '精简桌面'));
         declutterRow.children[1].append(this.icon('coupleSpace'), this.el('span', '', this.settings?.lifeHub ? '手帐空间 ✓' : '手帐空间'));
+        declutterRow.children[2].append(this.icon('arcade'), this.el('span', '', this.settings?.compactGames ? '游戏收纳 ✓' : '游戏收纳'));
         const bottomRow = this.el('div', 'cc-pills',
             this.button('', run(() => this.homeSettings()), 'cc-pill', '桌面文件夹整理'),
             this.button('', run(() => this.navigate('settings')), 'cc-pill', '打开设置')
@@ -801,6 +1080,7 @@ class Phone {
         this.windowAnchor = settings.windowPosition ? { ...settings.windowPosition } : null;
         if(!settings.notifyBanner)this.hideIncomingBanner();
         this.panel.dataset.lockWallpaper=String(Boolean(settings.lockWallpaper));
+        this.panel.dataset.classicTop=String(Boolean(settings.classicTopBar));
         this.panel.dataset.theme = settings.theme;
         const skin = normalizeSkin(settings.skin);
         const lunar = skin.startsWith('lunar');
@@ -950,6 +1230,12 @@ class Phone {
         if (background?.css) this.panel.style.setProperty('--page-background', background.css);
         else this.panel.style.removeProperty('--page-background');
         this.clock.textContent = this.settings.clockMode === 'device' ? new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : this.rpTime.match(/\d{1,2}:\d{2}/)?.[0] || 'RP';
+        if (this.statusBar?.dataset) {
+            const ambient = this.computeAmbientStatus(state);
+            this.statusBar.dataset.battery = ambient.battery;
+            this.statusBar.dataset.signal = String(ambient.signal);
+            this.ccButton?.setAttribute?.('title', `控制中心 · 信号 ${ambient.signal}/4 · 电量 ${ambient.level}%`);
+        }
         const inApp = !['home', 'lock'].includes(this.view);
         const classicTop = this.settings?.classicTopBar === true;
         const typingActor = this.activeChatTypingActor?.(state);
@@ -983,6 +1269,9 @@ class Phone {
                         : this.iconButton('spark', '请求角色回复', () => this.action('reply', { actor: this.actors.get(this.thread) || '' })),
                     this.iconButton('more', '更多会话操作', () => this.chatMenu?.()))
                 : this.el('div', 'nav-actions',
+                    this.view === 'messages' && state ? this.iconButton('add', '添加联系人或发起聊天', () => this.inboxMenu(state)) : null,
+                    this.view === 'contacts' && state ? this.iconButton('add', '新增联系人', () => this.contactEditor()) : null,
+                    this.view === 'moments' && state ? this.iconButton('camera', '发布动态', () => this.postEditor(state)) : null,
                     !inApp && this.view === 'home' ? this.iconButton('spark', '一键更新手机', () => this.batchPhoneEditor(this.state)) : null,
                     classicTop && inApp ? this.iconButton('palette', '更换本页背景', () => this.backgroundEditor(state, { type: 'page', page: this.view })) : null,
                     classicTop ? this.iconButton('close', '最小化手机', () => this.minimize()) : null);
@@ -1005,7 +1294,8 @@ class Phone {
         else if (this.view === 'chat') node = this.chatView(state);
         else if (this.view === 'contacts') node = this.contacts(state);
         else if (this.view === 'album') node = this.albumView(state);
-        else if (this.view === 'imagegen') node = this.imageView(state);
+        else if (this.view === 'imagegen') node = this.cameraView(state);
+        else if (this.view === 'browser') node = this.browserView(state);
         else if (PLATFORMS[this.view]) node = this.moments(state);
         else if (this.view === 'notifications') node = this.notifications(state);
         else node = this.debug(state);
@@ -1045,6 +1335,14 @@ class Phone {
                 if (oldInput.start != null) input.setSelectionRange?.(oldInput.start, oldInput.end);
             }
         }
+        if (this.content.firstElementChild?.classList?.contains('wechat-tab-shell') && !this.content.firstElementChild.firstElementChild?.navScrollBound) {
+            const scroller = this.content.firstElementChild.firstElementChild;
+            if (scroller?.addEventListener) {
+                scroller.navScrollBound = true;
+                scroller.addEventListener('scroll', () => this.syncNavScroll?.(), { passive: true });
+            }
+        }
+        this.syncNavScroll?.();
     }
 
     get rpTime() { return this.state?.rpTime ?? this.settings.rpTime ?? ''; }
@@ -1201,9 +1499,7 @@ class Phone {
     }
 
     heading(title, caption, controls = null) {
-        const art = this.view !== 'messages' && this.settings?.skin === 'default' && LAUNCHER_ART[this.view]
-            ? this.el('span', 'page-heading-art', this.appIcon(this.view)) : null;
-        return this.el('div', 'page-heading', art, this.el('div', '', this.el('span', 'eyebrow', caption), this.el('h1', '', title)), controls);
+        return this.el('div', 'page-heading', this.el('div', 'page-heading-copy', caption ? this.el('span', 'eyebrow', caption) : null, this.el('h1', '', title)), controls);
     }
 
     section(title, ...children) { return this.el('section', 'card', title ? this.el('h3', '', title) : null, ...children); }
@@ -1656,11 +1952,17 @@ class Phone {
     }
 
     inboxMenu(state) {
-        this.dialog('发起聊天', this.el('div', 'form',
-            this.button('添加联系人', () => this.contactEditor(), 'outline'),
-            this.button('扫描联系人', () => this.contactScanner(state), 'outline'),
-            this.button('发起群聊', () => this.groupEditor(state), 'outline'),
-            this.button('角色与 NPC 聊天', () => this.characterPhone.chatPicker(state), 'outline')));
+        const row = (iconName, title, desc, run) => {
+            const btn = this.button('', () => { this.closeDialog(); run(); }, 'wechat-plus-item', title);
+            btn.append(this.icon(iconName), this.el('span', 'wechat-plus-copy', this.el('strong', '', title), this.el('small', '', desc)));
+            return btn;
+        };
+        this.dialog('快捷操作', this.el('div', 'wechat-plus-menu',
+            row('messages', '发起群聊', '拉多位角色进同一个群', () => this.groupEditor(state)),
+            row('add', '添加朋友', '手动新建一位联系人', () => this.contactEditor()),
+            row('search', '扫描新角色', '从角色卡和故事里识别人物', () => this.contactScanner(state)),
+            row('characterPhone', '角色与 NPC 会话', '查看角色和其他人的聊天', () => this.characterPhone.chatPicker(state))));
+        this.pop?.classList?.add('wechat-plus-popover');
     }
 
     async contactScanner(state) {
@@ -1875,6 +2177,16 @@ class Phone {
             if (payload?.components?.length === 1 && payload.components[0].type === 'sys') {
                 const sysPart = payload.components[0];
                 const isRecall = sysPart.fields?.kind === 'recall' || /撤回了一条消息/.test(row.text || '');
+                const showingTransient = this.stagedReveal?.scope === state.scope && this.stagedReveal?.thread === thread.id && this.stagedReveal.transientId === row.id && this.stagedReveal.transientText;
+                if (showingTransient) {
+                    const actorPerson = peopleById.get(row.speakerId) || { name: row.speaker };
+                    keyed(JSON.stringify(['transient', row.id, this.stagedReveal.transientText]), () => {
+                        const bubble = this.el('div', 'bubble transient-recall-bubble', this.el('span', '', this.stagedReveal.transientText));
+                        const content = this.el('div', 'bubble-content', bubble);
+                        return this.el('div', 'bubble-row bubble-entering', this.avatar(actorPerson), content);
+                    });
+                    continue;
+                }
                 keyed(JSON.stringify(['system', row.id, row.text, sysPart.fields?.kind || '', sysPart.fields?.original || '']), () => {
                     if (!isRecall) return this.el('div', 'chat-system-message', row.text);
                     const line = this.el('div', 'chat-system-message chat-recall-line', this.el('span', '', row.text));
@@ -1995,6 +2307,22 @@ class Phone {
         const screen = reuse ? existing : this.el('div', 'chat-screen wechat-chat', messages);
         screen.chatScope = state.scope; screen.chatThread = thread.id;
         this.chatComposer(state, screen);
+        const lastReal = [...ordered].reverse().find(row => !(row.payload?.components?.length === 1 && row.payload.components[0].type === 'sys'));
+        const showReplyNudge = lastReal?.speakerId === PLAYER && !typingActor && !this.chatTyping;
+        const nudgeKey = showReplyNudge ? `${thread.id}:${lastReal.id}:${thread.name}` : '';
+        if (showReplyNudge && screen.replyNudgeKey !== nudgeKey) {
+            const peerName = thread.members.length > 2 ? '群友' : thread.name;
+            const nudge = this.el('div', 'chat-reply-nudge', this.button('', () => this.action('reply', { actor: this.actors.get(this.thread) || '' }), 'chat-reply-nudge-btn', `让${peerName}回复`));
+            nudge.firstElementChild.append(this.icon('spark'), this.el('span', '', `让 ${peerName} 回复`));
+            screen.replyNudge?.remove?.();
+            if (screen.chatComposer?.node && screen.insertBefore) screen.insertBefore(nudge, screen.chatComposer.node);
+            screen.replyNudge = nudge;
+            screen.replyNudgeKey = nudgeKey;
+        } else if (!showReplyNudge && screen.replyNudge) {
+            screen.replyNudge.remove?.();
+            screen.replyNudge = null;
+            screen.replyNudgeKey = '';
+        }
         return screen;
     }
 
@@ -2998,51 +3326,77 @@ class Phone {
 
     postEditor(state, generate = false, initialTags = '') {
         const platform = this.view;
-        const method = this.select([['manual', '手动发布'], ['ai', 'AI 生成']], generate ? 'ai' : 'manual');
+        let mode = generate ? 'ai' : 'manual';
         const authors = state.people.filter(person => person.id !== PLAYER);
         const actor = this.select(authors.map(person => [person.id, person.name]), authors[0]?.id || '');
         actor.setAttribute('aria-label', '动态发布角色');
+        actor.className = 'visually-hidden-select';
+        const actorStrip = this.el('div', 'avatar-choice-strip');
+        const actorButtons = authors.map(person => {
+            const btn = this.button('', () => {
+                actor.value = person.id;
+                syncActors();
+                update();
+            }, `avatar-choice${person.id === actor.value ? ' is-selected' : ''}`, `选择${person.name}`);
+            btn.append(this.avatar(person), this.el('span', '', person.name));
+            return btn;
+        });
+        const syncActors = () => actorButtons.forEach((btn, i) => btn.classList?.toggle?.('is-selected', authors[i].id === actor.value));
+        actorStrip.append(...actorButtons);
+        actor.onchange = () => { syncActors(); update(); };
         const choices = postCounts(PLATFORMS[platform]);
         const count = this.select(choices.map(value => [String(value), `最多 ${value} 条`]), platform === 'x' ? '7' : '1');
         count.setAttribute('aria-label', '生成动态条数');
-        const heat = this.select([['auto','随剧情'],['hot','热门']], 'auto');
-        heat.setAttribute('aria-label','动态热度');
-        const heatField = this.el('label','field','公开热度',heat);
-        const countField = this.el('div','post-prefs',this.el('label','field','动态条数',count),heatField);
-        const title = this.input('text', '', '标题（可选）');
-        const tags = this.input('text', initialTags || '', '话题（可选）');
-        const media = this.el('textarea'); media.placeholder = '图片地址或画面说明，每行一张，最多 9 张'; media.rows = 2;
-        const text = this.el('textarea'); text.rows = 4; text.maxLength = 2000;
-        const scope = this.select([['public', '所有人可见 · 公开'], ['all', '当前联系人全部可见'], ['selected', '仅勾选的人可见']], 'public');
+        count.className = 'post-pill-select';
+        const heat = this.select([['auto', '随剧情'], ['hot', '热门']], 'auto');
+        heat.setAttribute('aria-label', '动态热度');
+        heat.className = 'post-pill-select';
+        const countWrap = this.el('div', 'post-pill-row', count, heat);
+        const title = this.input('text', '', '加个标题（选填）');
+        const tags = this.input('text', initialTags || '', '#话题（选填）');
+        const media = this.el('textarea'); media.placeholder = '图片链接或画面描述，每行一张（最多 9 张）'; media.rows = 2;
+        const text = this.el('textarea', 'post-composer-input'); text.rows = 4; text.maxLength = 2000;
+        const scope = this.select([['public', '公开可见'], ['all', '联系人可见'], ['selected', '部分可见']], 'public');
         scope.setAttribute('aria-label', '动态可见范围');
-        const reach = this.small('剧情内公开，路人也能评论。');
+        scope.className = 'post-pill-select';
         const checks = this.peopleChecks(state); checks.node.hidden = true;
-        scope.onchange = () => { heatField.hidden = scope.value !== 'public'; reach.hidden = scope.value !== 'public'; checks.node.hidden = scope.value !== 'selected'; };
+        scope.onchange = () => {
+            heat.hidden = scope.value !== 'public';
+            checks.node.hidden = scope.value !== 'selected';
+        };
+        const extras = this.el('div', 'post-extras-panel', title, media, tags);
+        extras.hidden = !initialTags;
+        const mediaChip = this.button('＋ 标题与配图', () => { extras.hidden = !extras.hidden; }, 'post-tool-chip');
         const profile = this.settings.apiProfiles?.find(row => row.id === this.settings.platformApis?.[platform]);
-        const styleHint = this.small(`${PLATFORMS[platform]}：${this.settings.platformPrompts?.[platform]?.trim() ? '使用自定义平台提示词' : PLATFORM_RULES[PLATFORMS[platform]]?.summary || ''} · 可含一年前的历史动态 · 配图由角色决定`);
-        const apiHint = this.small(`AI 使用：${profile?.name || '默认连接'} · 多条动态也只发送一次请求 · 可在设置 → 各平台 API 中分别配置`);
-        const aiDetails = this.el('details','post-options',this.el('summary','', '生成说明与连接'),styleHint,apiHint);
-        const extras = this.el('details','post-options',this.el('summary','', '添加标题、配图或话题'),title,media,tags);
+        const apiNote = this.el('small', 'post-api-hint', `${PLATFORMS[platform]} · ${profile?.name || '默认连接'}`);
         const inject = this.input('checkbox', platform !== 'x' && this.settings.socialSync?.[platform] === true);
-        const syncField = this.el('label', 'field switch', platform === 'x' ? '带进正文 · 开启后不再只当番外' : '下次把这条带进正文', inject);
+        const syncField = this.el('label', 'field switch post-sync-mini', this.el('span', '', platform === 'x' ? '同步进故事（关闭仅留作番外）' : '带入后续故事'), inject);
+        const tabManual = this.button('我自己发', () => { mode = 'manual'; update(); }, 'seg-btn');
+        const tabAi = this.button('让角色发', () => { mode = 'ai'; update(); }, 'seg-btn');
+        const seg = this.el('div', 'segmented-control', tabManual, tabAi);
         const submit = this.button('', () => {
             this.closeDialog();
-            this.action(method.value === 'ai' ? 'postActor' : 'post', { actor: actor.value, count: Number(count.value), hot: scope.value === 'public' && heat.value === 'hot', text: text.value, platform, inject: !syncField.hidden && inject.checked,
+            this.action(mode === 'ai' ? 'postActor' : 'post', { actor: actor.value, count: Number(count.value), hot: scope.value === 'public' && heat.value === 'hot', text: text.value, platform, inject: inject.checked,
                 payload: { title: title.value, tags: tags.value, media: media.value.split('\n').map(text => text.trim()).filter(Boolean).slice(0, 9).map(text => ({ type: platform === 'douyin' && !safeUrl(text) ? 's-video' : 's-image', text: safeUrl(text) ? '图片' : text, ...(safeUrl(text) ? { fields: { src: safeUrl(text) } } : {}) })) }, visibility: scope.value, public: scope.value !== 'selected', members: checks.selected() });
         }, 'primary');
+        const emptyActors = !authors.length ? this.small('还没有可选择的角色，请先添加联系人。') : null;
+        const aiHeader = this.el('div', 'post-ai-header', emptyActors || actorStrip, countWrap);
         const update = () => {
-            const ai = method.value === 'ai';
+            const ai = mode === 'ai';
+            tabManual.classList?.toggle?.('is-active', !ai);
+            tabAi.classList?.toggle?.('is-active', ai);
             scope.onchange();
-            countField.hidden = aiDetails.hidden = actor.hidden = !ai;
-            extras.hidden = ai;
-            syncField.hidden = false;
-            for (const field of [title, tags, media]) field.hidden = ai;
-            text.placeholder = ai ? '想看什么动态？也可写“一年前的旅行记录”等时间要求（可选）' : '记录此刻真实发生的事';
-            submit.textContent = ai ? `AI 生成并发布（最多 ${count.value} 条）` : '发布';
+            aiHeader.hidden = !ai;
+            apiNote.hidden = !ai;
+            mediaChip.hidden = ai;
+            if (ai) extras.hidden = true;
+            text.placeholder = ai ? '想看 TA 发点什么？留空就按近期日常自由发挥…' : '这一刻的想法…';
+            submit.textContent = ai ? (Number(count.value) > 1 ? `生成 ${count.value} 条动态` : '让 TA 发一条') : '发布';
             submit.disabled = ai && !actor.value;
         };
-        method.onchange = update; count.onchange = update; update();
-        this.dialog(`发布到${PLATFORMS[platform]}`, this.el('div', 'form post-editor', method, actor, countField, text, extras, scope, reach, checks.node, syncField, aiDetails, submit));
+        count.onchange = update;
+        update();
+        this.dialog(`发布到${PLATFORMS[platform]}`, this.el('div', 'form post-editor', seg, aiHeader, text, mediaChip, extras, this.el('div', 'post-bottom-row', scope, apiNote), checks.node, syncField, submit));
     }
 
     regeneratePostImages(post) {
@@ -3597,6 +3951,11 @@ class Phone {
         const persona = state?.people?.find(person => person.id === PLAYER) || { id: PLAYER, name: state?.context?.name1 || '玩家', avatar: settings.userAvatar };
         const profile = this.button('', () => this.avatarEditor(persona), 'settings-profile', '修改我的头像');
         profile.append(this.avatar(persona, 'large'), this.el('span', '', this.el('strong', '', persona.name), this.el('small', '', '个人头像 · 点击更换')), this.icon('right'));
+        const connMode = settings.apiMode === 'custom' ? (settings.model || '独立 API') : '酒馆当前连接';
+        const cloudHint = state?.cloudStatus || (settings.autoCloud ? '自动云端备份' : '仅本地保存');
+        const statusCard = this.el('div', 'settings-status-strip',
+            this.el('span', 'settings-status-dot'),
+            this.el('span', 'settings-status-text', `${connMode} · ${cloudHint}`));
         const groups = [...form.children].filter(node => node.classList.contains('settings-group'));
         const selected = groups.find(group => group.dataset.title === this.settingsSection);
         if (selected) {
@@ -3614,41 +3973,98 @@ class Phone {
         } else {
             this.settingsSection = '';
             form.classList.add('settings-directory');
-            const homeSettings = this.button('', () => this.homeSettings(), 'settings-about-row', '主屏幕设置');
-            homeSettings.append(this.el('span', 'settings-icon', this.icon('home')), this.el('span', 'settings-label', this.el('strong', '', '主屏幕'), this.el('small', '', '文件夹、精简桌面与小组件')), this.icon('right'));
-            const outboxRow = this.button('', () => this.openOutbox(), 'settings-about-row', '待入正文待发篮');
-            outboxRow.append(this.el('span', 'settings-icon', this.icon('sync')), this.el('span', 'settings-label', this.el('strong', '', '待入正文待发篮'), this.el('small', '', '统一管理聊天、动态、生活摘要与角色查阅')), this.icon('right'));
-            const debugRow = this.button('', () => this.navigate('debug'), 'settings-about-row', '调试与上下文面板');
-            debugRow.append(this.el('span', 'settings-icon', this.icon('debug')), this.el('span', 'settings-label', this.el('strong', '', '调试与上下文面板'), this.el('small', '', '查看发给模型的提示词与 Token 估算')), this.icon('right'));
-            const about = this.button('', () => this.authorInfo(), 'settings-about-row', '作者说明');
-            about.append(this.el('span', 'settings-icon', this.icon('user')), this.el('span', 'settings-label', this.el('strong', '', '作者说明'), this.el('small', '', '版本与更新日志')), this.icon('right'));
-            const byTitle = title => groups.find(group => group.dataset.title === title);
-            const directory = [
-                ['个性化', [byTitle('外观'), homeSettings, byTitle('扩展应用'), byTitle('现实联动')]],
-                ['连接与生成', ['连接与模型','生图设置','各平台 API','各平台提示词','手机专用预设'].map(byTitle)],
-                ['剧情与记忆', [outboxRow, ...['正文同步','上下文与记忆','酒馆联动'].map(byTitle)]],
-                ['数据与分享', ['数据同步','本地账本','角色绑定与分享'].map(byTitle)],
-                ['关于', [debugRow, about]]
+            const makeEntry = (title, caption, iconName, tone, onClick) => {
+                const row = this.button('', onClick, 'settings-about-row', title);
+                const iconWrap = this.el('span', 'settings-icon', this.icon(iconName));
+                iconWrap.dataset.tone = tone;
+                row.append(iconWrap, this.el('span', 'settings-label', this.el('strong', '', title), this.el('small', '', caption)), this.icon('right'));
+                return row;
+            };
+            const homeSettings = makeEntry('主屏幕与收纳', '文件夹、游戏收纳、极简桌面与小组件', 'home', 'blue', () => this.homeSettings());
+            const outboxRow = makeEntry('故事同步篮', '管理即将带进故事的聊天、动态与日常', 'sync', 'teal', () => this.openOutbox());
+            const debugRow = makeEntry('调试与上下文面板', '查看发给模型的资料与 Token 估算', 'debug', 'slate', () => this.navigate('debug'));
+            const about = makeEntry('关于与使用指南', '版本记录、玩法说明与音乐插件', 'user', 'indigo', () => this.authorInfo());
+            const humanize = {
+                '外观': ['壁纸、主题、深浅色与聊天手感', 'pink'],
+                '扩展应用': ['冰箱贴、抽签、查岗、作息与胶卷', 'orange'],
+                '现实联动': ['同频专注计时与真实天气', 'cyan'],
+                '连接与模型': ['选通路、挑模型、一键测连通', 'green'],
+                '生图设置': ['相机画风、画面规则与生图服务', 'purple'],
+                '正文同步': ['控制手机和故事之间怎么互通', 'teal'],
+                '数据同步': [state?.cloudStatus || '自动备份到当前聊天', 'blue'],
+                '本地账本': ['导出或恢复当前聊天的备份文件', 'slate'],
+                '上下文与记忆': ['世界书、近期正文范围与长度上限', 'indigo'],
+                '各平台 API': ['给朋友圈、小红书等单独换连接', 'green'],
+                '各平台提示词': ['自定义每个社交平台的说话风格', 'orange'],
+                '手机专用预设': ['编辑角色使用手机时的行为准则', 'purple'],
+                '酒馆联动': ['一键安装世界书与角色局部正则', 'blue'],
+                '角色绑定与分享': ['把外观与头像随角色卡一起打包', 'pink'],
+            };
+            const byTitle = title => {
+                const group = groups.find(node => node.dataset.title === title);
+                const info = humanize[title];
+                if (group && info) {
+                    const sub = group.querySelector('.settings-label small');
+                    if (sub && !(title === '数据同步' && state?.cloudStatus)) sub.textContent = info[0];
+                    const iconWrap = group.querySelector('.settings-icon');
+                    if (iconWrap) iconWrap.dataset.tone = info[1];
+                }
+                return group;
+            };
+            const mainDirectory = [
+                ['屏幕与桌面', [byTitle('外观'), homeSettings, byTitle('扩展应用'), byTitle('现实联动')]],
+                ['AI 连接与相机', [byTitle('连接与模型'), byTitle('生图设置')]],
+                ['故事互通与备份', [byTitle('正文同步'), outboxRow, byTitle('数据同步'), byTitle('本地账本')]],
             ];
-            const sections = directory.map(([caption, items]) => {
-                const list = this.el('div','ios-settings-list',...items);
-                list.setAttribute('role','group'); list.setAttribute('aria-label',caption);
-                return this.el('section','settings-category',this.el('h2','settings-category-title',caption),list);
+            const advancedItems = [
+                byTitle('上下文与记忆'),
+                byTitle('各平台 API'),
+                byTitle('各平台提示词'),
+                byTitle('手机专用预设'),
+                byTitle('酒馆联动'),
+                byTitle('角色绑定与分享'),
+                debugRow,
+            ];
+            const sections = mainDirectory.map(([caption, items]) => {
+                const list = this.el('div', 'ios-settings-list', ...items);
+                list.setAttribute('role', 'group'); list.setAttribute('aria-label', caption);
+                return this.el('section', 'settings-category', this.el('h2', 'settings-category-title', caption), list);
             });
+            const advList = this.el('div', 'ios-settings-list', ...advancedItems);
+            advList.setAttribute('role', 'group'); advList.setAttribute('aria-label', '进阶定制与开发者选项');
+            const advSummary = this.el('summary', 'settings-advanced-summary',
+                this.el('span', 'settings-label',
+                    this.el('strong', '', '进阶定制与开发者选项'),
+                    this.el('small', '', '提示词、分平台连接、世界书正则与调试')));
+            const advDrawer = this.el('details', 'settings-advanced-drawer', advSummary, advList);
+            const aboutList = this.el('div', 'ios-settings-list', about);
+            const aboutSection = this.el('section', 'settings-category', aboutList);
+            const allGroups = [...sections.map(s => [s.lastElementChild, s]), [advList, advDrawer], [aboutList, aboutSection]];
             const search = this.input('search', this.settingsSearch || '', '搜索设置');
-            search.className = 'search'; search.setAttribute('aria-label','搜索设置'); search.dataset.keep = 'settings-search';
-            const empty = this.el('p','empty','没有找到匹配的设置');
+            search.className = 'search'; search.setAttribute('aria-label', '搜索设置'); search.dataset.keep = 'settings-search';
+            const empty = this.el('p', 'empty', '没有找到匹配的设置');
             const filter = () => {
                 const term = search.value.trim().toLowerCase();
                 this.settingsSearch = search.value;
-                for (const section of sections) {
-                    for (const category of section.lastElementChild.children) category.hidden = !category.textContent.toLowerCase().includes(term);
-                    section.hidden = [...section.lastElementChild.children].every(category => category.hidden);
+                let anyVisible = false;
+                for (const [list, container] of allGroups) {
+                    let count = 0;
+                    for (const item of list.children) {
+                        const hit = !term || item.textContent.toLowerCase().includes(term);
+                        item.hidden = !hit;
+                        if (hit) count++;
+                    }
+                    container.hidden = count === 0;
+                    if (container === advDrawer) {
+                        if (term && count > 0) advDrawer.open = true;
+                        else if (!term) advDrawer.open = false;
+                    }
+                    if (count > 0) anyVisible = true;
                 }
-                empty.hidden = sections.some(section => !section.hidden);
+                empty.hidden = anyVisible;
             };
             search.oninput = filter;
-            form.replaceChildren(profile,this.el('label','search-box settings-search',this.icon('search'),search),...sections,empty);
+            form.replaceChildren(this.heading('设置', ''), profile, statusCard, this.el('label', 'search-box settings-search', this.icon('search'), search), ...sections, advDrawer, aboutSection, empty);
             filter();
         }
         return form;
@@ -3741,39 +4157,63 @@ class Phone {
         if (!state) return;
         const token = batchId();
         const people = state.people.filter(p=>p.id!==PLAYER&&!contactDeleted(p,state.prefs));
-        const actor = this.select(people.map(p=>[p.id,p.name]),people.find(p=>p.current)?.id||people[0]?.id||'');
+        const initialActor = people.find(p=>p.current)?.id||people[0]?.id||'';
+        const actor = this.select(people.map(p=>[p.id,p.name]),initialActor);
+        actor.className = 'visually-hidden-select';
+        const actorButtons = people.map(person => {
+            const btn = this.button('', () => {
+                actor.value = person.id;
+                actorButtons.forEach((b, i) => b.classList?.toggle?.('is-selected', people[i].id === actor.value));
+            }, `avatar-choice${person.id === actor.value ? ' is-selected' : ''}`, `选择${person.name}`);
+            btn.append(this.avatar(person), this.el('span', '', person.name));
+            return btn;
+        });
+        const actorBar = people.length ? this.el('div', 'avatar-choice-strip', ...actorButtons) : this.small('请先添加联系人。');
         const api = this.select([['','默认小手机连接'],...this.settings.apiProfiles.map(p=>[p.id,p.name])],'');
-        const hint = this.el('textarea'); hint.rows=2; hint.maxLength=800; hint.placeholder='本次额外要求（可选）';
-        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='选填：补充本次剧情事实；留空自动参考近期正文';
-        const groups=[...(this.settings.extraApps?[['扩展应用',['notes','hotsearch','radar']]]:[]),['生活',['wishlist','orders']],['树洞日记',['diary:private','diary:anonymous']],['社交动态',BATCH_SOCIAL],['角色私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
+        const hint = this.el('textarea'); hint.rows=2; hint.maxLength=800; hint.placeholder='额外偏好（选填）';
+        const facts = this.el('textarea'); facts.rows=2; facts.maxLength=1200; facts.placeholder='补充剧情背景（留空自动读取近期故事）';
+        const groups=[...(this.settings.extraApps?[['扩展应用',['notes','hotsearch','radar']]]:[]),['生活',['wishlist','orders']],['树洞日记',['diary:private','diary:anonymous']],['社交动态',BATCH_SOCIAL],['TA 的私人手机',Object.keys(BATCH_LABELS).filter(k=>k.startsWith('private:'))]];
         const checked=new Map(),groupTools=[];
         const groupNodes=groups.map(([title,keys])=>{
             const fields=keys.map(key=>{const field=this.input('checkbox',initialSections.includes(key));checked.set(key,field);return field;});
             const tools=this.batchSelection(fields,()=>updateFacts(),true);groupTools.push(tools);
-            return this.el('div','batch-section',this.el('div','batch-section-head',this.el('strong','',title),tools.node),...keys.map((key,index)=>this.el('label','batch-check',this.el('span','',BATCH_LABELS[key]),fields[index])));
+            return this.el('div','batch-section',this.el('div','batch-section-head',this.el('strong','',title),tools.node),this.el('div','batch-chip-grid',...keys.map((key,index)=>this.el('label','batch-check',fields[index],this.el('span','',BATCH_LABELS[key])))));
         });
+        const presets = [
+            ['✨ 日常全套', ['moments', 'redbook', 'wishlist', 'orders', ...(this.settings.extraApps ? ['notes', 'radar'] : [])]],
+            ['📱 社交刷屏', [...BATCH_SOCIAL]],
+            ['🔒 私密手机', Object.keys(BATCH_LABELS).filter(k => k.startsWith('private:'))],
+            ['🏠 生活小事', ['wishlist', 'orders', 'diary:private', ...(this.settings.extraApps ? ['notes', 'hotsearch'] : [])]],
+        ];
+        const presetBar = this.el('div', 'batch-preset-row', ...presets.map(([label, keys]) => this.button(label, () => {
+            for (const field of checked.values()) field.checked = false;
+            for (const key of keys) if (checked.has(key)) checked.get(key).checked = true;
+            updateFacts();
+        }, 'batch-preset-chip')));
         const selection=this.batchSelection([...checked.values()],()=>updateFacts());
         const updateFacts=()=>{
             facts.hidden=![...BATCH_SOCIAL,'notes','hotsearch','radar'].some(k=>checked.get(k)?.checked);
             selection.refresh();for(const tools of groupTools)tools.refresh();
+            for (const field of checked.values()) field.parentElement?.classList?.toggle?.('is-checked', field.checked);
         };
         for(const field of checked.values())field.onchange=updateFacts;updateFacts();
         const status=this.el('p','editor-error'); status.setAttribute('role','status');
-        const run=this.button('生成并自动保存',async()=>{
+        const run=this.button('立即刷新',async()=>{
             const opened=this.pop;const sections=[...checked].filter(([,field])=>field.checked).map(([key])=>key);
-            if(!sections.length){status.textContent='至少选择一个栏目。';return;}
-            run.disabled=true; cancel.hidden=false; status.textContent='正在生成，完成后自动保存到对应应用…';
+            if(!sections.length){status.textContent='请至少选一项内容。';return;}
+            run.disabled=true; cancel.hidden=false; status.textContent='正在刷新手机内容…';
             try {
                 const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
                 if(this.pop!==opened)return;
                 if(!result){status.textContent='本次未生成，请查看提示。';return;}
-                if(result.autoSaved){this.closeDialog();this.notice('已自动保存到对应应用，完整回复可从生成记录查看。'+(result.warnings||[]).join('')); return;}
+                if(result.autoSaved){this.closeDialog();this.notice('已自动保存到对应应用，可在历史记录查看。'+(result.warnings||[]).join('')); return;}
                 this.batchPhonePreview(state,result,token);
             }finally{run.disabled=false;cancel.hidden=true;}
         },'primary');
-        const cancel=this.button('取消本次请求',()=>this.action('cancel'),'link');cancel.hidden=true;
-        const advanced=this.el('details','sheet-advanced',this.el('summary','','生成设置'),this.el('label','field',this.el('span','','本次统一 API'),api),this.small('使用明确选择的连接进行单次请求，不修改各平台已保存的 API。'),hint);
-        this.dialog('更新手机',this.el('div','form batch-editor',this.el('label','field',this.el('span','','角色'),actor),this.button('查看生成记录',()=>this.batchDraftHistory(this.state),'outline'),selection.node,...groupNodes,facts,this.small('剧情事实可留空，自动参考最近最多4段正文、合计不超过4000字符；手填时优先采用。动态只生成可公开内容；适用世界书、人设和历史摘要另取最多4000字符。'),advanced,this.small('生成后自动保存到所选应用，完整回复保留在本机生成记录中；不会自动把私人资料带进正文。'),status,run,cancel));
+        const cancel=this.button('取消',()=>this.action('cancel'),'link');cancel.hidden=true;
+        const advanced=this.el('details','sheet-advanced',this.el('summary','','更多偏好与连接（选填）'),facts,hint,this.el('label','field',this.el('span','','临时切换连接'),api));
+        const headBar = this.el('div', 'batch-top-bar', selection.node, this.button('历史记录',()=>this.batchDraftHistory(this.state),'link'));
+        this.dialog('刷新手机动态',this.el('div','form batch-editor',actorBar,presetBar,headBar,...groupNodes,advanced,status,run,cancel));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 
@@ -3847,6 +4287,7 @@ class Phone {
 
     close() {
         clearFocus(this);
+        this.toggleAppSwitcher?.(false);
         this.toggleControlCenter?.(false);
         this.closeFolder?.();
         this.clearStagedBubbles?.();
@@ -3856,6 +4297,7 @@ class Phone {
         this.shadow.removeEventListener('focusout', this.onInputBlur, true);
         this.doc.removeEventListener('focusout', this.onInputBlur, true);
         this.host.clearTimeout(this.keyboardTimer);
+        this.host.clearTimeout(this.appAnimTimer);
         if (this.dragFrame != null) this.host.cancelAnimationFrame(this.dragFrame);
         if (this.boundFrame != null) this.host.cancelAnimationFrame(this.boundFrame);
         if (this.wandFrame != null) this.host.cancelAnimationFrame(this.wandFrame);
@@ -3875,5 +4317,5 @@ class Phone {
     }
 }
 
-Object.assign(Phone.prototype, PHONE_VIEWPORT, SOCIAL_VIEWS, IMAGE_SETTINGS, HOME_VIEW, HOME_EDITING, HOME_WIDGETS);
+Object.assign(Phone.prototype, PHONE_VIEWPORT, SOCIAL_VIEWS, IMAGE_SETTINGS, HOME_VIEW, HOME_EDITING, HOME_WIDGETS, CAMERA_VIEW, BROWSER_VIEW);
 module.exports = { Phone };

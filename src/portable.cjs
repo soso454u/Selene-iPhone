@@ -5,10 +5,11 @@ const { fingerprint } = require('./resources.cjs');
 const { cleanLife } = require('./life-data.cjs');
 
 // Connection settings and credentials stay on the receiving device.
-const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','liveIsland','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
+const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','compactGames','liveIsland','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
 const SETTINGS_KEYS = Object.keys(DEFAULTS).filter(key => !CONNECTION_KEYS.has(key));
 const IMAGE_KEYS = Object.keys(IMAGE_DEFAULTS).filter(key => !['provider', 'format', 'endpoint', 'upstreamEndpoint', 'modelsEndpoint', 'model', 'token', 'upstreamKey'].includes(key));
-const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions', 'charLocks', 'unreadMarks', 'walletStates'];
+const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions', 'charLocks', 'unreadMarks', 'walletStates', 'browserPages', 'charThemes'];
+const ALLOWED_CHAR_THEMES = new Set(['auto', 'noir', 'warm', 'vivid', 'cyber', 'ink', 'sunset']);
 const ALLOWED_REACTIONS = new Set(['❤️', '😂', '🥰', '👍', '❓', '😭']);
 const ALLOWED_WALLET_STATES = new Set(['已领取', '已收款', '已退还']);
 const safeKeys = value => Object.keys(value || {}).filter(key => !['__proto__', 'constructor', 'prototype'].includes(key));
@@ -28,6 +29,73 @@ function cleanCharLocks(raw) {
             clue1: typeof entry.clue1 === 'string' ? entry.clue1.trim().slice(0, 120) : '',
             clue2: typeof entry.clue2 === 'string' ? entry.clue2.trim().slice(0, 120) : '',
         };
+    }
+    return out;
+}
+
+function cleanBrowserPages(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const item of raw) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const query = typeof item.query === 'string' ? item.query.trim().slice(0, 80) : '';
+        if (!query) continue;
+        const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : `bp:${out.length}`;
+        const createdAt = Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : 0;
+        const cleanText = (val, max) => typeof val === 'string' ? val.trim().slice(0, max) : '';
+        const enc = item.encyclopedia && typeof item.encyclopedia === 'object' && !Array.isArray(item.encyclopedia) ? {
+            title: cleanText(item.encyclopedia.title, 80),
+            subtitle: cleanText(item.encyclopedia.subtitle, 100),
+            summary: cleanText(item.encyclopedia.summary, 600),
+            facts: Array.isArray(item.encyclopedia.facts)
+                ? item.encyclopedia.facts.slice(0, 8).map(f => f && typeof f === 'object' ? { label: cleanText(f.label, 30), value: cleanText(f.value, 100) } : null).filter(f => f && f.label && f.value)
+                : [],
+        } : null;
+        const forum = item.forum && typeof item.forum === 'object' && !Array.isArray(item.forum) ? {
+            board: cleanText(item.forum.board, 40),
+            title: cleanText(item.forum.title, 100),
+            author: cleanText(item.forum.author, 40),
+            body: cleanText(item.forum.body, 800),
+            replies: Array.isArray(item.forum.replies)
+                ? item.forum.replies.slice(0, 20).map(r => r && typeof r === 'object' ? {
+                    floor: cleanText(r.floor, 12),
+                    user: cleanText(r.user, 40),
+                    text: cleanText(r.text, 400),
+                    likes: Math.max(0, Math.min(999999, Math.floor(Number(r.likes) || 0))),
+                } : null).filter(r => r && r.text)
+                : [],
+        } : null;
+        const results = Array.isArray(item.results)
+            ? item.results.slice(0, 10).map(r => r && typeof r === 'object' ? {
+                title: cleanText(r.title, 100),
+                site: cleanText(r.site, 50),
+                snippet: cleanText(r.snippet, 300),
+                content: cleanText(r.content, 1200),
+                time: cleanText(r.time, 40),
+            } : null).filter(r => r && r.title)
+            : [];
+        const related = Array.isArray(item.related)
+            ? item.related.slice(0, 8).map(s => cleanText(s, 40)).filter(Boolean)
+            : [];
+        out.push({
+            id, query, createdAt,
+            rpTime: cleanText(item.rpTime, 80),
+            encyclopedia: enc && (enc.title || enc.summary) ? enc : null,
+            forum: forum && (forum.title || forum.body || forum.replies.length) ? forum : null,
+            results,
+            related,
+        });
+        if (out.length >= 25) break;
+    }
+    return out;
+}
+
+function cleanCharThemes(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    for (const key of safeKeys(raw).slice(0, 60)) {
+        const value = raw[key];
+        if (typeof value === 'string' && ALLOWED_CHAR_THEMES.has(value)) out[key] = value;
     }
     return out;
 }
@@ -55,6 +123,8 @@ function portablePrefs(input) {
             ? Object.fromEntries(safeKeys(raw).filter(key => ALLOWED_WALLET_STATES.has(raw[key])).slice(-500).map(key => [key, raw[key]]))
             : {};
     }
+    if (Object.hasOwn(prefs, 'browserPages')) prefs.browserPages = cleanBrowserPages(prefs.browserPages);
+    if (Object.hasOwn(prefs, 'charThemes')) prefs.charThemes = cleanCharThemes(prefs.charThemes);
     return prefs;
 }
 

@@ -60,7 +60,7 @@ class ExtraViews {
         }
         if (!items.length) board.append(this.el('p', 'empty', '冰箱上还是空的。贴一张便利贴，或点击右上角一键同步让角色给你留一句话。'));
         const controls = this.button('一键同步', () => this.batchPhoneEditor(this.state), 'outline');
-        return this.el('div', 'screen notes-screen', this.heading('共享冰箱贴', 'FRIDGE NOTES', controls), queueEntry(this,state), composer, board);
+        return this.el('div', 'screen notes-screen', this.heading('冰箱贴', '', controls), queueEntry(this,state), composer, board);
     }
 
     calendarView(state) { return calendarView(this, state); }
@@ -93,7 +93,7 @@ class ExtraViews {
                     try { await this.host.navigator.clipboard.writeText(shareText); this.notice('今日签文已复制'); }
                     catch { this.notice('已生成今日签文，可手动长按复制'); }
                 }, 'outline')));
-        return this.el('div', 'screen fortune-screen', this.heading('抽签小馆', 'DAILY FORTUNE'), selector ? this.el('div', 'fortune-picker', selector) : null, card);
+        return this.el('div', 'screen fortune-screen', this.heading('抽签馆', ''), selector ? this.el('div', 'fortune-picker', selector) : null, card);
     }
 
     sleepView(state) {
@@ -154,7 +154,7 @@ class ExtraViews {
                 this.button('删', () => act('saveSleep', { sleep: { logs: logs.filter(entry => entry.id !== item.id) } }), 'link danger')));
         }
         if (!logs.length) list.append(this.el('p', 'empty', '还没有作息打卡记录。点上方“早安 / 晚安”开始记录，或给深夜不睡的角色发一张熬夜警告。'));
-        return this.el('div', 'screen sleep-screen', this.heading('作息打卡', 'SLEEP & NIGHT WATCH'), queueEntry(this,state), hero, quickBar, caughtBox, list);
+        return this.el('div', 'screen sleep-screen', this.heading('作息打卡', ''), queueEntry(this,state), hero, quickBar, caughtBox, list);
     }
 
     hotsearchView(state) {
@@ -192,7 +192,7 @@ class ExtraViews {
         });
         if (!items.length) list.append(this.el('p', 'empty', '热搜榜暂时安静。点右上角“一键刷新”按当前世界观生成实时热搜，或手动新增词条。'));
         const controls = this.el('div', 'actions', this.button('去微博', () => { this.feedTabs.set('weibo', 'hotsearch'); this.navigate('weibo'); }, 'outline'), this.button('一键刷新', () => this.batchPhoneEditor(this.state), 'outline'), this.button('新增', openAdd, 'primary'));
-        return this.el('div', 'screen hotsearch-screen', this.heading('实时热搜榜', 'TRENDING TOP 10', controls), queueEntry(this,state), list);
+        return this.el('div', 'screen hotsearch-screen', this.heading('热搜榜', '', controls), queueEntry(this,state), list);
     }
 
     radarView(state) {
@@ -236,7 +236,7 @@ class ExtraViews {
         }
         if (!items.length) list.append(this.el('p', 'empty', '还没有开启行程共享的好友。点右上角“一键刷新”获取角色此刻定位与电量，或手动添加。'));
         const controls = this.el('div', 'actions', this.button('一键刷新', () => this.batchPhoneEditor(this.state), 'outline'), this.button('添加', openAdd, 'primary'));
-        return this.el('div', 'screen radar-screen', this.heading('查岗雷达', 'LIVE LOCATION & BATTERY', controls), queueEntry(this,state), list);
+        return this.el('div', 'screen radar-screen', this.heading('查岗', '', controls), queueEntry(this,state), list);
     }
 
     highlightsView(state) {
@@ -297,7 +297,7 @@ class ExtraViews {
         });
         if (!visible.length) reel.append(this.el('p', 'empty', '回忆胶卷还是空的。可以在聊天里长按消息点“存高光”，或点右上角从聊天/动态一键挑选。'));
         const controls = this.el('div', 'actions', this.button('挑选收藏', openPicker, 'outline'), this.button('手记', openManual, 'primary'));
-        return this.el('div', 'screen highlights-screen', this.heading('高光胶卷', 'MEMORY REEL', controls), queueEntry(this,state), filterBar, reel);
+        return this.el('div', 'screen highlights-screen', this.heading('胶卷', '', controls), queueEntry(this,state), filterBar, reel);
     }
 
 }

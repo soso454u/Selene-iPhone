@@ -118,21 +118,62 @@ const PHONE_VIEWPORT = {
                 };
             }
             const target = this.pop || this.content?.firstElementChild;
-            let rise = 0;
+            let axis = '', rise = 0, shiftX = 0, holdTimer = null, openedSwitcher = false;
+            const clearHold = () => {
+                if (holdTimer != null) { this.host.clearTimeout(holdTimer); holdTimer = null; }
+            };
+            const canSwitchRecent = () => !this.pop && !this.controlCenterOpen && !this.notificationCenterOpen && !this.appSwitcherOpen && !this.openFolderId && (this.recentApps?.length || 0) >= 2;
+            const canOpenSwitcher = () => !this.pop && !this.controlCenterOpen && !this.notificationCenterOpen && !this.appSwitcherOpen && !this.openFolderId && (this.recentApps?.length || 0) >= 1;
             return {
                 move: (dx, dy) => {
+                    if (!axis) {
+                        if (Math.hypot(dx, dy) < 10) return;
+                        if (Math.abs(dx) > Math.abs(dy) * 1.25 && canSwitchRecent()) axis = 'x';
+                        else if (-dy > Math.abs(dx) * 1.15) axis = 'y';
+                        else return;
+                    }
                     moved = true;
-                    rise = -dy > Math.abs(dx) * 1.2 ? -dy / scale : 0;
-                    if (animate && target && !this.controlCenterOpen && !this.notificationCenterOpen && this.view !== 'home') {
-                        const lift = Math.min(rise, 72);
-                        target.style.transform = `translateY(-${lift * 0.45}px) scale(${1 - lift * 0.0008})`;
+                    if (axis === 'x') {
+                        shiftX = dx / scale;
+                        if (animate && target && this.view !== 'home') {
+                            target.style.transform = `translateX(${clamp(shiftX * 0.28, -48, 48)}px)`;
+                        }
+                        return;
+                    }
+                    rise = -dy > Math.abs(dx) * 1.15 ? -dy / scale : 0;
+                    if (animate && target && !this.controlCenterOpen && !this.notificationCenterOpen && !this.appSwitcherOpen && this.view !== 'home') {
+                        const lift = Math.min(rise, 80);
+                        target.style.transform = `translateY(-${lift * 0.48}px) scale(${1 - lift * 0.001})`;
+                    }
+                    if (rise >= 54 && canOpenSwitcher() && !openedSwitcher) {
+                        clearHold();
+                        holdTimer = this.host.setTimeout(() => {
+                            holdTimer = null;
+                            if (!this.visible || openedSwitcher) return;
+                            openedSwitcher = true;
+                            if (target) target.style.removeProperty('transform');
+                            this.toggleAppSwitcher?.(true);
+                        }, 320);
+                    } else if (rise < 42) {
+                        clearHold();
                     }
                 },
                 end: commit => {
+                    clearHold();
                     if (target) target.style.removeProperty('transform');
-                    if (!this.visible) return;
+                    if (!this.visible || openedSwitcher) return;
+                    if (axis === 'x') {
+                        if (commit && Math.abs(shiftX) >= 36) {
+                            this.switchRecentApp?.(shiftX < 0 ? 1 : -1);
+                        } else if (animate && shiftX && target) {
+                            target.animate?.([{ transform: `translateX(${clamp(shiftX * 0.28, -48, 48)}px)` }, { transform: 'none' }],
+                                { duration: 160, easing: 'ease-out' });
+                        }
+                        return;
+                    }
                     if (commit && rise >= 42) {
-                        if (this.notificationCenterOpen) this.toggleNotificationCenter(false);
+                        if (this.appSwitcherOpen) this.toggleAppSwitcher?.(false);
+                        else if (this.notificationCenterOpen) this.toggleNotificationCenter(false);
                         else if (this.controlCenterOpen) this.toggleControlCenter?.(false);
                         else if (this.openFolderId) this.closeFolder?.();
                         else if (this.pop) this.closeDialog();

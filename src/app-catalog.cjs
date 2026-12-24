@@ -22,7 +22,7 @@ const APPS = {
     music: ['音乐', 'rose', 'Selene 音乐播放器'],
     messages: ['消息', 'green', '私聊与群聊'], contacts: ['通讯录', 'blue', '角色与联系人'], moments: ['朋友圈', 'sunset', '角色动态'],
     notifications: ['通知', 'rose', '近期互动'], settings: ['设置', 'steel', '预设与外观'], debug: ['调试', 'violet', '查看发给模型的内容'],
-    redbook: ['小红书', 'rose', '图文与生活'], douyin: ['抖音', 'steel', '竖屏与记录'], weibo: ['微博', 'sunset', '话题与转发'], forum: ['论坛', 'blue', '帖子与讨论'], x: ['X', 'steel', '短动态与转发'], album: ['相册', 'pearl', '保存的图片与角色相册'], imagegen: ['生图', 'violet', '根据画面描述生成图片'],
+    redbook: ['小红书', 'rose', '图文与生活'], douyin: ['抖音', 'steel', '竖屏与记录'], weibo: ['微博', 'sunset', '话题与转发'], forum: ['论坛', 'blue', '帖子与讨论'], x: ['X', 'steel', '短动态与转发'], browser: ['浏览器', 'blue', '搜索人物、词条、新闻与论坛八卦'], album: ['相册', 'pearl', '保存的图片与角色相册'], imagegen: ['相机', 'steel', '拍照与画面生成'],
 };
 
 module.exports = { APPS };

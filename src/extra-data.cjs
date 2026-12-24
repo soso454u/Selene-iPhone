@@ -6,6 +6,7 @@ const LIFE_HUB_APPS = Object.freeze(['wishlist', 'orders', 'calendar', 'sleep', 
 const LIFE_HUB_ENTRY = Object.freeze(['coupleSpace']);
 const OPTIONAL_APPS = Object.freeze([...EXTRA_APPS, ...REAL_APPS, ...LIFE_HUB_ENTRY]);
 const MERGED_SUB_APPS = Object.freeze(['contacts', 'moments', 'wallet', 'hotsearch', 'debug']);
+const SUB_GAME_APPS = Object.freeze(['farm', 'kitchen', 'atelier', 'blindbox', 'nameplates', 'buddy']);
 const appEnabled = (settings, key) => EXTRA_APPS.includes(key) ? !!settings.extraApps : REAL_APPS.includes(key) ? !!settings.realLink : LIFE_HUB_ENTRY.includes(key) ? !!settings.lifeHub : true;
 const EXTRA_KINDS = ['notes', 'sleep', 'hotsearch', 'radar', 'highlights', 'real'];
 const kindEnabled = (settings, kind) => kind === 'real' ? !!settings.realLink : !!settings.extraApps;
@@ -87,4 +88,4 @@ function extraNoteText(value,kind,id,trail) {
     if(kind==='real'&&row.type==='weather')summary='玩家现实天气（场外参考）：'+short(row.note,60);
     return short(summary,100);
 }
-module.exports={EXTRA_APPS,REAL_APPS,LIFE_HUB_APPS,LIFE_HUB_ENTRY,OPTIONAL_APPS,MERGED_SUB_APPS,appEnabled,kindEnabled,enabledExtra,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};
+module.exports={EXTRA_APPS,REAL_APPS,LIFE_HUB_APPS,LIFE_HUB_ENTRY,OPTIONAL_APPS,MERGED_SUB_APPS,SUB_GAME_APPS,appEnabled,kindEnabled,enabledExtra,EXTRA_KINDS,LIMITS,cleanExtraItem,cleanExtra,extraItems,extraVersion,saveExtraList,mergeExtra,fortuneDate,extraNoteText};

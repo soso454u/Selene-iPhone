@@ -27,7 +27,7 @@ const DEFAULTS = Object.freeze({
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, mergedApps: false, lifeHub: false, liveIsland: true, lockWallpaper: '', momentsCover: '', wechatBio: '', momentsRange: 'all', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, mergedApps: false, compactGames: false, lifeHub: false, liveIsland: true, lockWallpaper: '', momentsCover: '', wechatBio: '', momentsRange: 'all', notifyBanner: false, skin: 'default', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -59,6 +59,7 @@ function phoneSettings(input) {
     settings.naturalChat = settings.naturalChat !== false;
     settings.classicTopBar = settings.classicTopBar === true;
     settings.mergedApps = settings.mergedApps === true;
+    settings.compactGames = settings.compactGames === true;
     settings.lifeHub = settings.lifeHub === true;
     settings.liveIsland = settings.liveIsland !== false;
     settings.notifyBanner = settings.notifyBanner === true;

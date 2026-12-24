@@ -1,6 +1,6 @@
 const { APPS } = require('./app-catalog.cjs');
 const { GAME_APPS } = require('../mini-games-pack/apps.cjs');
-const { MERGED_SUB_APPS, appEnabled } = require('./extra-data.cjs');
+const { MERGED_SUB_APPS, SUB_GAME_APPS, appEnabled } = require('./extra-data.cjs');
 const { wishCountdown } = require('./life-data.cjs');
 const { MAX_HOME_PAGES, homeBoard, boardPatch, moveTile } = require('./home-board.cjs');
 const { normalizeDate } = require('./countdown.cjs');
@@ -10,13 +10,13 @@ const { uploadImage } = require('./image-upload.cjs');
 const AUTO_FOLDER_GROUPS = [
     ['social', '社交广场', ['moments', 'redbook', 'douyin', 'weibo', 'forum', 'x', 'notifications']],
     ['life', '生活日常', ['wishlist', 'orders', 'wallet', 'weather', 'treehole', 'phoneCalls', 'characterPhone', 'inSync', 'calendar', 'notes', 'fortune', 'sleep', 'hotsearch', 'radar', 'highlights']],
-    ['studio', '创作与影音', ['album', 'imagegen', 'music', 'debug']],
+    ['studio', '创作与影音', ['album', 'imagegen', 'music', 'browser', 'debug']],
     ['games', '摸鱼游戏', Object.keys(GAME_APPS)],
 ];
 
 const HOME_WIDGETS = {
     homeSettings(selected = 'messages') {
-        const visibleApp = key => appEnabled(this.settings, key) && !(this.settings.mergedApps && MERGED_SUB_APPS.includes(key));
+        const visibleApp = key => appEnabled(this.settings, key) && !(this.settings.mergedApps && MERGED_SUB_APPS.includes(key)) && !(this.settings.compactGames && SUB_GAME_APPS.includes(key));
         const initialApp = APPS[selected] && visibleApp(selected) ? selected : 'messages';
         const app = this.select(Object.entries(APPS).filter(([key]) => visibleApp(key)).map(([key, [name]]) => [key, key === 'messages' && this.settings.mergedApps ? '微信' : name]), initialApp);
         const name = this.input('text', '', '应用名称'); name.maxLength = 16; name.setAttribute('aria-label', '应用名称');
@@ -67,7 +67,14 @@ const HOME_WIDGETS = {
             } catch (failure) { error.textContent = failure.message; }
             finally { save.disabled = false; }
         }, 'primary');
+        const minimalActive = Boolean(this.settings.mergedApps && this.settings.compactGames && this.settings.lifeHub);
+        const minimalCard = this.el('section', 'card home-minimal-hero',
+            this.el('div', 'home-minimal-copy',
+                this.el('strong', '', minimalActive ? '已开启真机极简桌面' : '一键切换真机极简桌面'),
+                this.small('把微信子页、6 个小游戏和零散生活入口合并收起，所有功能与存档完整保留，随时可恢复。')),
+            this.button(minimalActive ? '还原全部独立图标' : '立即收为一屏清爽桌面', () => this.setMinimalPhoneMode?.(!minimalActive), minimalActive ? 'outline' : 'primary'));
         this.fullPage('主屏幕', this.el('div', 'wechat-page-body form home-settings-editor',
+            minimalCard,
             this.el('h3', '', '应用图标与排列'),
             this.el('div', 'home-icon-picker-row', preview, this.el('label', 'field', '选择应用', app)),
             this.el('label', 'widget-option-row', '名称', name),
@@ -96,10 +103,11 @@ const HOME_WIDGETS = {
                 const icons = { ...this.settings.homeIcons }; delete icons[app.value];
                 await this.action('settings', { homeIcons: icons }); update();
             }, 'outline'),
-            this.el('h3', '', '桌面文件夹'),
+            this.el('h3', '', '桌面文件夹与收纳'),
             this.button('新建文件夹', () => this.folderEditor(), 'outline'),
             this.button('一键分类收纳桌面', () => this.autoOrganizeFolders(), 'outline'),
             this.button(this.settings.mergedApps ? '恢复独立图标（关闭精简聚合桌面）' : '精简聚合桌面（合并微信/微博/调试图标）', () => this.setMergedDesktop(!this.settings.mergedApps), 'outline'),
+            this.button(this.settings.compactGames ? '展开全部游戏图标（当前已收进游戏厅）' : '游戏厅子图标收纳（只保留「摸鱼游戏厅」）', () => this.setCompactGames?.(!this.settings.compactGames), 'outline'),
             (this.settings.homeFolders || []).length
                 ? this.button('解散全部文件夹（恢复平铺）', () => this.dissolveAllFolders(), 'outline danger')
                 : null,

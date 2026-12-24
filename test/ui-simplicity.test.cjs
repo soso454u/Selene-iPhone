@@ -360,3 +360,52 @@ test('Direction E & F data sanitization, muted/manual unread threads, live walle
     assert.ok(screen.textContent.includes('已送达'));
     assert.ok(screen.querySelectorAll('.wechat-money-card').some(el => el.classList.contains('is-claimed')));
 });
+
+test('compactGames hides sub-game icons losslessly, recentApps switches cyclically, and advanced settings drawer auto-expands on search', () => {
+    const { homeBoard, boardPatch } = require('../src/home-board.cjs');
+    const { SUB_GAME_APPS } = require('../src/extra-data.cjs');
+    const base = phoneSettings({});
+    assert.equal(base.compactGames, false);
+    const compact = phoneSettings({ ...base, compactGames: true });
+    const flatBoard = homeBoard(base);
+    const compactBoard = homeBoard(compact);
+    assert.ok(compactBoard.pages.flat().includes('arcade'));
+    for (const sub of SUB_GAME_APPS) assert.ok(!compactBoard.pages.flat().includes(sub), `compactGames should hide ${sub}`);
+    const patch = boardPatch(compactBoard, compact.homeWidgets, compact);
+    const restored = homeBoard(phoneSettings({ ...compact, ...patch, compactGames: false }));
+    for (const sub of SUB_GAME_APPS) assert.ok(restored.pages.flat().includes(sub), `turning off compactGames should restore ${sub}`);
+    assert.equal(flatBoard.pages.flat().includes('imagegen'), true);
+
+    const phone = ui();
+    phone.render();
+    const form = phone.content.firstElementChild;
+    const drawer = form.querySelector('.settings-advanced-drawer');
+    assert.ok(drawer);
+    assert.equal(Boolean(drawer.open), false);
+    const search = form.querySelectorAll('.search').find(n => n.dataset.keep === 'settings-search');
+    search.value = '世界书';
+    search.oninput();
+    assert.equal(drawer.hidden, false);
+    assert.equal(drawer.open, true);
+    search.value = '';
+    search.oninput();
+    assert.equal(drawer.open, false);
+
+    const visited = [];
+    const navPhone = Object.create(context.Phone.prototype);
+    Object.assign(navPhone, {
+        settings: phoneSettings({}),
+        recentApps: [],
+        view: 'home',
+        thread: null,
+        navigate(view, thread) { this.view = view; this.thread = thread; visited.push([view, thread]); },
+    });
+    navPhone.recordRecentApp('messages', null);
+    navPhone.recordRecentApp('album', null);
+    navPhone.recordRecentApp('chat', 't1');
+    navPhone.view = 'chat'; navPhone.thread = 't1';
+    navPhone.switchRecentApp(1);
+    assert.deepEqual(visited.at(-1), ['album', null]);
+    navPhone.switchRecentApp(1);
+    assert.deepEqual(visited.at(-1), ['messages', null]);
+});

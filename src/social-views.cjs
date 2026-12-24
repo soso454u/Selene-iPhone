@@ -18,6 +18,48 @@ const SOCIAL_VIEWS = {
         }
     },
 
+    bindSocialPullRefresh(container, state, getScrollTop) {
+        if (!container?.addEventListener) return container;
+        const indicator = this.el('div', 'social-pull-refresh', this.icon('spark'), this.el('span', '', '下拉刷新新动态'));
+        indicator.hidden = true;
+        container.prepend(indicator);
+        let pull = null;
+        container.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || event.isPrimary === false) return;
+            if (event.target.closest('button,input,textarea,select,a,details,.douyin-visual-track')) return;
+            if (getScrollTop() > 2) return;
+            pull = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+        });
+        container.addEventListener('pointermove', event => {
+            if (pull?.id !== event.pointerId) return;
+            const scale = this.displayScale || 1;
+            const dy = (event.clientY - pull.y) / scale;
+            const dx = Math.abs((event.clientX - pull.x) / scale);
+            if (!pull.active) {
+                if (getScrollTop() > 2 || dy < -4 || dx > 14 && dx > dy) { pull = null; return; }
+                if (dy < 16) return;
+                pull.active = true;
+            }
+            const reach = Math.max(0, Math.min(64, dy));
+            indicator.hidden = false;
+            indicator.style.height = `${Math.min(42, reach * 0.72)}px`;
+            indicator.classList.toggle('ready', dy >= 48);
+            indicator.lastElementChild.textContent = dy >= 48 ? '松手刷出新动态' : '下拉刷新新动态';
+        });
+        const finish = event => {
+            if (pull?.id !== event.pointerId) return;
+            const dy = (event.clientY - pull.y) / (this.displayScale || 1);
+            const active = pull.active;
+            pull = null;
+            indicator.hidden = true;
+            indicator.style.removeProperty('height');
+            indicator.classList.remove('ready');
+            if (event.type === 'pointerup' && active && dy >= 48) this.postEditor(state, true);
+        };
+        for (const type of ['pointerup', 'pointercancel']) container.addEventListener(type, finish);
+        return container;
+    },
+
     socialIndex(state) {
         // Refresh publishes a new rows array; local tab changes reuse it.
         if (!this.socialIndexes) this.socialIndexes = new WeakMap();
@@ -229,11 +271,12 @@ const SOCIAL_VIEWS = {
             this.weiboInitialSearch = '';
             search.oninput();
         }
-        return this.el('div', `screen discussion-screen ${platform}-screen`,
+        const screen = this.el('div', `screen discussion-screen ${platform}-screen`,
             forum ? this.el('div', 'forum-banner', this.el('span', 'forum-banner-icon', this.icon('forum')), this.el('div', '', this.el('strong', '', '话题广场'), this.el('small', '', '有话题，就有回响'))) : null,
             this.el('div', 'discussion-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('edit', '发布动态', () => this.postEditor(state))),
             ticker,
             this.el('label', 'discussion-search', this.icon('search'), search), list);
+        return this.bindSocialPullRefresh(screen, state, () => this.content?.scrollTop || 0);
     },
 
     generateCommentsButton(post) {
@@ -453,9 +496,11 @@ const SOCIAL_VIEWS = {
             navButton('search', '搜索 X', () => { this.xSearchOpen = !this.xSearchOpen; if (!this.xSearchOpen) this.xSearch = ''; this.render(this.state); if (this.xSearchOpen) this.content.querySelector('[aria-label="搜索 X 帖子"]')?.focus(); }, this.xSearchOpen),
             navButton('bookmark', 'X 书签', () => changeTab('saved'), tab === 'saved'), navButton('user', '我的 X 帖子', () => changeTab('mine'), tab === 'mine'));
         bottom.setAttribute('aria-label', 'X 导航');
-        return this.el('div', 'x-screen', this.el('div', 'x-toolbar', tabs, this.iconButton('spark', '生成 X 角色动态', () => this.postEditor(state, true))), searchBox,
+        const xScreen = this.el('div', 'x-screen', this.el('div', 'x-toolbar', tabs, this.iconButton('spark', '生成 X 角色动态', () => this.postEditor(state, true))), searchBox,
             tab === 'mine' || tab === 'saved' ? this.el('div', 'x-filter-title', tab === 'mine' ? '我的帖子' : '书签') : null, timeline,
             this.iconButton('edit', '发布 X 动态', () => this.postEditor(state), 'x-compose'), bottom);
+        this.bindSocialPullRefresh(timeline, state, () => timeline.scrollTop);
+        return xScreen;
     },
 
     momentsMedia(state, post) {
@@ -533,6 +578,7 @@ const SOCIAL_VIEWS = {
         const search = this.input('search', '', '搜索朋友圈'); search.setAttribute('aria-label', '搜索朋友圈');
         search.oninput = () => { const query = search.value.trim().toLowerCase(); for (const item of list.children) if (item.dataset.search) item.hidden = !item.dataset.search.toLowerCase().includes(query); };
         const screen = this.el('div', 'moments-screen', cover, bioBar, this.el('div', 'moments-toolbar', tabs, this.iconButton('spark', '生成角色动态', () => this.postEditor(state, true)), this.iconButton('camera', '发布动态', () => this.postEditor(state))), this.el('label', 'moments-search', this.icon('search'), search), list);
+        this.bindSocialPullRefresh(screen, state, () => screen.scrollTop);
         return this.wechatTabBar ? this.el('div', 'wechat-tab-shell', screen, this.wechatTabBar(state, 'moments')) : screen;
     },
 
@@ -588,9 +634,10 @@ const SOCIAL_VIEWS = {
         const tabs = this.el('div', 'feed-tabs', ...[['all', platform === 'redbook' ? '发现' : platform === 'forum' ? '最新' : '动态'], ['mine', '我的'], ['saved', '收藏']].map(([key, caption]) => this.button(caption, () => { this.feedTabs.set(platform, key); this.render(state); }, tab === key ? 'selected' : '')));
         const search = this.input('search', '', platform === 'forum' ? '搜索帖子与讨论' : '搜索内容或作者'); search.setAttribute('aria-label', '搜索当前应用内容');
         search.oninput = () => { for (const card of items.children) if (card.dataset.search) card.hidden = !card.dataset.search.toLowerCase().includes(search.value.toLowerCase()); };
-        return this.el('div', `screen social-screen social-${platform}`, this.el('div','social-toolbar',tabs,this.el('div','social-header-actions',this.iconButton('spark','生成角色动态',()=>this.postEditor(state,true)),this.iconButton('add','发布动态',()=>this.postEditor(state)))),
+        const screen = this.el('div', `screen social-screen social-${platform}`, this.el('div','social-toolbar',tabs,this.el('div','social-header-actions',this.iconButton('spark','生成角色动态',()=>this.postEditor(state,true)),this.iconButton('add','发布动态',()=>this.postEditor(state)))),
             this.el('label','search-box',this.icon('search'),search),
             platform === 'moments' ? this.el('div', 'moment-cover', this.el('strong', '', state.context.name1 || '玩家'), this.avatar(people.get(PLAYER), 'large')) : null, items);
+        return this.bindSocialPullRefresh(screen, state, () => this.content?.scrollTop || 0);
     },
 
     noteDetail(state, post, mediaIndex = 0) {

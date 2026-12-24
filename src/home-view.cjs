@@ -63,6 +63,7 @@ const HOME_VIEW = {
             const badge = unread ? this.el('span', 'badge', unread > 99 ? '99+' : String(unread)) : null;
             const app = this.button('', event => {
                 if (Date.now() < (this.homeSwipeClickAfter || 0)) { event.preventDefault(); return; }
+                this.recordAppOrigin?.(key, app);
                 this.closeFolder?.();
                 this.navigate(key);
             }, `app${inDock ? ' dock-app' : ''}`, `打开${name}`);
@@ -168,26 +169,45 @@ const HOME_VIEW = {
             event.preventDefault(); setPage((this.homePage || 0) + (event.key === 'ArrowRight' ? 1 : -1));
         });
         // Touch, pen and mouse use the same page target, even during a second swipe.
+        // Pulling straight down on the desktop opens global Spotlight search.
         let drag;
+        const pullHint = this.el('div', 'home-pull-search-hint', this.icon('search'), this.el('span', '', '松手搜索'));
+        pullHint.hidden = true;
         pages.addEventListener('pointerdown', event => {
             if (event.button !== 0 || event.isPrimary === false) return;
             const tile = event.target.closest('[data-tile]');
             if (this.homeEditing && tile) return;
-            drag = { id: event.pointerId, tile, x: event.clientX, y: event.clientY, page: this.homePage || 0, moved: false };
+            drag = { id: event.pointerId, tile, x: event.clientX, y: event.clientY, page: this.homePage || 0, moved: false, pulling: false };
         });
         pages.addEventListener('pointermove', event => {
             if(this.homeEditing && drag?.tile){drag=null;pages.classList.remove('is-swiping');return;}
             if (drag?.id !== event.pointerId) return;
-            if (!event.buttons) { drag = null; pages.classList.remove('is-swiping'); return; }
+            if (!event.buttons) { drag = null; pages.classList.remove('is-swiping'); pullHint.hidden = true; return; }
             const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+            const scale = this.displayScale || 1;
             if (!drag.moved) {
-                if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
-                if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy)) return;
-                destination = null;
-                drag.left = pages.scrollLeft;
-                drag.moved = true; pages.classList.add('is-swiping'); pages.setPointerCapture(event.pointerId);
+                if (!this.homeEditing && !search.value.trim() && dy > 14 && dy > Math.abs(dx) * 1.25) {
+                    drag.pulling = true;
+                    drag.moved = true;
+                    pages.setPointerCapture(event.pointerId);
+                } else {
+                    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+                    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy)) return;
+                    destination = null;
+                    drag.left = pages.scrollLeft;
+                    drag.moved = true; pages.classList.add('is-swiping'); pages.setPointerCapture(event.pointerId);
+                }
             }
-            event.preventDefault(); this.homeSwipeClickAfter = Date.now() + 400; pages.scrollLeft = drag.left - dx / (this.displayScale || 1);
+            event.preventDefault();
+            if (drag.pulling) {
+                const offset = Math.max(0, Math.min(72, dy / scale));
+                pages.style.transform = `translateY(${offset * 0.4}px)`;
+                pullHint.hidden = offset < 12;
+                pullHint.classList.toggle('ready', offset >= 42);
+                this.homeSwipeClickAfter = Date.now() + 300;
+                return;
+            }
+            this.homeSwipeClickAfter = Date.now() + 400; pages.scrollLeft = drag.left - dx / scale;
         });
         const end = event => {
             if (drag?.id !== event.pointerId) return;
@@ -196,6 +216,17 @@ const HOME_VIEW = {
             if (event.type === 'lostpointercapture' && event.target !== pages) return;
             const finished = drag; drag = null;
             if (!finished.moved) return;
+            if (finished.pulling) {
+                pages.style.removeProperty('transform');
+                pullHint.hidden = true;
+                pullHint.classList.remove('ready');
+                if (pages.hasPointerCapture(event.pointerId)) pages.releasePointerCapture(event.pointerId);
+                const dy = (event.clientY - finished.y) / (this.displayScale || 1);
+                if (event.type === 'pointerup' && dy >= 42) {
+                    search.focus({ preventScroll: true });
+                }
+                return;
+            }
             this.homeSwipeClickAfter = Date.now() + 400;
             const dx = event.clientX - finished.x;
             // Start settling before restoring CSS snap, or it can jump back
@@ -210,12 +241,25 @@ const HOME_VIEW = {
         const empty = this.el('p', 'home-search-empty', '未找到相关应用、联系人或记录'); empty.hidden = true;
         const search = this.input('search', this.homeSearch || '', '搜索');
         search.setAttribute('aria-label', '全局搜索'); search.dataset.keep = 'home-search';
-        search.onfocus = () => { search.placeholder = '搜索应用、联系人、消息、动态'; };
-        search.onblur = () => { search.placeholder = '搜索'; };
+        const cancelSearch = this.button('取消', () => {
+            search.value = '';
+            filter();
+            search.blur();
+        }, 'home-search-cancel', '取消搜索');
+        cancelSearch.hidden = !(this.homeSearch || '').trim();
+        search.onfocus = () => {
+            search.placeholder = '搜索应用、联系人、消息、动态';
+            cancelSearch.hidden = false;
+        };
+        search.onblur = () => {
+            search.placeholder = '搜索';
+            if (!search.value.trim()) cancelSearch.hidden = true;
+        };
         let notes = [], notesSource, notesTrail;
         const filter = () => {
             this.homeSearch = search.value;
             const query = search.value.trim().toLocaleLowerCase();
+            cancelSearch.hidden = !query && this.shadow?.activeElement !== search;
             pages.hidden = pager.hidden = !!query; results.hidden = !query;
             if (!query) {
                 results.replaceChildren(); empty.hidden = true;
@@ -286,9 +330,10 @@ const HOME_VIEW = {
         };
         search.oninput = filter;
         this.restoreHomePage = () => { if (!search.value.trim()) setPage(this.homePage || 0, 'auto'); };
+        const searchRow = this.el('div', 'home-search-row', this.el('label', 'home-search', this.icon('search'), search), cancelSearch);
         const dock = this.el('div', 'dock', ...board.dock.map(key => appButton(key, true)));
         dock.setAttribute('aria-label', '常用应用');
-        const root = this.el('div', 'springboard', pages, results, empty, this.el('div', 'home-bottom', pager, this.el('label', 'home-search', this.icon('search'), search), dock));
+        const root = this.el('div', 'springboard', pullHint, pages, results, empty, this.el('div', 'home-bottom', pager, searchRow, dock));
         const enterEditing=()=>{
             if(root.classList.contains('home-editing'))return;
             this.closeFolder?.();
@@ -306,8 +351,8 @@ const HOME_VIEW = {
             },'home-edit-control');
             const addFolder=this.button('＋ 文件夹',()=>this.folderEditor(),'home-edit-control');
             const add=this.button('＋ 小组件',()=>this.widgetEditor(),'home-edit-control');
-            search.parentElement.hidden=true;
-            search.parentElement.after(this.el('div','home-edit-actions',addFolder,add,done));
+            searchRow.hidden=true;
+            searchRow.after(this.el('div','home-edit-actions',addFolder,add,done));
         };
         if(this.homeEditing)enterEditing();
         this.bindHomeEditing(root,pages,dock,board,setPage,enterEditing);

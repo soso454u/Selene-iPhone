@@ -1,16 +1,15 @@
 /* Default skin. Keep the media surfaces, alternate skins and user wallpapers independent. */
-.phone[data-skin=default] { --page-tint:#7560cb; --lift:none; }
+.phone[data-skin=default] { --page-tint:#007aff; --lift:none; }
 .phone:is([data-page=phoneCalls],[data-page=wallet],[data-page=radar]) { --page-tint:#149475; }
 .phone:is([data-page=fortune],[data-page=notifications],[data-page=wishlist],[data-page=music],[data-page=hotsearch]) { --page-tint:#d95673; }
 .phone:is([data-page=notes],[data-page=orders],[data-page=contacts]) { --page-tint:#c38129; }
-.phone:is([data-page=weather],[data-page=album],[data-page=forum]) { --page-tint:#367bc8; }
-.phone[data-skin=default]:not([data-page=messages]) .page-heading { align-items:center; gap:10px; padding-block:6px 9px; }
+.phone:is([data-page=weather],[data-page=album],[data-page=forum]) { --page-tint:#007aff; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading { align-items:center; gap:10px; padding-block:2px 6px; }
 .phone[data-skin=default]:not([data-page=messages]) .page-heading > div:first-child { flex:1; min-width:0; }
-.phone[data-skin=default]:not([data-page=messages]) .page-heading h1 { font-size:23px; letter-spacing:-.025em; margin:0; line-height:1.25; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading h1 { font-size:26px; font-weight:700; letter-spacing:-.025em; margin:0; line-height:1.2; }
 .phone[data-skin=default]:not([data-page=messages]) .page-heading .icon-button { border:0; background:var(--tonal-card); color:var(--accent); border-radius:50%; }
-.page-heading-art { display:grid; place-items:center; flex:none; width:39px; height:39px; border-radius:13px; background:linear-gradient(145deg,#ffffff42,transparent),var(--page-tint); color:white; box-shadow:inset 0 1px 2px #fff4; }
-.page-heading-art svg { width:27px; height:27px; }
-.phone[data-skin=default]:not([data-page=messages]) .page-heading > .page-heading-art + div { flex:1; min-width:0; }
+.page-heading-copy { flex:1; min-width:0; }
+.phone[data-skin=default]:not([data-page=messages]) .page-heading > .page-heading-copy { flex:1; min-width:0; }
 .phone[data-skin=default]:not(.custom-surface) :is(.life-screen,.notes-screen,.fortune-screen,.hotsearch-screen,.sleep-screen,.highlights-screen,.radar-screen,.image-studio,.contacts-screen,.notifications-screen,.settings) {
     background:transparent;
 }

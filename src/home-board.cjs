@@ -1,4 +1,4 @@
-const { OPTIONAL_APPS, MERGED_SUB_APPS, LIFE_HUB_APPS, appEnabled } = require('./extra-data.cjs');
+const { OPTIONAL_APPS, MERGED_SUB_APPS, SUB_GAME_APPS, LIFE_HUB_APPS, appEnabled } = require('./extra-data.cjs');
 const { skinGeometry } = require('./skins.cjs');
 const SYSTEM_CLOCK = 'clock:system';
 const MAX_HOME_PAGES = 25;
@@ -8,6 +8,7 @@ const isFolder = key => typeof key === 'string' && key.startsWith('folder:');
 function hiddenDesktopApps(settings) {
     return new Set([
         ...(settings?.mergedApps ? MERGED_SUB_APPS : []),
+        ...(settings?.compactGames ? SUB_GAME_APPS : []),
         ...(settings?.lifeHub ? LIFE_HUB_APPS : []),
     ]);
 }

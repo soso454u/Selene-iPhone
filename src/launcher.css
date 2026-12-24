@@ -29,7 +29,8 @@
 .phone[data-skin="default"] .springboard .app-icon.app-weather { background:linear-gradient(150deg,#6eceff,#3676da); }
 .phone[data-skin="default"] .springboard .app-icon.app-treehole { background:linear-gradient(150deg,#967aff,#5c4da9); }
 .phone[data-skin="default"] .springboard .app-icon.app-phoneCalls { background:linear-gradient(150deg,#62df93,#15a476); }
-.phone[data-skin="default"] .springboard .app-icon.app-imagegen { background:linear-gradient(150deg,#c999ff,#7850be); }
+.phone[data-skin="default"] .springboard .app-icon.app-imagegen { background:linear-gradient(155deg,#666a73,#383c44); }
+.phone[data-skin="default"] .springboard .app-icon.app-browser { background:linear-gradient(155deg,#56ccf2,#2f80ed); }
 .phone[data-skin="default"] .springboard .app-icon.app-debug { background:linear-gradient(150deg,#879cb6,#5e7695); }
 .phone[data-skin="default"] .springboard .app-icon.app-characterPhone { background:linear-gradient(150deg,#9691be,#716b9f); }
 
@@ -92,7 +93,8 @@
 .phone[data-skin=default] .springboard .folder-mini-item.app-forum { background:linear-gradient(150deg,#6fa3c7,#346f91); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-x { background:linear-gradient(150deg,#3d4652,#161b22); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-album { background:linear-gradient(150deg,#f5b971,#d86c7a); }
-.phone[data-skin=default] .springboard .folder-mini-item.app-imagegen { background:linear-gradient(150deg,#c999ff,#7850be); }
+.phone[data-skin=default] .springboard .folder-mini-item.app-imagegen { background:linear-gradient(150deg,#666a73,#383c44); }
+.phone[data-skin=default] .springboard .folder-mini-item.app-browser { background:linear-gradient(155deg,#56ccf2,#2f80ed); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-music { background:linear-gradient(150deg,#ff94ad,#dd3363); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-wishlist { background:linear-gradient(150deg,#d894a8,#b9708c); }
 .phone[data-skin=default] .springboard .folder-mini-item.app-coupleSpace { background:linear-gradient(150deg,#e48ba6,#bd6787); }
