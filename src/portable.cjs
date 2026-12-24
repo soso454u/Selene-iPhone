@@ -5,7 +5,8 @@ const { fingerprint } = require('./resources.cjs');
 const { cleanLife } = require('./life-data.cjs');
 
 // Connection settings and credentials stay on the receiving device.
-const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','compactGames','liveIsland','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis']);
+const CONNECTION_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','compactGames','liveIsland','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'lightApiProfile', 'lightApiTasks', 'platformApis', 'onboardingDone']);
+const EXPORTABLE_PREF_KEYS = Object.keys(DEFAULTS).filter(key => !['apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'lightApiProfile', 'lightApiTasks', 'platformApis', 'storyAutoProfile', 'onboardingDone'].includes(key));
 const SETTINGS_KEYS = Object.keys(DEFAULTS).filter(key => !CONNECTION_KEYS.has(key));
 const IMAGE_KEYS = Object.keys(IMAGE_DEFAULTS).filter(key => !['provider', 'format', 'endpoint', 'upstreamEndpoint', 'modelsEndpoint', 'model', 'token', 'upstreamKey'].includes(key));
 const PREF_KEYS = ['chatBackgrounds', 'seen', 'pins', 'muted', 'hiddenBefore', 'hiddenSocial', 'postSync', 'notificationsClearedThrough', 'deletedContacts', 'deletedThreads', 'life', 'extra', 'reactions', 'charLocks', 'unreadMarks', 'walletStates', 'browserPages', 'charThemes'];
@@ -77,9 +78,15 @@ function cleanBrowserPages(raw) {
         const related = Array.isArray(item.related)
             ? item.related.slice(0, 8).map(s => cleanText(s, 40)).filter(Boolean)
             : [];
+        const anchor = item.anchor && typeof item.anchor === 'object' && !Array.isArray(item.anchor)
+            && Number.isSafeInteger(item.anchor.length) && item.anchor.length >= 0
+            && typeof item.anchor.key === 'string' && /^(?:root|[a-z0-9]+:[a-z0-9]+)$/.test(item.anchor.key)
+            ? { length: item.anchor.length, key: item.anchor.key }
+            : null;
         out.push({
             id, query, createdAt,
             rpTime: cleanText(item.rpTime, 80),
+            ...(anchor ? { anchor } : {}),
             encyclopedia: enc && (enc.title || enc.summary) ? enc : null,
             forum: forum && (forum.title || forum.body || forum.replies.length) ? forum : null,
             results,
@@ -204,4 +211,46 @@ function sameBackup(left, right) {
     return byId.size === b.length && new Set(a.map(row => row.id)).size === a.length && a.every(row => sameData(row, byId.get(row.id))) && sameData(restA, restB);
 }
 
-module.exports = { sameData, sameBackup, SETTINGS_KEYS, IMAGE_KEYS, PREF_KEYS, pick, cleanCharLocks, portablePrefs, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData };
+function visibleBrowserPages(pages, trail) {
+    if (!Array.isArray(pages)) return [];
+    return pages.filter(item => !item?.anchor || !trail || trail.hashes?.[item.anchor.length] === item.anchor.key);
+}
+
+function pruneRollbackPrefs(prefs, trail) {
+    if (!prefs || typeof prefs !== 'object') return {};
+    const cleaned = portablePrefs(prefs);
+    if (Array.isArray(cleaned.browserPages)) {
+        cleaned.browserPages = visibleBrowserPages(cleaned.browserPages, trail);
+    }
+    return cleaned;
+}
+
+function exportDesensitizedConfig(settings, imageConfig = null) {
+    const cleanSettings = phoneSettings(settings || {});
+    const exportedSettings = pick(cleanSettings, EXPORTABLE_PREF_KEYS);
+    return {
+        format: 'selene-config-v1',
+        exportedAt: new Date().toISOString(),
+        settings: exportedSettings,
+        ...(imageConfig ? { image: portableImage(imageConfig) } : {}),
+    };
+}
+
+function importDesensitizedConfig(raw, currentSettings = {}) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('配置文件格式无效，请选择 Selene 导出的脱敏配置 JSON。');
+    }
+    if (raw.format !== 'selene-config-v1' || !raw.settings || Array.isArray(raw.settings) || typeof raw.settings !== 'object') {
+        throw new Error(`不支持的配置文件格式：${raw.format}`);
+    }
+    const sourceSettings = raw.settings;
+    const safePatch = pick(phoneSettings(sourceSettings), EXPORTABLE_PREF_KEYS.filter(key => Object.hasOwn(sourceSettings, key)));
+    if (!Object.keys(safePatch).length && !raw.image) {
+        throw new Error('配置文件中没有可导入的偏好设置。');
+    }
+    const mergedSettings = phoneSettings({ ...currentSettings, ...safePatch });
+    const mergedImage = raw.image && typeof raw.image === 'object' ? portableImage(raw.image) : null;
+    return { settings: mergedSettings, patch: safePatch, image: mergedImage };
+}
+
+module.exports = { sameData, sameBackup, SETTINGS_KEYS, EXPORTABLE_PREF_KEYS, IMAGE_KEYS, PREF_KEYS, pick, cleanCharLocks, portablePrefs, portableSettings, portableImage, portablePhone, backupState, stateHashes, mergeBackupData, visibleBrowserPages, pruneRollbackPrefs, exportDesensitizedConfig, importDesensitizedConfig };

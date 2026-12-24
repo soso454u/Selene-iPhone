@@ -1,8 +1,8 @@
 const { phoneSettings, DEFAULTS } = require('./context.cjs');
-const { fingerprint, phoneRegexes } = require('./resources.cjs');
+const { fingerprint, phoneRegexes, linkageResources } = require('./resources.cjs');
 
 const STYLE_FIELD = 'tavern_pocket_style';
-const PRIVATE_STYLE_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','liveIsland','momentsCover','wechatBio','momentsRange','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'platformApis', 'userAvatar']);
+const PRIVATE_STYLE_KEYS = new Set(['realLink','focusNotify','naturalChat','classicTopBar','mergedApps','liveIsland','momentsCover','wechatBio','momentsRange','storyAuto','storyAutoMode','storyAutoProfile','apiMode', 'base', 'model', 'temperature', 'output', 'outputLimitVersion', 'streaming', 'apiProfiles', 'activeApiProfile', 'lightApiProfile', 'lightApiTasks', 'onboardingDone', 'platformApis', 'userAvatar']);
 const STYLE_KEYS = Object.keys(DEFAULTS).filter(key => !PRIVATE_STYLE_KEYS.has(key));
 const styleValues = input => {
     const normalized = phoneSettings(input);
@@ -113,7 +113,7 @@ class CardStyles {
             const extensions = { [STYLE_FIELD]: patch };
             const installed = before.data.extensions?.regex_scripts;
             if (Array.isArray(installed) && options.people) {
-                const wrappers = phoneRegexes(values, options.people).filter(entry => entry.scriptName.startsWith('00'));
+                const wrappers = phoneRegexes(values, options.people, (await linkageResources()).regexes).filter(entry => entry.scriptName.startsWith('00'));
                 const updated = installed.map(entry => wrappers.find(rule => rule.id === entry.id && /data-selene-avatars|--selene-avatar/.test(entry.replaceString)) || entry);
                 if (fingerprint(updated) !== fingerprint(installed)) extensions.regex_scripts = updated;
             }

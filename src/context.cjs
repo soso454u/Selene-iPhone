@@ -22,10 +22,10 @@ const { normalizeDate } = require('./countdown.cjs');
 const HOME_LAYOUT = [PRIMARY_APPS, SECONDARY_APPS.filter(key=>!EXTRA_APPS.includes(key)), HOME_DOCK];
 
 const DEFAULTS = Object.freeze({
-    apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', platformApis: {}, budget: 12000, compactContext: true, storyLimit: 20,
+    apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', lightApiProfile: '', lightApiTasks: Object.freeze({ lifeSuggest: true, batchLight: true, browserSearch: true, cameraShoot: true, rouletteChar: true }), platformApis: {}, budget: 12000, compactContext: true, storyLimit: 20,
     sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' }, patSuffixes: {},
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
-    preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1,
+    preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1, onboardingDone: false,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
     homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, mergedApps: false, compactGames: false, lifeHub: false, liveIsland: true, lockWallpaper: '', momentsCover: '', wechatBio: '', momentsRange: 'all', notifyBanner: false, skin: 'lunar', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
@@ -40,6 +40,10 @@ function phoneSettings(input) {
     settings.storyAuto = input?.storyAuto === true;
     settings.storyAutoMode = input?.storyAutoMode === 'phone' ? 'phone' : 'story';
     settings.storyAutoProfile = typeof input?.storyAutoProfile === 'string' ? input.storyAutoProfile : '';
+    settings.onboardingDone = input?.onboardingDone === true;
+    settings.lightApiProfile = typeof input?.lightApiProfile === 'string' ? clip(input.lightApiProfile, 80) : '';
+    const rawLightTasks = input?.lightApiTasks && typeof input.lightApiTasks === 'object' ? input.lightApiTasks : {};
+    settings.lightApiTasks = Object.fromEntries(Object.keys(DEFAULTS.lightApiTasks).map(key => [key, rawLightTasks[key] === undefined ? DEFAULTS.lightApiTasks[key] : rawLightTasks[key] === true]));
     settings.showWindowZoom = settings.showWindowZoom !== false;
     settings.showLauncher = settings.showLauncher !== false;
     settings.launcherStyle = settings.launcherStyle === 'phone' ? 'phone' : 'moon';

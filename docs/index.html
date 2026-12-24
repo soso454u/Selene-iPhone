@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<link rel="icon" href="data:," />
+<script type="importmap">
+{"imports":{
+  "./scripts/personas.js":"data:text/javascript,export const user_avatar=undefined",
+  "./scripts/world-info.js":"data:text/javascript,export const getSortedEntries=async()=>[]",
+  "./scripts/extensions/regex/engine.js":"data:text/javascript,export default null"
+}}
+</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Selene-iPhone · 免安装在线体验（Mock 预览模式）</title>
+<style>
+  :root {
+    --bg: #0d1017;
+    --card: rgba(255,255,255,0.06);
+    --border: rgba(255,255,255,0.12);
+    --text: #eef1f7;
+    --muted: #9aa4b8;
+    --accent: #a78bfa;
+    --accent-2: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: radial-gradient(circle at 18% 20%, rgba(167,139,250,0.18), transparent 46%),
+                radial-gradient(circle at 82% 75%, rgba(56,189,248,0.14), transparent 45%),
+                var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 20px 64px;
+  }
+  .hero {
+    max-width: 820px;
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 24px 26px;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+  }
+  @media (min-width: 950px) { body { padding-right: 460px; } }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(167,139,250,0.18);
+    color: #d8c8ff;
+    border: 1px solid rgba(167,139,250,0.35);
+  }
+  h1 { margin: 12px 0 8px; font-size: 26px; letter-spacing: -0.02em; }
+  p.lead { margin: 0 0 18px; color: var(--muted); line-height: 1.65; font-size: 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  button.btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    padding: 9px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform .12s ease, background .15s ease, border-color .15s ease;
+  }
+  button.btn:hover { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.28); }
+  button.btn:active { transform: scale(0.98); }
+  button.btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-color: transparent;
+    color: #0b0e14;
+    font-weight: 600;
+  }
+  .skin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 12px; color: var(--muted); }
+  .story-preview {
+    margin-top: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: rgba(0,0,0,0.28);
+    border: 1px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+    line-height: 1.6;
+    color: #d6dcec;
+  }
+  .story-preview h3 { margin: 0 0 8px; font-size: 13px; color: #c4b5fd; }
+  .snippet-box {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(0,0,0,0.42);
+    border: 1px solid rgba(255,255,255,0.1);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: #a5f3fc;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  #mock-status { margin-top: 10px; font-size: 12px; color: #86efac; min-height: 18px; }
+</style>
+</head>
+<body>
+  <main class="hero">
+    <span class="badge">Selene-iPhone · GitHub Pages 免安装体验版</span>
+    <h1>在浏览器里直接摸两下 Selene 小手机</h1>
+    <p class="lead">
+      无需安装 SillyTavern、无需填写 API Key。本页内置了 Mock 酒馆环境与示例剧情（角色「顾远」），你可以直接切换多套手机主题、翻看聊天与动态、打开手帐空间，或体验本地「恶魔轮盘」小游戏。
+    </p>
+    <div class="toolbar">
+      <button class="btn primary" id="open-phone-btn">打开小手机</button>
+      <button class="btn" id="open-roulette-btn">试玩本地恶魔轮盘</button>
+      <button class="btn" id="copy-loader-btn">复制智能引导入口代码</button>
+    </div>
+    <div class="skin-row">
+      <span>快速切换主题：</span>
+      <button class="btn" data-skin="lunar">月白（默认）</button>
+      <button class="btn" data-skin="lunar-jade">青墨</button>
+      <button class="btn" data-skin="lunar-rose">绯樱</button>
+      <button class="btn" data-skin="obsidian">曜石</button>
+      <button class="btn" data-skin="journal">手账</button>
+      <button class="btn" data-skin="jelly">果冻</button>
+    </div>
+    <div class="story-preview">
+      <h3>内置示例剧情（Mock 宿主）</h3>
+      <div>地点：东京·代官山咖啡馆 ｜ 天气：微雨 19°C ｜ 时间：周五 20:15</div>
+      <div style="margin-top:6px;color:#9aa4b8;">
+        顾远把伞靠在门口，抬手看了一眼亮起的手机屏幕：「刚下地铁，给你带了热可可。待会儿顺便把清单上的电影票订了？」
+      </div>
+    </div>
+    <div class="snippet-box" id="loader-snippet"></div>
+    <div id="mock-status" role="status" aria-live="polite">正在初始化 Mock 酒馆宿主与小手机…</div>
+  </main>
+
+  <script>
+    (function setupMockTavern() {
+      const store = new Map();
+      const eventHandlers = new Map();
+      const chat = [
+        {
+          name: '顾远',
+          is_user: false,
+          mes: '<content>\n当前地点：东京·代官山咖啡馆\n当前天气：微雨 19°C\n周五 20:15，顾远推门进来，甩了甩伞上的雨珠，顺手给你发了条微信。\n<phone_event type="message" from="char" to="user" time="20:15">刚到楼下，带了热可可，先别点单。</phone_event>\n</content>',
+        },
+        {
+          name: '玩家',
+          is_user: true,
+          mes: '<content>我朝门口招了招手，顺手点开手机看看群里和动态。</content>',
+        },
+      ];
+      const ctx = {
+        name1: '玩家',
+        name2: '顾远',
+        characterId: 0,
+        groupId: null,
+        getCurrentChatId: () => 'selene-mock-preview-chat',
+        saveChat: async () => {},
+        chat,
+        characters: [
+          {
+            name: '顾远',
+            avatar: 'guyuan-mock.png',
+            description: '温柔细心的建筑师，喜欢摄影与深夜散步。',
+            personality: '克制、体贴、偶尔毒舌',
+            data: { extensions: {} },
+          },
+        ],
+        chatMetadata: {},
+        accountStorage: {
+          getItem(k) { return store.has(k) ? store.get(k) : window.localStorage.getItem('selene_mock:' + k); },
+          setItem(k, v) { store.set(k, String(v)); try { window.localStorage.setItem('selene_mock:' + k, String(v)); } catch {} },
+          removeItem(k) { store.delete(k); try { window.localStorage.removeItem('selene_mock:' + k); } catch {} },
+        },
+        eventSource: {
+          on(ev, fn) { if (!eventHandlers.has(ev)) eventHandlers.set(ev, new Set()); eventHandlers.get(ev).add(fn); },
+          removeListener(ev, fn) { eventHandlers.get(ev)?.delete(fn); },
+          emit(ev, ...args) { for (const fn of eventHandlers.get(ev) || []) try { fn(...args); } catch {} },
+        },
+        eventTypes: {
+          CHAT_CHANGED: 'chat_changed',
+          MESSAGE_RECEIVED: 'message_received',
+          MESSAGE_SENT: 'message_sent',
+          MESSAGE_EDITED: 'message_edited',
+          MESSAGE_DELETED: 'message_deleted',
+          MESSAGE_SWIPED: 'message_swiped',
+        },
+        saveMetadataDebounced() {},
+        saveMetadata: async () => {},
+        generateRaw: async () => JSON.stringify({
+          reply: '（Mock 预览模式）收到啦，现在就在你对面坐着呢。如需真实 AI 对话，请将脚本导入 SillyTavern 并配置模型连接。',
+        }),
+      };
+      window.SillyTavern = { getContext: () => ctx };
+      window.TavernHelper = {
+        getWorldbookNames: () => ['Selene 示例世界书'],
+        getCharWorldbookNames: () => ({ primary: 'Selene 示例世界书', additional: [] }),
+      };
+      if (!ctx.accountStorage.getItem('tavern-pocket:v1:settings')) {
+        ctx.accountStorage.setItem('tavern-pocket:v1:settings', JSON.stringify({
+          onboardingDone: true,
+          extraApps: true,
+          lifeHub: true,
+          autoCloudDefaultVersion: 1, autoCloud: false, lore: false, dynamic: false,
+          skin: 'lunar',
+          rpTime: '周五 20:15',
+        }));
+      }
+    })();
+  </script>
+  <script type="module">
+    const status = document.getElementById('mock-status');
+    const loaderSnippetEl = document.getElementById('loader-snippet');
+    const loaderImport = "import '" + 'https://' + "gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/loader.js';";
+    loaderSnippetEl.textContent = loaderImport;
+
+    // Same isolated mock as test/browser.html. Production keeps its shadow root closed.
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function(options) {
+      return attach.call(this, this.id === 'tavern-pocket-host' ? { ...options, mode: 'open' } : options);
+    };
+    const candidates = [new URL('./dist/index.js', location.href).href];
+    if (/\/docs\/(index.html)?$/.test(location.pathname)) candidates.unshift('../dist/index.js');
+    if (location.hostname === 'soso454u.github.io') candidates.push('https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js');
+    let loaded = false;
+    for (const url of candidates) {
+      try {
+        await import(url);
+        loaded = Boolean(document.querySelector('#tavern-pocket-host')?.shadowRoot);
+        break;
+      } catch {}
+    }
+    Element.prototype.attachShadow = attach;
+    if (loaded) {
+      status.textContent = '已就绪：点击右下角悬浮图标或上方按钮即可打开 Selene 小手机。';
+    } else {
+      status.style.color = '#fca5a5';
+      status.textContent = '未能加载 ../dist/index.js，请先在仓库根目录运行 npm run build 后通过本地 HTTP 服务或 GitHub Pages 打开。';
+    }
+
+    const root = document.querySelector('#tavern-pocket-host')?.shadowRoot;
+    const clickLauncher = () => {
+      if (root?.querySelector('.phone')?.hidden) root.querySelector('.launcher')?.click();
+    };
+    clickLauncher();
+    document.getElementById('open-phone-btn').addEventListener('click', clickLauncher);
+    document.getElementById('open-roulette-btn').addEventListener('click', async event => {
+      if (!root) return;
+      clickLauncher();
+      const button = event.currentTarget;
+      button.disabled = true;
+      const original = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function(options) {
+        return original.call(this, this.classList.contains('selene-games') ? { ...options, mode: 'open' } : options);
+      };
+      try {
+        root.querySelector('.home-indicator')?.click();
+        for (let i = 0; i < 50; i++) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+          const arcade = root.querySelector('[data-app="arcade"]');
+          if (arcade) arcade.click();
+          const lobby = root.querySelector('.selene-games')?.shadowRoot;
+          const game = [...(lobby?.querySelectorAll('.mg-l-card-name') || [])].find(n => n.textContent.includes('恶魔轮盘'));
+          if (game) { game.closest('button').click(); return; }
+        }
+        status.textContent = '请从手机桌面的「游戏厅」打开恶魔轮盘。';
+      } finally { Element.prototype.attachShadow = original; button.disabled = false; }
+    });
+    document.querySelectorAll('[data-skin]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ctx = window.SillyTavern.getContext();
+        const saved = JSON.parse(ctx.accountStorage.getItem('tavern-pocket:v1:settings') || '{}');
+        saved.skin = btn.dataset.skin;
+        ctx.accountStorage.setItem('tavern-pocket:v1:settings', JSON.stringify(saved));
+        location.reload();
+      });
+    });
+    document.getElementById('copy-loader-btn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(loaderImport);
+        status.textContent = '已复制智能引导入口代码，可直接粘贴到酒馆脚本扩展中。';
+      } catch {
+        status.textContent = '复制失败，请手动选中上方代码复制。';
+      }
+    });
+  </script>
+</body>
+</html>

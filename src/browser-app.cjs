@@ -2,6 +2,7 @@ const { PLAYER, clip, threadKey } = require('./domain.cjs');
 const { contactDeleted } = require('./conversations.cjs');
 const { extraItems } = require('./extra-data.cjs');
 const { replyJson } = require('./api.cjs');
+const { visibleBrowserPages } = require('./portable.cjs');
 
 const BROWSER_PROTOCOL = `你是虚构手机里的公开搜索引擎。根据用户搜索词和当前世界观公开信息，模拟生成“公开网页”的搜索结果。
 红线：
@@ -90,9 +91,9 @@ function browserSuggestions(state) {
 
 const BROWSER_VIEW = {
     browserView(state) {
-        const history = Array.isArray(state?.prefs?.browserPages) ? state.prefs.browserPages : [];
+        const history = visibleBrowserPages(state?.prefs?.browserPages, state?.trail);
         const active = this.browserPageId
-            ? history.find(item => item.id === this.browserPageId) || (this.browserCurrent?.id === this.browserPageId ? this.browserCurrent : null)
+            ? history.find(item => item.id === this.browserPageId) || null
             : null;
         this.browserTab ||= 'all';
         this.browserExpanded ||= new Set();

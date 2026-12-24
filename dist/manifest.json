@@ -1,0 +1,30 @@
+{
+  "name": "Selene-iPhone",
+  "version": "0.1.121",
+  "fixedVersion": "0.1.121",
+  "ref": "v0.1.121",
+  "entry": "dist/index.js",
+  "buildId": "8359a620a491",
+  "releaseDate": "2026-12-25",
+  "changelog": [
+    "在线入口按需加载使用指南和联动资源，支持自动更新入口和多源回退。固定版可在「关于与使用指南」检查更新。",
+    "首次使用可跳过三步引导，已有配置保持原样。正文同步增加世界书与正则自检、待发内容预览。",
+    "可选轻量 API 方案。一键更新支持核对修复结果和单独重试失败栏目，保留生成原文。",
+    "支持脱敏配置迁移、存储统计和手动清理已保存的旧草稿及无引用相册图片。新搜索记录随剧情分支显示。"
+  ],
+  "cdnHosts": [
+    "gcore.jsdelivr.net",
+    "fastly.jsdelivr.net",
+    "cdn.jsdelivr.net"
+  ],
+  "chunks": {
+    "user-guide": {
+      "file": "dist/chunks/user-guide.js",
+      "hash": "1ce628807e"
+    },
+    "linkage": {
+      "file": "dist/chunks/linkage.js",
+      "hash": "1a4dc24c28"
+    }
+  }
+}

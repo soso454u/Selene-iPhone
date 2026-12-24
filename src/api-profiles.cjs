@@ -26,11 +26,41 @@ function cleanCredentials(input) {
     return { current: clip(input?.current, 4000), profiles: Object.fromEntries(Object.entries(input?.profiles || {}).filter(([id, token]) => id.length <= 80 && typeof token === 'string').slice(0, 100).map(([id, token]) => [id, clip(token, 4000)])) };
 }
 
+const LIGHT_TASK_LABELS = Object.freeze({
+    lifeSuggest: '正文提取订单 / 清单 / 日记',
+    batchLight: '一键更新（生活与扩展栏目）',
+    browserSearch: '手机浏览器搜索',
+    cameraShoot: '相机拍照配文',
+    rouletteChar: '恶魔轮盘角色 NPC',
+});
+
 function generationConnection(settings, credentials, platform) {
     const id = settings.platformApis?.[platform];
     const profile = settings.apiProfiles.find(row => row.id === id);
-    return profile ? { settings: { ...settings, ...profile.values }, token: credentials.profiles[profile.id] || '' }
-        : { settings, token: credentials.current || '' };
+    return profile ? { settings: { ...settings, ...profile.values }, token: credentials.profiles[profile.id] || '', profileName: profile.name, route: 'platform' }
+        : { settings, token: credentials.current || '', profileName: '', route: 'primary' };
 }
 
-module.exports = { cleanProfiles, profileValues, saveProfile, cleanCredentials, generationConnection };
+function resolveTaskConnection(settings, credentials, { platform = '', task = '', explicitProfileId = '' } = {}) {
+    const profiles = Array.isArray(settings?.apiProfiles) ? settings.apiProfiles : [];
+    const byId = id => id ? profiles.find(row => row.id === id) : null;
+    const explicit = byId(explicitProfileId);
+    if (explicit) {
+        return { settings: { ...settings, ...explicit.values }, token: credentials?.profiles?.[explicit.id] || '', profileName: explicit.name, route: 'explicit', isLight: false };
+    }
+    if (platform) {
+        const plat = byId(settings?.platformApis?.[platform]);
+        if (plat) {
+            return { settings: { ...settings, ...plat.values }, token: credentials?.profiles?.[plat.id] || '', profileName: plat.name, route: 'platform', isLight: false };
+        }
+    }
+    if (task && settings?.lightApiProfile && settings?.lightApiTasks?.[task] !== false) {
+        const light = byId(settings.lightApiProfile);
+        if (light) {
+            return { settings: { ...settings, ...light.values }, token: credentials?.profiles?.[light.id] || '', profileName: light.name, route: 'light', isLight: true };
+        }
+    }
+    return { settings, token: credentials?.current || '', profileName: '', route: 'primary', isLight: false };
+}
+
+module.exports = { LIGHT_TASK_LABELS, cleanProfiles, profileValues, saveProfile, cleanCredentials, generationConnection, resolveTaskConnection };

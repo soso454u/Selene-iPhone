@@ -29,9 +29,9 @@ const { wallpaperSource } = require('./wallpapers.cjs');
 const { chatTimeline } = require('./chat-time.cjs');
 const { patchChildren } = require('./dom-patch.cjs');
 const { contactDeleted } = require('./conversations.cjs');
-const { version } = require('./bundled.cjs');
+const { version, online } = require('./bundled.cjs');
 const { SKINS, normalizeSkin, skinGeometry, moonArt, nightArt } = require('./skins.cjs');
-const { RELEASES, QUICK_START, HELP_TOPICS, PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./about.cjs');
+const { loadOptionalChunk } = require('./chunk-loader.cjs');
 const { CallIsland } = require('./call-island.cjs');
 const { LIFE_VIEWS } = require('./life-apps.cjs');
 const { wishCountdown, pendingLifeNotes, cleanLife, lifeItems, ORDER_CATEGORIES, ORDER_STATES } = require('./life-data.cjs');
@@ -51,7 +51,9 @@ const MOMENTS_RANGE_LABELS = {
     '6m': '朋友仅展示最近半年的朋友圈',
 };
 const REACTION_EMOJIS = ['❤️', '😂', '🥰', '👍', '❓', '😭'];
-const { SOCIAL: BATCH_SOCIAL, LABELS: BATCH_LABELS } = require('./batch-phone.cjs');
+const { SOCIAL: BATCH_SOCIAL, LABELS: BATCH_LABELS, isLightBatchPlan, batchStorySources } = require('./batch-phone.cjs');
+const { PLAYSTYLE_PRESETS, presetPatch } = require('./onboarding.cjs');
+const { LIGHT_TASK_LABELS } = require('./api-profiles.cjs');
 const { newId: batchId } = require('./domain.cjs');
 
 class Phone {
@@ -1807,10 +1809,19 @@ class Phone {
         const data = await this.action('inspectOutbox');
         if (this.pop !== opened || !data) { if (this.pop === opened) body.replaceChildren(this.small('未能读取待发篮，请重试。')); return; }
         const total = data.chats.length + data.social.length + data.reveals.length + data.lifeNotes.length;
+        const totalChars = Number(data.totalChars || 0);
+        const syncCap = Number(data.syncChars || 5200);
+        const estTokens = Math.ceil(totalChars * 0.65);
+        const lifeChars = Number(data.lifeChars || 0);
+        const lifeIncluded = Number(data.lifeIncludedCount || 0);
         const mode = this.select([['auto', '自动带进正文'], ['manual', '每次手动安排'], ['pause', '暂停，先存着'], ['off', '关闭']], data.syncMode || 'auto');
         mode.onchange = async () => { await this.action('settingsAuto', { sync: mode.value }); this.openOutbox(); };
+        const budgetNote = this.small(`预计注入约 ${totalChars} 字（≈ ${estTokens} Token，常规消息上限 ${syncCap} 字）${data.lifeNotes.length ? ` · 选入正文 ${lifeIncluded}/3 条（${lifeChars}/600 字）` : ''}`);
+        const previewBox = data.previewText ? this.el('details', 'sheet-advanced', this.el('summary', '', '预览下次带入的内容（发送时重新核对剧情和批次）'), (() => { const ta = this.el('textarea'); ta.readOnly = true; ta.rows = 6; ta.value = data.previewText; return ta; })()) : null;
         const headerCard = this.el('section', 'card outbox-summary-card',
             this.el('div', 'outbox-summary-top', this.el('strong', '', total ? `共 ${total} 项待带入` : '待发篮是空的'), this.el('small', '', data.armed ? '已安排下轮发送' : '')),
+            budgetNote,
+            previewBox,
             this.el('label', 'field', '同步方式', mode),
             data.syncMode === 'manual' ? this.button(data.armed ? '已安排下一条正文带上' : '安排下一条正文带上', async () => { await this.action('arm'); this.openOutbox(); }, 'primary') : null
         );
@@ -3741,7 +3752,17 @@ class Phone {
         this.dialogCleanup = () => { revision++; revoke(); };
     }
 
-    authorInfo() {
+    async authorInfo() {
+        const opened = this.pop;
+        let guide;
+        try {
+            guide = online ? await loadOptionalChunk('user-guide', { version }) : require('./about.cjs');
+        } catch {
+            if (this.visible && this.pop === opened) this.notice('使用指南加载失败，请稍后重试。', true);
+            return;
+        }
+        if (!this.visible || this.view !== 'settings' || this.pop !== opened || !this.root.isConnected) return;
+        const { RELEASES, QUICK_START, HELP_TOPICS, PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = guide;
         const musicUrl = 'https://github.com/soso454u/-';
         const address = this.input('text', musicUrl);
         address.readOnly = true; address.spellcheck = false;
@@ -3768,10 +3789,41 @@ class Phone {
         const release = entry => this.el('div', 'author-release', this.el('h4', '', `v${entry.version} · ${entry.date}`),
             this.el('ul', 'author-change-list', ...entry.changes.map(text => this.el('li', '', text))));
         // Bundled read-only help, separate from settings and model prompts.
+        const updateResultBox = this.el('div', 'form', this.small('固定版本用户可在此检测是否有新版本，并一键复制新版入口代码。'));
+        const copySnippet = async (text, label) => {
+            try { await this.host.navigator.clipboard.writeText(text); this.notice(`已复制${label}`); }
+            catch { const ta = this.el('textarea'); ta.readOnly = true; ta.rows = 3; ta.value = text; this.dialog(`复制${label}`, this.el('div', 'form', ta)); ta.select(); }
+        };
+        const checkUpdateBtn = this.button('检查新版本', async () => {
+            checkUpdateBtn.disabled = true;
+            updateResultBox.replaceChildren(this.small('正在检查最新版本…'));
+            try {
+                const res = await this.action('checkUpdate');
+                if (!res || res.status === 'error') {
+                    updateResultBox.replaceChildren(this.small(res?.error || '检查更新失败，请稍后重试。'));
+                } else if (res.status === 'up-to-date') {
+                    updateResultBox.replaceChildren(
+                        this.small(`已是最新版本（v${res.latestVersion}${res.releaseDate ? ' · ' + res.releaseDate : ''}）。`),
+                        this.el('div', 'actions', this.button('复制自动更新引导壳', () => copySnippet(res.bootstrapSnippet, '自动更新引导壳代码'), 'outline'))
+                    );
+                } else {
+                    const list = res.changelog?.length ? this.el('ul', 'author-change-list', ...res.changelog.map(line => this.el('li', '', line))) : null;
+                    updateResultBox.replaceChildren(
+                        this.el('strong', '', `发现新版本 v${res.latestVersion}${res.releaseDate ? ' · ' + res.releaseDate : ''}`),
+                        list,
+                        this.el('div', 'actions',
+                            this.button('一键复制新版本入口代码', () => copySnippet(res.snippet, '新版本入口代码'), 'primary'),
+                            this.button('复制自动更新引导壳', () => copySnippet(res.bootstrapSnippet, '自动更新引导壳代码'), 'outline'))
+                    );
+                }
+            } finally { checkUpdateBtn.disabled = false; }
+        }, 'outline');
+        const updateSection = this.section('版本检测与更新', checkUpdateBtn, updateResultBox);
         const body = this.el('div', 'wechat-page-body author-info',
             this.el('div', 'author-info-hero', this.el('span', 'author-monogram', 'S'), this.el('h1', '', 'Selene手机'),
                 this.el('p', 'author-version', `当前版本 v${version}`),
                 this.el('p', 'author-credit', '作者：Selene海莉 | Discord: @beauty_co')),
+            updateSection,
             this.section('更新日志', release(RELEASES[0]), topic('查看前几个版本的更新', ...RELEASES.slice(1, 4).map(release))),
             paragraph('不用一次玩懂所有应用。先选下面一种玩法，再按应用名字查看操作。正文联动的步骤和限制也在这里。'),
             this.section('先选一种玩法', ...PLAY_ROUTES.map(([title,text]) => topic(title,paragraph(text)))),
@@ -3871,9 +3923,24 @@ class Phone {
         profiles.onchange = async () => { const id = profiles.value; if (id) { await this.flushAutosaves(); this.action('applyApiProfile', { id }); } };
         const modelPicker = state?.models?.length ? this.select([['', '从服务端列表选择模型'], ...state.models.map(id => [id, id])], state.models.includes(settings.model) ? settings.model : '') : null;
         if (modelPicker) { modelPicker.setAttribute('aria-label', '服务端模型列表'); modelPicker.onchange = () => { if (modelPicker.value) { fields.model.value = modelPicker.value; fields.model.dispatchEvent(new this.host.Event('change', { bubbles: true })); } }; }
+        const lightProfileSelect = this.select([['', '关闭（全部使用主模型）'], ...(settings.apiProfiles || []).map(p => [p.id, `${p.name} · ${p.values?.model || '未填模型'}`])], settings.lightApiProfile || '');
+        lightProfileSelect.setAttribute('aria-label', '轻量模型方案');
+        const lightTaskState = { ...(settings.lightApiTasks || {}) };
+        const saveLightRouting = () => this.action('settingsAuto', { lightApiProfile: lightProfileSelect.value, lightApiTasks: { ...lightTaskState } });
+        lightProfileSelect.onchange = saveLightRouting;
+        const lightTaskChecks = Object.entries(LIGHT_TASK_LABELS).map(([key, labelText]) => {
+            const box = this.input('checkbox', lightTaskState[key] !== false);
+            box.onchange = () => { lightTaskState[key] = box.checked; saveLightRouting(); };
+            return this.el('label', 'field switch', this.el('span', '', labelText), box);
+        });
+        const dualModelBox = subsection('双模型分层路由（省钱提速）',
+            this.small('主模型负责私聊回复、高光台词与深度人设；为低负载任务指定轻量/廉价 API 方案可明显降本提速。'),
+            this.el('label', 'field', '轻量模型方案', lightProfileSelect),
+            ...lightTaskChecks);
         form.append(this.heading('设置', 'PREFERENCES'), this.settingsGroup('连接与模型', '生成通路、API 和模型参数', 'wifi', field('apiMode', '生成通路', 'choice', [['tavern', '酒馆当前连接'], ['custom', '独立 OpenAI 兼容 API']]),
             field('base', '独立 Base URL'), field('secret', '独立 API 密钥（持久保存）', 'password'), modelPicker, this.el('div', 'settings-model-row', modelField, this.button('拉取模型', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('models'); }, 'outline')), profileControls,
             this.el('div', 'actions', this.button('测试连接', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('test'); }, 'outline'), this.button('清除当前密钥', () => this.action('settings', { secret: '' }), 'link')),
+            dualModelBox,
             subsection('高级模型参数',field('streaming', '独立 API 流式接收', 'checkbox'), this.small('逐步接收以减轻网关等待；完整结构化回复成功后才显示和写入账本。'),
                 field('temperature', '独立温度', 'number'), field('output', '手机最大输出 Token（0＝不额外限制）', 'number'), this.small('默认不发送输出上限，由服务商决定；要求明确上限的原生服务沿用当前连接设置。')),
             this.small('连接测试会发一个不含剧情的短请求。模型列表不请求生成。密钥保存在当前酒馆账号的浏览器存储中，刷新或更新脚本后保留；不进入剧情、聊天备份或提示词。')),
@@ -3894,6 +3961,27 @@ class Phone {
                 field('sync', '手机 → 正文', 'choice', [['auto', '自动带进正文'], ['manual', '每次手动安排'], ['pause', '暂停，先存着'], ['off', '关闭，新内容只留在手机里']]),
                 field('reverse', '正文 → 手机', 'checkbox'), field('lifeSync','把选入正文的记录带给模型','checkbox'),
                 this.small('就是你在约定、订单、冰箱贴等记录上点过「选入正文」的内容。一次最多带 3 条、合计约 600 字；暂停或关闭时先存着，不会丢。'),
+                (() => {
+                    const report = this.el('div', 'form', this.small('点击「运行自检」检查正文同步、iMessage 规则、世界书绑定与局部正则状态。'));
+                    const runHealth = this.button('运行自检', async () => {
+                        runHealth.disabled = true;
+                        report.replaceChildren(this.small('正在检查联动资源状态…'));
+                        try {
+                            const res = await this.action('checkLinkageHealth');
+                            const checks = res?.checks || res?.items;
+                            if (!checks) { report.replaceChildren(this.small('自检未返回结果。')); return; }
+                            const badge = s => s === 'ok' ? '✅' : s === 'warn' ? '⚠️' : '❌';
+                            report.replaceChildren(
+                                this.el('strong', '', res.summary || '自检完成'),
+                                ...checks.map(item => this.small(`${badge(item.status)} ${item.label}：${item.detail}`)),
+                                !res.ok ? this.el('div', 'actions',
+                                    this.button('一键开启推荐同步开关', async () => { await this.action('settingsAuto', { sync: 'auto', reverse: true, imessage: true }); runHealth.click(); }, 'outline'),
+                                    this.button('前往酒馆联动安装资源', () => { this.settingsSection = '酒馆联动'; this.render(this.state); }, 'link')) : null
+                            );
+                        } finally { runHealth.disabled = false; }
+                    }, 'outline');
+                    return subsection('联动资源健康检查', runHealth, report);
+                })(),
                 subsection('正文识别与每次带多少',field('syncChars', '每次最多带多少字', 'number'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'),
                     this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'),
                     field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'),
@@ -3940,10 +4028,43 @@ class Phone {
                 this.button('设置为当前角色默认脚本', async () => { if ((await this.flushAutosaves()).every(Boolean)) await this.action('setCharacterDefaults', { avatar: state?.cardAvatar }); }, 'outline'),
                 this.button('恢复角色默认脚本', () => this.action('restoreCharacterDefaults', { avatar: state?.cardAvatar }), 'outline'),
                 this.button('恢复默认脚本', () => this.action('resetPhoneDefaults'), 'outline')),
-            this.settingsGroup('本地账本', '导出聊天或恢复备份', 'debug', this.small('导出当前酒馆聊天下的全部手机聊天、各平台、相册、设置和提示词；不包含 API 连接与密钥。云端同步使用相同范围。'), this.el('div', 'actions', this.button('导出当前聊天', () => this.action('backup'), 'outline'), this.button('恢复备份', () => {
-                const file = this.input('file', ''); file.accept = '.json,application/json';
-                this.dialog('恢复到当前聊天', this.el('div', 'form', file, this.small('只匹配同一角色/群和聊天文件；不会覆盖同 ID 的本地记录。')), () => this.action('restore', { file: file.files[0] }));
-            }, 'outline'))));
+            this.settingsGroup('本地账本', '导出聊天、脱敏配置与存储清理', 'debug',
+                this.small('导出当前酒馆聊天下的全部手机聊天、各平台、相册、设置和提示词；不包含 API 连接与密钥。云端同步使用相同范围。'),
+                this.el('div', 'actions', this.button('导出当前聊天', () => this.action('backup'), 'outline'), this.button('恢复备份', () => {
+                    const file = this.input('file', ''); file.accept = '.json,application/json';
+                    this.dialog('恢复到当前聊天', this.el('div', 'form', file, this.small('只匹配同一角色/群和聊天文件；不会覆盖同 ID 的本地记录。')), () => this.action('restore', { file: file.files[0] }));
+                }, 'outline')),
+                subsection('全量配置导入导出（脱敏）',
+                    this.small('跨设备迁移桌面布局、自定义图标、主题偏好与扩展开关；不含 API 密钥、服务地址与连接方案。包含头像、壁纸和提示词，仅供本人迁移。'),
+                    this.el('div', 'actions',
+                        this.button('导出脱敏配置 (.json)', () => this.action('exportConfig'), 'outline'),
+                        this.button('导入配置', () => {
+                            const file = this.input('file', ''); file.accept = '.json,application/json';
+                            this.dialog('导入全量配置（脱敏）', this.el('div', 'form', file, this.small('将覆盖桌面布局、主题与开关偏好，不会改动本机 API 连接与密钥。')), () => this.action('importConfig', { file: file.files[0] }));
+                        }, 'outline'))),
+                (() => {
+                    const statsBox = this.el('div', 'form', this.small('按需统计本机所有聊天的账本，清理时会保留壁纸、背景和未保存的草稿。'));
+                    const formatMB = bytes => `${(Number(bytes || 0) / (1024 * 1024)).toFixed(2)} MiB`;
+                    const refreshStats = async () => {
+                        const st = await this.action('storageStats');
+                        if (!st) return;
+                        const mediaCount = (st.photos?.count || 0) + (st.backgrounds?.count || 0);
+                        const mediaBytes = (st.photos?.bytes || 0) + (st.backgrounds?.bytes || 0);
+                        const orphanCount = st.photos?.orphanCount || 0;
+                        statsBox.replaceChildren(
+                            this.small(`媒体资产：${mediaCount} 个（约 ${formatMB(mediaBytes)}），其中孤立相册图片 ${orphanCount} 个`),
+                            this.small(`事件记录：${st.events?.count || 0} 条 · 总占用约 ${formatMB(st.totalBytes || 0)} · 生成草稿：${st.drafts?.count || 0} 条（可清理 ${st.drafts?.expiredCount || 0} 条）`)
+                        );
+                    };
+                    return subsection('本机存储统计与清理', statsBox, this.el('div', 'actions',
+                        this.button('查看存储占用', refreshStats, 'outline'),
+                        this.button('清理旧草稿与孤立相册图片', () => {
+                            this.dialog('确认清理本机账本', this.small('将删除所有聊天中已全部保存且超过 7 天的生成草稿，以及没有相册引用的图片。此操作无法撤销。'), async () => {
+                                if (!await this.action('cleanupStorage')) return false;
+                                await refreshStats();
+                            });
+                        }, 'outline danger')));
+                })()));
         // An explicit preset selection takes precedence over an earlier custom image.
         // Only the unsaved form changes here; the existing Save settings action persists it.
         fields.wallpaper.onchange = () => { fields.wallpaperImage.value = ''; };
@@ -3992,7 +4113,7 @@ class Phone {
                 '生图设置': ['相机画风、画面规则与生图服务', 'purple'],
                 '正文同步': ['控制手机和故事之间怎么互通', 'teal'],
                 '数据同步': [state?.cloudStatus || '自动备份到当前聊天', 'blue'],
-                '本地账本': ['导出或恢复当前聊天的备份文件', 'slate'],
+                '本地账本': ['聊天备份、配置迁移与存储清理', 'slate'],
                 '上下文与记忆': ['世界书、近期正文范围与长度上限', 'indigo'],
                 '各平台 API': ['给朋友圈、小红书等单独换连接', 'green'],
                 '各平台提示词': ['自定义每个社交平台的说话风格', 'orange'],
@@ -4037,7 +4158,8 @@ class Phone {
                     this.el('strong', '', '进阶定制与开发者选项'),
                     this.el('small', '', '提示词、分平台连接、世界书正则与调试')));
             const advDrawer = this.el('details', 'settings-advanced-drawer', advSummary, advList);
-            const aboutList = this.el('div', 'ios-settings-list', about);
+            const wizardRow = makeEntry('新手引导', '3 步快速配置连接与玩法预设', 'spark', 'orange', () => this.openOnboardingWizard(state));
+            const aboutList = this.el('div', 'ios-settings-list', wizardRow, about);
             const aboutSection = this.el('section', 'settings-category', aboutList);
             const allGroups = [...sections.map(s => [s.lastElementChild, s]), [advList, advDrawer], [aboutList, aboutSection]];
             const search = this.input('search', this.settingsSearch || '', '搜索设置');
@@ -4191,19 +4313,39 @@ class Phone {
             updateFacts();
         }, 'batch-preset-chip')));
         const selection=this.batchSelection([...checked.values()],()=>updateFacts());
-        const updateFacts=()=>{
+        const budgetHint = this.small('');
+        const storyChars = state.chat && state.trail ? batchStorySources(state.chat, state.trail, this.settings)
+            .reduce((sum, source) => sum + source.text.length, 0) : 0;
+        const updateFacts=(event)=>{
+            const selectedKeys = [...checked].filter(([, field]) => field.checked).map(([key]) => key);
             facts.hidden=![...BATCH_SOCIAL,'notes','hotsearch','radar'].some(k=>checked.get(k)?.checked);
-            selection.refresh();for(const tools of groupTools)tools.refresh();
-            for (const field of checked.values()) field.parentElement?.classList?.toggle?.('is-checked', field.checked);
+            if (event?.type !== 'input') {
+                selection.refresh();for(const tools of groupTools)tools.refresh();
+                for (const field of checked.values()) field.parentElement?.classList?.toggle?.('is-checked', field.checked);
+            }
+            const publicFacts = facts.hidden ? '' : (facts.value || '').trim();
+            const usesStory = !publicFacts || selectedKeys.some(k => k === 'wishlist' || k === 'orders');
+            const estChars = (usesStory ? storyChars : 0) + (hint.value || '').trim().length + publicFacts.length;
+            const estTokens = Math.ceil(estChars * 0.65);
+            const lightProfile = this.settings.lightApiProfile && this.settings.lightApiTasks?.batchLight !== false && !api.value && isLightBatchPlan(selectedKeys)
+                ? (this.settings.apiProfiles || []).find(p => p.id === this.settings.lightApiProfile)
+                : null;
+            const chosenProfile = api.value ? (this.settings.apiProfiles || []).find(p => p.id === api.value) : null;
+            const routeLabel = chosenProfile ? `手动连接：${chosenProfile.name}` : lightProfile ? `轻量路由：${lightProfile.name}` : '主模型连接';
+            budgetHint.textContent = selectedKeys.length
+                ? `已选 ${selectedKeys.length} 项 · 正文与补充 ${estChars} 字（约 ${estTokens} Token，另计提示词和记忆）· ${routeLabel}`
+                : '选择要刷新的栏目后，将实时估算上下文用量与模型路由。';
         };
-        for(const field of checked.values())field.onchange=updateFacts;updateFacts();
+        for(const field of checked.values())field.onchange=updateFacts;
+        api.onchange = updateFacts; hint.oninput = updateFacts; facts.oninput = updateFacts;
+        updateFacts();
         const status=this.el('p','editor-error'); status.setAttribute('role','status');
         const run=this.button('立即刷新',async()=>{
             const opened=this.pop;const sections=[...checked].filter(([,field])=>field.checked).map(([key])=>key);
             if(!sections.length){status.textContent='请至少选一项内容。';return;}
             run.disabled=true; cancel.hidden=false; status.textContent='正在刷新手机内容…';
             try {
-                const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.value});
+                const result=await this.action('batchPhoneSuggest',{scope:state.scope,tail:state.trail.tail,token,actor:actor.value,sections,profile:api.value,hint:hint.value,publicFacts:facts.hidden?'':facts.value});
                 if(this.pop!==opened)return;
                 if(!result){status.textContent='本次未生成，请查看提示。';return;}
                 if(result.autoSaved){this.closeDialog();this.notice('已自动保存到对应应用，可在历史记录查看。'+(result.warnings||[]).join('')); return;}
@@ -4213,7 +4355,7 @@ class Phone {
         const cancel=this.button('取消',()=>this.action('cancel'),'link');cancel.hidden=true;
         const advanced=this.el('details','sheet-advanced',this.el('summary','','更多偏好与连接（选填）'),facts,hint,this.el('label','field',this.el('span','','临时切换连接'),api));
         const headBar = this.el('div', 'batch-top-bar', selection.node, this.button('历史记录',()=>this.batchDraftHistory(this.state),'link'));
-        this.dialog('刷新手机动态',this.el('div','form batch-editor',actorBar,presetBar,headBar,...groupNodes,advanced,status,run,cancel));
+        this.dialog('刷新手机动态',this.el('div','form batch-editor',actorBar,presetBar,headBar,budgetHint,...groupNodes,advanced,status,run,cancel));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
     }
 
@@ -4239,8 +4381,93 @@ class Phone {
         const updateSelection=()=>{submit.disabled=!checks.some(x=>x.check.checked);selection.refresh();};
         const selection=this.batchSelection(checks.map(x=>x.check),()=>updateSelection());
         const rows=checks.map(({item,check})=>{check.onchange=updateSelection;return this.el('label','batch-candidate',check,this.el('span','',this.el('small','',BATCH_LABELS[item.section]),this.el('strong','',item.title),this.el('p','',item.description)));});
-        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；之前剧情里的生活记录会转成手动记录，不覆盖现有内容。':'生成结果已保留。只保存勾选的内容，不会自动带进正文。'),result.saveError?this.small('自动保存未完成：'+result.saveError):null,result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
+        const failedSections = Array.isArray(result.failedSections) ? result.failedSections : [];
+        const failedKeys = failedSections.map(item => typeof item === 'string' ? item : item?.section).filter(Boolean);
+        const rescueNote = (result.repaired || result.salvaged)
+            ? this.small(result.salvaged ? '模型输出被截断。请核对保留下来的候选内容。' : '已自动修复模型返回的非标准 JSON 格式。')
+            : null;
+        const failedNote = failedKeys.length
+            ? this.el('div', 'form',
+                this.small(`以下栏目解析失败：${failedSections.map(item => typeof item === 'string' ? (BATCH_LABELS[item] || item) : (item?.label || BATCH_LABELS[item?.section] || item?.section)).join('、')}`),
+                this.button('单独重试失败栏目', async event => {
+                    const btn = event.currentTarget;
+                    btn.disabled = true;
+                    try {
+                        const opened = this.pop;
+                        const retryRes = await this.action('batchPhoneSuggest', { ...result.retry, scope: state.scope, tail: state.trail.tail, token, sections: failedKeys });
+                        if (!retryRes || this.pop !== opened) return;
+                        if (retryRes.autoSaved) {
+                            btn.hidden = true;
+                            this.notice('重试结果已保存，原有候选仍可勾选。');
+                        } else this.batchPhonePreview(this.state || state, retryRes, token);
+                    } finally { btn.disabled = false; }
+                }, 'outline'))
+            : null;
+        this.dialog('核对更新内容',this.el('div','form batch-editor',this.small(result.changed?'剧情已变化，生成内容仍保留。保存时应用到当前剧情；之前剧情里的生活记录会转成手动记录，不覆盖现有内容。':'生成结果已保留。只保存勾选的内容，不会自动带进正文。'),rescueNote,result.saveError?this.small('自动保存未完成：'+result.saveError):null,result.error?this.small('回复格式未通过解析，但完整原文已保留：'+result.error):null,failedNote,selection.node,...rows,submit,this.button('查看完整生成原文',()=>{const text=this.el('textarea');text.value=result.raw||'';text.readOnly=true;text.rows=12;this.dialog('完整生成原文',this.el('div','form',text));},'outline')));
         this.pop.dataset.lifeScope=state.scope; this.pop.dataset.lifeTail=state.trail.tail; this.pop.dataset.batchToken=token; this.pop.dataset.batchPersistent='true';
+    }
+
+    openOnboardingWizard(state = this.state) {
+        let step = 1;
+        let apiMode = this.settings.apiMode || 'tavern';
+        let chosenPreset = 'social';
+        const body = this.el('div', 'form onboarding-wizard');
+        const renderStep = () => {
+            if (step === 1) {
+                const modeSelect = this.select([['tavern', '酒馆当前连接（推荐新手，零额外配置）'], ['custom', '独立 OpenAI 兼容 API（可在设置填写 Base URL 与密钥）']], apiMode);
+                modeSelect.onchange = () => { apiMode = modeSelect.value; };
+                body.replaceChildren(
+                    this.el('strong', '', '第 1 / 3 步 · 选择 AI 连接方式'),
+                    this.small('首次使用可直接沿用酒馆当前连接；如果想省成本或独立切模型，可随时在「设置 → 连接与模型」添加独立 API 或双模型路由。'),
+                    this.el('label', 'field', '生成通路', modeSelect),
+                    this.el('div', 'actions',
+                        this.button('跳过向导', async () => { if (await this.action('settingsAuto', { onboardingDone: true })) this.closeDialog(); }, 'link'),
+                        this.button('下一步：选玩法预设', () => { step = 2; renderStep(); }, 'primary'))
+                );
+            } else if (step === 2) {
+                const cards = PLAYSTYLE_PRESETS.map(preset => {
+                    const btn = this.button('', () => { chosenPreset = preset.id; renderStep(); }, `card onboarding-preset${chosenPreset === preset.id ? ' is-selected' : ''}`, preset.title);
+                    btn.setAttribute('aria-pressed', String(chosenPreset === preset.id));
+                    btn.append(
+                        this.el('strong', '', `${chosenPreset === preset.id ? '✓ ' : ''}${preset.title} · ${preset.badge}`),
+                        this.el('small', '', preset.summary),
+                        this.el('small', '', preset.highlights.join(' / '))
+                    );
+                    return btn;
+                });
+                body.replaceChildren(
+                    this.el('strong', '', '第 2 / 3 步 · 选择一种玩法预设'),
+                    this.small('一键开启对应应用组合，之后随时可以单独开关任意应用。'),
+                    ...cards,
+                    this.el('div', 'actions',
+                        this.button('上一步', () => { step = 1; renderStep(); }, 'outline'),
+                        this.button('下一步：确认并启用', () => { step = 3; renderStep(); }, 'primary'))
+                );
+            } else {
+                const preset = PLAYSTYLE_PRESETS.find(item => item.id === chosenPreset) || PLAYSTYLE_PRESETS[1];
+                body.replaceChildren(
+                    this.el('strong', '', '第 3 / 3 步 · 确认配置'),
+                    this.small(`连接通路：${apiMode === 'custom' ? '独立 OpenAI 兼容 API' : '酒馆当前连接'}`),
+                    this.small(`玩法预设：${preset.title}（${preset.badge}）`),
+                    this.small('提示：如需正文与气泡互通，可在「设置 → 正文同步 → 联动资源健康检查」一键自检世界书与正则。'),
+                    this.el('div', 'actions',
+                        this.button('上一步', () => { step = 2; renderStep(); }, 'outline'),
+                        this.button('完成并应用', async () => {
+                            const patch = presetPatch(preset.id, { apiMode });
+                            if (!await this.action('settingsAuto', patch)) return;
+                            this.closeDialog();
+                            this.action('refresh');
+                            this.notice(`已应用「${preset.title}」预设！`);
+                            if (apiMode === 'custom' && !this.settings.base) {
+                                this.navigate('settings');
+                                this.settingsSection = '连接与模型';
+                            }
+                        }, 'primary'))
+                );
+            }
+        };
+        renderStep();
+        this.dialog('欢迎使用 Selene 手机', body);
     }
 
     dialog(title, body, done) {

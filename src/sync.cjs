@@ -100,6 +100,17 @@ async function pendingSyncEvents(ledger, scope, trail, limit = 35, onlyReveals =
     return [...freshReveals.filter(row => row && active(row, trail) && allowedSync(row, latest) && !trail.byEvent.has(row.id)), ...pending.rows.filter(row => allowedSync(row, latest))];
 }
 
+function syncBlocks(pending, settings, scope, trail, summaryPrefs) {
+    const life = summaryPrefs?.life;
+    // Explicitly chosen phone records are complete and one-shot. Reserve their
+    // actual encoded size, retaining the normal budget for other phone events.
+    const reveals = pending.filter(row => row.kind === 'phoneReveal');
+    const extra = reveals.length ? serializeHandoff(reveals, Infinity).block.length : 0;
+    const handoff = serializeHandoff(pending, settings.syncChars + extra);
+    const short = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail),enabledExtra(summaryPrefs?.extra,settings)) : {block:'',ids:[]};
+    return { handoff, short };
+}
+
 function payloadParts(payload) {
     const messages = Array.isArray(payload) ? payload : payload?.messages ?? payload?.chat;
     if (Array.isArray(messages) && messages.length) return messages.flatMap(message => {
@@ -257,17 +268,11 @@ class Sync {
         const automatic = settings.sync === 'auto' || settings.sync === 'manual' && this.armed.has(scope);
         let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic);
         const summaryPrefs = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? await this.ledger.readMeta(`${scope}:prefs`) : null;
-        const life=summaryPrefs?.life;
         const current = this.getState();
         if (this.closed || this.round !== round || round.signal?.aborted || current?.scope !== scope || current.chat !== chat || chat[floor] !== row || row.mes !== original || lineage(chat).tail !== trail.tail) return;
         const stillAutomatic = current.settings.sync === 'auto' || current.settings.sync === 'manual' && this.armed.has(scope);
         if (!stillAutomatic) pending = pending.filter(row => row.kind === 'phoneReveal');
-        // Explicitly chosen phone records are complete and one-shot. Reserve their
-        // actual encoded size, retaining the normal budget for other phone events.
-        const reveals = pending.filter(row => row.kind === 'phoneReveal');
-        const extra = reveals.length ? serializeHandoff(reveals, Infinity).block.length : 0;
-        const handoff = serializeHandoff(pending, current.settings.syncChars + extra);
-        const short = current.settings.lifeSync!==false && ['auto','manual'].includes(current.settings.sync) ? serializeLifeNotes(life,trail,digest(scope+':'+trail.tail),enabledExtra(summaryPrefs?.extra,current.settings)) : {block:''};
+        const { handoff, short } = syncBlocks(pending, current.settings, scope, trail, summaryPrefs);
         if (!handoff.block && pending.length) this.onError(new Error('最早那条消息太长，带不进正文。请到设置 → 正文同步，调高每次最多带多少字。'));
         if (!handoff.block && !short.block) return;
         const combined = [original,handoff.block,short.block].filter(Boolean).join('\n\n');
@@ -337,4 +342,4 @@ class Sync {
     }
 }
 
-module.exports = { Sync, reconcileStories, parserRevision, postSyncEnabled, pendingSyncEvents };
+module.exports = { Sync, reconcileStories, parserRevision, postSyncEnabled, pendingSyncEvents, syncBlocks };

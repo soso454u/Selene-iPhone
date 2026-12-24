@@ -17,17 +17,17 @@ const { DEFAULTS, phoneSettings, normalizeOutput, basePeople, scanPeople, buildC
 const { DEFAULT_PRESET, PRESET_LIMIT, validatePreset, postCounts, SOCIAL_COMMON_PROMPT, cleanPlatformPrompts } = require('./phone-preset.cjs');
 const { scanContacts, newContacts, nameKey } = require('./contact-scan.cjs');
 const { Ledger, conversationMemory, checkpoint } = require('./storage.cjs');
-const { Sync, reconcileStories, postSyncEnabled, pendingSyncEvents } = require('./sync.cjs');
+const { Sync, reconcileStories, postSyncEnabled, pendingSyncEvents, syncBlocks } = require('./sync.cjs');
 const { Transport, parseReply, replyJson, filterPlayerComments } = require('./api.cjs');
 const { Phone } = require('./ui.cjs');
-const { Resources, phoneAvatarCss } = require('./resources.cjs');
+const { Resources, phoneAvatarCss, inspectLinkageHealth } = require('./resources.cjs');
 const { Cloud } = require('./cloud.cjs');
-const { portablePhone, portableSettings } = require('./portable.cjs');
+const { portablePhone, portableSettings, visibleBrowserPages, exportDesensitizedConfig, importDesensitizedConfig } = require('./portable.cjs');
 const { prepareVisual, isVisual, isVideo, visualPrompt, Photos, photoSource, photoSources } = require('./photos.cjs');
 const { ImageService, namedReferences } = require('./image-service.cjs');
 const { CardStyles, STYLE_KEYS, styleValues, boundStyle, roleDefaults } = require('./card-style.cjs');
 const { PLATFORMS, platformId, safeUrl, stickerSource, stickerUrl, uniqueStickerName, xHandle, xSideStory } = require('./media.cjs');
-const { profileValues, saveProfile, cleanCredentials, generationConnection } = require('./api-profiles.cjs');
+const { profileValues, saveProfile, cleanCredentials, generationConnection, resolveTaskConnection } = require('./api-profiles.cjs');
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
 const { resolveRpTime } = require('./story-time.cjs');
@@ -39,7 +39,10 @@ const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
 const { BROWSER_PROTOCOL, parseBrowserResult, cleanBrowserQuery } = require('./browser-app.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions, knownSuggestion, importLifeSuggestions, parserKey } = require('./life-story.cjs');
-const { SOCIAL: BATCH_SOCIAL, batchPlan, batchStorySources, batchMessages, parseBatch } = require('./batch-phone.cjs');
+const { SOCIAL: BATCH_SOCIAL, isLightBatchPlan, batchPlan, batchStorySources, batchMessages, parseBatch, parseBatchResilient } = require('./batch-phone.cjs');
+const { checkForUpdate } = require('./updater.cjs');
+const { shouldShowOnboarding } = require('./onboarding.cjs');
+const { version: APP_VERSION } = require('./bundled.cjs');
 
 const KEY = 'tavern-pocket:v1';
 
@@ -85,9 +88,12 @@ function mountPhone(frame, host, context, getContext) {
     let account = context.accountStorage.getItem(`${KEY}:account`);
     if (!account) { account = newId(); context.accountStorage.setItem(`${KEY}:account`, account); }
     let settings = phoneSettings();
+    let offerOnboarding = false;
     try {
-        const saved = JSON.parse(context.accountStorage.getItem(`${KEY}:settings`) || '{}');
+        const rawSettingsText = context.accountStorage.getItem(`${KEY}:settings`);
+        const saved = JSON.parse(rawSettingsText || '{}');
         settings = phoneSettings(saved);
+        offerOnboarding = shouldShowOnboarding(settings, rawSettingsText ? saved : null);
         if (saved?.homeLayoutVersion !== settings.homeLayoutVersion || Object.keys(saved ?? {}).some(key => !Object.hasOwn(DEFAULTS, key)) || saved?.outputLimitVersion !== 1 || saved?.autoCloudDefaultVersion !== 1 || saved?.socialCommonPrompt !== settings.socialCommonPrompt || JSON.stringify(saved?.platformPrompts || {}) !== JSON.stringify(settings.platformPrompts) || (Object.hasOwn(saved ?? {}, 'preset') && settings.preset !== saved.preset)) context.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(settings));
     } catch {}
     let accountSettings = settings;
@@ -108,6 +114,16 @@ function mountPhone(frame, host, context, getContext) {
     storyAvatars.dataset.seleneLiveAvatars = '';
     host.document.head.append(storyAvatars);
     let mutationSerial = 0;
+    function configImages(prefs) {
+        const images = [...(prefs.wallpaperLibrary || []), ...Object.values(prefs.pageBackgrounds || {}), ...Object.values(prefs.conversationBackgrounds || {})];
+        return [...images.map(item => [item, 'image']), ...['wallpaperImage', 'lockWallpaper', 'momentsCover'].map(key => [prefs, key])];
+    }
+    async function applyImagePreferences(image) {
+        const root = structuredClone(await images.load());
+        for (const [mode, values] of Object.entries(image.profiles)) root.profiles[mode] = { ...root.profiles[mode], ...values };
+        Object.assign(root, Object.fromEntries(Object.entries(image).filter(([key]) => key !== 'profiles')));
+        await ledger.saveMeta(images.key, root); images.config = root;
+    }
     const cloud = new Cloud(host, ledger, {
         revision: () => mutationSerial,
         retry: session => queueCloud(session),
@@ -115,12 +131,7 @@ function mountPhone(frame, host, context, getContext) {
         apply: async (input, session) => {
             const data = portablePhone(input);
             if (!session.valid()) return;
-            if (data.image) {
-                const root = structuredClone(await images.load());
-                for (const [mode, values] of Object.entries(data.image.profiles)) root.profiles[mode] = { ...root.profiles[mode], ...values };
-                Object.assign(root, Object.fromEntries(Object.entries(data.image).filter(([key]) => key !== 'profiles')));
-                await ledger.saveMeta(images.key, root); images.config = root;
-            }
+            if (data.image) await applyImagePreferences(data.image);
             if (data.settings) {
                 accountSettings = phoneSettings({ ...accountSettings, ...portableSettings(data.settings) });
                 session.context.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(accountSettings));
@@ -161,6 +172,7 @@ function mountPhone(frame, host, context, getContext) {
         }, 1800);
     }
 
+    let updateCheck;
     let hideInstalling = false;
     async function installHiding() {
         if (hideInstalling || disposed) return;
@@ -478,7 +490,7 @@ function mountPhone(frame, host, context, getContext) {
         batchAutoPromise=(async()=>{
             const drafts=(await batchDrafts.list(scope)).reverse();
             for(const draft of drafts){
-                if(!draft.autoSave||!['pending','saving'].includes(draft.autoState)||draft.error||!draft.items.length)continue;
+                if(!draft.autoSave||draft.failedSections?.length||draft.repaired||draft.salvaged||!['pending','saving'].includes(draft.autoState)||draft.error||!draft.items.length)continue;
                 if(disposed||clearing||cloud.applying||getState()?.scope!==scope)break;
                 await batchDrafts.autoStatus(scope,draft.id,'saving');
                 try{
@@ -827,7 +839,16 @@ function mountPhone(frame, host, context, getContext) {
     async function performAction(name, data = {}, request = null, storySession = null) {
         if (disposed) return;
         if (clearing) throw new Error('正在清空数据，请稍候。');
-        if (name === 'open') { host.clearTimeout(timer); invalidateReadCaches(); return refresh(); }
+        if (name === 'open') {
+            host.clearTimeout(timer);
+            invalidateReadCaches();
+            const refreshed = await refresh();
+            if (!disposed && phone.visible && offerOnboarding && !settings.onboardingDone && typeof phone.openOnboardingWizard === 'function' && !phone.pop) {
+                offerOnboarding = false;
+                phone.openOnboardingWizard(phone.state);
+            }
+            return refreshed;
+        }
         if (name === 'refresh') return refresh();
         if (name === 'more') return refresh({ older: true });
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
@@ -841,6 +862,73 @@ function mountPhone(frame, host, context, getContext) {
             return saveSettings({ customStickers: [...settings.customStickers, { name: title, url }] }, '已保存表情「' + title + '」，点击一键安装全部联动资源可更新正文库存与正则。');
         }
         if (name === 'settings') return saveSettings(data);
+        if (name === 'exportConfig') {
+            const imgCfg = await images.load();
+            const payload = exportDesensitizedConfig(settings, imgCfg);
+            const { settings: prefs } = payload;
+            const assets = {};
+            for (const [owner, key] of configImages(prefs)) {
+                const ref = owner[key];
+                if (!ref?.startsWith('asset:') || assets[ref]) continue;
+                const asset = await ledger.readMeta('background:' + ref.slice(6));
+                if (!asset?.data) throw new Error('配置引用的本地图片不存在，请先检查壁纸与背景。');
+                assets[ref] = asset.data;
+            }
+            const json = JSON.stringify({ ...payload, assets });
+            if (new Blob([json]).size > 10 * 1024 * 1024) throw new Error('配置超过 10 MiB，请减少本地图片后再导出。');
+            download(`Selene-Config-${APP_VERSION}.json`, json, 'application/json');
+            setNotice('已导出脱敏配置文件（已自动剔除全部 API 密钥与连接地址）。');
+            return true;
+        }
+        if (name === 'importConfig') {
+            if (!data.file || data.file.size > 10 * 1024 * 1024) throw new Error('请选择不超过 10 MiB 的配置文件。');
+            const scope = getState()?.scope;
+            const parsed = JSON.parse(await data.file.text());
+            const imported = importDesensitizedConfig(parsed, settings);
+            const assets = new Map();
+            for (const [owner, key] of configImages(imported.patch)) {
+                const ref = owner[key];
+                if (!ref?.startsWith('asset:')) continue;
+                const image = parsed.assets?.[ref];
+                if (!wallpaperImage(image).startsWith('data:')) throw new Error('配置缺少有效的壁纸或背景图片。');
+                if (!assets.has(ref)) assets.set(ref, { key: 'background:' + newId(), value: { data: image } });
+                owner[key] = assets.get(ref).key.replace(/^background:/, 'asset:');
+            }
+            if (scope !== getState()?.scope) throw new Error('聊天已切换，请重新导入。');
+            if (assets.size) await ledger.write([], [...assets.values()]);
+            if (scope !== getState()?.scope) throw new Error('聊天已切换，请重新导入。');
+            await saveSettings(imported.patch, '', true);
+            if (imported.image) await applyImagePreferences(imported.image);
+            setNotice('已恢复桌面布局、主题与扩展开关配置（未改动本机 API 连接与密钥）。');
+            return refresh();
+        }
+        if (name === 'storageStats') return await ledger.storageStats();
+        if (name === 'cleanupStorage') {
+            const cleaned = await ledger.cleanupStorage({ removeOrphanAssets: true });
+            setNotice(`已清理 ${cleaned.removedDrafts} 条过期草稿与 ${cleaned.removedOrphans} 个孤立媒体文件。`);
+            return cleaned;
+        }
+        if (name === 'checkLinkageHealth') {
+            let resourceStatus = { available: false, reason: '当前未打开单个角色卡，暂无法检查世界书与局部正则。' };
+            if (phone.resourceManager) {
+                try {
+                    resources.context = getContext();
+                    const target = await resources.inspect();
+                    const world = target.book ? (await phone.resourceManager.run(target, 'world', 'check')).statuses : [];
+                    const regex = (await phone.resourceManager.run(target, 'regex', 'check')).statuses;
+                    const social = (await phone.resourceManager.run(target, 'social', 'check')).statuses;
+                    resourceStatus = { available: true, book: target.book, world, regex, social };
+                } catch (err) { resourceStatus = { available: false, reason: err?.message || '无法读取当前角色联动资源。' }; }
+            }
+            return inspectLinkageHealth(settings, resourceStatus);
+        }
+        if (name === 'checkUpdate') {
+            updateCheck?.abort();
+            const controller = updateCheck = new AbortController();
+            try {
+                return await checkForUpdate({ currentVersion: APP_VERSION, fetchImpl: host.fetch.bind(host), signal: controller.signal });
+            } finally { if (updateCheck === controller) updateCheck = null; }
+        }
         if (name === 'homeArrange') { await saveSettings(data, '', true); return refresh(); }
         if (name === 'settingsAuto') return saveSettings(data, '', true);
         if (name === 'saveSocialPrompts') return saveSettings({ socialCommonPrompt: data.socialCommonPrompt, platformPrompts: data.platformPrompts }, '平台提示词已保存，刷新后保留；下次生成使用新规则。');
@@ -1062,32 +1150,44 @@ function mountPhone(frame, host, context, getContext) {
             if(plan.extra.length&&!settings.extraApps)throw new Error('请先开启扩展应用。');
             const profile=plan.profile&&session.settings.apiProfiles.find(p=>p.id===plan.profile);
             if(plan.profile&&!profile)throw new Error('选择的 API 方案已不存在。');
-            const connection=profile?{settings:{...session.settings,...profile.values},token:credentials.profiles[profile.id]||''}:generationConnection(session.settings,credentials);
+            const connection=resolveTaskConnection(session.settings,credentials,{task:isLightBatchPlan(plan)?'batchLight':'',explicitProfileId:plan.profile});
             const sources=plan.life.length||!plan.publicFacts?batchStorySources(session.chat,trail,session.settings):[];
             const parser=parserKey(session.settings),revision=dataRevision;
             const job={kind:'batch-phone',cancelled:false,cancel(){this.cancelled=true;transport.cancel();}};
             const valid=()=>!disposed&&!job.cancelled;
-            generation=job;running='正在生成手机内容…';phone.activity(running);
+            generation=job;running=connection.isLight?`正在用轻量模型（${connection.profileName}）生成…`:'正在生成手机内容…';phone.activity(running);
             try{
                 if(!valid())throw new Error('请求已取消。');
                 plan.background=await batchBackground(session,plan.actor,{host,snapshot:sync.snapshot,loreSnapshot:sync.loreSnapshot});
                 const pictureConfig = plan.social.length ? await images.publicConfig() : null;
                 if(!valid())throw new Error('请求已取消。');
-                const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime,pictureConfig),{token:connection.token});
+                let truncated = false;
+                const raw=await transport.execute(connection.settings,session.context,batchMessages(plan,sources,session.people,session.settings,session.rpTime,pictureConfig),{token:connection.token,onTruncated:()=>{truncated=true;}});
                 // Keep the complete response before parsing or checking the latest story.
-                const draft={id:newId(),scope,tail:trail.tail,created:Date.now(),token:data.token,parser,revision,plan,raw:String(raw||''),items:[],savedIds:[],autoSave:true,autoState:'pending'};
+                const draft={id:newId(),scope,tail:trail.tail,created:Date.now(),token:data.token,parser,revision,plan,raw:String(raw||''),items:[],failedSections:[],repaired:false,salvaged:truncated,savedIds:[],autoSave:!truncated,autoState:'pending'};
                 await batchDrafts.put(scope,draft);
                 try {
                     const identities=new Set([PLAYER,session.context.name1,...session.people.filter(p=>p.id===PLAYER).map(p=>p.name)]);
                     const aliases=[...socialAliases(session.settings)].filter(([,target])=>identities.has(target)).map(([name])=>name);
-                    draft.items=parseBatch(raw,plan,sources,session.people,unique([...identities,...aliases]));
+                    const playerNames=unique([...identities,...aliases]);
+                    try {
+                        draft.items=parseBatch(raw,plan,sources,session.people,playerNames);
+                    } catch (strictErr) {
+                        const resilient=parseBatchResilient(raw,plan,sources,session.people,playerNames);
+                        draft.autoSave=false;
+                        draft.items=resilient.items;
+                        draft.failedSections=resilient.failedSections;
+                        draft.repaired=resilient.repaired;
+                        draft.salvaged=truncated||resilient.salvaged;
+                        if (!draft.items.length) draft.error=strictErr.message;
+                    }
                 } catch(error) { draft.error=error.message; }
                 await batchDrafts.put(scope,draft);
                 batchPreview={...draft,changed:!session.valid()};
-                if(draft.items.length&&!draft.error&&getState()?.scope===scope)await flushBatchAutoSave(scope);
+                if(draft.autoSave&&draft.items.length&&!draft.error&&getState()?.scope===scope)await flushBatchAutoSave(scope);
                 const latest=await batchDrafts.get(scope,draft.id)||draft;
-                const autoSaved=latest.items.length>0&&latest.items.every(i=>latest.savedIds?.includes(i.id));
-                if(!autoSaved&&getState()?.scope!==scope)setNotice('生成结果已保留在原聊天，回到原聊天后自动保存到应用。');
+                const autoSaved=latest.items.length>0&&!(latest.failedSections?.length)&&latest.items.every(i=>latest.savedIds?.includes(i.id));
+                if(!autoSaved&&getState()?.scope!==scope)setNotice('生成结果已保留在原聊天，可回到生成记录查看。');
                 return {...draftPreview({...latest,changed:!session.valid()}),autoSaved,warnings:plan.background?.warnings||[],saveError:latest.autoError||''};
             }finally{if(generation===job)generation=null;running='';if(!disposed)phone.activity('');}
         }
@@ -1155,7 +1255,7 @@ function mountPhone(frame, host, context, getContext) {
             generation=job; running='正在读取剧情生活记录…'; phone.activity(running);
             const parser=parserKey(session.settings);
             try {
-                const connection=generationConnection(session.settings,credentials);
+                const connection=resolveTaskConnection(session.settings,credentials,{task:'lifeSuggest'});
                 const raw=await transport.execute(connection.settings,session.context,lifeStoryMessages(sources,data.section),{token:connection.token,onProgress:progress=>{
                     if (!disposed && generation===job && !job.cancelled && session.valid()) phone.activity(`正在提取生活记录 · ${progress.characters||0} 字符`);
                 }});
@@ -1421,7 +1521,7 @@ function mountPhone(frame, host, context, getContext) {
                 // Step 1: fast text draft for camera framing (gracefully falls back if unavailable)
                 try {
                     running = '正在取景构图…'; phone.activity(running);
-                    const conn = generationConnection(settings, credentials);
+                    const conn = resolveTaskConnection(settings, credentials, { task: 'cameraShoot' });
                     const draftPrompt = [
                         { role: 'system', content: '你是手机相机的取景助手。根据当前剧情简短输出 JSON：{"description":"20-45字中文画面说明","prompt":"one concise standalone English image prompt without quality buzzwords or camera brand names"}。只输出 JSON 对象。' },
                         { role: 'user', content: `${sceneHint}\n近期剧情：\n${(session.chat || []).slice(-3).map(m => `${m.name}: ${clip(m.mes, 280)}`).join('\n')}` },
@@ -1731,14 +1831,26 @@ function mountPhone(frame, host, context, getContext) {
             await savePrefs(session, { pins: [...pins] });
         } else if (name === 'inspectOutbox') {
             const events = await pendingSyncEvents(ledger, scope, trail, 45, false);
-            const lifeNotes = settings.lifeSync !== false ? pendingLifeNotes(cleanLife(session.prefs?.life), trail, enabledExtra(session.prefs?.extra, settings)) : [];
+            const cleanedLife = cleanLife(session.prefs?.life);
+            const activeExtra = enabledExtra(session.prefs?.extra, settings);
+            const lifeNotes = settings.lifeSync !== false ? pendingLifeNotes(cleanedLife, trail, activeExtra) : [];
+            const automatic = settings.sync === 'auto' || settings.sync === 'manual' && sync.armed.has(scope);
+            const reveals = events.filter(row => row.kind === 'phoneReveal');
+            const pending = automatic ? [...reveals, ...events.filter(row => row.kind !== 'phoneReveal').slice(0, 35)] : reveals;
+            const { handoff, short: serializedLife } = syncBlocks(pending, settings, scope, trail, session.prefs);
+            const previewLines = [handoff.block, serializedLife.block].filter(Boolean).join('\n\n');
             return {
                 syncMode: settings.sync,
                 lifeSync: settings.lifeSync !== false,
                 armed: sync.armed.has(scope),
+                syncChars: settings.syncChars || 5200,
+                totalChars: previewLines.length,
+                lifeChars: serializedLife.block.length,
+                lifeIncludedCount: serializedLife.ids.length,
+                previewText: previewLines,
                 chats: events.filter(row => ['message', 'call'].includes(row.kind)),
                 social: events.filter(row => !['message', 'call', 'phoneReveal'].includes(row.kind)),
-                reveals: events.filter(row => row.kind === 'phoneReveal'),
+                reveals,
                 lifeNotes,
             };
         } else if (name === 'setCharLock') {
@@ -1890,7 +2002,7 @@ function mountPhone(frame, host, context, getContext) {
             await savePrefs(session, { browserPages });
             return refresh();
         } else if (name === 'browserStageStory') {
-            const pages = Array.isArray(session.prefs?.browserPages) ? session.prefs.browserPages : [];
+            const pages = visibleBrowserPages(session.prefs?.browserPages, trail);
             const page = pages.find(item => (data.id && item.id === data.id) || (data.query && item.query === data.query));
             if (!page) throw new Error('未找到该搜索页面。');
             const items = [];
@@ -1934,7 +2046,7 @@ function mountPhone(frame, host, context, getContext) {
         } else if (name === 'browserSearch') {
             const query = cleanBrowserQuery(data.query);
             if (!query) throw new Error('请输入要搜索的关键词。');
-            const conn = generationConnection(settings, credentials);
+            const conn = resolveTaskConnection(settings, credentials, { task: 'browserSearch' });
             const publicRoster = session.people.filter(p => p.id !== PLAYER).slice(0, 8).map(p => `${p.name}${p.source ? `（${p.source}）` : ''}`).join('、');
             const storyExcerpt = (session.chat || []).slice(-4).map(m => `${m.name}: ${clip(m.mes, 320)}`).join('\n');
             const messages = [
@@ -1947,10 +2059,10 @@ function mountPhone(frame, host, context, getContext) {
                 running = `正在搜索「${query}」…`; phone.activity(running);
                 const raw = await transport.execute(conn.settings, session.context, messages, { token: conn.token });
                 if (!session.valid() || job.cancelled) throw new Error('聊天已变化或请求已取消。');
-                const page = parseBrowserResult(raw, query, session.rpTime || '');
+                const page = { ...parseBrowserResult(raw, query, session.rpTime || ''), anchor: before(trail) };
                 const prefs = await ledger.readMeta(`${scope}:prefs`) || {};
                 const prev = Array.isArray(prefs.browserPages) ? prefs.browserPages : [];
-                const browserPages = [page, ...prev.filter(item => item.query !== query)].slice(0, 25);
+                const browserPages = [page, ...prev.filter(item => item.query !== query || (item.anchor && trail.hashes[item.anchor.length] !== item.anchor.key))].slice(0, 25);
                 await savePrefs(session, { browserPages });
                 await refresh();
                 return page;
@@ -2230,7 +2342,7 @@ function mountPhone(frame, host, context, getContext) {
         return refresh();
     }
 
-    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => (name==='generateImage' && data?.quick) || ['inspectOutbox', 'scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'cameraShoot', 'browserSearch', 'surpriseTakeout', 'orderTakeout', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
+    const phone = new Phone(host, settings, (name, data) => action(name, data).then(result => (name==='generateImage' && data?.quick) || ['inspectOutbox', 'scanContacts', 'draftImagePrompt', 'generateAttachmentImage', 'cameraShoot', 'browserSearch', 'surpriseTakeout', 'orderTakeout', 'lifeSuggest','batchPhoneSuggest','batchPhoneDrafts','batchPhoneResume','storageStats','cleanupStorage','checkLinkageHealth','checkUpdate'].includes(name) ? result : true, error => { if (!error.queueCancelled) fail(name==='batchPhoneSave'?new Error(error.message+'；已生成的内容仍保留在生成记录中。'):error); return false; }), eventStatus, frame, source => wallpapers.resolve(source));
     // Resolve cards by stable avatar key. The game gets display data and an
     // isolated decision endpoint, never the host context or other cards' text.
     phone.rouletteChar = () => {
@@ -2273,7 +2385,7 @@ function mountPhone(frame, host, context, getContext) {
                     }
                 } else role.设定=clip(seat.bio || '',160);
                 const messages = require('./roulette-preset.cjs').rouletteMessages(role,turn);
-                const connection=generationConnection(state.settings,credentials);
+                const connection=resolveTaskConnection(state.settings,credentials,{task:'rouletteChar'});
                 const client=active=new Transport(host);
                 try {
                     const raw=await client.execute(connection.settings,context,messages,{token:connection.token});
@@ -2337,6 +2449,7 @@ function mountPhone(frame, host, context, getContext) {
     const dispose = async () => {
         if (disposed || disposalStarted) return;
         disposalStarted = true;
+        updateCheck?.abort();
         generation?.cancel(); transport.cancel(); images.cancel();
         // Drain pending local edits before closing IndexedDB or disabling actions.
         await phone.flushAutosaves();

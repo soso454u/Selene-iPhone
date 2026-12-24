@@ -31,7 +31,7 @@ function modelList(result) {
     return models;
 }
 
-async function streamReply(response, signal, onProgress = () => {}) {
+async function streamReply(response, signal, onProgress = () => {}, onTruncated) {
     if (!response.body?.getReader) throw new Error('浏览器不支持流式读取，请关闭独立 API 流式接收后重试。');
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -87,7 +87,8 @@ async function streamReply(response, signal, onProgress = () => {}) {
             if (done) { if (buffer.startsWith('data:')) lines.push(buffer); if (lines.length && !complete) event(lines.join('\n')); break; }
         }
         if (!complete && !finish) throw new Error('流式连接提前结束，未将不完整回复写入手机。请检查网关超时后手动重试。');
-        if (finish === 'length') throw new Error('模型输出达到服务端 Token 上限而被截断，未写入不完整回复。请调整输出上限或改用更适合短回复的模型。');
+        if (finish === 'length' && onTruncated) onTruncated();
+        else if (finish === 'length') throw new Error('模型输出达到服务端 Token 上限而被截断，未写入不完整回复。请调整输出上限或改用更适合短回复的模型。');
         if (!content.trim()) throw new Error('模型流式请求结束，但未返回正文内容。');
         onProgress({ characters: content.length });
         return content;
@@ -110,7 +111,7 @@ function connection(settings, token) {
 class Transport {
     constructor(host, loadNative = path => loadModule(host, path)) { this.host = host; this.loadNative = loadNative; this.token = ''; }
 
-    async execute(settings, context, messages, { models = false, test = false, onProgress, token = this.token } = {}) {
+    async execute(settings, context, messages, { models = false, test = false, onProgress, onTruncated, token = this.token } = {}) {
         if (this.job) throw new Error('小手机已有请求在进行中');
         const controller = new AbortController();
         const job = { id: newId(), controller };
@@ -152,7 +153,7 @@ class Transport {
             if (!models && (this.host.__TAURITAVERN__ || this.host.__TAURITAVERN_MAIN_READY__)) data.type = 'quiet';
             controller.signal.throwIfAborted();
             try {
-                return await this.request(context, `chat-completions/${models ? 'status' : 'generate'}`, data, controller.signal, models, onProgress);
+                return await this.request(context, `chat-completions/${models ? 'status' : 'generate'}`, data, controller.signal, models, onProgress, onTruncated);
             } catch (error) {
                 if (!models || settings.apiMode !== 'custom' || error.code !== 'TAVERN_ROUTE') throw error;
                 return await this.directModels(data.custom_url, token, controller.signal, error);
@@ -180,7 +181,7 @@ class Transport {
         return modelList(result);
     }
 
-    async request(context, endpoint, data, signal, models, onProgress) {
+    async request(context, endpoint, data, signal, models, onProgress, onTruncated) {
         const headers = new Headers(context.getRequestHeaders());
         headers.set('Content-Type', 'application/json');
         const response = await fetchTavern(this.host, `backends/${endpoint}`, {
@@ -188,7 +189,7 @@ class Transport {
         });
         let raw;
         if (response.ok && !models && response.body?.getReader) {
-            const received = await streamReply(response, signal, onProgress);
+            const received = await streamReply(response, signal, onProgress, onTruncated);
             if (typeof received === 'string') return received;
             raw = received.raw;
         }
@@ -206,7 +207,8 @@ class Transport {
         if (!response.ok || result?.error) throw new Error(failureMessage(result, response.status, models));
         if (result == null) throw new Error('API 响应既不是有效 JSON，也不是可识别的流式数据；未写入手机。');
         if (models) return modelList(result);
-        if (result?.choices?.[0]?.finish_reason === 'length') throw new Error('模型回复达到输出 Token 上限，未保存截断的内容。');
+        if (result?.choices?.[0]?.finish_reason === 'length' && onTruncated) onTruncated();
+        else if (result?.choices?.[0]?.finish_reason === 'length') throw new Error('模型回复达到输出 Token 上限，未保存截断的内容。');
         const value = result?.choices?.[0]?.message?.content ?? result?.choices?.[0]?.text ?? result?.content ?? result?.response ?? context.extractMessageFromData?.(result, 'openai');
         const content = Array.isArray(value) ? value.map(part => typeof part === 'string' ? part : part?.text ?? '').join('') : value;
         if (typeof content !== 'string' || !content || result?.error) throw new Error(models ? '该模型服务未返回可读的模型列表，可手动填写模型' : '模型服务未返回文本。请查看酒馆服务器状态。');
@@ -310,4 +312,107 @@ function filterPlayerComments(comments, playerNames = []) {
     return comments.filter(comment => !aliases.has(normalize(comment.id)) && !aliases.has(normalize(comment.nickname)));
 }
 
-module.exports = { Transport, connection, parseReply, replyJson, modelList, streamReply, filterPlayerComments };
+// Lenient JSON repairer for reverse-proxy quirks (markdown fences, trailing
+// commas, unescaped inner quotes, and optional truncation salvage).
+function repairUnescapedQuotes(text) {
+    let out = '';
+    let inString = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inString && ch === '\\') {
+            out += ch + (text[++i] ?? '');
+            continue;
+        }
+        if (ch === '"') {
+            if (!inString) {
+                inString = true;
+                out += ch;
+                continue;
+            }
+            let j = i + 1;
+            while (j < text.length && /\s/.test(text[j])) j++;
+            const next = text[j];
+            if (next === undefined || ',}]:'.includes(next)) {
+                inString = false;
+                out += ch;
+            } else {
+                out += '\\"';
+            }
+            continue;
+        }
+        out += ch;
+    }
+    return out;
+}
+
+function salvageTruncatedJson(text) {
+    let src = text.trim();
+    if (!src.startsWith('{') && !src.startsWith('[')) {
+        const firstObj = src.indexOf('{');
+        const firstArr = src.indexOf('[');
+        const start = firstObj >= 0 && (firstArr < 0 || firstObj < firstArr) ? firstObj : firstArr;
+        if (start < 0) return src;
+        src = src.slice(start);
+    }
+    let inString = false;
+    let escaped = false;
+    const stack = [];
+    let complete;
+    for (let i = 0; i < src.length; i++) {
+        const ch = src[i];
+        if (stack.length > 64) throw new Error('模型输出嵌套过深。');
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+            continue;
+        }
+        if (ch === '"') inString = true;
+        else if (ch === '{') stack.push('}');
+        else if (ch === '[') stack.push(']');
+        else if (ch === '}' || ch === ']') {
+            if (stack.pop() !== ch) throw new Error('模型回复括号不匹配。');
+            if (!stack.includes(']') || (stack.at(-1) === ']' && stack.indexOf(']') === stack.length - 1)) {
+                complete = { end: i + 1, closers: stack.slice().reverse().join('') };
+            }
+        }
+    }
+    // Only rescue complete array items. Never manufacture the missing tail of a candidate.
+    if (!stack.length) return normalizeReplyJson(src);
+    if (!complete) throw new Error('模型输出已截断，未找到完整候选。');
+    const candidate = src.slice(0, complete.end) + complete.closers;
+    return normalizeReplyJson(candidate);
+}
+
+function parseLenientJson(raw, { salvageTruncated = false } = {}) {
+    let cleaned = String(raw ?? '').trim();
+    const unwrap = value => value
+        .replace(/^(?:<(think|thinking|reasoning|analysis)(?:\s[^>]*)?>[\s\S]*?<\/\1>\s*)+/i, '')
+        .replace(/^<(final|answer|response|json)(?:\s[^>]*)?>\s*([\s\S]*?)\s*<\/\1>$/i, '$2').trim();
+    cleaned = unwrap(cleaned);
+    try { return { data: JSON.parse(cleaned), repaired: false }; } catch {}
+    const fences = [...cleaned.matchAll(/```(?:json)?[ \t]*\r?\n?([\s\S]*?)```/gi)];
+    if (fences.length >= 1) {
+        for (const match of fences) {
+            const inner = unwrap(match[1].trim());
+            try { return { data: JSON.parse(normalizeReplyJson(inner)), repaired: true }; } catch {}
+            try { return { data: JSON.parse(normalizeReplyJson(repairUnescapedQuotes(inner))), repaired: true }; } catch {}
+        }
+        cleaned = unwrap(fences[0][1].trim());
+    } else if (/^```(?:json)?/i.test(cleaned)) {
+        cleaned = cleaned.replace(/^```(?:json)?[ \t]*\r?\n?/i, '').replace(/```\s*$/, '').trim();
+    }
+    const first = cleaned.indexOf('{');
+    const last = cleaned.lastIndexOf('}');
+    const sliced = first >= 0 && last > first ? cleaned.slice(first, last + 1) : cleaned;
+    for (const attempt of [normalizeReplyJson(sliced), normalizeReplyJson(repairUnescapedQuotes(sliced))]) {
+        try { return { data: JSON.parse(attempt), repaired: true }; } catch {}
+    }
+    if (salvageTruncated) {
+        const salvaged = salvageTruncatedJson(repairUnescapedQuotes(cleaned));
+        try { return { data: JSON.parse(salvaged), repaired: true, salvaged: true }; } catch {}
+    }
+    throw new Error('模型回复未符合手机 JSON 协议，本次未保存，不会自动追加请求。');
+}
+
+module.exports = { Transport, connection, parseReply, replyJson, normalizeReplyJson, repairUnescapedQuotes, salvageTruncatedJson, parseLenientJson, modelList, streamReply, filterPlayerComments };

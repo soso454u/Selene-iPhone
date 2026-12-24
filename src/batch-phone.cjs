@@ -5,11 +5,16 @@ const { cleanExtraItem } = require('./extra-data.cjs');
 const { PLAYER, digest, unique } = require('./domain.cjs');
 const { PHONE_SECTIONS, PHONE_CONTENT_PROTOCOL, parsePhoneContents } = require('./character-phone.cjs');
 const { lifeStorySources, lifeStoryMessages, parseLifeSuggestions } = require('./life-story.cjs');
-const { replyJson } = require('./api.cjs');
+const { replyJson, parseLenientJson } = require('./api.cjs');
 const { PLATFORMS } = require('./media.cjs');
 const { socialPromptFor } = require('./phone-preset.cjs');
 
 const SOCIAL = ['moments','redbook','douyin','weibo','forum','x'];
+const LIGHT_BATCH_SECTIONS = new Set(['wishlist', 'orders', 'notes', 'hotsearch', 'radar']);
+const isLightBatchPlan = plan => {
+    const sections = Array.isArray(plan) ? plan : plan?.sections;
+    return Boolean(sections?.length && sections.every(k => LIGHT_BATCH_SECTIONS.has(k)));
+};
 const LABELS = {'diary:private':'角色私人日记','diary:anonymous':'角色匿名树洞',notes:'共享冰箱贴',hotsearch:'剧情热搜',radar:'行程卡片',wishlist:'共同清单',orders:'生活订单',...Object.fromEntries(SOCIAL.map(k=>[k,PLATFORMS[k]])),...Object.fromEntries(Object.entries(PHONE_SECTIONS).map(([k,v])=>['private:'+k,'角色手机 · '+v[0]]))};
 const clean = (v,n) => typeof v==='string' ? v.trim().slice(0,n) : '';
 function batchPlan(data, people) {
@@ -116,4 +121,74 @@ function mergePrivate(old,added,key){
     if(merged.length>limit||key==='messages'&&merged.reduce((n,i)=>n+i.messages.length,0)>120)throw new Error('已有私人记录已接近容量上限，不覆盖历史，请减少本次选择。');
     return merged;
 }
-module.exports={SOCIAL,LABELS,batchPlan,batchStorySources,batchMessages,parseBatch,mergePrivate};
+function parseBatchResilient(raw, plan, sources, people, playerNames) {
+    const { data, repaired, salvaged } = parseLenientJson(raw, { salvageTruncated: true });
+    if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(k => !['life','social','private','extra','diary'].includes(k))) {
+        throw new Error('批量结果协议无效，未保存。');
+    }
+    const items = [];
+    const failedSections = [];
+    const recordFailure = (section, reason) => {
+        if (!failedSections.some(item => item.section === section)) {
+            failedSections.push({ section, label: LABELS[section] || section, reason: String(reason || '解析失败') });
+        }
+    };
+    const trySection = (section, fn) => {
+        try {
+            const parsed = fn();
+            for (const item of parsed) {
+                if (!items.some(existing => existing.id === item.id)) items.push(item);
+            }
+        } catch (err) {
+            recordFailure(section, err?.message || '格式未通过校验');
+        }
+    };
+    for (const kind of plan.extra || []) {
+        trySection(kind, () => {
+            if (!data.extra || typeof data.extra !== 'object' || !Array.isArray(data.extra[kind])) {
+                throw new Error('未返回该扩展栏目数据');
+            }
+            const subPlan = { ...plan, sections: [kind], extra: [kind], diary: [], life: [], social: [], private: [] };
+            return parseBatch(JSON.stringify({ extra: { [kind]: data.extra[kind] } }), subPlan, sources, people, playerNames);
+        });
+    }
+    for (const mode of plan.diary || []) {
+        trySection('diary:' + mode, () => {
+            if (!data.diary || typeof data.diary !== 'object' || !Array.isArray(data.diary[mode])) {
+                throw new Error('未返回该日记栏目数据');
+            }
+            const subPlan = { ...plan, sections: ['diary:' + mode], extra: [], diary: [mode], life: [], social: [], private: [] };
+            return parseBatch(JSON.stringify({ diary: { actorId: data.diary.actorId, [mode]: data.diary[mode] } }), subPlan, sources, people, playerNames);
+        });
+    }
+    for (const kind of plan.life || []) {
+        trySection(kind, () => {
+            if (!data.life || typeof data.life !== 'object' || !Array.isArray(data.life.items)) {
+                throw new Error('未返回该生活栏目数据');
+            }
+            const filtered = data.life.items.filter(item => item?.kind === kind);
+            const subPlan = { ...plan, sections: [kind], extra: [], diary: [], life: [kind], social: [], private: [] };
+            return parseBatch(JSON.stringify({ life: { items: filtered } }), subPlan, sources, people, playerNames);
+        });
+    }
+    for (const plat of plan.social || []) {
+        trySection(plat, () => {
+            if (!Array.isArray(data.social)) throw new Error('未返回社交动态数组');
+            const matched = data.social.filter(item => item?.platform === plat);
+            const subPlan = { ...plan, sections: [plat], extra: [], diary: [], life: [], social: [plat], private: [] };
+            return parseBatch(JSON.stringify({ social: matched }), subPlan, sources, people, playerNames);
+        });
+    }
+    for (const priv of plan.private || []) {
+        trySection('private:' + priv, () => {
+            if (!data.private?.contents || !Array.isArray(data.private.contents[priv])) {
+                throw new Error('未返回该角色手机栏目数据');
+            }
+            const subPlan = { ...plan, sections: ['private:' + priv], extra: [], diary: [], life: [], social: [], private: [priv] };
+            return parseBatch(JSON.stringify({ private: { actorId: data.private.actorId, contents: { [priv]: data.private.contents[priv] } } }), subPlan, sources, people, playerNames);
+        });
+    }
+    return { items, failedSections, repaired: Boolean(repaired), salvaged: Boolean(salvaged) };
+}
+
+module.exports={SOCIAL,LABELS,LIGHT_BATCH_SECTIONS,isLightBatchPlan,batchPlan,batchStorySources,batchMessages,parseBatch,parseBatchResilient,mergePrivate};

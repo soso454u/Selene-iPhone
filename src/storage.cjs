@@ -389,6 +389,89 @@ class Ledger {
         return records.length;
     }
 
+    async storageStats(maxDraftAgeMs = 7 * 86400000) {
+        return this.scanStorage(maxDraftAgeMs, false, false);
+    }
+
+    async cleanupStorage({ maxDraftAgeMs = 7 * 86400000, removeOrphanAssets = false } = {}) {
+        return this.scanStorage(maxDraftAgeMs, true, removeOrphanAssets);
+    }
+
+    async scanStorage(maxDraftAgeMs, cleanup, removeOrphanAssets) {
+        const database = await this.open();
+        // Only keep IDs during the scan. Recheck references in the same transaction as deletion.
+        const tx = database.transaction(cleanup ? ['meta'] : ['meta', 'events'], cleanup ? 'readwrite' : 'readonly');
+        const meta = tx.objectStore('meta');
+        const stats = {
+            events: { count: 0, bytes: 0 }, photos: { count: 0, bytes: 0, orphanCount: 0 },
+            backgrounds: { count: 0, bytes: 0 }, drafts: { count: 0, bytes: 0, expiredCount: 0 },
+            otherMetaBytes: 0,
+        };
+        const photoIds = new Set(), referenced = new Set();
+        const cutoff = Date.now() - maxDraftAgeMs;
+        let removedDrafts = 0, removedOrphans = 0, validAlbums = true;
+        const bytes = value => {
+            if (value?.blob) return value.blob.size || 0;
+            try { return (JSON.stringify(value)?.length || 0) * 2; } catch { return 0; }
+        };
+        const count = (bucket, value) => { bucket.count++; bucket.bytes += bytes(value); };
+        const done = transactionDone(tx);
+        const scan = (store, visit, finish) => new Promise((resolve, reject) => {
+            const req = store.openCursor();
+            req.onerror = () => reject(req.error);
+            req.onsuccess = () => {
+                try {
+                    const cursor = req.result;
+                    if (!cursor) { finish?.(); resolve(); return; }
+                    visit(cursor.value);
+                    cursor.continue();
+                } catch (error) { tx.abort(); reject(error); }
+            };
+        });
+        const records = scan(meta, ({ key, value }) => {
+            if (typeof key !== 'string' || value == null) return;
+            if (key.startsWith('photos:')) {
+                if (!Array.isArray(value)) validAlbums = false;
+                else for (const photo of value) if (photo?.asset) referenced.add(photo.asset);
+            }
+            if (key.startsWith('photo:')) {
+                photoIds.add(key.slice(6));
+                if (!cleanup) count(stats.photos, value);
+            } else if (key.startsWith('background:')) {
+                // Account settings and other character cards may still reference these assets.
+                if (!cleanup) count(stats.backgrounds, value);
+            } else if (key.endsWith(':batch-drafts') && typeof value === 'object') {
+                const entries = Object.entries(value);
+                const kept = entries.filter(([, draft]) => {
+                    const saved = Array.isArray(draft?.items) && draft.items.length > 0 &&
+                        draft.items.every(item => item?.id && draft.savedIds?.includes(item.id));
+                    return !saved || draft.error || draft.failedSections?.length ||
+                        !(draft.created > 0 && draft.created < cutoff);
+                });
+                const expired = entries.length - kept.length;
+                stats.drafts.count += entries.length;
+                stats.drafts.expiredCount += expired;
+                if (!cleanup) stats.drafts.bytes += bytes(value);
+                if (cleanup && expired) {
+                    meta.put({ key, value: Array.isArray(value) ? kept.map(([,draft]) => draft) : Object.fromEntries(kept) });
+                    removedDrafts += expired;
+                }
+            } else if (!cleanup) stats.otherMetaBytes += bytes(value);
+        }, () => {
+            if (!validAlbums) return;
+            for (const id of photoIds) {
+                if (referenced.has(id)) continue;
+                stats.photos.orphanCount++;
+                if (cleanup && removeOrphanAssets) { meta.delete('photo:' + id); removedOrphans++; }
+            }
+            if (removedOrphans) meta.put({ key: 'photo-cache-revision', value: newId() });
+        });
+        await Promise.all([done, records, cleanup ? null : scan(tx.objectStore('events'), row => count(stats.events, row))]);
+        if (cleanup) return { removedDrafts, removedOrphans };
+        stats.totalBytes = stats.events.bytes + stats.photos.bytes + stats.backgrounds.bytes + stats.drafts.bytes + stats.otherMetaBytes;
+        return stats;
+    }
+
     close() {
         this.closed = true;
         this.encodedPhotos?.clear();

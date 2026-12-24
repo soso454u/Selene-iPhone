@@ -2,6 +2,12 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.121',date:'2026-12-25',changes:[
+        '在线入口按需加载使用指南和联动资源，支持自动更新入口和多源回退。固定版可在「关于与使用指南」检查更新。',
+        '首次使用可跳过三步引导，已有配置保持原样。正文同步增加世界书与正则自检、待发内容预览。',
+        '可选轻量 API 方案。一键更新支持核对修复结果和单独重试失败栏目，保留生成原文。',
+        '支持脱敏配置迁移、存储统计和手动清理已保存的旧草稿及无引用相册图片。新搜索记录随剧情分支显示。',
+    ]},
     {version:'0.1.120',date:'2026-12-24',changes:[
         '酒馆启动时分批读取手机记录，减少长聊天的重复检查和正文图片加载。',
         '角色手机按当前角色读取记录，聊天先显示最近 40 条，点「查看更早消息」向上翻阅，保留当前阅读位置。',

@@ -25,7 +25,10 @@ class BatchDrafts {
         });
     }
 }
-const draftPreview=draft=>({id:draft.id,items:draft.items.filter(item=>!draft.savedIds?.includes(item.id)).map(({id,section,title,description})=>({id,section,title,description})),raw:draft.raw,error:draft.error||'',changed:!!draft.changed});
+const draftPreview=draft=>({id:draft.id,
+    failedSections:draft.failedSections||[],repaired:!!draft.repaired,salvaged:!!draft.salvaged,
+    retry:{actor:draft.plan?.actor?.id,profile:draft.plan?.profile,hint:draft.plan?.hint,publicFacts:draft.plan?.publicFacts},
+    items:draft.items.filter(item=>!draft.savedIds?.includes(item.id)).map(({id,section,title,description})=>({id,section,title,description})),raw:draft.raw,error:draft.error||'',changed:!!draft.changed});
 function applyDraftLife(value,items,{trail,stamp,rpTime,draftId}) {
     const linked=items.filter(i=>trail.hashes[i.link.anchor.length]===i.link.anchor.key);
     const result=linked.length?importLifeSuggestions(value,linked,{trail,stamp,rpTime}):{life:cleanLife(value),added:0};

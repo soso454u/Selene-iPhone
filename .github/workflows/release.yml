@@ -1,0 +1,65 @@
+name: Release Selene-iPhone
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check release tag
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci --ignore-scripts --replace-registry-host=always --registry=https://registry.npmjs.org
+      - run: npm run build
+      - name: Check committed bundles and README
+        run: |
+          git diff --exit-code --stat
+          test -z "$(git ls-files --others --exclude-standard -- dist presets)"
+      - run: npm test
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare notes from published files
+        run: |
+          node <<'NODE' > release-notes.md
+          const { version, changelog } = require('./dist/manifest.json');
+          console.log('## Selene-iPhone v' + version);
+          for (const line of changelog) console.log('- ' + line);
+          for (const [name, file] of [['固定版本', 'import'], ['自动更新', 'import-auto']]) {
+            const snippet = require('fs').readFileSync('dist/' + file + '.js', 'utf8').split('\n').find(s => s.startsWith('import '));
+            console.log('\n### ' + name + '\n```js\n' + snippet + '\n```');
+          }
+          NODE
+      - name: Publish verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Selene-iPhone $GITHUB_REF_NAME" --notes-file release-notes.md \
+              dist/Selene手机.js dist/loader.js dist/manifest.json dist/import.js dist/import-auto.js
+          fi
+      - name: Refresh jsDelivr aliases
+        run: |
+          for file in manifest.json loader.js index.js; do
+            curl -fsSL --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/dist/$file" || echo "::warning::CDN refresh pending for $file"
+          done

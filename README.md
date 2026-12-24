@@ -6,22 +6,24 @@
 
 在 **酒馆助手（JS-Slash-Runner）→ 脚本** 新建 JavaScript 脚本，选择下面一种入口，粘贴一行代码，保存并启用。需要跨角色使用时可设为全局脚本。
 
+可先在[本地模拟体验页](docs/index.html)试用主题和轮盘。在仓库根目录启动 HTTP 服务，访问 `/docs/`。演示使用示例聊天，请勿填写真实密钥。
+
 ### 自动更新（推荐）
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@main/dist/loader.js';
 ```
 
-跟随 `main` 分支。新版推送到 GitHub 后，等待 jsDelivr CDN 缓存刷新，再重新启用脚本或刷新酒馆即可；不需要填写版本号。CDN 缓存可能造成更新延迟。也可以直接复制[自动更新入口文件](dist/import-auto.js)。
+重新启用脚本或刷新酒馆时，入口会读取版本清单，优先加载对应标签，失败时尝试备用 CDN 和 `main`。网络和缓存可能延迟更新。旧的 `@main/dist/index.js` 地址仍可使用。也可复制[自动更新入口文件](dist/import-auto.js)。
 
 ### 固定版本（手动升级）
 
 <!-- selene-fixed-start -->
 ```js
-import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.120/dist/index.js';
+import 'https://gcore.jsdelivr.net/gh/soso454u/Selene-iPhone@v0.1.121/dist/index.js';
 ```
 
-当前版本：**v0.1.120**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
+当前版本：**v0.1.121**。直接点击代码块右上角复制即可，无需手动填写版本号。固定版本不会自动跟随后续更新；升级时复制这里的新入口，也可以直接复制[当前固定版本入口文件](dist/import.js)。
 <!-- selene-fixed-end -->
 
 也可以粘贴[本地完整脚本](dist/Selene手机.js)的全部内容。粘贴版的三维场景会按需联网加载本版本的游戏分包，断网时可用二维界面。同一时间只启用一个入口。不要同时启用固定版本和自动更新两个入口。

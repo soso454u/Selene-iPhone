@@ -1,5 +1,6 @@
 const { digest, PLAYER, socialAliases } = require('./domain.cjs');
-const { worldbook, regexes, socialRegexes } = require('./bundled.cjs');
+const bundled = require('./bundled.cjs');
+const { loadOptionalChunk } = require('./chunk-loader.cjs');
 const { loadModule, fetchTavern, isHtmlResponse } = require('./host.cjs');
 
 const { stickerSource } = require('./media.cjs');
@@ -7,8 +8,12 @@ const escapeRegex = text => text.replace(/[{}.*+?^$()|[\]\\]/g, '\\$&').replace(
 const htmlAttribute = text => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const cssString = text => '"' + String(text).replace(/["\\<>{}$.(),\x00-\x1f\x7f]/g, char => '\\' + char.codePointAt(0).toString(16).padStart(6, '0')) + '"';
 
-function phoneRegexes(settings = {}, people = []) {
-    const originals = structuredClone(regexes);
+function linkageResources() {
+    return bundled.online ? loadOptionalChunk('linkage', { version: bundled.version }) : bundled;
+}
+
+function phoneRegexes(settings = {}, people = [], source = bundled.regexes) {
+    const originals = structuredClone(source);
     const custom = (settings.customStickers || []).filter(item => item.name && stickerSource(item.url));
     const index = originals.findIndex(entry => entry.scriptName.startsWith('10｜'));
     const template = originals[index];
@@ -136,6 +141,7 @@ class Resources {
         if (this.busy) throw new Error('资源操作尚未完成。');
         this.busy = true;
         try {
+            const resources = kind === 'hide' ? null : await linkageResources();
             const card = this.context.characters?.[this.context.characterId];
             if (card?.avatar !== target.avatar) throw new Error('角色已切换，请重新检查目标。');
             const regex = ['regex', 'social', 'hide'].includes(kind);
@@ -147,7 +153,7 @@ class Resources {
             const data = await read();
             if (!data || (!regex && !data.entries)) throw new Error('目标资源不存在或无法读取，未新建或覆盖。');
             const entries = regex ? data?.data?.extensions?.regex_scripts ?? [] : Object.values(data?.entries ?? {});
-            const originals = kind === 'hide' ? [HIDE_EVENTS] : kind === 'social' ? socialRegexes : regex ? phoneRegexes(this.options?.().settings, this.options?.().people) : structuredClone(Object.values(worldbook.entries));
+            const originals = kind === 'hide' ? [HIDE_EVENTS] : kind === 'social' ? resources.socialRegexes : regex ? phoneRegexes(this.options?.().settings, this.options?.().people, resources.regexes) : structuredClone(Object.values(resources.worldbook.entries));
             if (!regex && ['install', 'update', 'check'].includes(mode)) {
                 const names = (this.options?.().settings?.customStickers || []).map(item => item.name);
                 const inventory = originals.find(entry => entry.comment === 'IM丨表情包');
@@ -191,4 +197,76 @@ class Resources {
     }
 }
 
-module.exports = { Resources, planResources, fingerprint, HIDE_EVENTS, phoneRegexes, phoneAvatarCss };
+function inspectLinkageHealth(settings = {}, resourceStatus = null) {
+    const checks = [];
+    const syncMode = settings.sync || 'auto';
+    checks.push({
+        key: 'sync',
+        label: '手机 → 正文同步',
+        status: syncMode === 'off' ? 'error' : syncMode === 'pause' ? 'warn' : 'ok',
+        detail: syncMode === 'auto' ? '已开启（自动带进正文）'
+            : syncMode === 'manual' ? '已开启（手动安排后带入）'
+            : syncMode === 'pause' ? '已暂停（新内容暂存待发篮）'
+            : '已关闭（手机消息不会进入正文）',
+        fixAction: syncMode === 'off' || syncMode === 'pause' ? 'enableSync' : '',
+    });
+    checks.push({
+        key: 'reverse',
+        label: '正文 → 手机识别',
+        status: settings.reverse ? 'ok' : 'warn',
+        detail: settings.reverse ? '已开启（自动从正文同步气泡与记录）' : '未开启（正文里的手机气泡不会同步到小手机）',
+        fixAction: settings.reverse ? '' : 'enableReverse',
+    });
+    checks.push({
+        key: 'imessage',
+        label: 'iMessage 线上规则识别',
+        status: settings.imessage !== false ? 'ok' : 'warn',
+        detail: settings.imessage !== false ? '已开启' : '未开启（正文里的 iMessage 气泡可能不被识别）',
+        fixAction: settings.imessage !== false ? '' : 'enableImessage',
+    });
+    if (resourceStatus?.available) {
+        const bookBound = Boolean(resourceStatus.book);
+        const worldInstalled = Array.isArray(resourceStatus.world) && resourceStatus.world.length > 0 && resourceStatus.world.every(item => item.status === '已安装');
+        checks.push({
+            key: 'worldbook',
+            label: '角色世界书联动',
+            status: !bookBound ? 'error' : worldInstalled ? 'ok' : 'warn',
+            detail: !bookBound ? '当前角色未绑定世界书，请先在酒馆绑定或在「酒馆联动」中选书导入'
+                : worldInstalled ? `已绑定《${resourceStatus.book}》且联动条目已安装`
+                : `已绑定《${resourceStatus.book}》，部分条目缺失或与内置版本不同`,
+            fixAction: !bookBound || !worldInstalled ? 'openLinkage' : '',
+        });
+        const regexInstalled = Array.isArray(resourceStatus.regex) && resourceStatus.regex.length > 0 && resourceStatus.regex.every(item => item.status === '已安装');
+        checks.push({
+            key: 'regex',
+            label: '局部正则 · iMessage 气泡',
+            status: regexInstalled ? 'ok' : 'warn',
+            detail: regexInstalled ? '已安装且与内置规则一致' : '有缺失、修改或冲突，请在酒馆联动核对',
+            fixAction: regexInstalled ? '' : 'openLinkage',
+        });
+        const socialInstalled = Array.isArray(resourceStatus.social) && resourceStatus.social.length > 0 && resourceStatus.social.every(item => item.status === '已安装');
+        checks.push({
+            key: 'socialRegex',
+            label: '局部正则 · 社交动态',
+            status: socialInstalled ? 'ok' : 'warn',
+            detail: socialInstalled ? '已安装且与内置规则一致' : '有缺失、修改或冲突，使用社交美化时请核对',
+            fixAction: socialInstalled ? '' : 'openLinkage',
+        });
+    } else if (resourceStatus?.reason) {
+        checks.push({
+            key: 'linkage',
+            label: '世界书与正则检查',
+            status: 'warn',
+            detail: resourceStatus.reason,
+            fixAction: 'openLinkage',
+        });
+    }
+    const errors = checks.filter(item => item.status === 'error').length;
+    const warns = checks.filter(item => item.status === 'warn').length;
+    const summary = errors ? `发现 ${errors} 项必改项、${warns} 项待优化`
+        : warns ? `基础链路正常，有 ${warns} 项建议完善`
+        : '所有联动配置与资源均已就绪';
+    return { ok: errors === 0 && warns === 0, errors, warns, summary, checks };
+}
+
+module.exports = { Resources, linkageResources, planResources, fingerprint, HIDE_EVENTS, phoneRegexes, phoneAvatarCss, inspectLinkageHealth };
