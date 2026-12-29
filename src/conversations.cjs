@@ -1,10 +1,88 @@
-const { PLAYER, active, threadKey, contactName, unique } = require('./domain.cjs');
+const { PLAYER, active, availableInPhone, visibleInPhone, matchesHistory, dialogue, digest, parseStory, threadKey, contactName, unique } = require('./domain.cjs');
 
 const contactDeleted = (person, prefs = {}) => !!prefs.deletedContacts?.[person.id] || Object.values(prefs.deletedContacts || {}).includes(person.name);
 function conversationDeleted(row, prefs = {}) {
     if (!['message', 'call'].includes(row.kind)) return false;
     return !!prefs.deletedThreads?.[row.thread] || row.participants?.length === 2 && row.participants.includes(PLAYER)
         && (row.participants.some(id => !!prefs.deletedContacts?.[id]) || row.names?.some(name => Object.values(prefs.deletedContacts || {}).includes(name)));
+}
+
+// Chat display only. Never feed these fallback IDs to generation, sync or the wallet.
+function chatHistory(session, index, storyPlan) {
+    const { scope, trail, parser, prefs, settings, chat } = session;
+    const selected = new Map();
+    const allowed = row => row.kind === 'message' && row.participants.includes(PLAYER) && availableInPhone(row, session) &&
+        !conversationDeleted(row, prefs) && row.stamp > (prefs.hiddenBefore?.[row.thread] || 0);
+    const signature = row => row.id.startsWith('st:') ? row.id.split(':').slice(-2).join(':') : '';
+    const identity = row => row.origin === 'phone' ? row.id :
+        JSON.stringify([row.floor, signature(row) || [row.speakerId, row.text, row.rpTime]]);
+    const current = row => row.origin === 'phone' ? visibleInPhone(row, session, true) :
+        settings.reverse && parser && row.parser === parser && active(row, trail);
+
+    function select(thread) {
+        if (selected.has(thread)) return selected.get(thread);
+        const rows = index.scope === scope ? index.threads.get(thread) : null;
+        const imports = new Map(), verified = new Map();
+        let byFloor;
+        for (const row of rows?.values() || []) {
+            if (row.origin !== 'tavern' || row.kind !== 'message') continue;
+            const key = identity(row);
+            const old = imports.get(key);
+            // A fresh import or an intentional removal wins over any historical copy.
+            if (!allowed(row) || current(row)) { imports.set(key, null); continue; }
+            if (old === null || !settings.reverse || !parser || !matchesHistory(row, trail)) continue;
+            const source = chat[row.floor];
+            if (!source || !dialogue({ ...source, is_system: false })) continue;
+            if (row.id.startsWith('st:')) {
+                // Visible floors are already re-imported by reconcileStories. Hidden
+                // ones are skipped, so verify an existing receipt, never import new text.
+                if (!source.is_system) continue;
+                if (row.parser !== parser) {
+                    if (!verified.has(row.floor)) verified.set(row.floor, new Set(parseStory(source, session.people, settings, row.floor)
+                        .map(item => digest(JSON.stringify(item)))));
+                    if (!verified.get(row.floor).has(signature(row))) continue;
+                }
+            } else if (row.parser !== parser) {
+                // Automatic private messages are collected only once. A new
+                // contact changes the parser ID, but may leave the same DM.
+                if (!storyPlan || !active(row, trail)) continue;
+                if (!byFloor) {
+                    byFloor = new Map();
+                    for (const item of rows.values()) {
+                        if (item.origin !== 'tavern' || !current(item)) continue;
+                        if (!byFloor.has(item.floor)) byFloor.set(item.floor, []);
+                        byFloor.get(item.floor).push(item);
+                    }
+                }
+                const first = chat[row.floor - 1]?.is_user ? row.floor - 1 : row.floor;
+                const existing = byFloor.get(row.floor) || [];
+                const plan = storyPlan(session, row.floor, first === row.floor ? existing : existing.concat(byFloor.get(first) || []));
+                if (!plan.local.some(item => item.kind === 'message' && item.speakerId === row.speakerId && item.text === row.text)) continue;
+            }
+            if (!old || row.stamp > old.stamp || row.stamp === old.stamp && row.id > old.id) imports.set(key, row);
+        }
+        const ids = new Set();
+        for (const row of imports.values()) if (row) ids.add(row.id);
+        selected.set(thread, ids);
+        return ids;
+    }
+    function recovered(row) {
+        return row.origin === 'tavern' && row.kind === 'message' && settings.reverse && !!parser &&
+            (chat[row.floor]?.is_system || row.id.startsWith('auto:')) && allowed(row) && select(row.thread).has(row.id);
+    }
+    // Unverifiable records are opt-in and read-only, scoped to this exact conversation.
+    function archive(thread) {
+        if (index.scope !== scope) return [];
+        const saved = new Map();
+        for (const row of index.threads.get(thread)?.values() || []) {
+            if (row.kind !== 'message' || row.thread !== thread || !/^(chat|group):/.test(thread)) continue;
+            const key = identity(row);
+            if (!allowed(row) || current(row) || recovered(row)) saved.set(key, null);
+            else if (!saved.has(key) || saved.get(key)?.stamp < row.stamp) saved.set(key, row);
+        }
+        return [...saved.values()].filter(Boolean).sort((a, b) => b.stamp - a.stamp);
+    }
+    return { recovered, archive };
 }
 
 function conversationGroups(manual, rows, trail) {
@@ -107,4 +185,4 @@ function characterGroupConversation(people, prefs, groups, ownerId, groupId) {
     return { owner, group, thread: { ...group, members: [...group.members], viewer: owner.id } };
 }
 
-module.exports = { contactDeleted, conversationDeleted, conversationGroups, privateThreadDeleted, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation };
+module.exports = { chatHistory, contactDeleted, conversationDeleted, conversationGroups, privateThreadDeleted, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation };

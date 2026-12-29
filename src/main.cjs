@@ -31,7 +31,7 @@ const { profileValues, saveProfile, cleanCredentials, generationConnection, reso
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
 const { resolveRpTime } = require('./story-time.cjs');
-const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
+const { chatHistory, contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
 const { EventIndex, ScopeIndex, projectEvent, compareRows } = require('./event-index.cjs');
 const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, pendingLifeNotes, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
@@ -444,7 +444,11 @@ function mountPhone(frame, host, context, getContext) {
         if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || (!phone.pop.dataset.batchPersistent&&phone.pop.dataset.lifeTail!==trail.tail))) phone.closeDialog();
         const tab = phone.view;
         const showHistory = ['chat', 'messages', 'contacts'].includes(tab);
-        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session, showHistory) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
+        const historyIndex = showHistory ? await eventIndex.load(scope) : null;
+        if (sequence !== refreshNumber || !phone.visible || phone.view !== tab) return;
+        const history = historyIndex && chatHistory(session, historyIndex, storyPlan);
+        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') &&
+            ((visibleInPhone(row, session, showHistory) && accepts(session, row)) || history?.recovered(row)) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const lifePage = LIFE_APPS.includes(tab);
         const albumLimit = tab === 'album' && !older && current?.view === tab && current.scope === scope && current.trail.tail === trail.tail
             ? Math.max(180, current.rows.length) : 180;
@@ -463,7 +467,7 @@ function mountPhone(frame, host, context, getContext) {
             const rows = await ledger.getMany(scope, page.map(row => row.id));
             return { rows:rows.filter(accept), next:visible.length > limit ? [scope,last.stamp,last.id] : null };
         }) : lifePage ? Promise.resolve({ rows: [], next: null }) : ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
-        const summaryQuery = ['chat', 'messages', 'contacts', 'moments', 'wallet'].includes(tab) ? eventIndex.load(scope).then(index => {
+        const summaryQuery = ['chat', 'messages', 'contacts', 'moments', 'wallet'].includes(tab) ? Promise.resolve(historyIndex || eventIndex.load(scope)).then(index => {
             const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
             const key = JSON.stringify([trail.tail, showHistory, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
             return index.overview(key, accept, rows => summarizeThread(session, rows));
@@ -539,7 +543,8 @@ function mountPhone(frame, host, context, getContext) {
         const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
-        current = { ...session, rows, threads, thread, life, weather, wallet, calls, treeRows, view: tab, characterPhoneOwner: character?.id, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, imageDraft, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt ?? saved?.prompt ?? '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
+        const archivedCount = thread && !rows.length ? history.archive(thread.id).length : 0;
+        current = { ...session, rows, threads, thread, archivedCount, life, weather, wallet, calls, treeRows, view: tab, characterPhoneOwner: character?.id, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, imageDraft, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt ?? saved?.prompt ?? '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
         if(tab==='home'&&!batchAutoPromise)flushBatchAutoSave(scope).catch(fail);
@@ -1776,9 +1781,15 @@ function mountPhone(frame, host, context, getContext) {
 
             return;
         }
-        if (name === 'searchChat' && thread) {
+        if ((name === 'searchChat' || name === 'savedChat') && thread) {
+            const history = chatHistory(session, await eventIndex.load(scope), storyPlan);
+            if (!session.valid() || !phone.visible || phone.view !== 'chat' || phone.thread !== thread.id) return;
+            if (name === 'savedChat') {
+                phone.savedChat(history.archive(thread.id));
+                return;
+            }
             const query = clip(data.text, 100).toLowerCase();
-            const results = await ledger.query(scope, { thread: thread.id, limit: 100, accept: row => visibleInPhone(row, session, true) && accepts(session, row) && row.stamp > (session.prefs.hiddenBefore?.[thread.id] || 0) && `${row.text} ${row.speaker}`.toLowerCase().includes(query) });
+            const results = await ledger.query(scope, { thread: thread.id, limit: 100, accept: row => ((visibleInPhone(row, session, true) && accepts(session, row)) || history.recovered(row)) && row.stamp > (session.prefs.hiddenBefore?.[thread.id] || 0) && `${row.text} ${row.speaker}`.toLowerCase().includes(query) });
             if (session.valid() && current?.thread?.id === thread.id) phone.chatSearchResults(data.text, results.rows);
             return;
         }

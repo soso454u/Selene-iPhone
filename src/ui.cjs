@@ -2321,7 +2321,10 @@ class Phone {
             notice.messageKey = key;
             desired.unshift(notice);
         }
-        if (!ordered.length && !thread.createdNotice) keyed('empty-chat', () => this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '还没有消息'), this.el('p', '', '发一句话，开始这段对话')));
+        if (!ordered.length && state.archivedCount) keyed('archive-' + state.archivedCount, () =>
+            this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '当前剧情没有可显示的消息'),
+                this.button(`查看已保存的历史消息（${state.archivedCount}）`, () => this.action('savedChat'), 'link')));
+        else if (!ordered.length && !thread.createdNotice) keyed('empty-chat', () => this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '还没有消息'), this.el('p', '', '发一句话，开始这段对话')));
         patchChildren(messages, desired);
         const screen = reuse ? existing : this.el('div', 'chat-screen wechat-chat', messages);
         screen.chatScope = state.scope; screen.chatThread = thread.id;
@@ -2456,7 +2459,8 @@ class Phone {
                 row('联系人备注', () => this.socialNicknameEditor(this.state, peerId, '', true)),
                 row('拍一拍', () => this.patSuffixEditor(this.state, peerId), this.el('span', 'chat-detail-value', patValue || '默认（无后缀）', this.icon('right')))) : null,
             group ? this.el('div', 'chat-detail-section', row('群聊名称', () => this.groupNameEditor(this.state, controls, speaker), this.el('span', 'chat-detail-value', group.name === '群聊' ? '未命名' : group.name, this.icon('right')))) : null,
-            this.el('div', 'chat-detail-section', row('查找聊天内容', () => this.chatSearch())),
+            this.el('div', 'chat-detail-section', row('查找聊天内容', () => this.chatSearch()),
+                row('查看已保存的历史消息', () => this.action('savedChat'))),
             this.el('div', 'chat-detail-section', this.el('label', 'chat-detail-row', this.el('span', '', '消息免打扰'), mute), this.el('label', 'chat-detail-row', this.el('span', '', '置顶聊天'), pin)),
             this.el('div', 'chat-detail-section', row('设置当前聊天背景', () => this.backgroundEditor(state, { type: 'chat', thread: thread.id, scope: state.scope }))),
             this.el('div', 'chat-detail-section', row('清空聊天记录', clear), state.prefs.hiddenBefore?.[thread.id] ? row('恢复聊天显示', () => update('restoreChatDisplay')) : null),
@@ -2485,6 +2489,25 @@ class Phone {
                 this.action('preview', { actor: speaker.value }).then(ok => { if (ok) this.navigate('debug'); });
             }),
             this.actionOption('more', '更多操作', '会话管理与旧消息检索', () => this.dialog('会话操作', controls))));
+    }
+
+    savedChat(rows) {
+        const results = this.el('div', 'chat-search-results');
+        let offset = 0;
+        const more = this.button('载入更早的消息', () => append(), 'link load');
+        const append = () => {
+            for (const row of rows.slice(offset, offset + 35)) {
+                const source = row.origin === 'phone' ? '手机聊天' : '正文收录';
+                results.append(this.el('div', 'chat-search-result',
+                    this.small([source, row.rpTime].filter(Boolean).join(' · ')),
+                    this.el('div', '', `${row.speaker}：${row.text || '〔附件〕'}`)));
+            }
+            offset += 35;
+            more.hidden = offset >= rows.length;
+        };
+        append();
+        this.fullPage('已保存的历史消息', this.el('div', 'wechat-page-body chat-search',
+            this.small(rows.length ? `本会话另有 ${rows.length} 条消息未在当前剧情显示，可能来自其他分支或旧识别规则。仅供查看，不会发送给模型或写回正文。` : '本会话没有其他可查看的历史消息。'), results, more));
     }
 
     chatSearch() {
@@ -4284,7 +4307,7 @@ class Phone {
                 pack ? this.el('div', 'token-total', this.el('strong', '', `≈${pack.used.toLocaleString('zh-CN')}`), this.el('span', '', '估算 Token')) : this.small('暂无预览。'),
                 tokens.size ? this.el('div', 'token-breakdown', ...[...tokens].map(([group, total]) => this.el('div', '', this.el('span', '', sourceNames[group]), this.el('strong', '', `≈${total} T`)))) : null,
                 ...(pack?.books ?? []).map(text => this.small(text)), ...(pack?.warnings ?? []).map(text => this.small(text)), reports),
-            this.section('已进正文的内容', this.small(`当前有效正文中有 ${state.trail.byEvent.size} 个手机事件。`),
+            this.section('已进正文的内容', this.small(`当前有效正文中有 ${state.trail.byEvent.size} 个手机事件。这里只统计手机写入正文的事件，不含从正文收录的聊天消息。`),
                 state.settings.sync === 'manual' ? this.button(state.armed ? '已安排下一轮' : '安排下一条正文发送', () => this.action('arm'), 'outline') : null,
                 ...statusRows.map(row => this.el('div', 'event-report', this.el('strong', '', `${this.status(row, state.trail)} · ${label[row.kind]} · #${state.trail.byEvent.get(row.id)?.floor ?? row.floor}`), this.small(`${row.speaker}：${row.text}`), row.memory ? this.el('small', '', `已保留本地长期记忆：${row.memory}`) : null))),
             this.section('归档与错误', this.small('聊天太长时会在本机留一份节选，原文不删。'), this.small(state.notice || '还没有新的提示。')));

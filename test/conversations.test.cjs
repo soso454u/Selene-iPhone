@@ -182,3 +182,83 @@ test('role groups validate NPC membership, persist empty groups and retain priva
     const ledger=fixture(restored), memory=await conversationMemory(ledger,'scope',trail,group.id,owner,members,()=>true,false,owner);
     assert.deepEqual(memory.recent.map(r=>r.text),['群内消息']);
 });
+
+test('saved screen chats survive hidden floors and roster changes, without duplicating or joining the current story', async () => {
+    const { chatHistory } = require('../src/conversations.cjs');
+    const { ScopeIndex, projectEvent } = require('../src/event-index.cjs');
+    const { visibleInPhone } = require('../src/domain.cjs');
+    const ledger = fixture(), scope = 'history';
+    const chat = [reply('开场'), { ...reply('<im sender="char" name="小顾">稍等。</im>'), is_system: false }];
+    const load = async (roster = people) => {
+        const session = { scope, people: roster, groups: [], settings, chat, trail: lineage(chat), prefs: {} };
+        session.parser = await reconcileStories({ ...session, ledger, valid: () => true });
+        return session;
+    };
+    const initial = await load();
+    const original = [...ledger.records.values()][0];
+    assert.equal(original.text, '稍等。');
+    assert.ok(original.anchor.history);
+    const legacy = { ...original, anchor: { length: 2, key: original.anchor.key } };
+    const restored = new Ledger({}).cleanEvents([legacy], scope)[0];
+    assert.equal(mergeEvents([original], [restored]).length, 1);
+    const history = (session, rows) => chatHistory(session, new ScopeIndex(scope, 1, rows.map(projectEvent)));
+    for (let i = 0; i < 8; i++) chat.push(reply('继续' + i));
+    assert.ok(active(original, (await load()).trail));
+    chat[0].is_system = true;
+    const reimported = await load();
+    assert.equal(ledger.records.size, 2);
+    assert.ok(!history(reimported, [...ledger.records.values()]).recovered(original));
+    assert.deepEqual(history(reimported, [...ledger.records.values()]).archive(original.thread), []);
+    chat[1].is_system = true;
+    const hidden = await load([...people, { id: 'new', name: '新角色' }]);
+    assert.notEqual(hidden.parser, initial.parser);
+    assert.equal(visibleInPhone(original, hidden), false);
+    // Legacy host rows may mix missing and explicit false visibility flags.
+    assert.ok(history(hidden, [restored]).recovered(restored));
+    const copies = [...ledger.records.values()];
+    const viewer = history(hidden, copies);
+    assert.equal(copies.filter(viewer.recovered).length, 1);
+    assert.deepEqual(viewer.archive(original.thread), []);
+    chat[0].send_date = '新时间';
+    chat[0].mes += '\n<CACHE_MEMORY>摘要</CACHE_MEMORY>';
+    assert.ok(history(await load(), [original]).recovered(original));
+    for (const patch of [{ swipe_id: 1 }, { mes: '修改剧情' }]) {
+        chat[1] = { ...chat[1], swipe_id: 0, ...patch };
+        const other = history(await load(), copies);
+        assert.ok(!copies.some(other.recovered));
+        assert.equal(other.archive(original.thread).length, 1);
+    }
+    chat.length = 1;
+    assert.ok(!history(await load(), copies).recovered(original));
+});
+
+test('read-only archive is scoped to one player thread and respects explicit removals', () => {
+    const { chatHistory } = require('../src/conversations.cjs');
+    const { ScopeIndex, projectEvent } = require('../src/event-index.cjs');
+    const scope = 's', chat = [reply('改写')], session = { scope, chat, trail: lineage(chat), people, settings, parser: 'p', prefs: {} };
+    const row = makeEvent(scope, lineage([reply('原剧情')]), { speakerId: PLAYER, participants: [PLAYER, people[1].id], text: '旧消息' }, people);
+    const excluded = [{ deleted: true }, { echoOf: row.id }, { audience: [people[1].id] }, { participants: [people[1].id, people[2].id] },
+        { thread: 'chat:other' }, { scope: 'other' }, { kind: 'post' }];
+    const rows = [row, ...excluded.map((patch, i) => ({ ...row, id: 'x' + i, ...patch }))];
+    const index = new ScopeIndex(scope, 1, rows.map(projectEvent));
+    const archive = prefs => chatHistory({ ...session, prefs }, index).archive(row.thread);
+    assert.deepEqual(archive({}).map(item => item.id), [row.id]);
+    for (const prefs of [{ deletedContacts: { [people[1].id]: true } }, { hiddenBefore: { [row.thread]: row.stamp } },
+        { deletedThreads: { [row.thread]: true } }, { hiddenSocial: [row.id] }]) assert.deepEqual(archive(prefs), []);
+    assert.equal(active(row, session.trail), false);
+});
+
+test('one-shot automatic DMs remain readable after a roster change only when still recognized', () => {
+    const { chatHistory } = require('../src/conversations.cjs');
+    const { ScopeIndex, projectEvent } = require('../src/event-index.cjs');
+    const { storyPlan, autoRecords } = require('../src/story-auto.cjs');
+    const chat = [reply('小顾给小林发来一条私信：“等我。”')];
+    const session = { scope: 's', chat, trail: lineage(chat), people, settings, parser: 'old', prefs: {}, context: { name1: '小林' } };
+    const [row] = autoRecords(session, storyPlan(session, 0, []), {}).records;
+    assert.equal(row.text, '等我');
+    const index = new ScopeIndex('s', 1, [projectEvent(row)]);
+    const changed = { ...session, parser: 'new', people: [...people, { name: '小王', id: 'new' }] };
+    assert.ok(chatHistory(changed, index, storyPlan).recovered(row));
+    assert.ok(!chatHistory({ ...changed, people: [people[0]] }, index, storyPlan).recovered(row));
+    assert.ok(!chatHistory({ ...changed, settings: { ...settings, reverse: false } }, index, storyPlan).recovered(row));
+});

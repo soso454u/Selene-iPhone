@@ -1,4 +1,4 @@
-// Selene build: 4d7f08210ca3
+// Selene build: 4b62c2dceb28
 ;(function(){
 'use strict';
 const modules={"./onboarding.cjs": function(module,exports,require){
@@ -5114,17 +5114,44 @@ function localChat(row) {
         row.participants?.includes(PLAYER) && /^(chat|group):/.test(row.thread);
 }
 
+function importedChat(row) {
+    return row.origin === 'tavern' && row.kind === 'message' && /^(st|auto):/.test(row.id) &&
+        row.participants?.includes(PLAYER) && /^(chat|group):/.test(row.thread) && row.anchor?.length === row.floor + 1;
+}
+
 function matchesHistory(row, trail) {
-    if (!localChat(row) || !row.anchor?.key) return false;
+    if (!(localChat(row) || importedChat(row)) || !row.anchor?.key) return false;
     const { length, key, history } = row.anchor;
     if (history) return history === historyKey(trail, length);
-    return key === historyKey(trail, length, 'visible') || key === historyKey(trail, length, 'missing');
+    if (key === historyKey(trail, length, 'visible') || key === historyKey(trail, length, 'missing')) return true;
+    // Old backups can already have hidden system rows or mixed host defaults
+    // before the source. Also try changing only that last floor's visibility.
+    const cache = historyCache.get(trail);
+    const source = cache?.entries[length - 1];
+    if (!source?.fields[1]) return false;
+    cache.legacy ??= new Map();
+    if (!cache.legacy.has(length)) {
+        const [user, , name, date, swipe, mes] = source.fields;
+        const body = stripHandoff(mes).trimEnd();
+        const candidates = new Set();
+        for (const flag of [false, undefined]) {
+            const part = digest(JSON.stringify([user, flag, name, date, swipe, body]));
+            const prefix = historyKey(trail, length - 1, flag === false ? 'missing' : 'visible');
+            for (const prior of [trail.hashes[length - 1], prefix]) candidates.add(digest(prior + '\n' + part));
+        }
+        cache.legacy.set(length, candidates);
+    }
+    return cache.legacy.get(length).has(key);
+}
+
+function availableInPhone(row, session) {
+    return !!row && row.scope === session.scope && !row.deleted && !row.echoOf && row.audience.includes(PLAYER) &&
+        !session.prefs?.hiddenSocial?.some(id => id && (id === row.id || id === row.reference || id === row.target));
 }
 
 function visibleInPhone(row, session, includeHistory = false) {
-    if (!row || row.scope !== session.scope || row.deleted || row.echoOf) return false;
-    if (!row.audience.includes(PLAYER) || session.prefs?.hiddenSocial?.some(id => id && (id === row.id || id === row.reference || id === row.target))) return false;
-    return active(row, session.trail) || (includeHistory && matchesHistory(row, session.trail)) || (row.origin === 'phone' && !row.id?.startsWith('auto:') && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
+    if (!availableInPhone(row, session)) return false;
+    return active(row, session.trail) || (includeHistory && localChat(row) && matchesHistory(row, session.trail)) || (row.origin === 'phone' && !row.id?.startsWith('auto:') && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
 }
 
 const before = (trail, length = trail.hashes.length - 1) => ({ length, key: trail.hashes[length] });
@@ -5193,9 +5220,9 @@ function makeEvent(scope, trail, input, people, overrides = {}) {
         ...(input.payload ? { payload: input.payload } : {}),
         ...overrides,
     };
-    if (localChat(event) && !overrides.anchor) {
+    if ((localChat(event) && !overrides.anchor) || importedChat(event)) {
         const history = historyKey(trail, event.anchor.length);
-        if (history) event.anchor.history = history;
+        if (history) event.anchor = { ...event.anchor, history };
     }
     return event;
 }
@@ -5531,7 +5558,7 @@ function parseStory(row, people, settings, floor = Infinity) {
     return rows.slice(0, 75);
 }
 
-module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, visibleInPhone, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };
+module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, availableInPhone, visibleInPhone, matchesHistory, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };
 
 },
 "./wallet.cjs": function(module,exports,require){
@@ -6825,7 +6852,9 @@ function eventContent(row, ignoreSync = false) {
     const value = {};
     for (const key of ['origin', 'kind', 'thread', 'speakerId', 'speaker', 'text', 'rpTime', 'quote', 'target', 'parser', 'memory', 'reference', 'bubbleGroup', 'suggestedMemory']) value[key] = row[key] || '';
     for (const key of ['participants', 'audience', 'names', 'audienceNames', 'editHistory']) value[key] = row[key] || [];
-    value.anchor = row.anchor || null;
+    // The optional display hash is derived, including for imports rebuilt on another device.
+    value.anchor = row.origin === 'tavern' && row.anchor?.history
+        ? { length: row.anchor.length, key: row.anchor.key } : row.anchor || null;
     value.floor = row.floor ?? -1;
     value.payload = row.payload || null;
     value.deleted = row.deleted === true;
@@ -6861,13 +6890,91 @@ module.exports = { eventContent, collapseEventConflicts, mergeEvents };
 
 },
 "./conversations.cjs": function(module,exports,require){
-const { PLAYER, active, threadKey, contactName, unique } = require('./domain.cjs');
+const { PLAYER, active, availableInPhone, visibleInPhone, matchesHistory, dialogue, digest, parseStory, threadKey, contactName, unique } = require('./domain.cjs');
 
 const contactDeleted = (person, prefs = {}) => !!prefs.deletedContacts?.[person.id] || Object.values(prefs.deletedContacts || {}).includes(person.name);
 function conversationDeleted(row, prefs = {}) {
     if (!['message', 'call'].includes(row.kind)) return false;
     return !!prefs.deletedThreads?.[row.thread] || row.participants?.length === 2 && row.participants.includes(PLAYER)
         && (row.participants.some(id => !!prefs.deletedContacts?.[id]) || row.names?.some(name => Object.values(prefs.deletedContacts || {}).includes(name)));
+}
+
+// Chat display only. Never feed these fallback IDs to generation, sync or the wallet.
+function chatHistory(session, index, storyPlan) {
+    const { scope, trail, parser, prefs, settings, chat } = session;
+    const selected = new Map();
+    const allowed = row => row.kind === 'message' && row.participants.includes(PLAYER) && availableInPhone(row, session) &&
+        !conversationDeleted(row, prefs) && row.stamp > (prefs.hiddenBefore?.[row.thread] || 0);
+    const signature = row => row.id.startsWith('st:') ? row.id.split(':').slice(-2).join(':') : '';
+    const identity = row => row.origin === 'phone' ? row.id :
+        JSON.stringify([row.floor, signature(row) || [row.speakerId, row.text, row.rpTime]]);
+    const current = row => row.origin === 'phone' ? visibleInPhone(row, session, true) :
+        settings.reverse && parser && row.parser === parser && active(row, trail);
+
+    function select(thread) {
+        if (selected.has(thread)) return selected.get(thread);
+        const rows = index.scope === scope ? index.threads.get(thread) : null;
+        const imports = new Map(), verified = new Map();
+        let byFloor;
+        for (const row of rows?.values() || []) {
+            if (row.origin !== 'tavern' || row.kind !== 'message') continue;
+            const key = identity(row);
+            const old = imports.get(key);
+            // A fresh import or an intentional removal wins over any historical copy.
+            if (!allowed(row) || current(row)) { imports.set(key, null); continue; }
+            if (old === null || !settings.reverse || !parser || !matchesHistory(row, trail)) continue;
+            const source = chat[row.floor];
+            if (!source || !dialogue({ ...source, is_system: false })) continue;
+            if (row.id.startsWith('st:')) {
+                // Visible floors are already re-imported by reconcileStories. Hidden
+                // ones are skipped, so verify an existing receipt, never import new text.
+                if (!source.is_system) continue;
+                if (row.parser !== parser) {
+                    if (!verified.has(row.floor)) verified.set(row.floor, new Set(parseStory(source, session.people, settings, row.floor)
+                        .map(item => digest(JSON.stringify(item)))));
+                    if (!verified.get(row.floor).has(signature(row))) continue;
+                }
+            } else if (row.parser !== parser) {
+                // Automatic private messages are collected only once. A new
+                // contact changes the parser ID, but may leave the same DM.
+                if (!storyPlan || !active(row, trail)) continue;
+                if (!byFloor) {
+                    byFloor = new Map();
+                    for (const item of rows.values()) {
+                        if (item.origin !== 'tavern' || !current(item)) continue;
+                        if (!byFloor.has(item.floor)) byFloor.set(item.floor, []);
+                        byFloor.get(item.floor).push(item);
+                    }
+                }
+                const first = chat[row.floor - 1]?.is_user ? row.floor - 1 : row.floor;
+                const existing = byFloor.get(row.floor) || [];
+                const plan = storyPlan(session, row.floor, first === row.floor ? existing : existing.concat(byFloor.get(first) || []));
+                if (!plan.local.some(item => item.kind === 'message' && item.speakerId === row.speakerId && item.text === row.text)) continue;
+            }
+            if (!old || row.stamp > old.stamp || row.stamp === old.stamp && row.id > old.id) imports.set(key, row);
+        }
+        const ids = new Set();
+        for (const row of imports.values()) if (row) ids.add(row.id);
+        selected.set(thread, ids);
+        return ids;
+    }
+    function recovered(row) {
+        return row.origin === 'tavern' && row.kind === 'message' && settings.reverse && !!parser &&
+            (chat[row.floor]?.is_system || row.id.startsWith('auto:')) && allowed(row) && select(row.thread).has(row.id);
+    }
+    // Unverifiable records are opt-in and read-only, scoped to this exact conversation.
+    function archive(thread) {
+        if (index.scope !== scope) return [];
+        const saved = new Map();
+        for (const row of index.threads.get(thread)?.values() || []) {
+            if (row.kind !== 'message' || row.thread !== thread || !/^(chat|group):/.test(thread)) continue;
+            const key = identity(row);
+            if (!allowed(row) || current(row) || recovered(row)) saved.set(key, null);
+            else if (!saved.has(key) || saved.get(key)?.stamp < row.stamp) saved.set(key, row);
+        }
+        return [...saved.values()].filter(Boolean).sort((a, b) => b.stamp - a.stamp);
+    }
+    return { recovered, archive };
 }
 
 function conversationGroups(manual, rows, trail) {
@@ -6970,7 +7077,7 @@ function characterGroupConversation(people, prefs, groups, ownerId, groupId) {
     return { owner, group, thread: { ...group, members: [...group.members], viewer: owner.id } };
 }
 
-module.exports = { contactDeleted, conversationDeleted, conversationGroups, privateThreadDeleted, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation };
+module.exports = { chatHistory, contactDeleted, conversationDeleted, conversationGroups, privateThreadDeleted, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation };
 
 },
 "./event-index.cjs": function(module,exports,require){
@@ -17042,7 +17149,10 @@ class Phone {
             notice.messageKey = key;
             desired.unshift(notice);
         }
-        if (!ordered.length && !thread.createdNotice) keyed('empty-chat', () => this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '还没有消息'), this.el('p', '', '发一句话，开始这段对话')));
+        if (!ordered.length && state.archivedCount) keyed('archive-' + state.archivedCount, () =>
+            this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '当前剧情没有可显示的消息'),
+                this.button(`查看已保存的历史消息（${state.archivedCount}）`, () => this.action('savedChat'), 'link')));
+        else if (!ordered.length && !thread.createdNotice) keyed('empty-chat', () => this.el('div', 'chat-empty', this.icon('messages'), this.el('strong', '', '还没有消息'), this.el('p', '', '发一句话，开始这段对话')));
         patchChildren(messages, desired);
         const screen = reuse ? existing : this.el('div', 'chat-screen wechat-chat', messages);
         screen.chatScope = state.scope; screen.chatThread = thread.id;
@@ -17177,7 +17287,8 @@ class Phone {
                 row('联系人备注', () => this.socialNicknameEditor(this.state, peerId, '', true)),
                 row('拍一拍', () => this.patSuffixEditor(this.state, peerId), this.el('span', 'chat-detail-value', patValue || '默认（无后缀）', this.icon('right')))) : null,
             group ? this.el('div', 'chat-detail-section', row('群聊名称', () => this.groupNameEditor(this.state, controls, speaker), this.el('span', 'chat-detail-value', group.name === '群聊' ? '未命名' : group.name, this.icon('right')))) : null,
-            this.el('div', 'chat-detail-section', row('查找聊天内容', () => this.chatSearch())),
+            this.el('div', 'chat-detail-section', row('查找聊天内容', () => this.chatSearch()),
+                row('查看已保存的历史消息', () => this.action('savedChat'))),
             this.el('div', 'chat-detail-section', this.el('label', 'chat-detail-row', this.el('span', '', '消息免打扰'), mute), this.el('label', 'chat-detail-row', this.el('span', '', '置顶聊天'), pin)),
             this.el('div', 'chat-detail-section', row('设置当前聊天背景', () => this.backgroundEditor(state, { type: 'chat', thread: thread.id, scope: state.scope }))),
             this.el('div', 'chat-detail-section', row('清空聊天记录', clear), state.prefs.hiddenBefore?.[thread.id] ? row('恢复聊天显示', () => update('restoreChatDisplay')) : null),
@@ -17206,6 +17317,25 @@ class Phone {
                 this.action('preview', { actor: speaker.value }).then(ok => { if (ok) this.navigate('debug'); });
             }),
             this.actionOption('more', '更多操作', '会话管理与旧消息检索', () => this.dialog('会话操作', controls))));
+    }
+
+    savedChat(rows) {
+        const results = this.el('div', 'chat-search-results');
+        let offset = 0;
+        const more = this.button('载入更早的消息', () => append(), 'link load');
+        const append = () => {
+            for (const row of rows.slice(offset, offset + 35)) {
+                const source = row.origin === 'phone' ? '手机聊天' : '正文收录';
+                results.append(this.el('div', 'chat-search-result',
+                    this.small([source, row.rpTime].filter(Boolean).join(' · ')),
+                    this.el('div', '', `${row.speaker}：${row.text || '〔附件〕'}`)));
+            }
+            offset += 35;
+            more.hidden = offset >= rows.length;
+        };
+        append();
+        this.fullPage('已保存的历史消息', this.el('div', 'wechat-page-body chat-search',
+            this.small(rows.length ? `本会话另有 ${rows.length} 条消息未在当前剧情显示，可能来自其他分支或旧识别规则。仅供查看，不会发送给模型或写回正文。` : '本会话没有其他可查看的历史消息。'), results, more));
     }
 
     chatSearch() {
@@ -19005,7 +19135,7 @@ class Phone {
                 pack ? this.el('div', 'token-total', this.el('strong', '', `≈${pack.used.toLocaleString('zh-CN')}`), this.el('span', '', '估算 Token')) : this.small('暂无预览。'),
                 tokens.size ? this.el('div', 'token-breakdown', ...[...tokens].map(([group, total]) => this.el('div', '', this.el('span', '', sourceNames[group]), this.el('strong', '', `≈${total} T`)))) : null,
                 ...(pack?.books ?? []).map(text => this.small(text)), ...(pack?.warnings ?? []).map(text => this.small(text)), reports),
-            this.section('已进正文的内容', this.small(`当前有效正文中有 ${state.trail.byEvent.size} 个手机事件。`),
+            this.section('已进正文的内容', this.small(`当前有效正文中有 ${state.trail.byEvent.size} 个手机事件。这里只统计手机写入正文的事件，不含从正文收录的聊天消息。`),
                 state.settings.sync === 'manual' ? this.button(state.armed ? '已安排下一轮' : '安排下一条正文发送', () => this.action('arm'), 'outline') : null,
                 ...statusRows.map(row => this.el('div', 'event-report', this.el('strong', '', `${this.status(row, state.trail)} · ${label[row.kind]} · #${state.trail.byEvent.get(row.id)?.floor ?? row.floor}`), this.small(`${row.speaker}：${row.text}`), row.memory ? this.el('small', '', `已保留本地长期记忆：${row.memory}`) : null))),
             this.section('归档与错误', this.small('聊天太长时会在本机留一份节选，原文不删。'), this.small(state.notice || '还没有新的提示。')));
@@ -19348,7 +19478,7 @@ const { profileValues, saveProfile, cleanCredentials, generationConnection, reso
 const { PAGES, cleanBackground, selectBackground, backgroundStyle } = require('./backgrounds.cjs');
 const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
 const { resolveRpTime } = require('./story-time.cjs');
-const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
+const { chatHistory, contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
 const { EventIndex, ScopeIndex, projectEvent, compareRows } = require('./event-index.cjs');
 const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, pendingLifeNotes, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
@@ -19761,7 +19891,11 @@ function mountPhone(frame, host, context, getContext) {
         if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || (!phone.pop.dataset.batchPersistent&&phone.pop.dataset.lifeTail!==trail.tail))) phone.closeDialog();
         const tab = phone.view;
         const showHistory = ['chat', 'messages', 'contacts'].includes(tab);
-        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session, showHistory) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
+        const historyIndex = showHistory ? await eventIndex.load(scope) : null;
+        if (sequence !== refreshNumber || !phone.visible || phone.view !== tab) return;
+        const history = historyIndex && chatHistory(session, historyIndex, storyPlan);
+        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') &&
+            ((visibleInPhone(row, session, showHistory) && accepts(session, row)) || history?.recovered(row)) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const lifePage = LIFE_APPS.includes(tab);
         const albumLimit = tab === 'album' && !older && current?.view === tab && current.scope === scope && current.trail.tail === trail.tail
             ? Math.max(180, current.rows.length) : 180;
@@ -19780,7 +19914,7 @@ function mountPhone(frame, host, context, getContext) {
             const rows = await ledger.getMany(scope, page.map(row => row.id));
             return { rows:rows.filter(accept), next:visible.length > limit ? [scope,last.stamp,last.id] : null };
         }) : lifePage ? Promise.resolve({ rows: [], next: null }) : ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
-        const summaryQuery = ['chat', 'messages', 'contacts', 'moments', 'wallet'].includes(tab) ? eventIndex.load(scope).then(index => {
+        const summaryQuery = ['chat', 'messages', 'contacts', 'moments', 'wallet'].includes(tab) ? Promise.resolve(historyIndex || eventIndex.load(scope)).then(index => {
             const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
             const key = JSON.stringify([trail.tail, showHistory, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
             return index.overview(key, accept, rows => summarizeThread(session, rows));
@@ -19856,7 +19990,8 @@ function mountPhone(frame, host, context, getContext) {
         const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
         const applicable = item => item?.scope === scope && trail.hashes[item.anchor.length] === item.anchor.key ? item : null;
-        current = { ...session, rows, threads, thread, life, weather, wallet, calls, treeRows, view: tab, characterPhoneOwner: character?.id, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, imageDraft, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt ?? saved?.prompt ?? '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
+        const archivedCount = thread && !rows.length ? history.archive(thread.id).length : 0;
+        current = { ...session, rows, threads, thread, archivedCount, life, weather, wallet, calls, treeRows, view: tab, characterPhoneOwner: character?.id, characterPhoneRows: characterRows, next: page.next, pending: pending?.rows, lastRequest: applicable(lastRequest), prepared: applicable(prepared), models, settings, armed: sync.armed.has(scope), running, notice: resultMessage, cloudStatus: cloud.status, resourceTarget, resourceError, background: backgroundStyle(background, asset?.data), albumRows, imageDraft, photoSources: sources.map(photo => { const saved = albumRows.find(row => row.id === photo.photoId || row.sourceId === photo.sourceId && row.index === photo.index && row.generated); return { ...photo, url: saved?.url || photo.url, prompt: photo.prompt ?? saved?.prompt ?? '' }; }), imageConfig, imageModels, imageGenerating: !!images.job || generation?.kind === 'images' };
         phone.appearance(settings);
         phone.render(current);
         if(tab==='home'&&!batchAutoPromise)flushBatchAutoSave(scope).catch(fail);
@@ -21093,9 +21228,15 @@ function mountPhone(frame, host, context, getContext) {
 
             return;
         }
-        if (name === 'searchChat' && thread) {
+        if ((name === 'searchChat' || name === 'savedChat') && thread) {
+            const history = chatHistory(session, await eventIndex.load(scope), storyPlan);
+            if (!session.valid() || !phone.visible || phone.view !== 'chat' || phone.thread !== thread.id) return;
+            if (name === 'savedChat') {
+                phone.savedChat(history.archive(thread.id));
+                return;
+            }
             const query = clip(data.text, 100).toLowerCase();
-            const results = await ledger.query(scope, { thread: thread.id, limit: 100, accept: row => visibleInPhone(row, session, true) && accepts(session, row) && row.stamp > (session.prefs.hiddenBefore?.[thread.id] || 0) && `${row.text} ${row.speaker}`.toLowerCase().includes(query) });
+            const results = await ledger.query(scope, { thread: thread.id, limit: 100, accept: row => ((visibleInPhone(row, session, true) && accepts(session, row)) || history.recovered(row)) && row.stamp > (session.prefs.hiddenBefore?.[thread.id] || 0) && `${row.text} ${row.speaker}`.toLowerCase().includes(query) });
             if (session.valid() && current?.thread?.id === thread.id) phone.chatSearchResults(data.text, results.rows);
             return;
         }
@@ -22148,7 +22289,7 @@ function syncDesktop(phone) {
 module.exports = { isGame, mount, syncDesktop };
 
 },
-"./bundled.cjs":function(module){module.exports={"version":"0.1.124","online":true,"stickers":{"占有欲犯了":"https://iili.io/nISJpcP.md.png","想听甜言蜜语":"https://iili.io/nISziru.md.png","想我了宝宝？":"https://iili.io/nISIOCP.png","邪恶笑":"https://iili.io/nISTfcu.md.png","力竭":"https://iili.io/nISuTb4.png","住嘴":"https://iili.io/nISu6BI.md.png","最烦装逼的人":"https://iili.io/nISAeGS.png","被看扁了":"https://iili.io/nISAp9a.png","小狗得志":"https://iili.io/nISRIol.md.png","我要告状":"https://iili.io/nISRvxR.png","help咪":"https://iili.io/nIS5XLl.png","看你生气":"https://iili.io/nIS79Bp.png","对我态度好点有老婆不容易":"https://iili.io/nISYlNs.png","在干嘛":"https://iili.io/nISc16l.md.png","思索":"https://iili.io/nISlmqx.png","逃窜":"https://iili.io/nIS0kYB.png","找人弄你":"https://iili.io/nISE0b9.png","小宝贝呢":"https://iili.io/nISMsoX.png","小狗求亲":"https://iili.io/nISWPGn.png","小狗问咄咄逼人？":"https://iili.io/nIShnR4.png","滴眼药水(装可怜)":"https://iili.io/nISw8KX.png","滴完眼药水哭了(装可怜)":"https://iili.io/nISNRft.png","当然":"https://iili.io/nISOaEP.png","比格欢呼":"https://iili.io/nISO8yG.png","你是好小狗":"https://iili.io/nISe1PS.md.png","胆子肥":"https://iili.io/nISkRqB.png","鼓掌":"https://iili.io/nIS8TKB.gif","痛哭":"https://iili.io/nISSTXf.gif","亲亲":"https://iili.io/nISSy42.gif","差不多得了":"https://iili.io/nISr0mX.png","小狗卖萌":"https://iili.io/nIS4PMG.gif","伤心小猫":"https://iili.io/nIS645B.gif","摇头叹气":"https://iili.io/nIS6D0v.gif"},"socialRegexes":[{"id":"fa281760-9267-48db-9201-000000000010","scriptName":"10｜社交动态｜互动数字","findRegex":"/<s-count\\s+kind=\"(点赞|评论|收藏|分享|转发)\"\\s*>(\\d+(?:\\.\\d+)?(?:万|亿|[kKmM])?\\+?)<\\/s-count>/gi","replaceString":"<button type=\"button\" aria-label=\"$1\" class=\"sn-count\" data-kind=\"$1\"><svg class=\"sn-icon sn-heart\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z\"/></svg><svg class=\"sn-icon sn-comment-icon\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.6-4.7A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z\"/></svg><svg class=\"sn-icon sn-star\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z\"/></svg><svg class=\"sn-icon sn-share\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 3 7 6-7 6V11c-6 0-9 3-11 7 0-8 4-12 11-12Z\"/></svg><svg class=\"sn-icon sn-thumb\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10h4v11H3z M7 11l5-6V2c2 0 3 1 3 3l-1 4h5q3 0 2 4l-2 7q-.3 1-2 1H7\"/></svg><svg class=\"sn-icon sn-repeat\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m2 9 4-4 4 4M6 5v11q0 2 2 2h5m9-3-4 4-4-4m4 4V8q0-2-2-2h-5\"/></svg><span class=\"sn-count-value\">$2</span><span class=\"sn-count-label\">$1</span></button>","trimStrings":[],"placement":[1,2],"disabled":false,"markdownOnly":true,"promptOnly":false,"runOnEdit":true,"substituteRegex":0,"minDepth":null,"maxDepth":null}]}},
+"./bundled.cjs":function(module){module.exports={"version":"0.1.125","online":true,"stickers":{"占有欲犯了":"https://iili.io/nISJpcP.md.png","想听甜言蜜语":"https://iili.io/nISziru.md.png","想我了宝宝？":"https://iili.io/nISIOCP.png","邪恶笑":"https://iili.io/nISTfcu.md.png","力竭":"https://iili.io/nISuTb4.png","住嘴":"https://iili.io/nISu6BI.md.png","最烦装逼的人":"https://iili.io/nISAeGS.png","被看扁了":"https://iili.io/nISAp9a.png","小狗得志":"https://iili.io/nISRIol.md.png","我要告状":"https://iili.io/nISRvxR.png","help咪":"https://iili.io/nIS5XLl.png","看你生气":"https://iili.io/nIS79Bp.png","对我态度好点有老婆不容易":"https://iili.io/nISYlNs.png","在干嘛":"https://iili.io/nISc16l.md.png","思索":"https://iili.io/nISlmqx.png","逃窜":"https://iili.io/nIS0kYB.png","找人弄你":"https://iili.io/nISE0b9.png","小宝贝呢":"https://iili.io/nISMsoX.png","小狗求亲":"https://iili.io/nISWPGn.png","小狗问咄咄逼人？":"https://iili.io/nIShnR4.png","滴眼药水(装可怜)":"https://iili.io/nISw8KX.png","滴完眼药水哭了(装可怜)":"https://iili.io/nISNRft.png","当然":"https://iili.io/nISOaEP.png","比格欢呼":"https://iili.io/nISO8yG.png","你是好小狗":"https://iili.io/nISe1PS.md.png","胆子肥":"https://iili.io/nISkRqB.png","鼓掌":"https://iili.io/nIS8TKB.gif","痛哭":"https://iili.io/nISSTXf.gif","亲亲":"https://iili.io/nISSy42.gif","差不多得了":"https://iili.io/nISr0mX.png","小狗卖萌":"https://iili.io/nIS4PMG.gif","伤心小猫":"https://iili.io/nIS645B.gif","摇头叹气":"https://iili.io/nIS6D0v.gif"},"socialRegexes":[{"id":"fa281760-9267-48db-9201-000000000010","scriptName":"10｜社交动态｜互动数字","findRegex":"/<s-count\\s+kind=\"(点赞|评论|收藏|分享|转发)\"\\s*>(\\d+(?:\\.\\d+)?(?:万|亿|[kKmM])?\\+?)<\\/s-count>/gi","replaceString":"<button type=\"button\" aria-label=\"$1\" class=\"sn-count\" data-kind=\"$1\"><svg class=\"sn-icon sn-heart\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z\"/></svg><svg class=\"sn-icon sn-comment-icon\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.6-4.7A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z\"/></svg><svg class=\"sn-icon sn-star\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z\"/></svg><svg class=\"sn-icon sn-share\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 3 7 6-7 6V11c-6 0-9 3-11 7 0-8 4-12 11-12Z\"/></svg><svg class=\"sn-icon sn-thumb\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10h4v11H3z M7 11l5-6V2c2 0 3 1 3 3l-1 4h5q3 0 2 4l-2 7q-.3 1-2 1H7\"/></svg><svg class=\"sn-icon sn-repeat\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m2 9 4-4 4 4M6 5v11q0 2 2 2h5m9-3-4 4-4-4m4 4V8q0-2-2-2h-5\"/></svg><span class=\"sn-count-value\">$2</span><span class=\"sn-count-label\">$1</span></button>","trimStrings":[],"placement":[1,2],"disabled":false,"markdownOnly":true,"promptOnly":false,"runOnEdit":true,"substituteRegex":0,"minDepth":null,"maxDepth":null}]}},
 "./game-loader.cjs":function(module){module.exports=async name=>(await import('./games/'+name+'.js?v=df1ac1626a08')).default;
 module.exports.visual=name=>import('./games/visual/'+name+'.js?v=df1ac1626a08');}};
 const cache=Object.create(null);

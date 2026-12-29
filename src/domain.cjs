@@ -185,17 +185,44 @@ function localChat(row) {
         row.participants?.includes(PLAYER) && /^(chat|group):/.test(row.thread);
 }
 
+function importedChat(row) {
+    return row.origin === 'tavern' && row.kind === 'message' && /^(st|auto):/.test(row.id) &&
+        row.participants?.includes(PLAYER) && /^(chat|group):/.test(row.thread) && row.anchor?.length === row.floor + 1;
+}
+
 function matchesHistory(row, trail) {
-    if (!localChat(row) || !row.anchor?.key) return false;
+    if (!(localChat(row) || importedChat(row)) || !row.anchor?.key) return false;
     const { length, key, history } = row.anchor;
     if (history) return history === historyKey(trail, length);
-    return key === historyKey(trail, length, 'visible') || key === historyKey(trail, length, 'missing');
+    if (key === historyKey(trail, length, 'visible') || key === historyKey(trail, length, 'missing')) return true;
+    // Old backups can already have hidden system rows or mixed host defaults
+    // before the source. Also try changing only that last floor's visibility.
+    const cache = historyCache.get(trail);
+    const source = cache?.entries[length - 1];
+    if (!source?.fields[1]) return false;
+    cache.legacy ??= new Map();
+    if (!cache.legacy.has(length)) {
+        const [user, , name, date, swipe, mes] = source.fields;
+        const body = stripHandoff(mes).trimEnd();
+        const candidates = new Set();
+        for (const flag of [false, undefined]) {
+            const part = digest(JSON.stringify([user, flag, name, date, swipe, body]));
+            const prefix = historyKey(trail, length - 1, flag === false ? 'missing' : 'visible');
+            for (const prior of [trail.hashes[length - 1], prefix]) candidates.add(digest(prior + '\n' + part));
+        }
+        cache.legacy.set(length, candidates);
+    }
+    return cache.legacy.get(length).has(key);
+}
+
+function availableInPhone(row, session) {
+    return !!row && row.scope === session.scope && !row.deleted && !row.echoOf && row.audience.includes(PLAYER) &&
+        !session.prefs?.hiddenSocial?.some(id => id && (id === row.id || id === row.reference || id === row.target));
 }
 
 function visibleInPhone(row, session, includeHistory = false) {
-    if (!row || row.scope !== session.scope || row.deleted || row.echoOf) return false;
-    if (!row.audience.includes(PLAYER) || session.prefs?.hiddenSocial?.some(id => id && (id === row.id || id === row.reference || id === row.target))) return false;
-    return active(row, session.trail) || (includeHistory && matchesHistory(row, session.trail)) || (row.origin === 'phone' && !row.id?.startsWith('auto:') && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
+    if (!availableInPhone(row, session)) return false;
+    return active(row, session.trail) || (includeHistory && localChat(row) && matchesHistory(row, session.trail)) || (row.origin === 'phone' && !row.id?.startsWith('auto:') && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
 }
 
 const before = (trail, length = trail.hashes.length - 1) => ({ length, key: trail.hashes[length] });
@@ -264,9 +291,9 @@ function makeEvent(scope, trail, input, people, overrides = {}) {
         ...(input.payload ? { payload: input.payload } : {}),
         ...overrides,
     };
-    if (localChat(event) && !overrides.anchor) {
+    if ((localChat(event) && !overrides.anchor) || importedChat(event)) {
         const history = historyKey(trail, event.anchor.length);
-        if (history) event.anchor.history = history;
+        if (history) event.anchor = { ...event.anchor, history };
     }
     return event;
 }
@@ -602,4 +629,4 @@ function parseStory(row, people, settings, floor = Infinity) {
     return rows.slice(0, 75);
 }
 
-module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, visibleInPhone, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };
+module.exports = { PLAYER, VERSION, KINDS, label, digest, newId, clip, unique, meaningful, dialogue, threadKey, stripHandoff, mainStoryText, storyText, handoffs, lineage, active, availableInPhone, visibleInPhone, matchesHistory, before, eventStatus, serializeHandoff, storyAttachmentFields, storyPictureText, storyDisclosure, makeEvent, parseStory, socialAliases, socialNickname, contactName, screenPeople, canonicalPhoneEvent, phoneEventMapper };
