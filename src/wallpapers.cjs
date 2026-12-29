@@ -46,7 +46,7 @@ class Wallpapers {
         if (!source) return Promise.reject(new Error('壁纸图片地址无效。'));
         if (this.closed) return Promise.reject(new Error('壁纸读取已停止。'));
         if (this.cache.has(source)) return this.cache.get(source);
-        const task = this.load(source).catch(error => { this.cache.delete(source); throw error; });
+        const task = this.load(source).catch(error => { if (this.cache.get(source) === task) this.cache.delete(source); throw error; });
         this.cache.set(source, task); return task;
     }
     async load(source) {
@@ -78,6 +78,10 @@ class Wallpapers {
             timer = this.host.setTimeout(() => finish(new Error('图片加载超时。')), 7000);
             image.src = source;
         });
+    }
+    prune(active) {
+        const keep = new Set(active);
+        for (const source of this.cache.keys()) if (!keep.has(source)) this.cache.delete(source);
     }
     close() { this.closed = true; for (const cancel of [...this.jobs]) cancel(); this.cache.clear(); }
 }

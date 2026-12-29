@@ -215,9 +215,9 @@ class Ledger {
         const transaction = database.transaction(withRevision ? ['events', 'meta'] : 'events');
         const marker = withRevision ? resultOf(transaction.objectStore('meta').get(`${scope}:event-revision`)) : null;
         const index = transaction.objectStore('events').index(indexName);
-        // The event index needs every row, but only its compact projection.
-        // Keep each batch and its revision in this same readonly transaction.
-        if (withRevision && limit === Infinity && !cursor && indexName === 'time' && index.getAll) {
+        // Full reads (including pending handoffs and backups) share a single
+        // snapshot. Discard each batch after retaining only the requested fields.
+        if (limit === Infinity && !cursor && index.getAll) {
             const page = new Promise((resolve, reject) => {
                 const rows = [];
                 const read = bounds => {
@@ -229,12 +229,13 @@ class Ledger {
                             for (const row of batch) if (accept(row)) rows.push(project(row));
                             if (batch.length < 128) return resolve({ rows: newest ? rows.reverse() : rows, next: null });
                             const last = batch.at(-1);
-                            read(this.host.IDBKeyRange.bound([scope, last.stamp, last.id], upper, true));
+                            read(this.host.IDBKeyRange.bound([...prefix, last.stamp, last.id], upper, true));
                         } catch (error) { reject(error); }
                     };
                 };
                 read(range);
             });
+            if (!withRevision) return page;
             const [result, record] = await Promise.all([page, marker]);
             return { ...result, revision: record?.value };
         }
@@ -317,8 +318,10 @@ class Ledger {
         if (asset?.data && validImageBlob(dataImageBlob(asset.data))) data = asset.data;
         else if (validImageBlob(asset?.blob)) {
             const bytes = new Uint8Array(await asset.blob.arrayBuffer()); const chunks = [];
-            for (let start = 0; start < bytes.length; start += 32768) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)));
-            data = `data:${asset.blob.type};base64,${btoa(chunks.join(''))}`;
+            // Whole three-byte groups keep padding confined to the final chunk.
+            const size = 3 * 8192;
+            for (let start = 0; start < bytes.length; start += size) chunks.push(btoa(String.fromCharCode(...bytes.subarray(start, start + size))));
+            data = `data:${asset.blob.type};base64,${chunks.join('')}`;
         } else throw new Error('相册中有图片内容无法读取，未生成不完整备份。');
         // Bound extra encoding storage to 8 MiB (conservatively 2 bytes/char).
         const limit = 8 * 1024 * 1024;

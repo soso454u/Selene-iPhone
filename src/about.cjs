@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.124',date:'2026-12-29',changes:[
+        '手机未打开时继续收录正文，减少后台会话索引和重复读取。最小化后释放页面、闲置图片及备份缓存，保留正文正在展示的图片。',
+        '优化长聊天发送前的同步检查，相册按人物分批读取，减少多图备份时的临时内存占用。',
+    ]},
     {version:'0.1.123',date:'2026-12-29',changes:[
         '优化打开手机、切换会话和翻阅历史消息的速度。支持的浏览器按页读取聊天记录，旧版浏览器继续逐条读取。',
         '纯文字会话跳过相册和图片提示词读取，减少正文重复处理、壁纸重绘和页面切换时的布局计算。',

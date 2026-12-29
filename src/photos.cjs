@@ -143,7 +143,7 @@ class Photos {
         for (const { url } of this.objects.values()) this.retired.add(url);
         this.objects.clear(); this.epoch++;
     }
-    async resolve(rows) {
+    async resolve(rows, activePage) {
         const ids = [...new Set(rows.map(row => row.asset).filter(Boolean))];
         if (!ids.length) return rows;
         const lifecycle = this.lifecycle;
@@ -160,15 +160,21 @@ class Photos {
         }
         const epoch = this.epoch;
         const missing = ids.filter(id => !this.objects.has(id));
-        const keys = missing.map(id => `photo:${id}`);
-        const assets = this.ledger.readMetaMany ? await this.ledger.readMetaMany(keys) : await Promise.all(keys.map(key => this.ledger.readMeta(key)));
-        if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
-        if (epoch !== this.epoch) return this.resolve(rows);
-        missing.forEach((id, index) => {
-            const asset = assets[index];
-            const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
-            if (validImageBlob(blob)) this.display(id, blob);
-        });
+        // Limit simultaneous IDB clones and legacy Base64 decodes for large albums.
+        for (let offset = 0; offset < missing.length; offset += 12) {
+            if (activePage && !activePage()) return [];
+            const batch = missing.slice(offset, offset + 12);
+            const keys = batch.map(id => `photo:${id}`);
+            const assets = this.ledger.readMetaMany ? await this.ledger.readMetaMany(keys) : await Promise.all(keys.map(key => this.ledger.readMeta(key)));
+            if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
+            if (activePage && !activePage()) return [];
+            if (epoch !== this.epoch) return this.resolve(rows, activePage);
+            batch.forEach((id, index) => {
+                const asset = assets[index];
+                const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
+                if (validImageBlob(blob)) this.display(id, blob);
+            });
+        }
         return rows.map(row => {
             if (!row.asset) return row;
             const entry = this.objects.get(row.asset);

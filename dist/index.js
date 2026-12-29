@@ -1,4 +1,4 @@
-// Selene build: 4bb4735edc59
+// Selene build: 4d7f08210ca3
 ;(function(){
 'use strict';
 const modules={"./onboarding.cjs": function(module,exports,require){
@@ -1341,13 +1341,15 @@ function stylePhoto(photo,show){
 function paintStoryImage(photo,url) {
     if(!url||!photo?.firstElementChild)return;
     let image=photo.querySelector('img.selene-story-image');
-    if(!image){image=photo.ownerDocument.createElement('img');image.className='selene-story-image';image.alt=photo.lastElementChild?.textContent||'生成的图片';photo.firstElementChild.replaceChildren(image);}
+    if(image?.src===url && photo.firstElementChild.hidden===(photo.dataset.seleneView==='description'))return;
+    if(!image){image=photo.ownerDocument.createElement('img');image.loading='lazy';image.decoding='async';image.className='selene-story-image';image.alt=photo.lastElementChild?.textContent||'生成的图片';photo.firstElementChild.replaceChildren(image);}
     image.style.cssText='display:block!important;width:100%!important;max-width:100%!important;height:auto!important;max-height:480px!important;object-fit:contain!important;border:0!important;padding:0!important;margin:0!important;border-radius:16px!important;box-shadow:none!important;outline:0!important;background:transparent!important;';
     image.src=url;
     stylePhoto(photo,photo.dataset.seleneView!=='description');
 }
 function showStoryDescription(photo){
     if(!photo)return;photo.dataset.seleneView='description';stylePhoto(photo,false);
+    photo.querySelector('img.selene-story-image')?.remove?.();
 }
 module.exports={storyImageTarget,paintStoryImage,showStoryDescription};
 
@@ -5060,7 +5062,11 @@ function lineage(chat) {
             old[2] !== row.name || old[3] !== row.send_date || old[4] !== (row.swipe_id ?? 0) || old[5] !== row.mes) {
             const fields = [row?.is_user, row?.is_system, row?.name, row?.send_date, row?.swipe_id ?? 0, row?.mes];
             const body = JSON.stringify([...fields.slice(0, -1), stripHandoff(row?.mes).trimEnd()]);
-            cached = { fields, eligible, key: digest(body), blocks: eligible ? handoffs(row.mes) : [] };
+            // Handoff content already lives in the host row. The branch lookup
+            // only needs IDs, not a second parsed copy of every message.
+            const blocks = eligible ? handoffs(row.mes).map(({ batch, raw, events }) =>
+                ({ batch, raw, ids: events.map(event => event?.id).filter(id => typeof id === 'string') })) : [];
+            cached = { fields, eligible, key: digest(body), blocks };
             if (row) rowDigests.set(row, cached);
         }
         if (!entries && previous?.entries[floor] !== cached) {
@@ -5077,8 +5083,9 @@ function lineage(chat) {
     const append = previous && first === previous.entries.length;
     const byEvent = append ? new Map(previous.trail.byEvent) : new Map();
     const addHandoffs = (entry, floor) => {
-        for (const block of entry.blocks) for (const event of block.events) {
-            if (typeof event?.id === 'string') byEvent.set(event.id, { floor, batch: block.batch, raw: block.raw, prefix: hashes[floor + 1] });
+        for (const block of entry.blocks) {
+            const source = { floor, batch: block.batch, raw: block.raw, prefix: hashes[floor + 1] };
+            for (const id of block.ids) byEvent.set(id, source);
         }
     };
     if (!append) for (let floor = 0; floor < first; floor++) addHandoffs(entries[floor], floor);
@@ -7367,9 +7374,9 @@ class Ledger {
         const transaction = database.transaction(withRevision ? ['events', 'meta'] : 'events');
         const marker = withRevision ? resultOf(transaction.objectStore('meta').get(`${scope}:event-revision`)) : null;
         const index = transaction.objectStore('events').index(indexName);
-        // The event index needs every row, but only its compact projection.
-        // Keep each batch and its revision in this same readonly transaction.
-        if (withRevision && limit === Infinity && !cursor && indexName === 'time' && index.getAll) {
+        // Full reads (including pending handoffs and backups) share a single
+        // snapshot. Discard each batch after retaining only the requested fields.
+        if (limit === Infinity && !cursor && index.getAll) {
             const page = new Promise((resolve, reject) => {
                 const rows = [];
                 const read = bounds => {
@@ -7381,12 +7388,13 @@ class Ledger {
                             for (const row of batch) if (accept(row)) rows.push(project(row));
                             if (batch.length < 128) return resolve({ rows: newest ? rows.reverse() : rows, next: null });
                             const last = batch.at(-1);
-                            read(this.host.IDBKeyRange.bound([scope, last.stamp, last.id], upper, true));
+                            read(this.host.IDBKeyRange.bound([...prefix, last.stamp, last.id], upper, true));
                         } catch (error) { reject(error); }
                     };
                 };
                 read(range);
             });
+            if (!withRevision) return page;
             const [result, record] = await Promise.all([page, marker]);
             return { ...result, revision: record?.value };
         }
@@ -7469,8 +7477,10 @@ class Ledger {
         if (asset?.data && validImageBlob(dataImageBlob(asset.data))) data = asset.data;
         else if (validImageBlob(asset?.blob)) {
             const bytes = new Uint8Array(await asset.blob.arrayBuffer()); const chunks = [];
-            for (let start = 0; start < bytes.length; start += 32768) chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)));
-            data = `data:${asset.blob.type};base64,${btoa(chunks.join(''))}`;
+            // Whole three-byte groups keep padding confined to the final chunk.
+            const size = 3 * 8192;
+            for (let start = 0; start < bytes.length; start += size) chunks.push(btoa(String.fromCharCode(...bytes.subarray(start, start + size))));
+            data = `data:${asset.blob.type};base64,${chunks.join('')}`;
         } else throw new Error('相册中有图片内容无法读取，未生成不完整备份。');
         // Bound extra encoding storage to 8 MiB (conservatively 2 bytes/char).
         const limit = 8 * 1024 * 1024;
@@ -8425,14 +8435,43 @@ async function blockedPostSync(ledger, scope, trail) {
 }
 const allowedSync = (row, blocked) => row.thread !== 'treehole' && !row.echoOf && !conversationDeleted(row, blocked.prefs) && row.kind !== 'phoneSnapshot' && !xSideStory(row) && row.sync !== false && (row.kind === 'post' ? !blocked.has(row.id) && !blocked.has(row.reference) : !blocked.has(row.target));
 
-async function pendingSyncEvents(ledger, scope, trail, limit = 35, onlyReveals = false) {
+// Retain only eligible IDs and branch anchors for one chat. Never cache
+// message text, reveal contents, attachment payloads or the user's switches.
+async function pendingSyncEvents(ledger, scope, trail, limit = 35, onlyReveals = false, cache) {
+    const candidate = row => row.origin === 'phone' && !row.deleted && !row.echoOf && row.sync !== false &&
+        row.kind !== 'phoneSnapshot' && row.thread !== 'treehole' && !xSideStory(row);
+    const eligible = row => active(row, trail) && !trail.byEvent.has(row.id) && (!onlyReveals || row.kind === 'phoneReveal');
+    const indexed = cache && ledger.eventRevision && ledger.getMany;
+    let entries;
+    if (indexed && cache.scope === scope && cache.revision === await ledger.eventRevision(scope)) {
+        entries = cache.entries;
+    } else {
+        const snapshot = await ledger.query(scope, {
+            origin: 'phone', newest: false, limit: Infinity, accept: candidate, withRevision: !!indexed,
+            project: indexed ? ({ id, kind, anchor }) => ({ id, kind, anchor: { length: anchor.length, key: anchor.key } }) : row => row,
+        });
+        entries = snapshot.rows;
+        if (indexed) Object.assign(cache, { scope, revision: snapshot.revision, entries });
+    }
+    const queued = entries.filter(eligible);
+    if (!queued.length) return [];
     const blocked = await blockedPostSync(ledger, scope, trail);
-    const reveals = await ledger.query(scope, { origin: 'phone', newest: false, limit: Infinity, accept: event => event.kind === 'phoneReveal' && active(event, trail) && allowedSync(event, blocked) && !trail.byEvent.has(event.id) });
-    const pending = onlyReveals ? { rows: [] } : await ledger.query(scope, { origin: 'phone', newest: false, limit, accept: event => event.kind !== 'phoneReveal' && active(event, trail) && allowedSync(event, blocked) && !trail.byEvent.has(event.id) });
+    const reveals = queued.filter(row => row.kind === 'phoneReveal');
+    const normal = queued.filter(row => row.kind !== 'phoneReveal');
+    const pending = [];
+    for (let i = 0; i < normal.length && pending.length < limit;) {
+        const batch = normal.slice(i, i + Math.min(64, limit - pending.length));
+        i += batch.length;
+        const rows = indexed ? await ledger.getMany(scope, batch.map(row => row.id)) : batch;
+        for (const row of rows) if (candidate(row) && eligible(row) && allowedSync(row, blocked)) pending.push(row);
+    }
+    const freshReveals = !reveals.length ? [] : ledger.getMany ? await ledger.getMany(scope, reveals.map(row => row.id))
+        : await Promise.all(reveals.map(row => ledger.get(scope, row.id)));
+    if (!pending.length && !freshReveals.length) return [];
     // A switch may change while IndexedDB is reading the pending records.
     const latest = await blockedPostSync(ledger, scope, trail);
-    const freshReveals = await Promise.all(reveals.rows.map(row => ledger.get(scope, row.id)));
-    return [...freshReveals.filter(row => row && active(row, trail) && allowedSync(row, latest) && !trail.byEvent.has(row.id)), ...pending.rows.filter(row => allowedSync(row, latest))];
+    return [...freshReveals.filter(row => row && candidate(row) && eligible(row) && allowedSync(row, latest)),
+        ...pending.filter(row => allowedSync(row, latest))];
 }
 
 function syncBlocks(pending, settings, scope, trail, summaryPrefs) {
@@ -8544,6 +8583,7 @@ class Sync {
         Object.assign(this, { ledger, getState, onError, onChange, onSourcesChanged });
         this.listeners = [];
         this.armed = new Set();
+        this.pendingCache = {};
     }
 
     attach(context) {
@@ -8576,10 +8616,20 @@ class Sync {
         });
         on('CHARACTER_MESSAGE_RENDERED', () => this.onChange());
         for (const name of ['MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED']) on(name, () => this.onChange());
-        on('CHAT_CHANGED', () => { this.round = null; this.snapshot = null; this.loreSnapshot = null; this.stopped = false; this.armed.clear(); this.onChange(true); });
+        on('CHAT_CHANGED', () => { this.round = null; this.snapshot = null; this.loreSnapshot = null; this.stopped = false; this.armed.clear(); this.clearPending(); this.onChange(true); });
         for (const name of ['WORLDINFO_UPDATED', 'WORLDINFO_SETTINGS_UPDATED', 'PERSONA_CHANGED']) {
             on(name, () => { this.loreSnapshot = null; if (this.round) this.round.lore = null; this.onSourcesChanged?.(); });
         }
+    }
+
+    clearPending() { this.pendingCache = {}; }
+
+    committed(events, changes) {
+        const cache = this.pendingCache;
+        const change = cache.scope && changes.find(item => item.scope === cache.scope);
+        if (!change) return;
+        if (cache.revision !== change.previous || events.some(row => row.scope === cache.scope && row.origin === 'phone')) this.clearPending();
+        else cache.revision = change.revision;
     }
 
     arm(scope) { this.armed.add(scope); }
@@ -8604,7 +8654,7 @@ class Sync {
         const original = row.mes;
         const trail = lineage(chat);
         const automatic = settings.sync === 'auto' || settings.sync === 'manual' && this.armed.has(scope);
-        let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic);
+        let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic, this.pendingCache);
         const summaryPrefs = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? await this.ledger.readMeta(`${scope}:prefs`) : null;
         const current = this.getState();
         if (this.closed || this.round !== round || round.signal?.aborted || current?.scope !== scope || current.chat !== chat || chat[floor] !== row || row.mes !== original || lineage(chat).tail !== trail.tail) return;
@@ -8634,7 +8684,10 @@ class Sync {
         round.gotPayload = true;
         const boundary = state.chat.findLastIndex(row => dialogue(row) && !row.is_user);
         round.inputAnchor = before(trail, Math.min(round.targetFloor ?? state.chat.length, state.chat.length));
-        round.observed = [...trail.byEvent.entries()].filter(([, source]) => source.floor > boundary && parts.some(part => part.text.includes(source.raw)));
+        round.observed = [];
+        for (const [id, source] of trail.byEvent) {
+            if (source.floor > boundary && parts.some(part => part.text.includes(source.raw))) round.observed.push([id, source]);
+        }
         const cache = state.context.chatMetadata?.cache_memory?.injectionSnapshot?.value;
         const registered = state.context.extensionPrompts?.cache_memory_injection;
         const known = new Set([...cacheMemoryBlocks(cache), ...cacheMemoryBlocks(registered?.position >= 0 ? registered.value : '')]);
@@ -8642,8 +8695,12 @@ class Sync {
             || (['system', 'developer', 'completion'].includes(part.role) && /^\[(?:LONG(?:_MEMORY)?(?:_[\w-]+)?|CHECKPOINT(?:_[\w-]+)?|CP_[\w-]+|RECENT_SUMMARY_\d+|KEEP)(?:\s*\|[^\]\r\n]+)?\]/i.test(value)))))];
         round.memory = [];
         if (candidates.length) {
-            const historyBlocks = new Set(state.chat.flatMap(row => cacheMemoryBlocks(row?.mes)));
-            round.memory = candidates.filter(value => !historyBlocks.has(value)).slice(-4);
+            const remaining = new Set(candidates);
+            for (const row of state.chat) {
+                if (!remaining.size) break;
+                if (/<CACHE_MEMORY>/i.test(row?.mes)) for (const value of cacheMemoryBlocks(row.mes)) remaining.delete(value);
+            }
+            round.memory = [...remaining].slice(-4);
         }
     }
 
@@ -8677,6 +8734,7 @@ class Sync {
         this.snapshot = null;
         this.loreSnapshot = null;
         this.armed.clear();
+        this.clearPending();
     }
 }
 
@@ -9447,7 +9505,7 @@ class Wallpapers {
         if (!source) return Promise.reject(new Error('壁纸图片地址无效。'));
         if (this.closed) return Promise.reject(new Error('壁纸读取已停止。'));
         if (this.cache.has(source)) return this.cache.get(source);
-        const task = this.load(source).catch(error => { this.cache.delete(source); throw error; });
+        const task = this.load(source).catch(error => { if (this.cache.get(source) === task) this.cache.delete(source); throw error; });
         this.cache.set(source, task); return task;
     }
     async load(source) {
@@ -9479,6 +9537,10 @@ class Wallpapers {
             timer = this.host.setTimeout(() => finish(new Error('图片加载超时。')), 7000);
             image.src = source;
         });
+    }
+    prune(active) {
+        const keep = new Set(active);
+        for (const source of this.cache.keys()) if (!keep.has(source)) this.cache.delete(source);
     }
     close() { this.closed = true; for (const cancel of [...this.jobs]) cancel(); this.cache.clear(); }
 }
@@ -11885,7 +11947,6 @@ module.exports = { STICKERS, PLATFORMS, platformId, xSideStory, xHandle, safeUrl
 },
 "./cloud.cjs": function(module,exports,require){
 const { digest } = require('./domain.cjs');
-const { fingerprint } = require('./resources.cjs');
 const { backupState, stateHashes, mergeBackupData, sameData, sameBackup } = require('./portable.cjs');
 const { fetchTavern, isHtmlResponse } = require('./host.cjs');
 const { mergeEvents } = require('./event-merge.cjs');
@@ -11941,8 +12002,12 @@ class Cloud {
         try { rows = JSON.parse(text.trim()); }
         catch { throw new Error(isHtmlResponse(response, text) ? '酒馆聊天接口返回了网页，请刷新酒馆页面后重试。' : '酒馆聊天接口返回的数据无法读取。'); }
         if (!Array.isArray(rows)) throw new Error('服务器尚无可验证的聊天文件，请先在酒馆保存一次聊天。');
-        const story = values => fingerprint(values.map(row => [row.name, row.is_user, row.mes, row.swipe_id ?? 0]));
-        this.storyMatches = story(rows.slice(1)) === story(session.chat);
+        // Compare the same story fields directly without serializing two full chats.
+        this.storyMatches = rows.length === session.chat.length + 1 && session.chat.every((local, index) => {
+            const remote = rows[index + 1];
+            return remote && (remote.name ?? null) === (local.name ?? null) && (remote.is_user ?? null) === (local.is_user ?? null)
+                && (remote.mes ?? null) === (local.mes ?? null) && (remote.swipe_id ?? 0) === (local.swipe_id ?? 0);
+        });
         return rows[0]?.chat_metadata?.[FIELD];
     }
     async sync(session, restore = false) {
@@ -11969,7 +12034,16 @@ class Cloud {
             const signature = digest(serialized);
             const unchangedRemote = !!remote?.signature && sameBackup(backup, remote.backup)
                 && digest(JSON.stringify(remote.backup)) === remote.signature;
-            const bytes = new TextEncoder().encode(serialized).length;
+            // Count UTF-8 bytes without allocating a second full-sized backup.
+            const encoder = new TextEncoder();
+            let bytes = 0;
+            for (let i = 0; i < serialized.length;) {
+                let end = Math.min(i + 65536, serialized.length);
+                const last = serialized.charCodeAt(end - 1);
+                if (end < serialized.length && last >= 0xd800 && last <= 0xdbff) end--;
+                bytes += encoder.encode(serialized.slice(i, end)).length;
+                i = end;
+            }
             if (bytes > 64 * 1024 * 1024) throw new Error('完整手机备份超过 64 MiB，请先导出归档或减少相册体积；未截断数据、未覆盖云端。');
             if (typeof session.context.saveChat !== 'function') throw new Error('当前酒馆未提供聊天保存能力。');
             const envelope = unchangedRemote ? remote : { backup, updated: new Date().toISOString(), signature };
@@ -12300,7 +12374,7 @@ class Photos {
         for (const { url } of this.objects.values()) this.retired.add(url);
         this.objects.clear(); this.epoch++;
     }
-    async resolve(rows) {
+    async resolve(rows, activePage) {
         const ids = [...new Set(rows.map(row => row.asset).filter(Boolean))];
         if (!ids.length) return rows;
         const lifecycle = this.lifecycle;
@@ -12317,15 +12391,21 @@ class Photos {
         }
         const epoch = this.epoch;
         const missing = ids.filter(id => !this.objects.has(id));
-        const keys = missing.map(id => `photo:${id}`);
-        const assets = this.ledger.readMetaMany ? await this.ledger.readMetaMany(keys) : await Promise.all(keys.map(key => this.ledger.readMeta(key)));
-        if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
-        if (epoch !== this.epoch) return this.resolve(rows);
-        missing.forEach((id, index) => {
-            const asset = assets[index];
-            const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
-            if (validImageBlob(blob)) this.display(id, blob);
-        });
+        // Limit simultaneous IDB clones and legacy Base64 decodes for large albums.
+        for (let offset = 0; offset < missing.length; offset += 12) {
+            if (activePage && !activePage()) return [];
+            const batch = missing.slice(offset, offset + 12);
+            const keys = batch.map(id => `photo:${id}`);
+            const assets = this.ledger.readMetaMany ? await this.ledger.readMetaMany(keys) : await Promise.all(keys.map(key => this.ledger.readMeta(key)));
+            if (lifecycle !== this.lifecycle) return rows.map(row => row.asset ? { ...row, url: '' } : row);
+            if (activePage && !activePage()) return [];
+            if (epoch !== this.epoch) return this.resolve(rows, activePage);
+            batch.forEach((id, index) => {
+                const asset = assets[index];
+                const blob = asset?.blob || (asset?.data ? dataImageBlob(asset.data) : null);
+                if (validImageBlob(blob)) this.display(id, blob);
+            });
+        }
         return rows.map(row => {
             if (!row.asset) return row;
             const entry = this.objects.get(row.asset);
@@ -15073,7 +15153,8 @@ class Phone {
         this.boundLauncher();
         this.gamePage?.visibility();
         this.desktopBuddy?.destroy(); this.desktopBuddy = null;
-        this.content.replaceChildren(); this.state = null; this.navChatKey = null; this.chatMenu = null; this.onMinimize?.();
+        this.restoreHomePage = null; this.homeConfig = null;
+        this.content.replaceChildren(); this.nav.replaceChildren(); this.state = null; this.navChatKey = null; this.chatMenu = null; this.onMinimize?.();
         if (!this.launch.hidden) this.launch.focus();
     }
 
@@ -18191,20 +18272,20 @@ class Phone {
     albumView(state) {
         const owner = this.select(state.people.map(person => [person.id, person.id === PLAYER ? '我的相册' : `${person.name}的相册`]), this.albumOwner || PLAYER);
         owner.setAttribute('aria-label', '选择相册');
-        owner.onchange = () => { this.albumOwner = owner.value; this.render(this.state); };
+        owner.onchange = () => { this.albumOwner = owner.value; this.action('refresh'); };
         const sources = (state.photoSources || []).filter(row => row.ownerId === owner.value);
         const stored = (state.albumRows || []).filter(row => row.ownerId === owner.value && row.inAlbum !== false);
         const rows = [...stored, ...sources.filter(row => !stored.some(saved => saved.sourceId === row.sourceId && saved.index === row.index))];
-        const grid = this.el('div', 'album-grid', ...rows.map(photo => {
+        const collectionMode = this.albumMode === 'collections';
+        const grid = collectionMode ? null : this.el('div', 'album-grid', ...rows.map(photo => {
             const button = this.bindPhotoGesture(this.button('', () => {}, 'album-tile', '单击查看，双击生图'), photo);
-            if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = photo.description || '图片'; image.loading = 'lazy'; button.append(image); }
+            if (photo.url) { const image = this.el('img'); image.loading = 'lazy'; image.decoding = 'async'; image.src = photo.url; image.alt = photo.description || '图片'; button.append(image); }
             else button.append(this.icon('photo'), this.el('span', '', photo.description || '图片描述'));
             if (photo.generated) button.append(this.el('small', 'generated-badge', 'AI'));
             return button;
         }));
-        const collectionMode=this.albumMode==='collections';
         const tabs=this.el('div','photos-tabs',...['图库','相簿'].map((name,index)=>this.button(name,()=>{this.albumMode=index?'collections':'library';this.render(this.state);},collectionMode===!!index?'active':'')));
-        const collections=this.el('div','photos-collections',...state.people.map(person=>this.button(person.id===PLAYER?'我的相册':person.name,()=>{this.albumOwner=person.id;this.albumMode='library';this.render(this.state);},'photos-collection')));
+        const collections=this.el('div','photos-collections',...state.people.map(person=>this.button(person.id===PLAYER?'我的相册':person.name,()=>{this.albumOwner=person.id;this.albumMode='library';this.action('refresh');},'photos-collection')));
         const screen=this.el('div', 'screen album-screen',this.el('div','album-scroll', this.heading(collectionMode?'相簿':'图库', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
             this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), collectionMode ? collections : rows.length ? grid : this.el('div', 'photos-empty',this.icon('photo'),this.el('strong','','这里会留下你的照片'),this.small('添加照片，或双击正文中的图片描写开始生图。')),
             state.next ? this.button('载入更早的图片来源', () => this.action('more'), 'link') : null),tabs);
@@ -19269,7 +19350,7 @@ const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
 const { resolveRpTime } = require('./story-time.cjs');
 const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
-const { EventIndex, compareRows } = require('./event-index.cjs');
+const { EventIndex, ScopeIndex, projectEvent, compareRows } = require('./event-index.cjs');
 const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, pendingLifeNotes, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
@@ -19381,30 +19462,31 @@ function mountPhone(frame, host, context, getContext) {
         if(!events.length&&meta.length&&meta.every(row=>row.key.endsWith(':batch-drafts')))return;
         photos.invalidateAssets(meta);
         eventIndex.apply(events, changes);
+        sync.committed(events, changes);
         if (cloud.applying || disposed || clearing) return;
         mutationSerial++;
-        const state = getState();
+        const state = getChat();
         if (!state) return;
         const prefix = `${state.scope}:`;
         if (events.some(row => row.scope === state.scope) || meta.some(row => row.key === images.key || row.key.startsWith('card-style:') || row.key.startsWith('background:') || row.key === `photos:${state.scope}` || row.key.startsWith(prefix) && !/:(?:story:|cloud-state|auto:|checkpoint:)/.test(row.key.slice(state.scope.length)))) queueCloud(state);
     };
     let cloudTimer;
-    function queueCloud(session = getState()) {
-        if (!settings.autoCloud || !session || disposed || clearing) return;
+    function queueCloud({ scope } = getChat() || {}) {
+        if (!settings.autoCloud || !scope || disposed || clearing) return;
         host.clearTimeout(cloudTimer);
         cloudTimer = host.setTimeout(async () => {
             if (disposed || clearing || !settings.autoCloud) return;
-            if (cloud.busy) { queueCloud(session); return; }
+            if (cloud.busy) { queueCloud({ scope }); return; }
             try {
-                const fresh = await loadSession();
-                if (fresh?.scope === session.scope && fresh.valid()) {
+                const fresh = await loadSession(false, true);
+                if (fresh?.scope === scope && fresh.valid()) {
                     const result = await cloud.sync(fresh); phone.updateCloudStatus(cloud.status);
                     if (result?.changedLocal && phone.view !== 'settings' && !phone.pop && !phone.textInput(phone.shadow.activeElement)) await refresh();
                 }
             } catch (error) {
                 cloud.status = `自动云端保存失败：${error.message}`;
                 phone.updateCloudStatus(cloud.status);
-            }
+            } finally { if (!phone.visible) schedulePhotoTrim(); }
         }, 1800);
     }
 
@@ -19428,6 +19510,7 @@ function mountPhone(frame, host, context, getContext) {
     let timer;
     let lastTavernFloor = null;
     let scan;
+    let backgroundAliases;
     let generation;
     let prepared;
     let models = [];
@@ -19440,7 +19523,11 @@ function mountPhone(frame, host, context, getContext) {
     let lastRequest;
     let resultMessage = '';
     let running = '';
-    const requests = new RequestQueue(count => { if (!disposed) phone.activity(running, count); });
+    const requests = new RequestQueue(count => {
+        if (disposed) return;
+        phone.activity(running, count);
+        if (!phone.visible && !requests.busy) schedulePhotoTrim();
+    });
     let refreshNumber = 0;
     let localActions = 0;
     let refreshes = 0;
@@ -19452,7 +19539,14 @@ function mountPhone(frame, host, context, getContext) {
             photoTrimTimer = null;
             if (disposed || localActions || refreshes || photoReaders || generation || images.job || transport.job || requests.busy || phone.pop) return;
             const inlineKeep=[...host.document.querySelectorAll('img.selene-story-image')].map(img=>img.src).filter(Boolean);
-            if (!phone.visible&&!inlineKeep.length) { photos.close(); return; }
+            if (!phone.visible) {
+                current = null;
+                eventIndex.clear();
+                ledger.encodedPhotos?.clear();
+                wallpapers.prune([phone.wallpaperSourceKey, phone.lockWallpaperSourceKey]);
+                photos.prune(new Set(inlineKeep), 0);
+                return;
+            }
             const keep = new Set([current, phone.state].flatMap(state => [...(state?.albumRows || []), ...(state?.photoSources || [])].map(row => row.url).filter(Boolean)));
             for(const url of inlineKeep)keep.add(url);
             photos.prune(keep);
@@ -19469,6 +19563,8 @@ function mountPhone(frame, host, context, getContext) {
     const downloads = new Set();
     function invalidateReadCaches() {
         eventIndex.clear();
+        backgroundAliases = null;
+        sync.clearPending();
         photos.invalidateAll();
     }
     // Older builds do not write the revision marker: discard caches on
@@ -19486,12 +19582,12 @@ function mountPhone(frame, host, context, getContext) {
         const identity = fresh.groupId ? `group:${fresh.groupId}` : card?.avatar ? `card:${card.avatar}` : null;
         return identity && chatId && Array.isArray(fresh.chat) ? { context: fresh, scope: JSON.stringify([account, identity, String(chatId)]), chat: fresh.chat } : null;
     };
-    const getState = () => {
+    const getState = (withClock = true) => {
         const state = getChat();
         if (!state) return null;
         const { context: fresh, chat } = state;
         settings = phoneSettings({ ...accountSettings, ...(!fresh.groupId ? styles.values(fresh.characters?.[fresh.characterId]) : null) });
-        return { ...state, settings, rpTime: resolveRpTime(chat, settings) };
+        return { ...state, settings, rpTime: withClock ? resolveRpTime(chat, settings) : '' };
     };
 
     const setNotice = (message, error = false) => {
@@ -19508,27 +19604,34 @@ function mountPhone(frame, host, context, getContext) {
         if (changed) {
             storyAvatars.textContent = '';
             eventIndex.clear();
-            scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
+            backgroundAliases = null; scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
             requests.clear('酒馆聊天已切换，已撤销待执行请求');
             if(generation?.kind!=='batch-phone'){generation?.cancel();transport.cancel();}
             images.cancel(); phone.reset();
         }
         if(disposed)return;
         if(Number.isInteger(floor))autoStory(floor);
-        if(!phone.visible){host.clearTimeout(timer);timer=host.setTimeout(()=>loadSession().catch(fail),110);return;}
+        if(!phone.visible){host.clearTimeout(timer);timer=host.setTimeout(()=>loadSession(false, true).catch(fail),110);return;}
         if (Number.isInteger(floor)) lastTavernFloor = floor;
         if (!changed && phone.view === 'settings') { phone.updateRpTime(getState()?.rpTime || ''); return; }
         host.clearTimeout(timer);
         timer = host.setTimeout(() => refresh().then(maybeInitiate).catch(fail), 110);
     };
-    const sync = new Sync({ ledger, getState: () => clearing ? null : getState(), onError: fail, onChange: schedule, onSourcesChanged: () => { scan = null; prepared = null; } });
+    const sync = new Sync({ ledger, getState: () => clearing ? null : getState(false), onError: fail, onChange: schedule, onSourcesChanged: () => { scan = null; prepared = null; } });
     const accepts = (session, event) => !event.echoOf && !conversationDeleted(event, session.prefs) && (event.origin === 'phone' || (session.settings.reverse && !!session.parser && event.parser === session.parser));
 
-    async function loadSession(forceScan = false) {
+    async function loadSession(forceScan = false, background = false) {
+        if (!background) return readSession(forceScan, false);
+        photoReaders++;
+        try { return await readSession(forceScan, true); }
+        finally { photoReaders--; if (!phone.visible) schedulePhotoTrim(); }
+    }
+
+    async function readSession(forceScan, background) {
         const fresh = getContext();
         if (!fresh?.groupId) await styles.load(fresh?.characters?.[fresh.characterId]);
         if (clearing) return null;
-        const state = getState();
+        const state = getState(!background);
         if (!state) { storyAvatars.textContent = ''; return null; }
         const { scope, context: st, chat } = state;
         const trail = lineage(chat);
@@ -19548,54 +19651,91 @@ function mountPhone(frame, host, context, getContext) {
         const imported = new Set((manual || []).filter(person => person.source === '扫描添加').map(person => nameKey(person.name)));
         people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id) && !imported.has(nameKey(person.name))) : []), ...(manual || [])];
         people = screenPeople(chat, people, state.settings);
-        const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), [...socialAliases(state.settings)]]);
-        const index = await eventIndex.load(scope);
-        const mapper = phoneEventMapper(people, state.settings);
-        const revisionBeforeRemap = index.revision;
-        const candidates = index.remapCandidates(identityKey, mapper);
-        if (!valid()) return null;
-        if (candidates.length) {
-            const original = await ledger.getMany(scope, candidates);
-            const remapped = original.map(mapper).filter((row, i) => row !== original[i]);
+        // Ordinary story refreshes need neither the phone's conversation index
+        // nor private messages. Only remap records when an alias exists.
+        const aliases = [...socialAliases(state.settings)];
+        if (aliases.length || people.some(person => person.aliases?.length)) {
+            const mapper = phoneEventMapper(people, state.settings);
+            const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), aliases]);
+            let revisionBeforeRemap, candidates;
+            if (background) {
+                if (backgroundAliases?.key === identityKey && backgroundAliases.revision === await ledger.eventRevision(scope)) {
+                    candidates = [];
+                } else {
+                    const page = await ledger.query(scope, { origin: 'phone', limit: Infinity, withRevision: true,
+                        accept: row => mapper(row) !== row, project: row => row.id });
+                    revisionBeforeRemap = page.revision;
+                    candidates = page.rows;
+                    if (!candidates.length && valid()) backgroundAliases = { key: identityKey, revision: page.revision };
+                }
+            } else {
+                const index = await eventIndex.load(scope);
+                revisionBeforeRemap = index.revision;
+                candidates = index.remapCandidates(identityKey, mapper);
+            }
             if (!valid()) return null;
-            if (remapped.length && await ledger.eventRevision(scope) === revisionBeforeRemap && valid()) await ledger.write(remapped);
-            if (!valid()) return null;
+            if (candidates.length) {
+                const original = await ledger.getMany(scope, candidates);
+                const remapped = original.map(mapper).filter((row, i) => row !== original[i]);
+                if (!valid()) return null;
+                if (remapped.length && await ledger.eventRevision(scope) === revisionBeforeRemap && valid()) await ledger.write(remapped);
+                if (!valid()) return null;
+            }
         }
-
+        if (!valid()) return null;
         const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings: state.settings, valid });
         if (!valid()) return null;
-        const knownGroups = conversationGroups(groups || [], (await eventIndex.load(scope)).groupRows().filter(row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser)), trail);
+        const knownGroups = background ? groups || [] : conversationGroups(groups || [], (await eventIndex.load(scope)).groupRows().filter(row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser)), trail);
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
         const avatarCss = phoneAvatarCss(settings, people, true, host.document.baseURI);
         if (storyAvatars.textContent !== avatarCss) storyAvatars.textContent = avatarCss;
         const nodes = host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo');
-        if (nodes.length) {
-            const targets = [...nodes].map(storyImageTarget).filter(Boolean);
+        const targets = [...nodes].filter(node => node.dataset.seleneView !== 'description').map(storyImageTarget).filter(Boolean);
+        if (targets.length) {
             const floors = new Set(targets.map(target => target.floor));
-            const photoIndex = await eventIndex.load(scope);
+            const photoIndex = background ? null : await eventIndex.load(scope);
             const savedPhotos = (await photos.list(scope)).filter(p => {
                 if (!p.generated || !p.sourceId) return false;
-                const source = photoIndex.rows.get(p.sourceId);
+                const source = photoIndex?.rows.get(p.sourceId);
                 return source?.floor == null || floors.has(source.floor);
             });
             const originals = await ledger.getMany(scope,[...new Set(savedPhotos.map(p=>p.sourceId))]);
             if (!valid()) return null;
             const sourceMap=new Map(originals.filter(r=>active(r,trail)&&accepts({...state,parser},r)).map(r=>[r.id,r]));
-            const inlinePhotos = await photos.resolve(savedPhotos.filter(p=>floors.has(sourceMap.get(p.sourceId)?.floor)));
+            // Keep only the newest matching image for each rendered caption.
+            const matches = new Map();
+            for (const photo of savedPhotos) {
+                const row = sourceMap.get(photo.sourceId);
+                if (!row || !floors.has(row.floor)) continue;
+                for (const description of [photo.description, row.payload?.components?.[photo.index]?.text]) {
+                    if (typeof description !== 'string') continue;
+                    const key = row.floor + '/' + description;
+                    if (!matches.has(key)) matches.set(key, photo);
+                }
+            }
+            const selected = targets.map(target => matches.get(target.floor + '/' + target.description));
+            const inlinePhotos = new Map((await photos.resolve([...new Set(selected.filter(Boolean))])).map(photo => [photo.id, photo]));
             if (!valid()) return null;
-            for(const target of targets){
+            for(const [index, target] of targets.entries()){
                 const node=target.photo;
                 const currentTarget = storyImageTarget(node);
                 if (!node.isConnected || currentTarget?.floor !== target.floor || currentTarget.description !== target.description) continue;
-                const saved=inlinePhotos.find(p=>{const row=sourceMap.get(p.sourceId);return row?.floor===target.floor && (p.description===target.description || row.payload?.components?.[p.index]?.text===target.description);});
+                if (node.dataset.seleneView === 'description') continue;
+                const saved = inlinePhotos.get(selected[index]?.id);
                 if(saved)paintStoryImage(node,saved.url);
                 else if(node.querySelector('img.selene-story-image'))showStoryDescription(node);
             }
         }
-        if (host.document.querySelector('.mes[mesid] .sn-card') && valid()) {
-            const cardsIndex = await eventIndex.load(scope);
+        if (host.document.querySelector('.mes[mesid] .sn-card[data-platform]') && valid()) {
+            let cardsIndex;
+            if (background) {
+                const page = await ledger.query(scope, { limit: Infinity, project: projectEvent,
+                    accept: row => row.kind === 'post' && row.origin === 'tavern' ||
+                        row.speakerId === PLAYER && ['like', 'collect', 'repost'].includes(row.kind) });
+                cardsIndex = new ScopeIndex(scope, null, page.rows);
+            } else cardsIndex = await eventIndex.load(scope);
             if (valid()) storyCards(host.document,cardsIndex,{...state,trail,parser,prefs},accepts);
         }
         return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: { ...settings.conversationBackgrounds, ...(settings.conversationBackgrounds.$character ? { [threadKey([PLAYER, 'card:' + card.avatar])]: settings.conversationBackgrounds.$character } : {}) } } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
@@ -19623,7 +19763,9 @@ function mountPhone(frame, host, context, getContext) {
         const showHistory = ['chat', 'messages', 'contacts'].includes(tab);
         const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session, showHistory) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const lifePage = LIFE_APPS.includes(tab);
-        const limit = ['sleep','highlights','coupleSpace'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : 80;
+        const albumLimit = tab === 'album' && !older && current?.view === tab && current.scope === scope && current.trail.tail === trail.tail
+            ? Math.max(180, current.rows.length) : 180;
+        const limit = ['sleep','highlights','coupleSpace'].includes(tab) ? 200 : tab === 'album' ? albumLimit : tab === 'chat' ? 35 : 80;
         const previous = older && current?.scope === scope && current?.trail.tail === trail.tail && current?.view === tab ? current : null;
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
@@ -19703,10 +19845,13 @@ function mountPhone(frame, host, context, getContext) {
         const photoRecords = needsAlbum ? await photos.list(scope) : [];
         const sourceIds = new Set(photoRecords.length ? mediaRows.map(row => row.id) : []);
         const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
+        const albumOwner = session.people.some(person => person.id === phone.albumOwner) ? phone.albumOwner : PLAYER;
         const albumRecords=photoRecords.filter(row=>tab==='imagegen'?row.generated:tab === 'album'
-            ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
+            ? row.ownerId === albumOwner && (!row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER)
             : referenced.has(row.id) || sourceIds.has(row.sourceId));
-        const albumRows = albumRecords.length ? await photos.resolve(tab === 'imagegen' ? albumRecords.slice(0, 6) : albumRecords) : [];
+        const pageActive = () => sequence === refreshNumber && phone.visible && phone.view === tab && !disposed;
+        if (!pageActive()) return;
+        const albumRows = albumRecords.length ? await photos.resolve(tab === 'imagegen' ? albumRecords.slice(0, 6) : albumRecords, pageActive) : [];
         const imageConfig = lifePage ? null : await images.publicConfig();
         const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -19972,7 +20117,7 @@ function mountPhone(frame, host, context, getContext) {
     }
 
     function autoStory(floor) {
-        const state=getState();
+        const state=getState(false);
         if(!state?.settings.storyAuto||!state.settings.reverse||floor!==state.chat.length-1||state.chat[floor]?.is_user)return;
         const tail=lineage(state.chat).tail,mode=state.settings.storyAutoMode,profileId=state.settings.storyAutoProfile;
         const key=state.scope+':story-auto:'+tail;
@@ -21667,7 +21812,7 @@ function mountPhone(frame, host, context, getContext) {
         catch(error){fail(error);}
         finally{delete target.photo.dataset.seleneBusy;target.photo.removeAttribute('aria-busy');}
     };
-    const storyImageClick=event=>{const image=event.target?.closest?.('img.selene-story-image');if(image){event.preventDefault();event.stopPropagation();showStoryDescription(image.closest('.im-photo,.custom-im-photo'));}};
+    const storyImageClick=event=>{const image=event.target?.closest?.('img.selene-story-image');if(image){event.preventDefault();event.stopPropagation();showStoryDescription(image.closest('.im-photo,.custom-im-photo'));schedulePhotoTrim();}};
     host.document.addEventListener('dblclick',storyImageDoubleClick);
     host.document.addEventListener('click',storyImageClick);
 
@@ -21681,13 +21826,9 @@ function mountPhone(frame, host, context, getContext) {
     phone.onDialogClosed = schedulePhotoTrim;
     phone.onMinimize = () => {
         lifePreview=null; batchPreview=null;
-        // Dialogs and visible image nodes have been removed. Active jobs may
-        // still return a preview, so leave their URLs intact until next close.
-        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {
-            const inlineKeep=new Set([...host.document.querySelectorAll('img.selene-story-image')].map(img=>img.src));
-            if(inlineKeep.size)photos.prune(inlineKeep);else photos.close();
-            refreshNumber++;
-        }
+        refreshNumber++;
+        // Drop page/attachment references after active readers and jobs finish.
+        schedulePhotoTrim();
     };
     phone.hasApiKey = Boolean(transport.token);
     resources.options = () => ({ settings, people: current?.people || [] });
@@ -22007,7 +22148,7 @@ function syncDesktop(phone) {
 module.exports = { isGame, mount, syncDesktop };
 
 },
-"./bundled.cjs":function(module){module.exports={"version":"0.1.123","online":true,"stickers":{"占有欲犯了":"https://iili.io/nISJpcP.md.png","想听甜言蜜语":"https://iili.io/nISziru.md.png","想我了宝宝？":"https://iili.io/nISIOCP.png","邪恶笑":"https://iili.io/nISTfcu.md.png","力竭":"https://iili.io/nISuTb4.png","住嘴":"https://iili.io/nISu6BI.md.png","最烦装逼的人":"https://iili.io/nISAeGS.png","被看扁了":"https://iili.io/nISAp9a.png","小狗得志":"https://iili.io/nISRIol.md.png","我要告状":"https://iili.io/nISRvxR.png","help咪":"https://iili.io/nIS5XLl.png","看你生气":"https://iili.io/nIS79Bp.png","对我态度好点有老婆不容易":"https://iili.io/nISYlNs.png","在干嘛":"https://iili.io/nISc16l.md.png","思索":"https://iili.io/nISlmqx.png","逃窜":"https://iili.io/nIS0kYB.png","找人弄你":"https://iili.io/nISE0b9.png","小宝贝呢":"https://iili.io/nISMsoX.png","小狗求亲":"https://iili.io/nISWPGn.png","小狗问咄咄逼人？":"https://iili.io/nIShnR4.png","滴眼药水(装可怜)":"https://iili.io/nISw8KX.png","滴完眼药水哭了(装可怜)":"https://iili.io/nISNRft.png","当然":"https://iili.io/nISOaEP.png","比格欢呼":"https://iili.io/nISO8yG.png","你是好小狗":"https://iili.io/nISe1PS.md.png","胆子肥":"https://iili.io/nISkRqB.png","鼓掌":"https://iili.io/nIS8TKB.gif","痛哭":"https://iili.io/nISSTXf.gif","亲亲":"https://iili.io/nISSy42.gif","差不多得了":"https://iili.io/nISr0mX.png","小狗卖萌":"https://iili.io/nIS4PMG.gif","伤心小猫":"https://iili.io/nIS645B.gif","摇头叹气":"https://iili.io/nIS6D0v.gif"},"socialRegexes":[{"id":"fa281760-9267-48db-9201-000000000010","scriptName":"10｜社交动态｜互动数字","findRegex":"/<s-count\\s+kind=\"(点赞|评论|收藏|分享|转发)\"\\s*>(\\d+(?:\\.\\d+)?(?:万|亿|[kKmM])?\\+?)<\\/s-count>/gi","replaceString":"<button type=\"button\" aria-label=\"$1\" class=\"sn-count\" data-kind=\"$1\"><svg class=\"sn-icon sn-heart\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z\"/></svg><svg class=\"sn-icon sn-comment-icon\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.6-4.7A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z\"/></svg><svg class=\"sn-icon sn-star\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z\"/></svg><svg class=\"sn-icon sn-share\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 3 7 6-7 6V11c-6 0-9 3-11 7 0-8 4-12 11-12Z\"/></svg><svg class=\"sn-icon sn-thumb\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10h4v11H3z M7 11l5-6V2c2 0 3 1 3 3l-1 4h5q3 0 2 4l-2 7q-.3 1-2 1H7\"/></svg><svg class=\"sn-icon sn-repeat\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m2 9 4-4 4 4M6 5v11q0 2 2 2h5m9-3-4 4-4-4m4 4V8q0-2-2-2h-5\"/></svg><span class=\"sn-count-value\">$2</span><span class=\"sn-count-label\">$1</span></button>","trimStrings":[],"placement":[1,2],"disabled":false,"markdownOnly":true,"promptOnly":false,"runOnEdit":true,"substituteRegex":0,"minDepth":null,"maxDepth":null}]}},
+"./bundled.cjs":function(module){module.exports={"version":"0.1.124","online":true,"stickers":{"占有欲犯了":"https://iili.io/nISJpcP.md.png","想听甜言蜜语":"https://iili.io/nISziru.md.png","想我了宝宝？":"https://iili.io/nISIOCP.png","邪恶笑":"https://iili.io/nISTfcu.md.png","力竭":"https://iili.io/nISuTb4.png","住嘴":"https://iili.io/nISu6BI.md.png","最烦装逼的人":"https://iili.io/nISAeGS.png","被看扁了":"https://iili.io/nISAp9a.png","小狗得志":"https://iili.io/nISRIol.md.png","我要告状":"https://iili.io/nISRvxR.png","help咪":"https://iili.io/nIS5XLl.png","看你生气":"https://iili.io/nIS79Bp.png","对我态度好点有老婆不容易":"https://iili.io/nISYlNs.png","在干嘛":"https://iili.io/nISc16l.md.png","思索":"https://iili.io/nISlmqx.png","逃窜":"https://iili.io/nIS0kYB.png","找人弄你":"https://iili.io/nISE0b9.png","小宝贝呢":"https://iili.io/nISMsoX.png","小狗求亲":"https://iili.io/nISWPGn.png","小狗问咄咄逼人？":"https://iili.io/nIShnR4.png","滴眼药水(装可怜)":"https://iili.io/nISw8KX.png","滴完眼药水哭了(装可怜)":"https://iili.io/nISNRft.png","当然":"https://iili.io/nISOaEP.png","比格欢呼":"https://iili.io/nISO8yG.png","你是好小狗":"https://iili.io/nISe1PS.md.png","胆子肥":"https://iili.io/nISkRqB.png","鼓掌":"https://iili.io/nIS8TKB.gif","痛哭":"https://iili.io/nISSTXf.gif","亲亲":"https://iili.io/nISSy42.gif","差不多得了":"https://iili.io/nISr0mX.png","小狗卖萌":"https://iili.io/nIS4PMG.gif","伤心小猫":"https://iili.io/nIS645B.gif","摇头叹气":"https://iili.io/nIS6D0v.gif"},"socialRegexes":[{"id":"fa281760-9267-48db-9201-000000000010","scriptName":"10｜社交动态｜互动数字","findRegex":"/<s-count\\s+kind=\"(点赞|评论|收藏|分享|转发)\"\\s*>(\\d+(?:\\.\\d+)?(?:万|亿|[kKmM])?\\+?)<\\/s-count>/gi","replaceString":"<button type=\"button\" aria-label=\"$1\" class=\"sn-count\" data-kind=\"$1\"><svg class=\"sn-icon sn-heart\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z\"/></svg><svg class=\"sn-icon sn-comment-icon\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.6-4.7A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z\"/></svg><svg class=\"sn-icon sn-star\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z\"/></svg><svg class=\"sn-icon sn-share\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 3 7 6-7 6V11c-6 0-9 3-11 7 0-8 4-12 11-12Z\"/></svg><svg class=\"sn-icon sn-thumb\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10h4v11H3z M7 11l5-6V2c2 0 3 1 3 3l-1 4h5q3 0 2 4l-2 7q-.3 1-2 1H7\"/></svg><svg class=\"sn-icon sn-repeat\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m2 9 4-4 4 4M6 5v11q0 2 2 2h5m9-3-4 4-4-4m4 4V8q0-2-2-2h-5\"/></svg><span class=\"sn-count-value\">$2</span><span class=\"sn-count-label\">$1</span></button>","trimStrings":[],"placement":[1,2],"disabled":false,"markdownOnly":true,"promptOnly":false,"runOnEdit":true,"substituteRegex":0,"minDepth":null,"maxDepth":null}]}},
 "./game-loader.cjs":function(module){module.exports=async name=>(await import('./games/'+name+'.js?v=df1ac1626a08')).default;
 module.exports.visual=name=>import('./games/visual/'+name+'.js?v=df1ac1626a08');}};
 const cache=Object.create(null);

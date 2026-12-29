@@ -90,14 +90,43 @@ async function blockedPostSync(ledger, scope, trail) {
 }
 const allowedSync = (row, blocked) => row.thread !== 'treehole' && !row.echoOf && !conversationDeleted(row, blocked.prefs) && row.kind !== 'phoneSnapshot' && !xSideStory(row) && row.sync !== false && (row.kind === 'post' ? !blocked.has(row.id) && !blocked.has(row.reference) : !blocked.has(row.target));
 
-async function pendingSyncEvents(ledger, scope, trail, limit = 35, onlyReveals = false) {
+// Retain only eligible IDs and branch anchors for one chat. Never cache
+// message text, reveal contents, attachment payloads or the user's switches.
+async function pendingSyncEvents(ledger, scope, trail, limit = 35, onlyReveals = false, cache) {
+    const candidate = row => row.origin === 'phone' && !row.deleted && !row.echoOf && row.sync !== false &&
+        row.kind !== 'phoneSnapshot' && row.thread !== 'treehole' && !xSideStory(row);
+    const eligible = row => active(row, trail) && !trail.byEvent.has(row.id) && (!onlyReveals || row.kind === 'phoneReveal');
+    const indexed = cache && ledger.eventRevision && ledger.getMany;
+    let entries;
+    if (indexed && cache.scope === scope && cache.revision === await ledger.eventRevision(scope)) {
+        entries = cache.entries;
+    } else {
+        const snapshot = await ledger.query(scope, {
+            origin: 'phone', newest: false, limit: Infinity, accept: candidate, withRevision: !!indexed,
+            project: indexed ? ({ id, kind, anchor }) => ({ id, kind, anchor: { length: anchor.length, key: anchor.key } }) : row => row,
+        });
+        entries = snapshot.rows;
+        if (indexed) Object.assign(cache, { scope, revision: snapshot.revision, entries });
+    }
+    const queued = entries.filter(eligible);
+    if (!queued.length) return [];
     const blocked = await blockedPostSync(ledger, scope, trail);
-    const reveals = await ledger.query(scope, { origin: 'phone', newest: false, limit: Infinity, accept: event => event.kind === 'phoneReveal' && active(event, trail) && allowedSync(event, blocked) && !trail.byEvent.has(event.id) });
-    const pending = onlyReveals ? { rows: [] } : await ledger.query(scope, { origin: 'phone', newest: false, limit, accept: event => event.kind !== 'phoneReveal' && active(event, trail) && allowedSync(event, blocked) && !trail.byEvent.has(event.id) });
+    const reveals = queued.filter(row => row.kind === 'phoneReveal');
+    const normal = queued.filter(row => row.kind !== 'phoneReveal');
+    const pending = [];
+    for (let i = 0; i < normal.length && pending.length < limit;) {
+        const batch = normal.slice(i, i + Math.min(64, limit - pending.length));
+        i += batch.length;
+        const rows = indexed ? await ledger.getMany(scope, batch.map(row => row.id)) : batch;
+        for (const row of rows) if (candidate(row) && eligible(row) && allowedSync(row, blocked)) pending.push(row);
+    }
+    const freshReveals = !reveals.length ? [] : ledger.getMany ? await ledger.getMany(scope, reveals.map(row => row.id))
+        : await Promise.all(reveals.map(row => ledger.get(scope, row.id)));
+    if (!pending.length && !freshReveals.length) return [];
     // A switch may change while IndexedDB is reading the pending records.
     const latest = await blockedPostSync(ledger, scope, trail);
-    const freshReveals = await Promise.all(reveals.rows.map(row => ledger.get(scope, row.id)));
-    return [...freshReveals.filter(row => row && active(row, trail) && allowedSync(row, latest) && !trail.byEvent.has(row.id)), ...pending.rows.filter(row => allowedSync(row, latest))];
+    return [...freshReveals.filter(row => row && candidate(row) && eligible(row) && allowedSync(row, latest)),
+        ...pending.filter(row => allowedSync(row, latest))];
 }
 
 function syncBlocks(pending, settings, scope, trail, summaryPrefs) {
@@ -209,6 +238,7 @@ class Sync {
         Object.assign(this, { ledger, getState, onError, onChange, onSourcesChanged });
         this.listeners = [];
         this.armed = new Set();
+        this.pendingCache = {};
     }
 
     attach(context) {
@@ -241,10 +271,20 @@ class Sync {
         });
         on('CHARACTER_MESSAGE_RENDERED', () => this.onChange());
         for (const name of ['MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED']) on(name, () => this.onChange());
-        on('CHAT_CHANGED', () => { this.round = null; this.snapshot = null; this.loreSnapshot = null; this.stopped = false; this.armed.clear(); this.onChange(true); });
+        on('CHAT_CHANGED', () => { this.round = null; this.snapshot = null; this.loreSnapshot = null; this.stopped = false; this.armed.clear(); this.clearPending(); this.onChange(true); });
         for (const name of ['WORLDINFO_UPDATED', 'WORLDINFO_SETTINGS_UPDATED', 'PERSONA_CHANGED']) {
             on(name, () => { this.loreSnapshot = null; if (this.round) this.round.lore = null; this.onSourcesChanged?.(); });
         }
+    }
+
+    clearPending() { this.pendingCache = {}; }
+
+    committed(events, changes) {
+        const cache = this.pendingCache;
+        const change = cache.scope && changes.find(item => item.scope === cache.scope);
+        if (!change) return;
+        if (cache.revision !== change.previous || events.some(row => row.scope === cache.scope && row.origin === 'phone')) this.clearPending();
+        else cache.revision = change.revision;
     }
 
     arm(scope) { this.armed.add(scope); }
@@ -269,7 +309,7 @@ class Sync {
         const original = row.mes;
         const trail = lineage(chat);
         const automatic = settings.sync === 'auto' || settings.sync === 'manual' && this.armed.has(scope);
-        let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic);
+        let pending = await pendingSyncEvents(this.ledger, scope, trail, 35, !automatic, this.pendingCache);
         const summaryPrefs = settings.lifeSync!==false && ['auto','manual'].includes(settings.sync) ? await this.ledger.readMeta(`${scope}:prefs`) : null;
         const current = this.getState();
         if (this.closed || this.round !== round || round.signal?.aborted || current?.scope !== scope || current.chat !== chat || chat[floor] !== row || row.mes !== original || lineage(chat).tail !== trail.tail) return;
@@ -299,7 +339,10 @@ class Sync {
         round.gotPayload = true;
         const boundary = state.chat.findLastIndex(row => dialogue(row) && !row.is_user);
         round.inputAnchor = before(trail, Math.min(round.targetFloor ?? state.chat.length, state.chat.length));
-        round.observed = [...trail.byEvent.entries()].filter(([, source]) => source.floor > boundary && parts.some(part => part.text.includes(source.raw)));
+        round.observed = [];
+        for (const [id, source] of trail.byEvent) {
+            if (source.floor > boundary && parts.some(part => part.text.includes(source.raw))) round.observed.push([id, source]);
+        }
         const cache = state.context.chatMetadata?.cache_memory?.injectionSnapshot?.value;
         const registered = state.context.extensionPrompts?.cache_memory_injection;
         const known = new Set([...cacheMemoryBlocks(cache), ...cacheMemoryBlocks(registered?.position >= 0 ? registered.value : '')]);
@@ -307,8 +350,12 @@ class Sync {
             || (['system', 'developer', 'completion'].includes(part.role) && /^\[(?:LONG(?:_MEMORY)?(?:_[\w-]+)?|CHECKPOINT(?:_[\w-]+)?|CP_[\w-]+|RECENT_SUMMARY_\d+|KEEP)(?:\s*\|[^\]\r\n]+)?\]/i.test(value)))))];
         round.memory = [];
         if (candidates.length) {
-            const historyBlocks = new Set(state.chat.flatMap(row => cacheMemoryBlocks(row?.mes)));
-            round.memory = candidates.filter(value => !historyBlocks.has(value)).slice(-4);
+            const remaining = new Set(candidates);
+            for (const row of state.chat) {
+                if (!remaining.size) break;
+                if (/<CACHE_MEMORY>/i.test(row?.mes)) for (const value of cacheMemoryBlocks(row.mes)) remaining.delete(value);
+            }
+            round.memory = [...remaining].slice(-4);
         }
     }
 
@@ -342,6 +389,7 @@ class Sync {
         this.snapshot = null;
         this.loreSnapshot = null;
         this.armed.clear();
+        this.clearPending();
     }
 }
 

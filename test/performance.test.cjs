@@ -409,3 +409,93 @@ test('text and sticker messages skip photo metadata and keep row identity in mix
     assert.equal(mixed[1], text[1]);
     assert.deepEqual(reads, ['chat:photo-prompts']);
 });
+
+test('generation reuses only sync metadata and rechecks branch, permissions, scope and committed changes', async () => {
+    const { Sync, pendingSyncEvents } = require('../src/sync.cjs');
+    const { PLAYER, lineage, makeEvent } = require('../src/domain.cjs');
+    const trail = lineage([{ mes: '前情' }]);
+    let revision = '1', scans = 0, prefs = {};
+    const record = (id, extra) => makeEvent('s', trail, { speakerId: PLAYER, participants: [PLAYER, 'a'], text: '消息正文' }, [], { id, ...extra });
+    const rows = [record('hidden', { sync:false }), record('note'), record('later'), record('reveal', { kind:'phoneReveal' })];
+    const ledger = {
+        eventRevision: async () => revision,
+        readMeta: async () => prefs,
+        query: async (scope, { accept, project }) => {
+            scans++;
+            return { revision, rows: rows.filter(row => row.scope === scope && accept(row)).map(project) };
+        },
+        getMany: async (scope, ids) => ids.map(id => rows.find(row => row.scope === scope && row.id === id)).filter(Boolean),
+    };
+    const sync = new Sync({ ledger });
+    const ids = async (branch = trail, only = false, scope = 's') =>
+        (await pendingSyncEvents(ledger, scope, branch, 1, only, sync.pendingCache)).map(row => row.id);
+    assert.deepEqual(await ids(), ['reveal', 'note']);
+    assert.doesNotMatch(JSON.stringify(sync.pendingCache), /消息正文|hidden/);
+    assert.deepEqual(await ids(trail, true), ['reveal']);
+    assert.deepEqual(await ids(lineage([{ mes: '另一条分支' }])), []);
+    assert.deepEqual(await ids({ ...trail, byEvent: new Map([['note', {}]]) }), ['reveal', 'later']);
+    prefs = { deletedThreads: { [rows[1].thread]: true } };
+    assert.deepEqual(await ids(), ['reveal']);
+    prefs = {};
+    revision = '2';
+    sync.committed([{ scope:'s', origin:'tavern' }], [{ scope:'s', previous:'1', revision }]);
+    assert.deepEqual(await ids(), ['reveal', 'note']);
+    assert.equal(scans, 1);
+    revision = '3';
+    rows[1].deleted = true;
+    sync.committed([rows[1]], [{ scope:'s', previous:'2', revision }]);
+    assert.deepEqual(await ids(), ['reveal', 'later']);
+    revision = '4';
+    rows[0].sync = true;
+    assert.deepEqual(await ids(), ['reveal', 'hidden']);
+    assert.deepEqual(await ids(trail, false, 'other'), []);
+    assert.equal(scans, 4);
+    sync.close();
+    assert.deepEqual(sync.pendingCache, {});
+});
+
+test('large albums bound concurrent asset reads and retain only pinned URLs on background trim', async () => {
+    const sizes = [], revoked = [];
+    const photos = new Photos({
+        readMeta: async () => undefined,
+        readMetaMany: async keys => {
+            sizes.push(keys.length);
+            return keys.map(key => ({ blob: new Blob([key], { type:'image/png' }) }));
+        },
+    }, { URL: { createObjectURL: () => 'blob:' + photos.objects.size, revokeObjectURL: url => revoked.push(url) } });
+    const rows = Array.from({ length: 31 }, (_, i) => ({ asset: 'id' + i }));
+    const result = await photos.resolve([...rows, rows[0]]);
+    assert.deepEqual(sizes, [12, 12, 7]);
+    assert.equal(result.at(-1).url, result[0].url);
+    photos.prune(new Set([result[5].url]), 0);
+    assert.deepEqual([...photos.objects.keys()], ['id5']);
+    assert.equal(revoked.length, 30);
+    photos.close();
+    assert.equal(new Set(revoked).size, 31);
+});
+
+test('large backup photo chunks preserve exact bytes across Base64 padding boundaries', async () => {
+    const { Ledger } = require('../src/storage.cjs');
+    const ledger = new Ledger({});
+    for (const size of [49151, 49152, 49153]) {
+        const bytes = Buffer.alloc(size, 201);
+        ledger.readMeta = async () => ({ blob: new Blob([bytes], { type: 'image/png' }) });
+        assert.equal(await ledger.photoData('photo'), 'data:image/png;base64,' + bytes.toString('base64'));
+    }
+});
+
+test('leaving the album stops later batches and avoids creating URLs for an obsolete page', async () => {
+    let active = true, reads = 0;
+    const photos = new Photos({
+        readMeta: async () => undefined,
+        readMetaMany: async keys => {
+            reads++;
+            active = false;
+            return keys.map(() => ({ blob: new Blob(['test'], { type: 'image/png' }) }));
+        },
+    }, { URL: { createObjectURL: () => assert.fail('obsolete page') } });
+    const rows = Array.from({ length: 40 }, (_, i) => ({ asset: 'asset' + i }));
+    assert.deepEqual(await photos.resolve(rows, () => active), []);
+    assert.equal(reads, 1);
+    assert.equal(photos.objects.size, 0);
+});

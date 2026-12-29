@@ -432,7 +432,8 @@ class Phone {
         this.boundLauncher();
         this.gamePage?.visibility();
         this.desktopBuddy?.destroy(); this.desktopBuddy = null;
-        this.content.replaceChildren(); this.state = null; this.navChatKey = null; this.chatMenu = null; this.onMinimize?.();
+        this.restoreHomePage = null; this.homeConfig = null;
+        this.content.replaceChildren(); this.nav.replaceChildren(); this.state = null; this.navChatKey = null; this.chatMenu = null; this.onMinimize?.();
         if (!this.launch.hidden) this.launch.focus();
     }
 
@@ -3550,20 +3551,20 @@ class Phone {
     albumView(state) {
         const owner = this.select(state.people.map(person => [person.id, person.id === PLAYER ? '我的相册' : `${person.name}的相册`]), this.albumOwner || PLAYER);
         owner.setAttribute('aria-label', '选择相册');
-        owner.onchange = () => { this.albumOwner = owner.value; this.render(this.state); };
+        owner.onchange = () => { this.albumOwner = owner.value; this.action('refresh'); };
         const sources = (state.photoSources || []).filter(row => row.ownerId === owner.value);
         const stored = (state.albumRows || []).filter(row => row.ownerId === owner.value && row.inAlbum !== false);
         const rows = [...stored, ...sources.filter(row => !stored.some(saved => saved.sourceId === row.sourceId && saved.index === row.index))];
-        const grid = this.el('div', 'album-grid', ...rows.map(photo => {
+        const collectionMode = this.albumMode === 'collections';
+        const grid = collectionMode ? null : this.el('div', 'album-grid', ...rows.map(photo => {
             const button = this.bindPhotoGesture(this.button('', () => {}, 'album-tile', '单击查看，双击生图'), photo);
-            if (photo.url) { const image = this.el('img'); image.src = photo.url; image.alt = photo.description || '图片'; image.loading = 'lazy'; button.append(image); }
+            if (photo.url) { const image = this.el('img'); image.loading = 'lazy'; image.decoding = 'async'; image.src = photo.url; image.alt = photo.description || '图片'; button.append(image); }
             else button.append(this.icon('photo'), this.el('span', '', photo.description || '图片描述'));
             if (photo.generated) button.append(this.el('small', 'generated-badge', 'AI'));
             return button;
         }));
-        const collectionMode=this.albumMode==='collections';
         const tabs=this.el('div','photos-tabs',...['图库','相簿'].map((name,index)=>this.button(name,()=>{this.albumMode=index?'collections':'library';this.render(this.state);},collectionMode===!!index?'active':'')));
-        const collections=this.el('div','photos-collections',...state.people.map(person=>this.button(person.id===PLAYER?'我的相册':person.name,()=>{this.albumOwner=person.id;this.albumMode='library';this.render(this.state);},'photos-collection')));
+        const collections=this.el('div','photos-collections',...state.people.map(person=>this.button(person.id===PLAYER?'我的相册':person.name,()=>{this.albumOwner=person.id;this.albumMode='library';this.action('refresh');},'photos-collection')));
         const screen=this.el('div', 'screen album-screen',this.el('div','album-scroll', this.heading(collectionMode?'相簿':'图库', 'PHOTOS', this.iconButton('add', '添加到相册', () => this.photoImport())), this.el('div','album-toolbar',owner,this.button('生图',()=>this.imageEditor({ownerId:owner.value}),'outline','生成新图片')),
             this.el('span','album-count',`${rows.length} 张可见图片 · ${owner.value===PLAYER?'我的相册':'角色相册'}`), collectionMode ? collections : rows.length ? grid : this.el('div', 'photos-empty',this.icon('photo'),this.el('strong','','这里会留下你的照片'),this.small('添加照片，或双击正文中的图片描写开始生图。')),
             state.next ? this.button('载入更早的图片来源', () => this.action('more'), 'link') : null),tabs);

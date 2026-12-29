@@ -25,12 +25,14 @@ function stylePhoto(photo,show){
 function paintStoryImage(photo,url) {
     if(!url||!photo?.firstElementChild)return;
     let image=photo.querySelector('img.selene-story-image');
-    if(!image){image=photo.ownerDocument.createElement('img');image.className='selene-story-image';image.alt=photo.lastElementChild?.textContent||'生成的图片';photo.firstElementChild.replaceChildren(image);}
+    if(image?.src===url && photo.firstElementChild.hidden===(photo.dataset.seleneView==='description'))return;
+    if(!image){image=photo.ownerDocument.createElement('img');image.loading='lazy';image.decoding='async';image.className='selene-story-image';image.alt=photo.lastElementChild?.textContent||'生成的图片';photo.firstElementChild.replaceChildren(image);}
     image.style.cssText='display:block!important;width:100%!important;max-width:100%!important;height:auto!important;max-height:480px!important;object-fit:contain!important;border:0!important;padding:0!important;margin:0!important;border-radius:16px!important;box-shadow:none!important;outline:0!important;background:transparent!important;';
     image.src=url;
     stylePhoto(photo,photo.dataset.seleneView!=='description');
 }
 function showStoryDescription(photo){
     if(!photo)return;photo.dataset.seleneView='description';stylePhoto(photo,false);
+    photo.querySelector('img.selene-story-image')?.remove?.();
 }
 module.exports={storyImageTarget,paintStoryImage,showStoryDescription};

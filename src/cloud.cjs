@@ -1,5 +1,4 @@
 const { digest } = require('./domain.cjs');
-const { fingerprint } = require('./resources.cjs');
 const { backupState, stateHashes, mergeBackupData, sameData, sameBackup } = require('./portable.cjs');
 const { fetchTavern, isHtmlResponse } = require('./host.cjs');
 const { mergeEvents } = require('./event-merge.cjs');
@@ -55,8 +54,12 @@ class Cloud {
         try { rows = JSON.parse(text.trim()); }
         catch { throw new Error(isHtmlResponse(response, text) ? '酒馆聊天接口返回了网页，请刷新酒馆页面后重试。' : '酒馆聊天接口返回的数据无法读取。'); }
         if (!Array.isArray(rows)) throw new Error('服务器尚无可验证的聊天文件，请先在酒馆保存一次聊天。');
-        const story = values => fingerprint(values.map(row => [row.name, row.is_user, row.mes, row.swipe_id ?? 0]));
-        this.storyMatches = story(rows.slice(1)) === story(session.chat);
+        // Compare the same story fields directly without serializing two full chats.
+        this.storyMatches = rows.length === session.chat.length + 1 && session.chat.every((local, index) => {
+            const remote = rows[index + 1];
+            return remote && (remote.name ?? null) === (local.name ?? null) && (remote.is_user ?? null) === (local.is_user ?? null)
+                && (remote.mes ?? null) === (local.mes ?? null) && (remote.swipe_id ?? 0) === (local.swipe_id ?? 0);
+        });
         return rows[0]?.chat_metadata?.[FIELD];
     }
     async sync(session, restore = false) {
@@ -83,7 +86,16 @@ class Cloud {
             const signature = digest(serialized);
             const unchangedRemote = !!remote?.signature && sameBackup(backup, remote.backup)
                 && digest(JSON.stringify(remote.backup)) === remote.signature;
-            const bytes = new TextEncoder().encode(serialized).length;
+            // Count UTF-8 bytes without allocating a second full-sized backup.
+            const encoder = new TextEncoder();
+            let bytes = 0;
+            for (let i = 0; i < serialized.length;) {
+                let end = Math.min(i + 65536, serialized.length);
+                const last = serialized.charCodeAt(end - 1);
+                if (end < serialized.length && last >= 0xd800 && last <= 0xdbff) end--;
+                bytes += encoder.encode(serialized.slice(i, end)).length;
+                i = end;
+            }
             if (bytes > 64 * 1024 * 1024) throw new Error('完整手机备份超过 64 MiB，请先导出归档或减少相册体积；未截断数据、未覆盖云端。');
             if (typeof session.context.saveChat !== 'function') throw new Error('当前酒馆未提供聊天保存能力。');
             const envelope = unchangedRemote ? remote : { backup, updated: new Date().toISOString(), signature };

@@ -133,7 +133,11 @@ function lineage(chat) {
             old[2] !== row.name || old[3] !== row.send_date || old[4] !== (row.swipe_id ?? 0) || old[5] !== row.mes) {
             const fields = [row?.is_user, row?.is_system, row?.name, row?.send_date, row?.swipe_id ?? 0, row?.mes];
             const body = JSON.stringify([...fields.slice(0, -1), stripHandoff(row?.mes).trimEnd()]);
-            cached = { fields, eligible, key: digest(body), blocks: eligible ? handoffs(row.mes) : [] };
+            // Handoff content already lives in the host row. The branch lookup
+            // only needs IDs, not a second parsed copy of every message.
+            const blocks = eligible ? handoffs(row.mes).map(({ batch, raw, events }) =>
+                ({ batch, raw, ids: events.map(event => event?.id).filter(id => typeof id === 'string') })) : [];
+            cached = { fields, eligible, key: digest(body), blocks };
             if (row) rowDigests.set(row, cached);
         }
         if (!entries && previous?.entries[floor] !== cached) {
@@ -150,8 +154,9 @@ function lineage(chat) {
     const append = previous && first === previous.entries.length;
     const byEvent = append ? new Map(previous.trail.byEvent) : new Map();
     const addHandoffs = (entry, floor) => {
-        for (const block of entry.blocks) for (const event of block.events) {
-            if (typeof event?.id === 'string') byEvent.set(event.id, { floor, batch: block.batch, raw: block.raw, prefix: hashes[floor + 1] });
+        for (const block of entry.blocks) {
+            const source = { floor, batch: block.batch, raw: block.raw, prefix: hashes[floor + 1] };
+            for (const id of block.ids) byEvent.set(id, source);
         }
     };
     if (!append) for (let floor = 0; floor < first; floor++) addHandoffs(entries[floor], floor);

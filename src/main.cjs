@@ -33,7 +33,7 @@ const { Wallpapers, wallpaperImage } = require('./wallpapers.cjs');
 const { resolveRpTime } = require('./story-time.cjs');
 const { contactDeleted, conversationDeleted, conversationGroups, conversationThreads, summarizeThread, indexedConversationThreads, characterConversation, characterGroupMembers, characterGroupConversation } = require('./conversations.cjs');
 
-const { EventIndex, compareRows } = require('./event-index.cjs');
+const { EventIndex, ScopeIndex, projectEvent, compareRows } = require('./event-index.cjs');
 const { LIFE_APPS, cleanLife, mutateLife, lifeItems, wishRef, queueLifeNote, pendingLifeNotes, LIFE_NOTE_PREFIX, anonymousIdentity } = require('./life-data.cjs');
 const { walletSummary } = require('./wallet.cjs');
 const { resolveWeather } = require('./story-weather.cjs');
@@ -145,30 +145,31 @@ function mountPhone(frame, host, context, getContext) {
         if(!events.length&&meta.length&&meta.every(row=>row.key.endsWith(':batch-drafts')))return;
         photos.invalidateAssets(meta);
         eventIndex.apply(events, changes);
+        sync.committed(events, changes);
         if (cloud.applying || disposed || clearing) return;
         mutationSerial++;
-        const state = getState();
+        const state = getChat();
         if (!state) return;
         const prefix = `${state.scope}:`;
         if (events.some(row => row.scope === state.scope) || meta.some(row => row.key === images.key || row.key.startsWith('card-style:') || row.key.startsWith('background:') || row.key === `photos:${state.scope}` || row.key.startsWith(prefix) && !/:(?:story:|cloud-state|auto:|checkpoint:)/.test(row.key.slice(state.scope.length)))) queueCloud(state);
     };
     let cloudTimer;
-    function queueCloud(session = getState()) {
-        if (!settings.autoCloud || !session || disposed || clearing) return;
+    function queueCloud({ scope } = getChat() || {}) {
+        if (!settings.autoCloud || !scope || disposed || clearing) return;
         host.clearTimeout(cloudTimer);
         cloudTimer = host.setTimeout(async () => {
             if (disposed || clearing || !settings.autoCloud) return;
-            if (cloud.busy) { queueCloud(session); return; }
+            if (cloud.busy) { queueCloud({ scope }); return; }
             try {
-                const fresh = await loadSession();
-                if (fresh?.scope === session.scope && fresh.valid()) {
+                const fresh = await loadSession(false, true);
+                if (fresh?.scope === scope && fresh.valid()) {
                     const result = await cloud.sync(fresh); phone.updateCloudStatus(cloud.status);
                     if (result?.changedLocal && phone.view !== 'settings' && !phone.pop && !phone.textInput(phone.shadow.activeElement)) await refresh();
                 }
             } catch (error) {
                 cloud.status = `自动云端保存失败：${error.message}`;
                 phone.updateCloudStatus(cloud.status);
-            }
+            } finally { if (!phone.visible) schedulePhotoTrim(); }
         }, 1800);
     }
 
@@ -192,6 +193,7 @@ function mountPhone(frame, host, context, getContext) {
     let timer;
     let lastTavernFloor = null;
     let scan;
+    let backgroundAliases;
     let generation;
     let prepared;
     let models = [];
@@ -204,7 +206,11 @@ function mountPhone(frame, host, context, getContext) {
     let lastRequest;
     let resultMessage = '';
     let running = '';
-    const requests = new RequestQueue(count => { if (!disposed) phone.activity(running, count); });
+    const requests = new RequestQueue(count => {
+        if (disposed) return;
+        phone.activity(running, count);
+        if (!phone.visible && !requests.busy) schedulePhotoTrim();
+    });
     let refreshNumber = 0;
     let localActions = 0;
     let refreshes = 0;
@@ -216,7 +222,14 @@ function mountPhone(frame, host, context, getContext) {
             photoTrimTimer = null;
             if (disposed || localActions || refreshes || photoReaders || generation || images.job || transport.job || requests.busy || phone.pop) return;
             const inlineKeep=[...host.document.querySelectorAll('img.selene-story-image')].map(img=>img.src).filter(Boolean);
-            if (!phone.visible&&!inlineKeep.length) { photos.close(); return; }
+            if (!phone.visible) {
+                current = null;
+                eventIndex.clear();
+                ledger.encodedPhotos?.clear();
+                wallpapers.prune([phone.wallpaperSourceKey, phone.lockWallpaperSourceKey]);
+                photos.prune(new Set(inlineKeep), 0);
+                return;
+            }
             const keep = new Set([current, phone.state].flatMap(state => [...(state?.albumRows || []), ...(state?.photoSources || [])].map(row => row.url).filter(Boolean)));
             for(const url of inlineKeep)keep.add(url);
             photos.prune(keep);
@@ -233,6 +246,8 @@ function mountPhone(frame, host, context, getContext) {
     const downloads = new Set();
     function invalidateReadCaches() {
         eventIndex.clear();
+        backgroundAliases = null;
+        sync.clearPending();
         photos.invalidateAll();
     }
     // Older builds do not write the revision marker: discard caches on
@@ -250,12 +265,12 @@ function mountPhone(frame, host, context, getContext) {
         const identity = fresh.groupId ? `group:${fresh.groupId}` : card?.avatar ? `card:${card.avatar}` : null;
         return identity && chatId && Array.isArray(fresh.chat) ? { context: fresh, scope: JSON.stringify([account, identity, String(chatId)]), chat: fresh.chat } : null;
     };
-    const getState = () => {
+    const getState = (withClock = true) => {
         const state = getChat();
         if (!state) return null;
         const { context: fresh, chat } = state;
         settings = phoneSettings({ ...accountSettings, ...(!fresh.groupId ? styles.values(fresh.characters?.[fresh.characterId]) : null) });
-        return { ...state, settings, rpTime: resolveRpTime(chat, settings) };
+        return { ...state, settings, rpTime: withClock ? resolveRpTime(chat, settings) : '' };
     };
 
     const setNotice = (message, error = false) => {
@@ -272,27 +287,34 @@ function mountPhone(frame, host, context, getContext) {
         if (changed) {
             storyAvatars.textContent = '';
             eventIndex.clear();
-            scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
+            backgroundAliases = null; scan = null; prepared = null; current = null; models = []; lastRequest = null; lastTavernFloor = null;
             requests.clear('酒馆聊天已切换，已撤销待执行请求');
             if(generation?.kind!=='batch-phone'){generation?.cancel();transport.cancel();}
             images.cancel(); phone.reset();
         }
         if(disposed)return;
         if(Number.isInteger(floor))autoStory(floor);
-        if(!phone.visible){host.clearTimeout(timer);timer=host.setTimeout(()=>loadSession().catch(fail),110);return;}
+        if(!phone.visible){host.clearTimeout(timer);timer=host.setTimeout(()=>loadSession(false, true).catch(fail),110);return;}
         if (Number.isInteger(floor)) lastTavernFloor = floor;
         if (!changed && phone.view === 'settings') { phone.updateRpTime(getState()?.rpTime || ''); return; }
         host.clearTimeout(timer);
         timer = host.setTimeout(() => refresh().then(maybeInitiate).catch(fail), 110);
     };
-    const sync = new Sync({ ledger, getState: () => clearing ? null : getState(), onError: fail, onChange: schedule, onSourcesChanged: () => { scan = null; prepared = null; } });
+    const sync = new Sync({ ledger, getState: () => clearing ? null : getState(false), onError: fail, onChange: schedule, onSourcesChanged: () => { scan = null; prepared = null; } });
     const accepts = (session, event) => !event.echoOf && !conversationDeleted(event, session.prefs) && (event.origin === 'phone' || (session.settings.reverse && !!session.parser && event.parser === session.parser));
 
-    async function loadSession(forceScan = false) {
+    async function loadSession(forceScan = false, background = false) {
+        if (!background) return readSession(forceScan, false);
+        photoReaders++;
+        try { return await readSession(forceScan, true); }
+        finally { photoReaders--; if (!phone.visible) schedulePhotoTrim(); }
+    }
+
+    async function readSession(forceScan, background) {
         const fresh = getContext();
         if (!fresh?.groupId) await styles.load(fresh?.characters?.[fresh.characterId]);
         if (clearing) return null;
-        const state = getState();
+        const state = getState(!background);
         if (!state) { storyAvatars.textContent = ''; return null; }
         const { scope, context: st, chat } = state;
         const trail = lineage(chat);
@@ -312,54 +334,91 @@ function mountPhone(frame, host, context, getContext) {
         const imported = new Set((manual || []).filter(person => person.source === '扫描添加').map(person => nameKey(person.name)));
         people = [...people, ...(scan?.scope === scope ? scan.people.filter(person => !people.some(base => base.id === person.id) && !imported.has(nameKey(person.name))) : []), ...(manual || [])];
         people = screenPeople(chat, people, state.settings);
-        const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), [...socialAliases(state.settings)]]);
-        const index = await eventIndex.load(scope);
-        const mapper = phoneEventMapper(people, state.settings);
-        const revisionBeforeRemap = index.revision;
-        const candidates = index.remapCandidates(identityKey, mapper);
-        if (!valid()) return null;
-        if (candidates.length) {
-            const original = await ledger.getMany(scope, candidates);
-            const remapped = original.map(mapper).filter((row, i) => row !== original[i]);
+        // Ordinary story refreshes need neither the phone's conversation index
+        // nor private messages. Only remap records when an alias exists.
+        const aliases = [...socialAliases(state.settings)];
+        if (aliases.length || people.some(person => person.aliases?.length)) {
+            const mapper = phoneEventMapper(people, state.settings);
+            const identityKey = JSON.stringify([scope, people.map(person => [person.id, person.name, person.aliases || []]), aliases]);
+            let revisionBeforeRemap, candidates;
+            if (background) {
+                if (backgroundAliases?.key === identityKey && backgroundAliases.revision === await ledger.eventRevision(scope)) {
+                    candidates = [];
+                } else {
+                    const page = await ledger.query(scope, { origin: 'phone', limit: Infinity, withRevision: true,
+                        accept: row => mapper(row) !== row, project: row => row.id });
+                    revisionBeforeRemap = page.revision;
+                    candidates = page.rows;
+                    if (!candidates.length && valid()) backgroundAliases = { key: identityKey, revision: page.revision };
+                }
+            } else {
+                const index = await eventIndex.load(scope);
+                revisionBeforeRemap = index.revision;
+                candidates = index.remapCandidates(identityKey, mapper);
+            }
             if (!valid()) return null;
-            if (remapped.length && await ledger.eventRevision(scope) === revisionBeforeRemap && valid()) await ledger.write(remapped);
-            if (!valid()) return null;
+            if (candidates.length) {
+                const original = await ledger.getMany(scope, candidates);
+                const remapped = original.map(mapper).filter((row, i) => row !== original[i]);
+                if (!valid()) return null;
+                if (remapped.length && await ledger.eventRevision(scope) === revisionBeforeRemap && valid()) await ledger.write(remapped);
+                if (!valid()) return null;
+            }
         }
-
+        if (!valid()) return null;
         const parser = await reconcileStories({ ledger, scope, chat, trail, people, groups: groups || [], settings: state.settings, valid });
         if (!valid()) return null;
-        const knownGroups = conversationGroups(groups || [], (await eventIndex.load(scope)).groupRows().filter(row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser)), trail);
+        const knownGroups = background ? groups || [] : conversationGroups(groups || [], (await eventIndex.load(scope)).groupRows().filter(row => !row.echoOf && (row.origin === 'phone' || !!parser && row.parser === parser)), trail);
         if (!valid()) return null;
         const card = st.characters?.[st.characterId];
         const cardScoped = !st.groupId && styles.scoped(card);
         const avatarCss = phoneAvatarCss(settings, people, true, host.document.baseURI);
         if (storyAvatars.textContent !== avatarCss) storyAvatars.textContent = avatarCss;
         const nodes = host.document.querySelectorAll('.mes[mesid] .im-photo,.mes[mesid] .custom-im-photo');
-        if (nodes.length) {
-            const targets = [...nodes].map(storyImageTarget).filter(Boolean);
+        const targets = [...nodes].filter(node => node.dataset.seleneView !== 'description').map(storyImageTarget).filter(Boolean);
+        if (targets.length) {
             const floors = new Set(targets.map(target => target.floor));
-            const photoIndex = await eventIndex.load(scope);
+            const photoIndex = background ? null : await eventIndex.load(scope);
             const savedPhotos = (await photos.list(scope)).filter(p => {
                 if (!p.generated || !p.sourceId) return false;
-                const source = photoIndex.rows.get(p.sourceId);
+                const source = photoIndex?.rows.get(p.sourceId);
                 return source?.floor == null || floors.has(source.floor);
             });
             const originals = await ledger.getMany(scope,[...new Set(savedPhotos.map(p=>p.sourceId))]);
             if (!valid()) return null;
             const sourceMap=new Map(originals.filter(r=>active(r,trail)&&accepts({...state,parser},r)).map(r=>[r.id,r]));
-            const inlinePhotos = await photos.resolve(savedPhotos.filter(p=>floors.has(sourceMap.get(p.sourceId)?.floor)));
+            // Keep only the newest matching image for each rendered caption.
+            const matches = new Map();
+            for (const photo of savedPhotos) {
+                const row = sourceMap.get(photo.sourceId);
+                if (!row || !floors.has(row.floor)) continue;
+                for (const description of [photo.description, row.payload?.components?.[photo.index]?.text]) {
+                    if (typeof description !== 'string') continue;
+                    const key = row.floor + '/' + description;
+                    if (!matches.has(key)) matches.set(key, photo);
+                }
+            }
+            const selected = targets.map(target => matches.get(target.floor + '/' + target.description));
+            const inlinePhotos = new Map((await photos.resolve([...new Set(selected.filter(Boolean))])).map(photo => [photo.id, photo]));
             if (!valid()) return null;
-            for(const target of targets){
+            for(const [index, target] of targets.entries()){
                 const node=target.photo;
                 const currentTarget = storyImageTarget(node);
                 if (!node.isConnected || currentTarget?.floor !== target.floor || currentTarget.description !== target.description) continue;
-                const saved=inlinePhotos.find(p=>{const row=sourceMap.get(p.sourceId);return row?.floor===target.floor && (p.description===target.description || row.payload?.components?.[p.index]?.text===target.description);});
+                if (node.dataset.seleneView === 'description') continue;
+                const saved = inlinePhotos.get(selected[index]?.id);
                 if(saved)paintStoryImage(node,saved.url);
                 else if(node.querySelector('img.selene-story-image'))showStoryDescription(node);
             }
         }
-        if (host.document.querySelector('.mes[mesid] .sn-card') && valid()) {
-            const cardsIndex = await eventIndex.load(scope);
+        if (host.document.querySelector('.mes[mesid] .sn-card[data-platform]') && valid()) {
+            let cardsIndex;
+            if (background) {
+                const page = await ledger.query(scope, { limit: Infinity, project: projectEvent,
+                    accept: row => row.kind === 'post' && row.origin === 'tavern' ||
+                        row.speakerId === PLAYER && ['like', 'collect', 'repost'].includes(row.kind) });
+                cardsIndex = new ScopeIndex(scope, null, page.rows);
+            } else cardsIndex = await eventIndex.load(scope);
             if (valid()) storyCards(host.document,cardsIndex,{...state,trail,parser,prefs},accepts);
         }
         return { ...state, cardScoped, cardBound: !st.groupId && !!boundStyle(card), cardAvatar: !st.groupId ? card?.avatar : undefined, cardName: card?.name || '', trail, people, groups: knownGroups, manualGroups: groups || [], prefs: cardScoped ? { ...prefs, chatBackgrounds: { ...settings.conversationBackgrounds, ...(settings.conversationBackgrounds.$character ? { [threadKey([PLAYER, 'card:' + card.avatar])]: settings.conversationBackgrounds.$character } : {}) } } : prefs || {}, manual: manual || [], parser, valid, scanFailed: scan?.failed };
@@ -387,7 +446,9 @@ function mountPhone(frame, host, context, getContext) {
         const showHistory = ['chat', 'messages', 'contacts'].includes(tab);
         const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session, showHistory) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const lifePage = LIFE_APPS.includes(tab);
-        const limit = ['sleep','highlights','coupleSpace'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : 80;
+        const albumLimit = tab === 'album' && !older && current?.view === tab && current.scope === scope && current.trail.tail === trail.tail
+            ? Math.max(180, current.rows.length) : 180;
+        const limit = ['sleep','highlights','coupleSpace'].includes(tab) ? 200 : tab === 'album' ? albumLimit : tab === 'chat' ? 35 : 80;
         const previous = older && current?.scope === scope && current?.trail.tail === trail.tail && current?.view === tab ? current : null;
         const search = tab === 'messages' ? phone.search.trim().toLowerCase() : '';
         const exact = tab === 'chat' ? phone.thread : null;
@@ -467,10 +528,13 @@ function mountPhone(frame, host, context, getContext) {
         const photoRecords = needsAlbum ? await photos.list(scope) : [];
         const sourceIds = new Set(photoRecords.length ? mediaRows.map(row => row.id) : []);
         const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
+        const albumOwner = session.people.some(person => person.id === phone.albumOwner) ? phone.albumOwner : PLAYER;
         const albumRecords=photoRecords.filter(row=>tab==='imagegen'?row.generated:tab === 'album'
-            ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
+            ? row.ownerId === albumOwner && (!row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER)
             : referenced.has(row.id) || sourceIds.has(row.sourceId));
-        const albumRows = albumRecords.length ? await photos.resolve(tab === 'imagegen' ? albumRecords.slice(0, 6) : albumRecords) : [];
+        const pageActive = () => sequence === refreshNumber && phone.visible && phone.view === tab && !disposed;
+        if (!pageActive()) return;
+        const albumRows = albumRecords.length ? await photos.resolve(tab === 'imagegen' ? albumRecords.slice(0, 6) : albumRecords, pageActive) : [];
         const imageConfig = lifePage ? null : await images.publicConfig();
         const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -736,7 +800,7 @@ function mountPhone(frame, host, context, getContext) {
     }
 
     function autoStory(floor) {
-        const state=getState();
+        const state=getState(false);
         if(!state?.settings.storyAuto||!state.settings.reverse||floor!==state.chat.length-1||state.chat[floor]?.is_user)return;
         const tail=lineage(state.chat).tail,mode=state.settings.storyAutoMode,profileId=state.settings.storyAutoProfile;
         const key=state.scope+':story-auto:'+tail;
@@ -2431,7 +2495,7 @@ function mountPhone(frame, host, context, getContext) {
         catch(error){fail(error);}
         finally{delete target.photo.dataset.seleneBusy;target.photo.removeAttribute('aria-busy');}
     };
-    const storyImageClick=event=>{const image=event.target?.closest?.('img.selene-story-image');if(image){event.preventDefault();event.stopPropagation();showStoryDescription(image.closest('.im-photo,.custom-im-photo'));}};
+    const storyImageClick=event=>{const image=event.target?.closest?.('img.selene-story-image');if(image){event.preventDefault();event.stopPropagation();showStoryDescription(image.closest('.im-photo,.custom-im-photo'));schedulePhotoTrim();}};
     host.document.addEventListener('dblclick',storyImageDoubleClick);
     host.document.addEventListener('click',storyImageClick);
 
@@ -2445,13 +2509,9 @@ function mountPhone(frame, host, context, getContext) {
     phone.onDialogClosed = schedulePhotoTrim;
     phone.onMinimize = () => {
         lifePreview=null; batchPreview=null;
-        // Dialogs and visible image nodes have been removed. Active jobs may
-        // still return a preview, so leave their URLs intact until next close.
-        if (!generation && !images.job && !transport.job && !requests.busy && localActions === 0 && !refreshes && !photoReaders) {
-            const inlineKeep=new Set([...host.document.querySelectorAll('img.selene-story-image')].map(img=>img.src));
-            if(inlineKeep.size)photos.prune(inlineKeep);else photos.close();
-            refreshNumber++;
-        }
+        refreshNumber++;
+        // Drop page/attachment references after active readers and jobs finish.
+        schedulePhotoTrim();
     };
     phone.hasApiKey = Boolean(transport.token);
     resources.options = () => ({ settings, people: current?.people || [] });
