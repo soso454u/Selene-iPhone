@@ -93,6 +93,31 @@ function handoffs(text) {
 }
 
 const lineageCache = new WeakMap();
+const historyCache = new WeakMap();
+
+// Only the chat viewer may ignore host bookkeeping. Build each prefix once on
+// demand, retaining the author, text and swipe even for hidden story floors.
+function historyKey(trail, length, mode = 'display') {
+    const cache = historyCache.get(trail);
+    if (!cache || !Number.isInteger(length) || length < 0 || length > cache.entries.length) return;
+    const keys = cache.prefixes[mode] ??= ['root'];
+    for (let i = keys.length - 1; i < length; i++) {
+        const { fields, key } = cache.entries[i];
+        const [user, system, name, date, swipe, mes] = fields;
+        let part = key;
+        if (mode === 'display') {
+            const body = stripHandoff(mes).replace(/<CACHE_MEMORY\b[^>]*>[^]*?<\/CACHE_MEMORY>/gi, '').trimEnd();
+            part = digest(JSON.stringify([!!user, name, swipe, body]));
+        } else {
+            // Old local messages only have the strict hash. Try the two common
+            // representations of a visible floor without rewriting any records.
+            const flag = mode === 'missing' ? undefined : false;
+            if (system !== flag) part = digest(JSON.stringify([user, flag, name, date, swipe, stripHandoff(mes).trimEnd()]));
+        }
+        keys.push(digest(keys.at(-1) + '\n' + part));
+    }
+    return keys[length];
+}
 
 function lineage(chat) {
     const previous = lineageCache.get(chat);
@@ -135,6 +160,13 @@ function lineage(chat) {
         addHandoffs(entries[floor], floor);
     }
     const trail = { hashes, byEvent, tail: hashes.at(-1) };
+    const prefixes = {};
+    if (previous) {
+        for (const [mode, keys] of Object.entries(historyCache.get(previous.trail).prefixes)) {
+            prefixes[mode] = keys.slice(0, first + 1);
+        }
+    }
+    historyCache.set(trail, { entries, prefixes });
     lineageCache.set(chat, { entries, trail });
     return trail;
 }
@@ -143,16 +175,28 @@ const active = (row, trail) => row && trail.hashes[row.anchor?.length] === row.a
 // The phone feed belongs to a chat. Story imports and handoffs still use
 // the exact branch (active), even when an old local post is readable.
 const SOCIAL_KINDS = new Set(['post', 'comment', 'like', 'collect', 'repost', 'follow']);
-function visibleInPhone(row, session) {
+function localChat(row) {
+    return row.origin === 'phone' && row.kind === 'message' && !row.id?.startsWith('auto:') &&
+        row.participants?.includes(PLAYER) && /^(chat|group):/.test(row.thread);
+}
+
+function matchesHistory(row, trail) {
+    if (!localChat(row) || !row.anchor?.key) return false;
+    const { length, key, history } = row.anchor;
+    if (history) return history === historyKey(trail, length);
+    return key === historyKey(trail, length, 'visible') || key === historyKey(trail, length, 'missing');
+}
+
+function visibleInPhone(row, session, includeHistory = false) {
     if (!row || row.scope !== session.scope || row.deleted || row.echoOf) return false;
     if (!row.audience.includes(PLAYER) || session.prefs?.hiddenSocial?.some(id => id && (id === row.id || id === row.reference || id === row.target))) return false;
-    return active(row, session.trail) || (row.origin === 'phone' && !row.id?.startsWith('auto:') && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
+    return active(row, session.trail) || (includeHistory && matchesHistory(row, session.trail)) || (row.origin === 'phone' && !row.id?.startsWith('auto:') && Object.hasOwn(PLATFORMS, row.thread) && SOCIAL_KINDS.has(row.kind));
 }
 
 const before = (trail, length = trail.hashes.length - 1) => ({ length, key: trail.hashes[length] });
 
 function eventStatus(row, trail) {
-    if (!active(row, trail)) return row.deleted ? '已删除' : '其他分支';
+    if (!active(row, trail)) return row.deleted ? '已删除' : matchesHistory(row, trail) ? '本地历史记录' : '其他分支';
     if (row.origin === 'tavern') return '正文来源';
     const source = trail.byEvent.get(row.id);
     if (!source) return row.sync === false ? '仅本地' : '待同步';
@@ -205,7 +249,7 @@ function makeEvent(scope, trail, input, people, overrides = {}) {
     const participants = unique(input.participants ?? []);
     const audience = unique(input.audience ?? participants);
     const nameFor = id => people.find(person => person.id === id)?.name || id;
-    return {
+    const event = {
         scope, id: newId(), version: VERSION, revision: 1, stamp: Date.now(), origin: 'phone',
         anchor: before(trail), floor: trail.hashes.length - 2, sync: true,
         kind: input.kind || 'message', speakerId: input.speakerId, speaker: input.speaker || nameFor(input.speakerId),
@@ -215,6 +259,11 @@ function makeEvent(scope, trail, input, people, overrides = {}) {
         ...(input.payload ? { payload: input.payload } : {}),
         ...overrides,
     };
+    if (localChat(event) && !overrides.anchor) {
+        const history = historyKey(trail, event.anchor.length);
+        if (history) event.anchor.history = history;
+    }
+    return event;
 }
 
 function entities(value) {
@@ -292,18 +341,23 @@ function screenPeople(chat, people, settings) {
     if (!settings.reverse) return people;
     const result = [...people];
     const aliases = socialAliases(settings);
-    const add = value => {
+    const add = (value, floor) => {
         const raw = clip(value, 100);
         const target = aliases.get(raw);
         const name = target && result.some(person => person.id === target || person.name === target) ? target : raw;
         if (!name || name.length > 60 || /[<>\[\]{}\r\n]/.test(name) || /^(?:user|player|char|npc|我|你|他|她|用户|玩家|角色|未知|unknown)$/i.test(name)) return;
         if (result.some(person => person.id === name || person.name === name)) return;
-        result.push({ id: `screen:${digest(name)}`, name, source: '正文手机' });
+        result.push({ id: `screen:${digest(name)}`, name, source: '正文手机', screenFloor: floor });
     };
     const currentName = people.find(person => person.current)?.name;
     const key = JSON.stringify([settings.excludeTags, settings.storyTags, settings.imessage, settings.multiCharacterCard, settings.eventTag, settings.jsonTag, currentName]);
-    const evidence = chat.filter(dialogue).map(row => screenEvidence(row, settings, key, currentName));
-    for (const item of evidence) item.names.forEach(add);
+    const evidence = [];
+    for (const [floor, row] of chat.entries()) {
+        if (!dialogue(row)) continue;
+        const item = screenEvidence(row, settings, key, currentName);
+        for (const name of item.names) add(name, floor);
+        evidence.push(item);
+    }
     // Only structured private chats provide evidence that two labels are one person.
     const links = new Map();
     const connect = names => {
@@ -389,7 +443,7 @@ function publicProse(text, publish) {
     }
 }
 
-function parseStory(row, people, settings) {
+function parseStory(row, people, settings, floor = Infinity) {
     const source = phoneSource(row.mes, settings);
     const player = people.find(person => person.id === PLAYER);
     const actor = people.find(person => person.name === row.name && person.id !== PLAYER) || people.find(person => person.current);
@@ -507,7 +561,9 @@ function parseStory(row, people, settings) {
     if (settings.prose && !plainTurn) {
         const names = people.map(person => person.name).concat('我').filter(Boolean).sort((left, right) => right.length - left.length).map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
         if (names) {
-            const pronouns = player && actor?.current && people.length === 2 ? '|她|他|你' : '';
+            // A newly discovered phone participant must not make earlier two-person prose ambiguous.
+            const pair = player && actor?.current && people.every(p => p === player || p === actor || p.screenFloor > floor);
+            const pronouns = pair ? '|她|他|你' : '';
             const pattern = new RegExp(`(?:^|[。！？，；\\n])\\s*(${names})(?:拿起手机[，,])?\\s*(?:给|向)\\s*(${names}${pronouns})\\s*发(?:送)?(?:了)?(?:一条)?(?:微信|短信|消息)\\s*[:：]\\s*[“「"]([^”」"\\r\\n]{1,2000})[”」"]`, 'gu');
             for (const [, from, to, text] of remainder.matchAll(pattern)) {
                 const recipient = /^[她他你]$/.test(to) && resolve(from) === actor?.id ? PLAYER : to;

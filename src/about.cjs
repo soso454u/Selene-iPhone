@@ -2,6 +2,11 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.122',date:'2026-12-29',changes:[
+        '表情面板和聊天气泡显示表情名称。自定义表情可点右上角的 × 确认删除，已发送的消息保留。',
+        '正文标签、排除标签和外号对应支持多行查看与编辑，移除四条示例对应和配套默认备注。',
+        '修复隐藏早期楼层后本机聊天记录不显示，以及新增联系人后较早的双人正文消息漏收。重抽、改写和删楼仍按剧情分支隔离。',
+    ]},
     {version:'0.1.121',date:'2026-12-25',changes:[
         '在线入口按需加载使用指南和联动资源，支持自动更新入口和多源回退。固定版可在「关于与使用指南」检查更新。',
         '首次使用可跳过三步引导，已有配置保持原样。正文同步增加世界书与正则自检、待发内容预览。',

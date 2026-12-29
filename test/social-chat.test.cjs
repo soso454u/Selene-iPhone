@@ -32,3 +32,34 @@ test('chat feed excludes removed posts, hidden interactions, echoes and private 
         assert.equal(visibleInPhone({ ...post, id: 'reply', kind: 'comment', target: post.id }, current), false);
     }
 });
+
+test('local sent and generated messages survive hidden floors in chat only, without crossing branches', () => {
+    const chat = [{ name: '甲', is_user: false, is_system: false, mes: '前情', send_date: '旧时间' }];
+    const people = [{ id: PLAYER }, { id: 'a' }];
+    const rows = people.map(({ id }) => makeEvent('s', lineage(chat), {
+        speakerId: id, participants: [PLAYER, 'a'], text: '手机消息',
+    }, people));
+    const legacy = { ...rows[0], anchor: { length: 1, key: rows[0].anchor.key } };
+    const visible = row => visibleInPhone(row, { scope: 's', trail: lineage(chat) }, true);
+    for (let i = 0; i < 8; i++) chat.push({ name: '甲', mes: '继续' + i });
+    assert.ok(rows.every(visible));
+    chat[0].is_system = true;
+    assert.ok(visible(legacy));
+    assert.ok(rows.every(visible));
+    assert.ok(rows.every(row => !active(row, lineage(chat)) && !visibleInPhone(row, { scope: 's', trail: lineage(chat) })));
+    for (const patch of [{ scope: 'else' }, { deleted: true }, { origin: 'tavern' }, { audience: ['a'] }, { id: 'auto:1' }, { echoOf: '1' }]) {
+        assert.equal(visible({ ...rows[0], ...patch }), false);
+    }
+    chat[0].send_date = '刷新时间';
+    chat[0].mes += '\n<CACHE_MEMORY>缓存</CACHE_MEMORY>';
+    assert.ok(rows.every(visible));
+    chat[0].swipe_id = 1;
+    assert.ok(!rows.some(visible));
+    chat[0].swipe_id = 0;
+    chat[0].mes = '改写前情';
+    assert.ok(!rows.some(visible));
+    chat[0].mes = '前情';
+    assert.ok(rows.every(visible));
+    chat.length = 0;
+    assert.ok(!rows.some(visible));
+});

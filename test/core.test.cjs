@@ -154,6 +154,26 @@ test('manual arming, cancellation and rollback on rejected save', async () => {
     assert.ok(sync.armed.has(state.scope));
 });
 
+test('later screen contacts preserve earlier messages without guessing recipients in multi-person prose', async () => {
+    const { screenPeople, visibleInPhone } = require('../src/domain.cjs');
+    const ledger = ledgerFixture(), scope = 'history';
+    const chat = [reply('顾砚卿给她发了一条微信：“等我。”')];
+    const visible = async () => {
+        const trail = lineage(chat);
+        const parser = await reconcileStories({ ledger, scope, chat, trail, people: screenPeople(chat, people, setting), groups: [], settings: setting, valid: () => true });
+        return [...ledger.records.values()].filter(row => row.parser === parser && visibleInPhone(row, { scope, trail })).map(row => row.text);
+    };
+    assert.deepEqual(await visible(), ['等我。']);
+    for (let i = 0; i < 24; i++) chat.push(reply('继续。'));
+    chat.push(reply('<im sender="npc" name="小林">你好。</im>'), reply('顾砚卿给她发了一条微信：“不确定收件人。”'));
+    assert.deepEqual(await visible(), ['等我。', '你好。']);
+    assert.deepEqual(await visible(), ['等我。', '你好。']);
+    chat[0] = { ...reply('换了剧情。'), swipe_id: 1 };
+    assert.deepEqual(await visible(), ['你好。']);
+    chat.length = 0;
+    assert.deepEqual(await visible(), []);
+});
+
 test('reverse parsers preserve source and exclude superseded branch without duplicating records', async () => {
     const sentence = '顾砚卿拿起手机，给她发了一条微信：“下班了吗？我在楼下等你。”';
     assert.equal(parseStory(reply(sentence), people, setting)[0].text, '下班了吗？我在楼下等你。');

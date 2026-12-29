@@ -2117,7 +2117,7 @@ class Phone {
         }, 'wechat-primary');
         // Keep the entered alias when changing the person it belongs to.
         const body = this.el('div', 'form', this.el('label', 'field', '对应人物', target), this.el('label', 'field', caption, name),
-            this.small(remark ? '这是 user 手机里给对方保存的备注，例如把夏禾备注为“老婆”。选择对应人物后，备注会用于联系人显示、消息识别和头像对应。' : '填写正文里的外号、备注或网名，再选择真实人物。已有消息与头像会按这个对应关系重新识别。'), error, save);
+            this.small(remark ? '这是你在手机里给对方保存的备注。选择对应人物后，备注会用于联系人显示、消息识别和头像对应。' : '填写正文里的外号、备注或网名，再选择真实人物。已有消息与头像会按这个对应关系重新识别。'), error, save);
         const details = this.pop?.querySelector('.chat-detail-body')?.parentElement;
         const layer = details ? this.noteSheet(title, body, details) : null;
         if (!layer) this.dialog(title, body);
@@ -2678,6 +2678,7 @@ class Phone {
 
     stickerTray(actor) {
         const search = this.input('search', this.stickerSearch || '', '搜索表情'); search.setAttribute('aria-label', '搜索表情'); search.dataset.keep = 'sticker-search';
+        const scope = this.state?.scope;
         const grid = this.el('div', 'wechat-sticker-grid');
         const caption = this.el('small', 'sticker-category-name');
         const tabs = this.el('div', 'wechat-sticker-tabs');
@@ -2687,14 +2688,23 @@ class Phone {
             const query = search.value.trim().toLowerCase();
             const add = this.button('', () => this.addSticker(), 'sticker-add', '添加表情'); add.append(this.icon('add'));
             const custom = this.settings.customStickers || [];
-            const pack = { ...STICKERS, ...Object.fromEntries(custom.map(({ name, url }) => [name, url])) };
-            const rows = tab === 'custom' ? custom : Object.entries(pack).map(([name, url]) => ({ name, url }));
+            const customNames = new Set(custom.map(item => item.name));
+            const rows = tab === 'stickers'
+                ? [...Object.entries(STICKERS).filter(([name]) => !customNames.has(name)).map(([name, url]) => ({ name, url })), ...custom]
+                : custom;
             const entries = tab === 'emoji' ? ['😀', '😁', '😂', '🥹', '🥰', '😍', '😘', '😋', '😎', '🥳', '😭', '😤', '😴', '🤔', '🙈', '👀', '👍', '👏', '🙏', '🤝', '❤️', '💔', '🌹', '🎉'].map(emoji => this.button(emoji, () => {
                 const key = this.voiceMode ? 'voiceDraft' : 'draft';
                 this[key] = (this[key] || '') + emoji; this.render(this.state);
             }, 'emoji-item', emoji)) : rows.filter(item => !query || item.name.toLowerCase().includes(query)).map(({ name, url }) => {
                 const button = this.button('', () => this.action('send', { actor, text: name, payload: { components: [{ type: 'sticker', text: name, fields: { name, src: url } }] } }), 'sticker-item', name);
-                const image = this.el('img'); image.src = url; image.alt = name; image.loading = 'lazy'; button.append(image); return button;
+                const image = this.el('img'); image.src = url; image.alt = ''; image.loading = 'lazy';
+                button.append(image, this.el('span', 'sticker-name', name));
+                if (!customNames.has(name)) return button;
+                const remove = this.button('×', () => {
+                    this.dialog('删除表情', this.small(`确定从我的表情中删除「${name}」吗？不会删除聊天记录。`),
+                        () => this.action('deleteSticker', { scope, name, url }));
+                }, 'sticker-remove', '删除表情「' + name + '」');
+                return this.el('div', 'sticker-custom-item', button, remove);
             });
             grid.replaceChildren(...(tab === 'emoji' ? [] : [add]), ...entries);
             for (const button of tabs.children) button.classList.toggle('active', button.dataset.tab === tab);
@@ -2961,7 +2971,12 @@ class Phone {
         if (part.type === 'sticker') {
             const name = fields.name || part.text;
             const url = stickerUrl(name, fields.src || safeUrl(part.text), this.settings.customStickers);
-            if (url) { const image = this.el('img', 'im-sticker'); image.src = url; image.alt = name || '表情'; image.loading = 'lazy'; return image; }
+            if (url) {
+                const image = this.el('img', 'im-sticker'); image.src = url; image.loading = 'lazy';
+                const label = name && !stickerSource(name) ? name : '';
+                image.alt = label ? '' : '表情';
+                return label ? this.el('span', 'sticker-message', image, this.el('span', 'sticker-name', label)) : image;
+            }
             return this.el('span', 'wechat-sticker-label', this.icon('smile'), name || '表情');
         }
         if (isVisual(part)) {
@@ -3850,6 +3865,12 @@ class Phone {
         const field = (name, caption, kind = 'text', options = []) => {
             const node = kind === 'choice' ? this.select(options, settings[name]) : kind === 'area' ? this.el('textarea') : this.input(kind, name === 'secret' ? '' : settings[name]);
             if (kind === 'area') { node.value = settings[name]; node.rows = name === 'preset' ? 7 : 3; }
+            if (['storyTags', 'excludeTags', 'socialAliases'].includes(name)) {
+                node.className = 'sync-multiline';
+                node.rows = name === 'socialAliases' ? 5 : 3;
+                node.maxLength = name === 'socialAliases' ? 12000 : 500;
+                node.spellcheck = false;
+            }
             if (name === 'secret') { node.placeholder = this.hasApiKey ? '已保存；留空保留' : '未设置；请输入独立 API 密钥'; node.autocomplete = 'off'; }
             if (kind === 'number') node.step = 'any';
             if (name === 'output') { node.min = '0'; node.step = '1'; node.placeholder = '0：跟随模型服务'; }
@@ -3982,7 +4003,7 @@ class Phone {
                     }, 'outline');
                     return subsection('联动资源健康检查', runHealth, report);
                 })(),
-                subsection('正文识别与每次带多少',field('syncChars', '每次最多带多少字', 'number'), field('storyTags', '正文识别标签（逗号分隔）'), field('excludeTags', '排除标签（逗号分隔）'),
+                subsection('正文识别与每次带多少',field('syncChars', '每次最多带多少字', 'number'), field('storyTags', '正文识别标签（逗号或换行分隔）', 'area'), field('excludeTags', '排除标签（逗号或换行分隔）', 'area'),
                     this.small('默认 content,context。只读取这些标签内的正文，用于消息识别和近期正文上下文。可填 <content>；留空读取整条消息。排除标签优先，整块内容会先移除。'),
                     field('imessage', '识别 iMessage 线上规则', 'checkbox'), field('multiCharacterCard', '多人角色卡：按发言人姓名识别', 'checkbox'), field('prose', '识别明确的正文原话', 'checkbox'),
                     field('eventTag', 'XML 事件标签'), field('jsonTag', 'JSON 容器标签'), field('socialAliases', '外号、备注与人物对应（每行：外号=人物名）', 'area')),

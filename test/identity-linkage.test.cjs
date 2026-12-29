@@ -8,7 +8,19 @@ const { stickerUrl } = require('../src/media.cjs');
 const base = [{ id: PLAYER, name: '明玉' }, { id: 'card:story', name: '一人之下·人间江湖', current: true }];
 const source = '<chat owner="char" peer="user" name="明玉"><sys time="15:17">你已收款6000.00元</sys><im sender="char" name="桃子汽水" time="15:17">收了收了，别哭，眼药水省着点滴</im><im sender="char" name="桃子汽水" time="15:18"><sticker>你是好小狗</sticker></im></chat><chat owner="user" peer="char" name="老婆"><im sender="user" name="明玉" time="15:14">这是零花钱</im><im sender="user" name="明玉" time="15:15"><sticker>滴眼药水(装可怜)</sticker></im></chat><im sender="char" name="夏禾" time="15:19">馒头留好了</im><im sender="npc" name="宝闻" time="15:20">收到</im><im sender="npc" name="宝闻师兄" time="15:21">明天见</im>';
 const row = { name: base[1].name, is_user: false, mes: source };
-const settings = phoneSettings();
+const settings = phoneSettings({ socialAliases: '桃子汽水=夏禾\n老婆=夏禾\n宝闻师兄=宝闻' });
+
+test('new profiles have no seeded aliases and upgraded profiles retain personal entries', () => {
+    const defaults = normalizeSettings();
+    assert.equal(defaults.socialAliases, '');
+    assert.deepEqual(defaults.contactRemarks, {});
+    const old = normalizeSettings({identityAliasesVersion: 1,
+        socialAliases: 'Louis=明玉\n桃子汽水=夏禾\n老婆=夏禾\n宝闻师兄=宝闻\n阿月=沈月\nLouis=路易',
+        contactRemarks: {夏禾:'老婆',宝闻:'宝闻师兄',沈月:'阿月'}});
+    assert.equal(old.socialAliases, '阿月=沈月\nLouis=路易');
+    assert.deepEqual(old.contactRemarks, {沈月:'阿月'});
+    assert.equal(normalizeSettings({...old, socialAliases:'老婆=夏禾'}).socialAliases, '老婆=夏禾');
+});
 const renderRules = (text, rules = phoneRegexes()) => rules.reduce((value, rule) => {
     const end = rule.findRegex.lastIndexOf('/');
     return value.replace(new RegExp(rule.findRegex.slice(1, end), rule.findRegex.slice(end + 1)), rule.replaceString);

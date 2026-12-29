@@ -18,6 +18,7 @@ function fixture() {
 }
 
 test('NPC-to-character messages retain both directions and media; NPC-to-user messages are separate', async () => {
+    const settings = phoneSettings({ socialAliases: 'Louis=明玉' });
     const chat = [row('<chat owner="char" peer="npc" name="周晚晚"><im sender="char" name="沈令仪" time="19:44">十五块。</im><im sender="npc" name="周晚晚" time="19:44">？？？</im><im sender="npc" name="周晚晚"><sticker name="小狗得志"/></im></chat><chat owner="char" peer="npc" name="Louis"><im sender="npc" name="Louis" time="19:47">不知道。</im></chat><im sender="npc" name="周晚晚" time="19:50">林遥，晚上见。</im>')];
     const people = screenPeople(chat, [player, actor, { id: 'lore:ming', name: '明玉' }], settings);
     assert.equal(people.filter(person => person.name === '周晚晚').length, 1);

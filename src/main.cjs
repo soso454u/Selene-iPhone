@@ -94,7 +94,7 @@ function mountPhone(frame, host, context, getContext) {
         const saved = JSON.parse(rawSettingsText || '{}');
         settings = phoneSettings(saved);
         offerOnboarding = shouldShowOnboarding(settings, rawSettingsText ? saved : null);
-        if (saved?.homeLayoutVersion !== settings.homeLayoutVersion || Object.keys(saved ?? {}).some(key => !Object.hasOwn(DEFAULTS, key)) || saved?.outputLimitVersion !== 1 || saved?.autoCloudDefaultVersion !== 1 || saved?.socialCommonPrompt !== settings.socialCommonPrompt || JSON.stringify(saved?.platformPrompts || {}) !== JSON.stringify(settings.platformPrompts) || (Object.hasOwn(saved ?? {}, 'preset') && settings.preset !== saved.preset)) context.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(settings));
+        if (saved?.identityAliasesVersion === 1 || saved?.homeLayoutVersion !== settings.homeLayoutVersion || Object.keys(saved ?? {}).some(key => !Object.hasOwn(DEFAULTS, key)) || saved?.outputLimitVersion !== 1 || saved?.autoCloudDefaultVersion !== 1 || saved?.socialCommonPrompt !== settings.socialCommonPrompt || JSON.stringify(saved?.platformPrompts || {}) !== JSON.stringify(settings.platformPrompts) || (Object.hasOwn(saved ?? {}, 'preset') && settings.preset !== saved.preset)) context.accountStorage.setItem(`${KEY}:settings`, JSON.stringify(settings));
     } catch {}
     let accountSettings = settings;
     const helper = host.TavernHelper || frame.TavernHelper;
@@ -383,8 +383,9 @@ function mountPhone(frame, host, context, getContext) {
         if (lifePreview && (lifePreview.scope !== scope || lifePreview.tail !== trail.tail || lifePreview.parser !== parserKey(session.settings))) lifePreview = null;
         if(batchPreview&&batchPreview.scope!==scope)batchPreview=null;
         if (phone.pop?.dataset.lifeScope && (phone.pop.dataset.lifeScope!==scope || (!phone.pop.dataset.batchPersistent&&phone.pop.dataset.lifeTail!==trail.tail))) phone.closeDialog();
-        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const tab = phone.view;
+        const showHistory = ['chat', 'messages', 'contacts'].includes(tab);
+        const accept = row => (row.thread !== 'treehole' || phone.view === 'treehole' || phone.view === 'coupleSpace') && visibleInPhone(row, session, showHistory) && accepts(session, row) && (!['message', 'call'].includes(row.kind) || row.stamp > (session.prefs.hiddenBefore?.[row.thread] || 0));
         const lifePage = LIFE_APPS.includes(tab);
         const limit = ['sleep','highlights','coupleSpace'].includes(tab) ? 200 : tab === 'album' ? 180 : tab === 'chat' ? 35 : 80;
         const previous = older && current?.scope === scope && current?.trail.tail === trail.tail && current?.view === tab ? current : null;
@@ -403,7 +404,7 @@ function mountPhone(frame, host, context, getContext) {
         }) : lifePage ? Promise.resolve({ rows: [], next: null }) : ledger.query(scope, { thread: exact || (PLATFORMS[tab] ? tab : undefined), limit, cursor: previous?.next, accept: row => accept(row) && (!PLATFORMS[tab] || row.kind === 'post') && (!search || `${row.text} ${row.names.join(' ')}`.toLowerCase().includes(search)) });
         const summaryQuery = ['chat', 'messages', 'contacts', 'moments', 'wallet'].includes(tab) ? eventIndex.load(scope).then(index => {
             const { deletedThreads, deletedContacts, hiddenSocial, hiddenBefore } = session.prefs;
-            const key = JSON.stringify([trail.tail, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
+            const key = JSON.stringify([trail.tail, showHistory, session.parser, session.settings.reverse, deletedThreads, deletedContacts, hiddenSocial, hiddenBefore, session.people.map(person => [person.id, person.name])]);
             return index.overview(key, accept, rows => summarizeThread(session, rows));
         }) : Promise.resolve(null);
         const characterQuery = characterIndex?.then(async index => {
@@ -854,6 +855,14 @@ function mountPhone(frame, host, context, getContext) {
         if (name === 'scan') { scan = null; return refresh({ rescan: true }); }
         if (name === 'clearRequestQueue') { requests.clear(); setNotice('已取消还没开始的请求。'); return; }
         if (name === 'cancel') { generation?.cancel(); transport.cancel(); images.cancel(); if (images.job?.mode === 'tavern') setNotice('已取消保存本次生图；酒馆任务结束前不会再发起请求，可在原生生图面板停止任务。'); return; }
+        if (name === 'deleteSticker') {
+            if (getState()?.scope !== data.scope) throw new Error('聊天已切换，请重新选择表情。');
+            const index = settings.customStickers.findIndex(item => item.name === data.name && item.url === data.url);
+            if (index < 0) throw new Error('表情已变化，请重新打开表情面板。');
+            const customStickers = settings.customStickers.slice();
+            customStickers.splice(index, 1);
+            return saveSettings({ customStickers }, `已删除表情「${data.name}」。已安装的正文资源可在「酒馆联动」中更新。`);
+        }
         if (name === 'addSticker') {
             const title = uniqueStickerName(data.name, settings.customStickers);
             const url = stickerSource(data.url);
@@ -1703,7 +1712,7 @@ function mountPhone(frame, host, context, getContext) {
         }
         if (name === 'searchChat' && thread) {
             const query = clip(data.text, 100).toLowerCase();
-            const results = await ledger.query(scope, { thread: thread.id, limit: 100, accept: row => active(row, trail) && accepts(session, row) && row.audience.includes(PLAYER) && row.stamp > (session.prefs.hiddenBefore?.[thread.id] || 0) && `${row.text} ${row.speaker}`.toLowerCase().includes(query) });
+            const results = await ledger.query(scope, { thread: thread.id, limit: 100, accept: row => visibleInPhone(row, session, true) && accepts(session, row) && row.stamp > (session.prefs.hiddenBefore?.[thread.id] || 0) && `${row.text} ${row.speaker}`.toLowerCase().includes(query) });
             if (session.valid() && current?.thread?.id === thread.id) phone.chatSearchResults(data.text, results.rows);
             return;
         }

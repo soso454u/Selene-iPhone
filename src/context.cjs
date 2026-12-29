@@ -23,11 +23,11 @@ const HOME_LAYOUT = [PRIMARY_APPS, SECONDARY_APPS.filter(key=>!EXTRA_APPS.includ
 
 const DEFAULTS = Object.freeze({
     apiMode: 'tavern', base: '', model: '', temperature: 0.85, output: 0, outputLimitVersion: 1, streaming: true, apiProfiles: [], activeApiProfile: '', lightApiProfile: '', lightApiTasks: Object.freeze({ lifeSuggest: true, batchLight: true, browserSearch: true, cameraShoot: true, rouletteChar: true }), platformApis: {}, budget: 12000, compactContext: true, storyLimit: 20,
-    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: 'Louis=明玉', socialNames: {}, contactRemarks: { 夏禾: '老婆', 宝闻: '宝闻师兄' }, patSuffixes: {},
+    sync: 'auto', syncChars: 5200, lifeSync: true, reverse: true, storyAuto: false, storyAutoMode: 'story', storyAutoProfile: '', imessage: true, prose: true, eventTag: 'phone_event', jsonTag: 'phone_log', socialAliases: '', socialNames: {}, contactRemarks: {}, patSuffixes: {},
     storyTags: 'content,context', excludeTags: 'think,thinking,analysis,reasoning,CACHE_MEMORY,small_theater,side_story', socialCommonPrompt: SOCIAL_COMMON_PROMPT, platformPrompts: {}, musicIsland: true,
     preset: DEFAULT_PRESET, presetEnabled: true, lore: true, dynamic: true, autoCloud: true, autoCloudDefaultVersion: 1, onboardingDone: false,
     socialSync: { moments: true, redbook: false, douyin: false, weibo: false, forum: false, x: false },
-    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, mergedApps: false, compactGames: false, lifeHub: false, liveIsland: true, lockWallpaper: '', momentsCover: '', wechatBio: '', momentsRange: 'all', notifyBanner: false, skin: 'lunar', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 1, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
+    homeLayoutVersion: HOME_LAYOUT_VERSION, homeNames: {}, homeIconSize: 56, homeLayout: HOME_LAYOUT, homeTileOrder: [], homeClockPage: 0, homeIcons: {}, homeWidgets: [], homeFolders: [], theme: 'auto', extraApps: false, realLink: false, focusNotify: false, naturalChat: true, classicTopBar: false, mergedApps: false, compactGames: false, lifeHub: false, liveIsland: true, lockWallpaper: '', momentsCover: '', wechatBio: '', momentsRange: 'all', notifyBanner: false, skin: 'lunar', showLauncher: true, launcherStyle: 'moon', showWindowZoom: true, launcherPosition: null, windowPosition: null, userAvatar: '', characterAvatars: {}, avatarShape: 'square', autoCompressImages: true, multiCharacterCard: true, identityAliasesVersion: 2, customStickers: [], wallpaper: 'dusk', wallpaperImage: '', wallpaperLibrary: [], wallpaperShade: 30, pageBackgrounds: {}, conversationBackgrounds: {}, imagePreferences: {}, clockMode: 'device', scale: 100, rpTime: '', rpTimeAuto: true, auto: 'off', every: 8,
 });
 
 function phoneSettings(input) {
@@ -153,14 +153,15 @@ function phoneSettings(input) {
     settings.wallpaperImage = wallpaperImage(settings.wallpaperImage);
     if (!Object.hasOwn(WALLPAPERS, settings.wallpaper) && !settings.wallpaperLibrary.some(item => `saved:${item.id}` === settings.wallpaper)) settings.wallpaper = 'dusk';
     settings.wallpaperShade = Math.min(85, Math.max(0, Number(settings.wallpaperShade) || 0));
-    if (input?.identityAliasesVersion !== 1) {
-        const aliases = String(settings.socialAliases || '').split('\n');
-        for (const [name, target] of [['桃子汽水', '夏禾'], ['老婆', '夏禾'], ['宝闻师兄', '宝闻']]) {
-            if (!aliases.some(line => line.split(/[=＝]/)[0].trim() === name)) aliases.push(name + '=' + target);
+    // Strip the old seeded pairs only on upgrade. New, explicitly entered mappings are valid.
+    if (input?.identityAliasesVersion === 1) {
+        const seeded = new Set(['Louis=明玉', '桃子汽水=夏禾', '老婆=夏禾', '宝闻师兄=宝闻']);
+        settings.socialAliases = settings.socialAliases.split(/\r?\n/).filter(line => !seeded.has(line.trim())).join('\n');
+        for (const [name, remark] of [['夏禾', '老婆'], ['宝闻', '宝闻师兄']]) {
+            if (settings.contactRemarks[name] === remark) delete settings.contactRemarks[name];
         }
-        settings.socialAliases = aliases.filter(Boolean).join('\n');
     }
-    settings.identityAliasesVersion = 1;
+    settings.identityAliasesVersion = 2;
     settings.customStickers = Array.isArray(settings.customStickers) ? settings.customStickers.filter(item => typeof item?.name === 'string' && stickerSource(item.url)).slice(0, 100).map(item => ({ name: clip(item.name, 40), url: stickerSource(item.url) })).filter(item => item.name) : [];
     settings.avatarShape = settings.avatarShape === 'circle' ? 'circle' : 'square';
     settings.characterAvatars = Object.fromEntries(Object.entries(settings.characterAvatars || {}).filter(([key, value]) => !['__proto__', 'constructor', 'prototype'].includes(key) && stickerSource(value)).slice(0, 100));

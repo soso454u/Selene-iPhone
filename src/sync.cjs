@@ -137,8 +137,9 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
     }
     if (!settings.reverse) return '';
     const parser = parserRevision(settings, people);
-    // Rescan once for forum and X posts without changing source IDs or image links.
-    const metaKey = `${scope}:story:${parser}:echo-v5`;
+    // Revisit affected cached imports once, retaining source IDs and attachment links.
+    const rescanPair = settings.prose && people.some(person => person.screenFloor > 0);
+    const metaKey = `${scope}:story:${parser}:${rescanPair ? 'echo-v6' : 'echo-v5'}`;
     const previous = await ledger.readMeta(metaKey) || [];
     const cleared = await ledger.readMeta(`${scope}:clearedStory`) || [];
     const records = [];
@@ -154,7 +155,7 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
         const seen = new Set();
         const anchor = before(trail, floor + 1);
         const stamp = Date.parse(row.gen_finished || row.send_date) || now - (chat.length - floor) * 100;
-        const items = parseStory(row, people, settings);
+        const items = parseStory(row, people, settings, floor);
         const echoes = items.some(item => item.kind === 'message') ? await handedOffMessages({ ledger, scope, chat, trail, floor, settings }) : [];
         const threadFor = item => {
             const candidates = groups.filter(group => threadKey(group.members) === threadKey(item.participants));
