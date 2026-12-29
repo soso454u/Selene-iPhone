@@ -1,4 +1,4 @@
-// Selene build: a68fd0e9d9e4
+// Selene build: 4bb4735edc59
 ;(function(){
 'use strict';
 const modules={"./onboarding.cjs": function(module,exports,require){
@@ -7390,6 +7390,37 @@ class Ledger {
             const [result, record] = await Promise.all([page, marker]);
             return { ...result, revision: record?.value };
         }
+        // Read one page per round trip where reverse batch reads are supported.
+        // The cursor exposed to callers always points at the last accepted row,
+        // even if filtering means we had to scan several batches to find it.
+        if (typeof index.getAllRecords === 'function' && Number.isInteger(limit) && limit >= 10 && limit <= 200) {
+            const count = Math.min(96, limit + 1);
+            const page = new Promise((resolve, reject) => {
+                const rows = [];
+                let next;
+                const read = query => {
+                    const request = index.getAllRecords({ query, count, direction: newest ? 'prev' : 'next' });
+                    request.onerror = () => reject(request.error);
+                    request.onsuccess = () => {
+                        try {
+                            const batch = request.result;
+                            for (const { key, value } of batch) {
+                                if (!accept(value)) continue;
+                                if (rows.length === limit) return resolve({ rows, next });
+                                rows.push(project(value));
+                                next = key;
+                            }
+                            if (batch.length < count) return resolve({ rows, next: null });
+                            const last = batch.at(-1).key;
+                            read(newest ? this.host.IDBKeyRange.bound(lower, last, false, true)
+                                : this.host.IDBKeyRange.bound(last, upper, true, false));
+                        } catch (error) { reject(error); }
+                    };
+                };
+                read(range);
+            });
+            return withRevision ? Promise.all([page, marker]).then(([result, record]) => ({ ...result, revision: record?.value })) : page;
+        }
         const request = index.openCursor(range, newest ? 'prev' : 'next');
         const page = new Promise((resolve, reject) => {
             const rows = [];
@@ -8445,13 +8476,14 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
     const rescanPair = settings.prose && people.some(person => person.screenFloor > 0);
     const metaKey = `${scope}:story:${parser}:${rescanPair ? 'echo-v6' : 'echo-v5'}`;
     const previous = await ledger.readMeta(metaKey) || [];
-    const cleared = await ledger.readMeta(`${scope}:clearedStory`) || [];
+    let first = 0;
+    while (first < chat.length && previous[first + 1] === trail.hashes[first + 1]) first++;
+    if (first === chat.length && previous.length === trail.hashes.length) return parser;
+    const cleared = first < chat.length ? await ledger.readMeta(`${scope}:clearedStory`) || [] : [];
     const records = [];
     const echoUpdates = [];
     const posts = new Map();
     const now = Date.now();
-    let first = 0;
-    while (first < chat.length && previous[first + 1] === trail.hashes[first + 1]) first++;
     for (let floor = first; floor < chat.length; floor++) {
         if (cleared[floor + 1] === trail.hashes[floor + 1]) continue;
         const row = chat[floor];
@@ -8465,7 +8497,8 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
             const candidates = groups.filter(group => threadKey(group.members) === threadKey(item.participants));
             return ['post', 'comment', 'like', 'collect', 'repost', 'follow'].includes(item.kind) ? item.thread || 'moments' : item.thread || (candidates.length === 1 ? candidates[0].id : undefined);
         };
-        const matchedEchoes = matchHandoffEchoes(items.map(item => makeEvent(scope, trail, { ...item, thread: threadFor(item) }, people)), echoes, settings);
+        const matchedEchoes = echoes.length ? matchHandoffEchoes(items.map(item =>
+            makeEvent(scope, trail, { ...item, thread: threadFor(item) }, people, { origin: 'tavern', anchor })), echoes, settings) : null;
         for (const [index, item] of items.entries()) {
             const signature = digest(JSON.stringify(item));
             if (seen.has(signature)) continue;
@@ -8486,7 +8519,7 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
                 id: `st:${parser}:${anchor.key}:${signature}`, origin: 'tavern', floor, anchor, stamp: stamp + index,
                 parser, sync: false, reference: clip(item.reference, 120),
             });
-            if (matchedEchoes.has(index)) {
+            if (matchedEchoes?.has(index)) {
                 const source = matchedEchoes.get(index).event;
                 const previous = await ledger.get(scope, event.id);
                 if (previous?.origin === 'tavern' && previous.echoOf !== source.id) echoUpdates.push({ ...previous, echoOf: source.id, revision: previous.revision + 1 });
@@ -8499,7 +8532,7 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
             records.push(event);
         }
     }
-    if (valid() && (first !== chat.length || previous.length !== trail.hashes.length)) {
+    if (valid()) {
         if (echoUpdates.length) await ledger.write(echoUpdates);
         if (valid()) await ledger.write(records, [{ key: metaKey, value: trail.hashes }], true);
     }
@@ -12190,13 +12223,16 @@ class Photos {
         }
     }
     async withPrompts(scope, rows) {
-        const prompts = await this.ledger.readMeta(`${scope}:photo-prompts`) || {};
+        if (!rows.some(row => (row.payload?.media || row.payload?.components)?.some(isVisual))) return rows;
+        const prompts = await this.ledger.readMeta(`${scope}:photo-prompts`);
+        if (!prompts) return rows;
         return rows.map(row => {
             const key = row.payload?.media ? 'media' : 'components';
-            if (!row.payload?.[key]) return row;
+            if (!row.payload?.[key]?.some(isVisual)) return row;
             const parts = row.payload[key].map((part, index) => {
+                if (!isVisual(part)) return part;
                 const saved = prompts[JSON.stringify([row.id, index])];
-                return saved && isVisual(part) && (saved.replacePrompt || !isEnglishPrompt(visualPrompt(part))) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && visualPrompt(part) === (saved.sourcePrompt || '') ? { ...part, promptEdited:true, fields: { ...part.fields, localPrompt:false, prompt: saved.prompt, aspect:saved.aspect ?? part.fields?.aspect, imageDescription: saved.description } } : part;
+                return saved && (saved.replacePrompt || !isEnglishPrompt(visualPrompt(part))) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && visualPrompt(part) === (saved.sourcePrompt || '') ? { ...part, promptEdited:true, fields: { ...part.fields, localPrompt:false, prompt: saved.prompt, aspect:saved.aspect ?? part.fields?.aspect, imageDescription: saved.description } } : part;
             });
             return { ...row, payload: { ...row.payload, [key]: parts } };
         });
@@ -15003,15 +15039,17 @@ class Phone {
     playAppTransition(prevView, nextView) {
         if (!this.content?.classList || this.host?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
         this.host.clearTimeout(this.appAnimTimer);
+        // Only restarting the same CSS animation needs a synchronous layout.
+        const restarting = this.content.classList.contains(nextView === 'home' ? 'is-home-returning' : 'is-app-opening');
         this.content.classList.remove('is-app-opening', 'is-home-returning');
         if (prevView === 'home' && !['home', 'lock'].includes(nextView)) {
             const origin = this.appOrigins?.get(nextView === 'chat' ? 'messages' : nextView) || '50% 50%';
             this.content.style.setProperty('--app-origin', origin);
-            void this.content.offsetWidth;
+            if (restarting) void this.content.offsetWidth;
             this.content.classList.add('is-app-opening');
             this.appAnimTimer = this.host.setTimeout(() => this.content?.classList?.remove('is-app-opening'), 250);
         } else if (!['home', 'lock'].includes(prevView) && nextView === 'home') {
-            void this.content.offsetWidth;
+            if (restarting) void this.content.offsetWidth;
             this.content.classList.add('is-home-returning');
             this.appAnimTimer = this.host.setTimeout(() => this.content?.classList?.remove('is-home-returning'), 210);
         }
@@ -15749,9 +15787,11 @@ class Phone {
         // Keep the theme's readable fallback while a custom image is loading or unavailable.
         this.panel.dataset.skinWallpaper = image || ['ocean', 'peach'].includes(this.settings.wallpaper) ? 'custom' : 'skin';
         const shade = Math.min(85, Math.max(0, Number(this.settings.wallpaperShade) || 0)) / 100;
+        const lock = this.lockWallpaperResolved || '';
+        if (this.paintedWall?.image === image && this.paintedWall.lock === lock && this.paintedWall.shade === shade) return;
+        this.paintedWall = { image, lock, shade };
         const css = image ? `linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(image)}),var(--wall)` : 'var(--wall)';
         if (this.panel.style.getPropertyValue('--custom-wall') !== css) this.panel.style.setProperty('--custom-wall', css);
-        const lock=this.lockWallpaperResolved;
         this.panel.style.setProperty('--lock-wall',lock?`linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(lock)})`:'var(--custom-wall)');
     }
 
@@ -15806,21 +15846,23 @@ class Phone {
         this.callIsland.check(state);
         this.syncLiveIsland?.(state);
         if (this.view !== 'chat' || !state?.thread) this.chatMenu = null;
-        const activeNode = this.shadow.activeElement;
-        const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
-        const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
-        const lockScroll = this.view === 'lock' && this.content.querySelector('.lock-body');
-        const wechatScroll = this.content.firstElementChild?.classList.contains('wechat-tab-shell') && this.content.firstElementChild.firstElementChild;
-        const hub = this.view === 'coupleSpace';
-        const hubScroll = hub && this.content.querySelector('.couple-space-body');
-        const prevTop = (chatScroll || lockScroll || wechatScroll || hubScroll || this.content).scrollTop;
-        const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
-        const albumScroll=this.content.querySelector('.album-scroll');
-        const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
-        const prevHeight = (chatScroll || this.content).scrollHeight;
         const section = this.view === 'settings' ? this.settingsSection : this.view === 'characterPhone' ? this.characterPhone.app : '';
         const viewKey = `${this.view}:${this.thread || ''}${section ? ':' + section : ''}`;
         const sameView = this.content.dataset.view === viewKey;
+        const activeNode = this.shadow.activeElement;
+        const oldInput = sameView && activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
+        const keepChatScroll = sameView && this.view === 'chat' && this.rememberScroll;
+        const chatScroll = keepChatScroll && this.content.querySelector('.bubbles');
+        const lockScroll = sameView && this.view === 'lock' && this.content.querySelector('.lock-body');
+        const wechatScroll = sameView && this.content.firstElementChild?.classList.contains('wechat-tab-shell') && this.content.firstElementChild.firstElementChild;
+        const hub = this.view === 'coupleSpace';
+        const hubScroll = sameView && hub && this.content.querySelector('.couple-space-body');
+        const prevTop = sameView && (this.view !== 'chat' || keepChatScroll)
+            ? (chatScroll || lockScroll || wechatScroll || hubScroll || this.content).scrollTop : 0;
+        const prevXTop = sameView && ['x', 'douyin'].includes(this.view) ? this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0 : 0;
+        const albumScroll = sameView && this.view === 'album' && this.content.querySelector('.album-scroll');
+        const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
+        const prevHeight = keepChatScroll ? (chatScroll || this.content).scrollHeight : 0;
         const sameHubTab = hubScroll && hubScroll.dataset.tab === this.coupleSpaceTab;
         const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.lifeHub === true, this.settings.extraApps === true, this.settings.realLink === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
         // Long press enters edit mode in place, without going through render().
@@ -15916,7 +15958,7 @@ class Phone {
         else this.restoreHomePage = null;
         if (this.view === 'chat') {
             const scroll = this.content.querySelector('.bubbles') || this.content;
-            const target = this.rememberScroll && sameView ? prevTop + scroll.scrollHeight - prevHeight : scroll.scrollHeight;
+            const target = keepChatScroll ? prevTop + scroll.scrollHeight - prevHeight : scroll.scrollHeight;
             if (scroll.scrollTop !== Math.max(0, Math.min(target, scroll.scrollHeight - scroll.clientHeight))) scroll.scrollTop = target;
             this.rememberScroll = false;
         } else if (this.view === 'characterPhone' && this.characterPhone.thread) {
@@ -15949,7 +15991,8 @@ class Phone {
                 scroller.addEventListener('scroll', () => this.syncNavScroll?.(), { passive: true });
             }
         }
-        this.syncNavScroll?.();
+        if (sameView) this.syncNavScroll?.();
+        else this.nav?.classList?.remove('is-scrolled');
     }
 
     get rpTime() { return this.state?.rpTime ?? this.settings.rpTime ?? ''; }
@@ -19494,7 +19537,7 @@ function mountPhone(frame, host, context, getContext) {
             const fresh = getChat();
             return revision === dataRevision && fresh?.scope === scope && fresh.chat === chat && lineage(chat).tail === trail.tail;
         };
-        const [manual, groups, prefs] = await Promise.all(['contacts', 'groups', 'prefs'].map(key => ledger.readMeta(`${scope}:${key}`)));
+        const [manual, groups, prefs] = await ledger.readMetaMany(['contacts', 'groups', 'prefs'].map(key => `${scope}:${key}`));
         const avatar = await loadModule(host, 'scripts/personas.js').then(module => module.user_avatar, () => undefined);
         let people = basePeople(st, avatar, state.settings.userAvatar);
         if (forceScan || scan?.scope !== scope) {
@@ -19654,14 +19697,16 @@ function mountPhone(frame, host, context, getContext) {
         const background = selectBackground(settings, session.prefs, tab, exact);
         const asset = background.image?.startsWith('asset:') ? await ledger.readMeta(`background:${background.image.slice(6)}`) : null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
-        const photoRecords = lifePage ? [] : await photos.list(scope);
-        const sourceIds = new Set([...rows, ...(characterRows || [])].map(row => row.id));
-        const sources = photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]);
+        const mediaRows = characterRows ? [...new Map([...rows, ...characterRows].map(row => [row.id, row])).values()] : rows;
+        const sources = photoSources(mediaRows);
+        const needsAlbum = tab === 'imagegen' || tab === 'album' || sources.length > 0;
+        const photoRecords = needsAlbum ? await photos.list(scope) : [];
+        const sourceIds = new Set(photoRecords.length ? mediaRows.map(row => row.id) : []);
         const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
         const albumRecords=photoRecords.filter(row=>tab==='imagegen'?row.generated:tab === 'album'
             ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
             : referenced.has(row.id) || sourceIds.has(row.sourceId));
-        const albumRows=lifePage?[]:await photos.resolve(tab==='imagegen'?albumRecords.slice(0,6):albumRecords);
+        const albumRows = albumRecords.length ? await photos.resolve(tab === 'imagegen' ? albumRecords.slice(0, 6) : albumRecords) : [];
         const imageConfig = lifePage ? null : await images.publicConfig();
         const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
@@ -21962,7 +22007,7 @@ function syncDesktop(phone) {
 module.exports = { isGame, mount, syncDesktop };
 
 },
-"./bundled.cjs":function(module){module.exports={"version":"0.1.122","online":true,"stickers":{"占有欲犯了":"https://iili.io/nISJpcP.md.png","想听甜言蜜语":"https://iili.io/nISziru.md.png","想我了宝宝？":"https://iili.io/nISIOCP.png","邪恶笑":"https://iili.io/nISTfcu.md.png","力竭":"https://iili.io/nISuTb4.png","住嘴":"https://iili.io/nISu6BI.md.png","最烦装逼的人":"https://iili.io/nISAeGS.png","被看扁了":"https://iili.io/nISAp9a.png","小狗得志":"https://iili.io/nISRIol.md.png","我要告状":"https://iili.io/nISRvxR.png","help咪":"https://iili.io/nIS5XLl.png","看你生气":"https://iili.io/nIS79Bp.png","对我态度好点有老婆不容易":"https://iili.io/nISYlNs.png","在干嘛":"https://iili.io/nISc16l.md.png","思索":"https://iili.io/nISlmqx.png","逃窜":"https://iili.io/nIS0kYB.png","找人弄你":"https://iili.io/nISE0b9.png","小宝贝呢":"https://iili.io/nISMsoX.png","小狗求亲":"https://iili.io/nISWPGn.png","小狗问咄咄逼人？":"https://iili.io/nIShnR4.png","滴眼药水(装可怜)":"https://iili.io/nISw8KX.png","滴完眼药水哭了(装可怜)":"https://iili.io/nISNRft.png","当然":"https://iili.io/nISOaEP.png","比格欢呼":"https://iili.io/nISO8yG.png","你是好小狗":"https://iili.io/nISe1PS.md.png","胆子肥":"https://iili.io/nISkRqB.png","鼓掌":"https://iili.io/nIS8TKB.gif","痛哭":"https://iili.io/nISSTXf.gif","亲亲":"https://iili.io/nISSy42.gif","差不多得了":"https://iili.io/nISr0mX.png","小狗卖萌":"https://iili.io/nIS4PMG.gif","伤心小猫":"https://iili.io/nIS645B.gif","摇头叹气":"https://iili.io/nIS6D0v.gif"},"socialRegexes":[{"id":"fa281760-9267-48db-9201-000000000010","scriptName":"10｜社交动态｜互动数字","findRegex":"/<s-count\\s+kind=\"(点赞|评论|收藏|分享|转发)\"\\s*>(\\d+(?:\\.\\d+)?(?:万|亿|[kKmM])?\\+?)<\\/s-count>/gi","replaceString":"<button type=\"button\" aria-label=\"$1\" class=\"sn-count\" data-kind=\"$1\"><svg class=\"sn-icon sn-heart\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z\"/></svg><svg class=\"sn-icon sn-comment-icon\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.6-4.7A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z\"/></svg><svg class=\"sn-icon sn-star\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z\"/></svg><svg class=\"sn-icon sn-share\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 3 7 6-7 6V11c-6 0-9 3-11 7 0-8 4-12 11-12Z\"/></svg><svg class=\"sn-icon sn-thumb\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10h4v11H3z M7 11l5-6V2c2 0 3 1 3 3l-1 4h5q3 0 2 4l-2 7q-.3 1-2 1H7\"/></svg><svg class=\"sn-icon sn-repeat\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m2 9 4-4 4 4M6 5v11q0 2 2 2h5m9-3-4 4-4-4m4 4V8q0-2-2-2h-5\"/></svg><span class=\"sn-count-value\">$2</span><span class=\"sn-count-label\">$1</span></button>","trimStrings":[],"placement":[1,2],"disabled":false,"markdownOnly":true,"promptOnly":false,"runOnEdit":true,"substituteRegex":0,"minDepth":null,"maxDepth":null}]}},
+"./bundled.cjs":function(module){module.exports={"version":"0.1.123","online":true,"stickers":{"占有欲犯了":"https://iili.io/nISJpcP.md.png","想听甜言蜜语":"https://iili.io/nISziru.md.png","想我了宝宝？":"https://iili.io/nISIOCP.png","邪恶笑":"https://iili.io/nISTfcu.md.png","力竭":"https://iili.io/nISuTb4.png","住嘴":"https://iili.io/nISu6BI.md.png","最烦装逼的人":"https://iili.io/nISAeGS.png","被看扁了":"https://iili.io/nISAp9a.png","小狗得志":"https://iili.io/nISRIol.md.png","我要告状":"https://iili.io/nISRvxR.png","help咪":"https://iili.io/nIS5XLl.png","看你生气":"https://iili.io/nIS79Bp.png","对我态度好点有老婆不容易":"https://iili.io/nISYlNs.png","在干嘛":"https://iili.io/nISc16l.md.png","思索":"https://iili.io/nISlmqx.png","逃窜":"https://iili.io/nIS0kYB.png","找人弄你":"https://iili.io/nISE0b9.png","小宝贝呢":"https://iili.io/nISMsoX.png","小狗求亲":"https://iili.io/nISWPGn.png","小狗问咄咄逼人？":"https://iili.io/nIShnR4.png","滴眼药水(装可怜)":"https://iili.io/nISw8KX.png","滴完眼药水哭了(装可怜)":"https://iili.io/nISNRft.png","当然":"https://iili.io/nISOaEP.png","比格欢呼":"https://iili.io/nISO8yG.png","你是好小狗":"https://iili.io/nISe1PS.md.png","胆子肥":"https://iili.io/nISkRqB.png","鼓掌":"https://iili.io/nIS8TKB.gif","痛哭":"https://iili.io/nISSTXf.gif","亲亲":"https://iili.io/nISSy42.gif","差不多得了":"https://iili.io/nISr0mX.png","小狗卖萌":"https://iili.io/nIS4PMG.gif","伤心小猫":"https://iili.io/nIS645B.gif","摇头叹气":"https://iili.io/nIS6D0v.gif"},"socialRegexes":[{"id":"fa281760-9267-48db-9201-000000000010","scriptName":"10｜社交动态｜互动数字","findRegex":"/<s-count\\s+kind=\"(点赞|评论|收藏|分享|转发)\"\\s*>(\\d+(?:\\.\\d+)?(?:万|亿|[kKmM])?\\+?)<\\/s-count>/gi","replaceString":"<button type=\"button\" aria-label=\"$1\" class=\"sn-count\" data-kind=\"$1\"><svg class=\"sn-icon sn-heart\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z\"/></svg><svg class=\"sn-icon sn-comment-icon\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.6-4.7A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z\"/></svg><svg class=\"sn-icon sn-star\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1Z\"/></svg><svg class=\"sn-icon sn-share\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 3 7 6-7 6V11c-6 0-9 3-11 7 0-8 4-12 11-12Z\"/></svg><svg class=\"sn-icon sn-thumb\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10h4v11H3z M7 11l5-6V2c2 0 3 1 3 3l-1 4h5q3 0 2 4l-2 7q-.3 1-2 1H7\"/></svg><svg class=\"sn-icon sn-repeat\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m2 9 4-4 4 4M6 5v11q0 2 2 2h5m9-3-4 4-4-4m4 4V8q0-2-2-2h-5\"/></svg><span class=\"sn-count-value\">$2</span><span class=\"sn-count-label\">$1</span></button>","trimStrings":[],"placement":[1,2],"disabled":false,"markdownOnly":true,"promptOnly":false,"runOnEdit":true,"substituteRegex":0,"minDepth":null,"maxDepth":null}]}},
 "./game-loader.cjs":function(module){module.exports=async name=>(await import('./games/'+name+'.js?v=df1ac1626a08')).default;
 module.exports.visual=name=>import('./games/visual/'+name+'.js?v=df1ac1626a08');}};
 const cache=Object.create(null);

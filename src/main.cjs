@@ -301,7 +301,7 @@ function mountPhone(frame, host, context, getContext) {
             const fresh = getChat();
             return revision === dataRevision && fresh?.scope === scope && fresh.chat === chat && lineage(chat).tail === trail.tail;
         };
-        const [manual, groups, prefs] = await Promise.all(['contacts', 'groups', 'prefs'].map(key => ledger.readMeta(`${scope}:${key}`)));
+        const [manual, groups, prefs] = await ledger.readMetaMany(['contacts', 'groups', 'prefs'].map(key => `${scope}:${key}`));
         const avatar = await loadModule(host, 'scripts/personas.js').then(module => module.user_avatar, () => undefined);
         let people = basePeople(st, avatar, state.settings.userAvatar);
         if (forceScan || scan?.scope !== scope) {
@@ -461,14 +461,16 @@ function mountPhone(frame, host, context, getContext) {
         const background = selectBackground(settings, session.prefs, tab, exact);
         const asset = background.image?.startsWith('asset:') ? await ledger.readMeta(`background:${background.image.slice(6)}`) : null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;
-        const photoRecords = lifePage ? [] : await photos.list(scope);
-        const sourceIds = new Set([...rows, ...(characterRows || [])].map(row => row.id));
-        const sources = photoSources([...new Map([...rows, ...(characterRows || [])].map(row => [row.id, row])).values()]);
+        const mediaRows = characterRows ? [...new Map([...rows, ...characterRows].map(row => [row.id, row])).values()] : rows;
+        const sources = photoSources(mediaRows);
+        const needsAlbum = tab === 'imagegen' || tab === 'album' || sources.length > 0;
+        const photoRecords = needsAlbum ? await photos.list(scope) : [];
+        const sourceIds = new Set(photoRecords.length ? mediaRows.map(row => row.id) : []);
         const referenced = new Set(sources.map(photo => photo.photoId).filter(Boolean));
         const albumRecords=photoRecords.filter(row=>tab==='imagegen'?row.generated:tab === 'album'
             ? !row.sourceId || sourceIds.has(row.sourceId) || row.ownerId === PLAYER
             : referenced.has(row.id) || sourceIds.has(row.sourceId));
-        const albumRows=lifePage?[]:await photos.resolve(tab==='imagegen'?albumRecords.slice(0,6):albumRecords);
+        const albumRows = albumRecords.length ? await photos.resolve(tab === 'imagegen' ? albumRecords.slice(0, 6) : albumRecords) : [];
         const imageConfig = lifePage ? null : await images.publicConfig();
         const imageDraft=tab==='imagegen'?await ledger.readMeta(`${scope}:image-draft`):null;
         if (sequence !== refreshNumber || !session.valid() || !phone.visible || phone.view !== tab) return;

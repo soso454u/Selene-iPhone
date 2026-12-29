@@ -141,13 +141,14 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
     const rescanPair = settings.prose && people.some(person => person.screenFloor > 0);
     const metaKey = `${scope}:story:${parser}:${rescanPair ? 'echo-v6' : 'echo-v5'}`;
     const previous = await ledger.readMeta(metaKey) || [];
-    const cleared = await ledger.readMeta(`${scope}:clearedStory`) || [];
+    let first = 0;
+    while (first < chat.length && previous[first + 1] === trail.hashes[first + 1]) first++;
+    if (first === chat.length && previous.length === trail.hashes.length) return parser;
+    const cleared = first < chat.length ? await ledger.readMeta(`${scope}:clearedStory`) || [] : [];
     const records = [];
     const echoUpdates = [];
     const posts = new Map();
     const now = Date.now();
-    let first = 0;
-    while (first < chat.length && previous[first + 1] === trail.hashes[first + 1]) first++;
     for (let floor = first; floor < chat.length; floor++) {
         if (cleared[floor + 1] === trail.hashes[floor + 1]) continue;
         const row = chat[floor];
@@ -161,7 +162,8 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
             const candidates = groups.filter(group => threadKey(group.members) === threadKey(item.participants));
             return ['post', 'comment', 'like', 'collect', 'repost', 'follow'].includes(item.kind) ? item.thread || 'moments' : item.thread || (candidates.length === 1 ? candidates[0].id : undefined);
         };
-        const matchedEchoes = matchHandoffEchoes(items.map(item => makeEvent(scope, trail, { ...item, thread: threadFor(item) }, people)), echoes, settings);
+        const matchedEchoes = echoes.length ? matchHandoffEchoes(items.map(item =>
+            makeEvent(scope, trail, { ...item, thread: threadFor(item) }, people, { origin: 'tavern', anchor })), echoes, settings) : null;
         for (const [index, item] of items.entries()) {
             const signature = digest(JSON.stringify(item));
             if (seen.has(signature)) continue;
@@ -182,7 +184,7 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
                 id: `st:${parser}:${anchor.key}:${signature}`, origin: 'tavern', floor, anchor, stamp: stamp + index,
                 parser, sync: false, reference: clip(item.reference, 120),
             });
-            if (matchedEchoes.has(index)) {
+            if (matchedEchoes?.has(index)) {
                 const source = matchedEchoes.get(index).event;
                 const previous = await ledger.get(scope, event.id);
                 if (previous?.origin === 'tavern' && previous.echoOf !== source.id) echoUpdates.push({ ...previous, echoOf: source.id, revision: previous.revision + 1 });
@@ -195,7 +197,7 @@ async function reconcileStories({ ledger, scope, chat, trail, people, groups, se
             records.push(event);
         }
     }
-    if (valid() && (first !== chat.length || previous.length !== trail.hashes.length)) {
+    if (valid()) {
         if (echoUpdates.length) await ledger.write(echoUpdates);
         if (valid()) await ledger.write(records, [{ key: metaKey, value: trail.hashes }], true);
     }

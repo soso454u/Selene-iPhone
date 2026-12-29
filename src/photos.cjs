@@ -66,13 +66,16 @@ class Photos {
         }
     }
     async withPrompts(scope, rows) {
-        const prompts = await this.ledger.readMeta(`${scope}:photo-prompts`) || {};
+        if (!rows.some(row => (row.payload?.media || row.payload?.components)?.some(isVisual))) return rows;
+        const prompts = await this.ledger.readMeta(`${scope}:photo-prompts`);
+        if (!prompts) return rows;
         return rows.map(row => {
             const key = row.payload?.media ? 'media' : 'components';
-            if (!row.payload?.[key]) return row;
+            if (!row.payload?.[key]?.some(isVisual)) return row;
             const parts = row.payload[key].map((part, index) => {
+                if (!isVisual(part)) return part;
                 const saved = prompts[JSON.stringify([row.id, index])];
-                return saved && isVisual(part) && (saved.replacePrompt || !isEnglishPrompt(visualPrompt(part))) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && visualPrompt(part) === (saved.sourcePrompt || '') ? { ...part, promptEdited:true, fields: { ...part.fields, localPrompt:false, prompt: saved.prompt, aspect:saved.aspect ?? part.fields?.aspect, imageDescription: saved.description } } : part;
+                return saved && (saved.replacePrompt || !isEnglishPrompt(visualPrompt(part))) && (saved?.sourceDescription ?? saved?.description) === clip(part.text) && visualPrompt(part) === (saved.sourcePrompt || '') ? { ...part, promptEdited:true, fields: { ...part.fields, localPrompt:false, prompt: saved.prompt, aspect:saved.aspect ?? part.fields?.aspect, imageDescription: saved.description } } : part;
             });
             return { ...row, payload: { ...row.payload, [key]: parts } };
         });

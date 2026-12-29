@@ -398,15 +398,17 @@ class Phone {
     playAppTransition(prevView, nextView) {
         if (!this.content?.classList || this.host?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
         this.host.clearTimeout(this.appAnimTimer);
+        // Only restarting the same CSS animation needs a synchronous layout.
+        const restarting = this.content.classList.contains(nextView === 'home' ? 'is-home-returning' : 'is-app-opening');
         this.content.classList.remove('is-app-opening', 'is-home-returning');
         if (prevView === 'home' && !['home', 'lock'].includes(nextView)) {
             const origin = this.appOrigins?.get(nextView === 'chat' ? 'messages' : nextView) || '50% 50%';
             this.content.style.setProperty('--app-origin', origin);
-            void this.content.offsetWidth;
+            if (restarting) void this.content.offsetWidth;
             this.content.classList.add('is-app-opening');
             this.appAnimTimer = this.host.setTimeout(() => this.content?.classList?.remove('is-app-opening'), 250);
         } else if (!['home', 'lock'].includes(prevView) && nextView === 'home') {
-            void this.content.offsetWidth;
+            if (restarting) void this.content.offsetWidth;
             this.content.classList.add('is-home-returning');
             this.appAnimTimer = this.host.setTimeout(() => this.content?.classList?.remove('is-home-returning'), 210);
         }
@@ -1144,9 +1146,11 @@ class Phone {
         // Keep the theme's readable fallback while a custom image is loading or unavailable.
         this.panel.dataset.skinWallpaper = image || ['ocean', 'peach'].includes(this.settings.wallpaper) ? 'custom' : 'skin';
         const shade = Math.min(85, Math.max(0, Number(this.settings.wallpaperShade) || 0)) / 100;
+        const lock = this.lockWallpaperResolved || '';
+        if (this.paintedWall?.image === image && this.paintedWall.lock === lock && this.paintedWall.shade === shade) return;
+        this.paintedWall = { image, lock, shade };
         const css = image ? `linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(image)}),var(--wall)` : 'var(--wall)';
         if (this.panel.style.getPropertyValue('--custom-wall') !== css) this.panel.style.setProperty('--custom-wall', css);
-        const lock=this.lockWallpaperResolved;
         this.panel.style.setProperty('--lock-wall',lock?`linear-gradient(rgb(0 0 0 / ${shade}),rgb(0 0 0 / ${shade})),url(${JSON.stringify(lock)})`:'var(--custom-wall)');
     }
 
@@ -1201,21 +1205,23 @@ class Phone {
         this.callIsland.check(state);
         this.syncLiveIsland?.(state);
         if (this.view !== 'chat' || !state?.thread) this.chatMenu = null;
-        const activeNode = this.shadow.activeElement;
-        const oldInput = activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
-        const chatScroll = this.view === 'chat' && this.content.querySelector('.bubbles');
-        const lockScroll = this.view === 'lock' && this.content.querySelector('.lock-body');
-        const wechatScroll = this.content.firstElementChild?.classList.contains('wechat-tab-shell') && this.content.firstElementChild.firstElementChild;
-        const hub = this.view === 'coupleSpace';
-        const hubScroll = hub && this.content.querySelector('.couple-space-body');
-        const prevTop = (chatScroll || lockScroll || wechatScroll || hubScroll || this.content).scrollTop;
-        const prevXTop = this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0;
-        const albumScroll=this.content.querySelector('.album-scroll');
-        const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
-        const prevHeight = (chatScroll || this.content).scrollHeight;
         const section = this.view === 'settings' ? this.settingsSection : this.view === 'characterPhone' ? this.characterPhone.app : '';
         const viewKey = `${this.view}:${this.thread || ''}${section ? ':' + section : ''}`;
         const sameView = this.content.dataset.view === viewKey;
+        const activeNode = this.shadow.activeElement;
+        const oldInput = sameView && activeNode?.matches?.('[data-keep]') ? { key: activeNode.dataset.keep, start: activeNode.selectionStart, end: activeNode.selectionEnd } : null;
+        const keepChatScroll = sameView && this.view === 'chat' && this.rememberScroll;
+        const chatScroll = keepChatScroll && this.content.querySelector('.bubbles');
+        const lockScroll = sameView && this.view === 'lock' && this.content.querySelector('.lock-body');
+        const wechatScroll = sameView && this.content.firstElementChild?.classList.contains('wechat-tab-shell') && this.content.firstElementChild.firstElementChild;
+        const hub = this.view === 'coupleSpace';
+        const hubScroll = sameView && hub && this.content.querySelector('.couple-space-body');
+        const prevTop = sameView && (this.view !== 'chat' || keepChatScroll)
+            ? (chatScroll || lockScroll || wechatScroll || hubScroll || this.content).scrollTop : 0;
+        const prevXTop = sameView && ['x', 'douyin'].includes(this.view) ? this.content.querySelector('.x-timeline, .douyin-reels')?.scrollTop || 0 : 0;
+        const albumScroll = sameView && this.view === 'album' && this.content.querySelector('.album-scroll');
+        const albumPosition=albumScroll?{key:albumScroll.dataset.albumKey,top:albumScroll.scrollTop}:null;
+        const prevHeight = keepChatScroll ? (chatScroll || this.content).scrollHeight : 0;
         const sameHubTab = hubScroll && hubScroll.dataset.tab === this.coupleSpaceTab;
         const homeConfig = this.view === 'home' ? JSON.stringify([this.settings.skin, this.settings.homeIcons, this.settings.homeWidgets, this.settings.homeFolders || [], this.settings.classicTopBar === true, this.settings.mergedApps === true, this.settings.lifeHub === true, this.settings.extraApps === true, this.settings.realLink === true, this.settings.homeNames, this.settings.homeLayout, this.settings.homeIconSize, this.settings.homeTileOrder, this.settings.homeClockPage]) : null;
         // Long press enters edit mode in place, without going through render().
@@ -1311,7 +1317,7 @@ class Phone {
         else this.restoreHomePage = null;
         if (this.view === 'chat') {
             const scroll = this.content.querySelector('.bubbles') || this.content;
-            const target = this.rememberScroll && sameView ? prevTop + scroll.scrollHeight - prevHeight : scroll.scrollHeight;
+            const target = keepChatScroll ? prevTop + scroll.scrollHeight - prevHeight : scroll.scrollHeight;
             if (scroll.scrollTop !== Math.max(0, Math.min(target, scroll.scrollHeight - scroll.clientHeight))) scroll.scrollTop = target;
             this.rememberScroll = false;
         } else if (this.view === 'characterPhone' && this.characterPhone.thread) {
@@ -1344,7 +1350,8 @@ class Phone {
                 scroller.addEventListener('scroll', () => this.syncNavScroll?.(), { passive: true });
             }
         }
-        this.syncNavScroll?.();
+        if (sameView) this.syncNavScroll?.();
+        else this.nav?.classList?.remove('is-scrolled');
     }
 
     get rpTime() { return this.state?.rpTime ?? this.settings.rpTime ?? ''; }

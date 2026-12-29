@@ -238,6 +238,37 @@ class Ledger {
             const [result, record] = await Promise.all([page, marker]);
             return { ...result, revision: record?.value };
         }
+        // Read one page per round trip where reverse batch reads are supported.
+        // The cursor exposed to callers always points at the last accepted row,
+        // even if filtering means we had to scan several batches to find it.
+        if (typeof index.getAllRecords === 'function' && Number.isInteger(limit) && limit >= 10 && limit <= 200) {
+            const count = Math.min(96, limit + 1);
+            const page = new Promise((resolve, reject) => {
+                const rows = [];
+                let next;
+                const read = query => {
+                    const request = index.getAllRecords({ query, count, direction: newest ? 'prev' : 'next' });
+                    request.onerror = () => reject(request.error);
+                    request.onsuccess = () => {
+                        try {
+                            const batch = request.result;
+                            for (const { key, value } of batch) {
+                                if (!accept(value)) continue;
+                                if (rows.length === limit) return resolve({ rows, next });
+                                rows.push(project(value));
+                                next = key;
+                            }
+                            if (batch.length < count) return resolve({ rows, next: null });
+                            const last = batch.at(-1).key;
+                            read(newest ? this.host.IDBKeyRange.bound(lower, last, false, true)
+                                : this.host.IDBKeyRange.bound(last, upper, true, false));
+                        } catch (error) { reject(error); }
+                    };
+                };
+                read(range);
+            });
+            return withRevision ? Promise.all([page, marker]).then(([result, record]) => ({ ...result, revision: record?.value })) : page;
+        }
         const request = index.openCursor(range, newest ? 'prev' : 'next');
         const page = new Promise((resolve, reject) => {
             const rows = [];

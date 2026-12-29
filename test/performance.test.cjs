@@ -361,3 +361,51 @@ test('character phone projects plain messages, reads rich records and includes p
     index.upsert(projectEvent({ ...rows[0], payload:{ components:[{type:'link'}] } }));
     assert.equal(index.characterRows('owner', row => !row.deleted).plain.length, 0);
 });
+
+test('batched pages keep the last accepted index key through filters in both directions', async () => {
+    const { Ledger } = require('../src/storage.cjs');
+    const records = Array.from({ length: 107 }, (_, i) => ({
+        key: ['s', 'chat:a', Math.floor(i / 2), String(i).padStart(3, '0')],
+        value: { i },
+    }));
+    const bound = (lo, hi, openLo, openHi) => ({ lo, hi, openLo, openHi });
+    const ledger = new Ledger({ IDBKeyRange: { bound } });
+    const index = {
+        getAllRecords({ query: { lo, hi, openLo, openHi }, count, direction }) {
+            assert.equal(count, 11);
+            const from = openLo ? records.findIndex(row => row.key === lo) + 1 : 0;
+            const to = openHi ? records.findIndex(row => row.key === hi) : records.length;
+            const range = records.slice(from, to);
+            const result = (direction === 'prev' ? range.reverse() : range).slice(0, count);
+            const request = { result };
+            queueMicrotask(() => request.onsuccess());
+            return request;
+        },
+    };
+    ledger.open = async () => ({ transaction: () => ({ objectStore: () => ({ index: () => index }) }) });
+    for (const newest of [true, false]) {
+        const actual = [];
+        const accept = row => row.i % 3 === 1;
+        let cursor;
+        do {
+            const page = await ledger.query('s', { thread:'chat:a', limit:10, newest, cursor, accept, project: row => row.i });
+            actual.push(...page.rows);
+            cursor = page.next;
+            if (cursor) assert.equal(cursor, records[page.rows.at(-1)].key);
+            assert.ok(actual.length <= records.length);
+        } while (cursor);
+        const expected = records.map(row => row.value).filter(accept).map(row => row.i);
+        assert.deepEqual(actual, newest ? expected.reverse() : expected);
+    }
+});
+
+test('text and sticker messages skip photo metadata and keep row identity in mixed pages', async () => {
+    const reads = [];
+    const photos = new Photos({ readMeta: async key => { reads.push(key); return {}; } });
+    const text = [{ id: 't', text: '文字' }, { id: 's', payload: { components: [{ type: 'sticker' }] } }];
+    assert.equal(await photos.withPrompts('chat', text), text);
+    assert.deepEqual(reads, []);
+    const mixed = await photos.withPrompts('chat', [...text, { id: 'p', payload: { media: [{ type: 's-image' }] } }]);
+    assert.equal(mixed[1], text[1]);
+    assert.deepEqual(reads, ['chat:photo-prompts']);
+});

@@ -2,6 +2,10 @@ const { PLAY_ROUTES, APP_GUIDE, LINKAGE_GUIDE } = require('./user-guide.cjs');
 // Keep these notes about visible user changes. The build checks the latest
 // version so a release cannot silently leave the in-app guide behind.
 const RELEASES = [
+    {version:'0.1.123',date:'2026-12-29',changes:[
+        '优化打开手机、切换会话和翻阅历史消息的速度。支持的浏览器按页读取聊天记录，旧版浏览器继续逐条读取。',
+        '纯文字会话跳过相册和图片提示词读取，减少正文重复处理、壁纸重绘和页面切换时的布局计算。',
+    ]},
     {version:'0.1.122',date:'2026-12-29',changes:[
         '表情面板和聊天气泡显示表情名称。自定义表情可点右上角的 × 确认删除，已发送的消息保留。',
         '正文标签、排除标签和外号对应支持多行查看与编辑，移除四条示例对应和配套默认备注。',
